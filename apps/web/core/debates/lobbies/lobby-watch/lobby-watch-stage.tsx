@@ -13,7 +13,9 @@ import type { LobbyPageView } from '../lobby-view';
 import { type LobbyWatchSeat, findWatchedPair, useLobbyWatch } from './lobby-watch-context';
 import { LOBBY_WATCH_COPY, LOBBY_WATCH_END_COPY, watchingLabel } from './lobby-watch-copy';
 import { LobbyWatchMedia } from './lobby-watch-media';
+import { useLobbyLiveDebate } from './use-lobby-live-debate';
 import { useLobbyWatchSession } from './use-lobby-watch-session';
+import { WatchTurnClock } from './watch-turn-clock';
 
 /**
  * The debate this tab watches, above the lobby's people (GEO-3138). The lobby stays mounted around
@@ -46,6 +48,12 @@ function WatchingPair({
   // stands in until the view has one.
   const watcherCount = pair.watch?.watcher_count ?? session.watcherCount;
   const headingId = React.useId();
+  const { data: debate } = useLobbyLiveDebate({
+    lobbyId: lobby.lobby_id,
+    debateId,
+    watching: state.status === 'watching',
+    guest: seat.kind === 'guest',
+  });
 
   return (
     <section
@@ -70,6 +78,7 @@ function WatchingPair({
               {round}
             </Text>
           ) : null}
+          {debate ? <WatchTurnClock debate={debate} /> : null}
         </div>
         <HubPillButton analyticsLabel="Lobby watch back" onClick={() => stop()} className="shrink-0">
           {LOBBY_WATCH_COPY.back}

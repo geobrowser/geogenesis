@@ -40,9 +40,8 @@ export type LobbyWatchSession = {
 const NOT_WATCHABLE = new Set(['lobby_debate_not_found', 'lobby_debate_not_live', 'watch_own_debate']);
 
 /**
- * One watch of a lobby's debate (GEO-3138): takes this person's voice across tabs, mints a watch
- * token right before connecting, heartbeats the lease, and leaves when it unmounts or the page
- * goes away. `onGone` hears why watching ended when it ends by itself.
+ * One watch of a lobby's debate: holds the voice lock, mints the token right before connecting,
+ * heartbeats the lease and leaves on unmount or pagehide. `onGone` gets the reason it ended.
  */
 export function useLobbyWatchSession({
   lobbyId,

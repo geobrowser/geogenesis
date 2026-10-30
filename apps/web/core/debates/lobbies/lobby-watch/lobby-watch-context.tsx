@@ -78,9 +78,8 @@ export function findWatchedPair(pairs: DebateLobbyPair[] | undefined, debateId: 
 }
 
 /**
- * Holds which live debate this tab watches. Watching stops with a `debate_ended` notice when the
- * pair's debate is no longer watchable in the lobby's view, and quietly when the room stops
- * offering it or the viewer loses their seat.
+ * Which live debate this tab watches. Stops with a `debate_ended` notice when the pair's watch
+ * disappears from the lobby view, and quietly when the flag is off or the seat goes.
  */
 export function LobbyWatchProvider({
   enabled,

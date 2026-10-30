@@ -78,7 +78,7 @@ export async function leaveLobbyWatch(
   });
 }
 
-/** For guests while watching; `404 lobby_debate_not_found` / `409 lobby_debate_not_live` once it isn't. */
+/** Every watcher's read of the debate, without auth; `404 lobby_debate_not_found` / `409 lobby_debate_not_live` once over. */
 export async function getLobbyLiveDebate(lobbyId: string, debateId: string, signal?: AbortSignal) {
   return geoChatRequest<{ debate: Debate; watcher_count: number }>(
     `/debate-lobbies/${lobbyId}/debates/${debateId}/live`,

@@ -23,7 +23,7 @@ export const DEBATE_CHAT_COPY = {
   older: 'Show older messages',
 } as const;
 
-/** One read, signed out included; the chat of a published debate no longer changes but by a delete. */
+/** Not per account: everyone, signed out included, reads the same published chat. */
 const debateChatKey = (debateId: string) => ['debates', 'debate-chat', lobbyChatKeyId({ kind: 'debate', debateId })];
 const PUBLISHED_STALE_MS = 5 * 60_000;
 /** The page size the route answers with by default. */
