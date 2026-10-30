@@ -12,7 +12,11 @@ const api = vi.hoisted(() => ({
   sendLobbyWatchHeartbeat: vi.fn(),
   leaveLobbyWatch: vi.fn(),
 }));
-const voice = vi.hoisted(() => ({ ownership: 'owned' as 'owned' | 'elsewhere', takeOver: vi.fn(async () => true) }));
+const voice = vi.hoisted(() => ({
+  ownership: 'owned' as 'owned' | 'elsewhere',
+  takeOver: vi.fn(async () => true),
+  onYield: null as null | (() => void),
+}));
 
 vi.mock('./lobby-watch-api', () => api);
 vi.mock('../../hooks', () => ({
@@ -20,7 +24,10 @@ vi.mock('../../hooks', () => ({
 }));
 vi.mock('../../use-current-geo-chat-user-id', () => ({ useCurrentGeoChatUserId: () => 'me' }));
 vi.mock('../../voice-owner', () => ({
-  useVoiceOwnership: () => ({ ownership: voice.ownership, heldBy: null, takeOver: voice.takeOver }),
+  useVoiceOwnership: ({ onYield }: { onYield: () => void }) => {
+    voice.onYield = onYield;
+    return { ownership: voice.ownership, heldBy: null, takeOver: voice.takeOver };
+  },
 }));
 
 function lease(token = 't1'): LobbyWatchLease {
@@ -47,6 +54,14 @@ const beat = (overrides: Partial<LobbyWatchHeartbeat>): LobbyWatchHeartbeat => (
 const SEAT = { kind: 'member' as const, connectionId: 'c1' };
 const GUEST_SEAT = { kind: 'guest' as const, guestSecret: 's', admission: 3 };
 
+async function beatOnce() {
+  await act(async () => {
+    vi.advanceTimersByTime(20_000);
+  });
+  await flush();
+  await flush();
+}
+
 async function flush() {
   await act(async () => {
     await Promise.resolve();
@@ -59,6 +74,7 @@ describe('useLobbyWatchSession', () => {
     vi.useFakeTimers();
     voice.ownership = 'owned';
     voice.takeOver.mockClear();
+    voice.onYield = null;
     api.startLobbyWatch.mockReset().mockResolvedValue(lease());
     api.sendLobbyWatchHeartbeat.mockReset().mockResolvedValue(beat({}));
     api.leaveLobbyWatch.mockReset().mockResolvedValue(undefined);
@@ -120,6 +136,65 @@ describe('useLobbyWatchSession', () => {
     expect(result.current.state.status === 'watching' && result.current.state.lease.token).toBe('t2');
   });
 
+  it('gives the lease up on a second lapse in a row, so two tabs or devices can’t trade it forever', async () => {
+    const lapsed = beat({ alive: false, reason: 'lapsed', watcher_count: null });
+    api.sendLobbyWatchHeartbeat.mockResolvedValue(lapsed);
+    const { result, unmount } = renderHook(() =>
+      useLobbyWatchSession({ lobbyId: 'l1', debateId: 'd1', seat: SEAT, onGone: vi.fn() })
+    );
+    await flush();
+    await beatOnce();
+    expect(api.startLobbyWatch).toHaveBeenCalledTimes(2);
+    await beatOnce();
+    expect(result.current.state.status).toBe('elsewhere');
+    await beatOnce();
+    await beatOnce();
+    expect(api.startLobbyWatch).toHaveBeenCalledTimes(2);
+    expect(voice.takeOver).toHaveBeenCalledTimes(1);
+    // The lease is the other holder's now.
+    unmount();
+    expect(api.leaveLobbyWatch).not.toHaveBeenCalled();
+  });
+
+  it('restarts again after a live heartbeat between lapses', async () => {
+    const lapsed = beat({ alive: false, reason: 'lapsed', watcher_count: null });
+    api.sendLobbyWatchHeartbeat
+      .mockResolvedValueOnce(lapsed)
+      .mockResolvedValueOnce(beat({}))
+      .mockResolvedValueOnce(lapsed);
+    const { result } = renderHook(() =>
+      useLobbyWatchSession({ lobbyId: 'l1', debateId: 'd1', seat: SEAT, onGone: vi.fn() })
+    );
+    await flush();
+    await beatOnce();
+    await beatOnce();
+    await beatOnce();
+    expect(api.startLobbyWatch).toHaveBeenCalledTimes(3);
+    expect(result.current.state.status).toBe('watching');
+  });
+
+  it('stops renewing once another tab takes voice, even on a late lapse, and never takes it back', async () => {
+    let answer!: (value: LobbyWatchHeartbeat) => void;
+    api.sendLobbyWatchHeartbeat.mockImplementationOnce(() => new Promise(resolve => (answer = resolve)));
+    const { result, rerender, unmount } = renderHook(() =>
+      useLobbyWatchSession({ lobbyId: 'l1', debateId: 'd1', seat: SEAT, onGone: vi.fn() })
+    );
+    await flush();
+    await beatOnce();
+    voice.ownership = 'elsewhere';
+    act(() => voice.onYield!());
+    rerender();
+    await act(async () => answer(beat({ alive: false, reason: 'lapsed', watcher_count: null })));
+    await flush();
+    await beatOnce();
+    expect(result.current.state.status).toBe('elsewhere');
+    expect(api.startLobbyWatch).toHaveBeenCalledTimes(1);
+    expect(api.sendLobbyWatchHeartbeat).toHaveBeenCalledTimes(1);
+    expect(voice.takeOver).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(api.leaveLobbyWatch).not.toHaveBeenCalled();
+  });
+
   it('treats a debate that is over as ended, and other refusals as a failure to retry', async () => {
     api.startLobbyWatch.mockRejectedValueOnce(new GeoChatRequestError('x', 'lobby_debate_not_live', 409));
     const onGone = vi.fn();
@@ -144,7 +219,16 @@ describe('useLobbyWatchSession', () => {
     await flush();
     act(() => result.current.onRoomDisconnected(DisconnectReason.DUPLICATE_IDENTITY));
     expect(result.current.state.status).toBe('elsewhere');
+    await beatOnce();
     expect(api.sendLobbyWatchHeartbeat).not.toHaveBeenCalled();
+    expect(api.startLobbyWatch).toHaveBeenCalledTimes(1);
+
+    // Watch here takes voice and starts again.
+    act(() => result.current.retry());
+    await flush();
+    await flush();
+    expect(voice.takeOver).toHaveBeenCalledTimes(2);
+    expect(api.startLobbyWatch).toHaveBeenCalledTimes(2);
   });
 
   it('asks a heartbeat why the room went away, and reconnects while the lease lives', async () => {

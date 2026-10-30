@@ -74,6 +74,8 @@ export function useLobbyWatchSession({
     [accountKey, seat]
   );
   const [state, setState] = React.useState<LobbyWatchSessionState>({ status: 'starting' });
+  // `claim` is an explicit (re)start that takes voice; `attempt` renews the lease without taking it.
+  const [claim, setClaim] = React.useState(0);
   const [attempt, setAttempt] = React.useState(0);
   const [watcherCount, setWatcherCount] = React.useState<number | null>(null);
   const onGoneEvent = React.useEffectEvent(onGone);
@@ -81,11 +83,21 @@ export function useLobbyWatchSession({
   // One voice per person across tabs; a guest has nobody's voice to coordinate. Watching was asked
   // for, so it takes voice explicitly; yielding hangs up first.
   const member = seat.kind === 'member';
+  // Whether a lease may be live, so there is something to leave.
+  const startedRef = React.useRef(false);
+  // Lapses in a row with no live heartbeat between: a second means another tab or device holds it.
+  const lapsesRef = React.useRef(0);
+  // The lease moved to another tab or device; it is theirs to leave, and this tab stops renewing it.
+  const hangUpForElsewhere = () => {
+    startedRef.current = false;
+    lapsesRef.current = 0;
+    setState({ status: 'elsewhere' });
+  };
   const voice = useVoiceOwnership({
     userId: member ? userId : null,
     kind: 'watch',
     active: member,
-    onYield: () => setState({ status: 'elsewhere' }),
+    onYield: () => hangUpForElsewhere(),
   });
   const { takeOver } = voice;
   const [owned, setOwned] = React.useState(!member);
@@ -100,11 +112,8 @@ export function useLobbyWatchSession({
     return () => {
       cancelled = true;
     };
-  }, [attempt, member, takeOver]);
+  }, [claim, member, takeOver]);
   const yielded = member && voice.ownership === 'elsewhere';
-
-  // Whether a lease may be live, so there is something to leave.
-  const startedRef = React.useRef(false);
 
   // Start (or renew) right before connecting: the token is only good for 60 s.
   React.useEffect(() => {
@@ -130,14 +139,25 @@ export function useLobbyWatchSession({
     return () => {
       cancelled = true;
     };
-  }, [attempt, credentials, debateId, lobbyId, owned, yielded]);
+  }, [attempt, claim, credentials, debateId, lobbyId, owned, yielded]);
 
   const restart = React.useCallback(() => setAttempt(value => value + 1), []);
+  const retry = React.useCallback(() => {
+    lapsesRef.current = 0;
+    setClaim(value => value + 1);
+  }, []);
 
-  // Only `lapsed` starts again; every other reason hangs up.
+  // Only `lapsed` starts again, once in a row; every other reason hangs up.
   const answerHeartbeat = React.useEffectEvent((alive: boolean, reason: Parameters<typeof watchEndFor>[0] | null) => {
-    if (alive) return;
-    if (reason === 'lapsed' || reason === null) return restart();
+    if (state.status === 'elsewhere' || yielded) return;
+    if (alive) {
+      lapsesRef.current = 0;
+      return;
+    }
+    if (reason === 'lapsed' || reason === null) {
+      lapsesRef.current += 1;
+      return lapsesRef.current > 1 ? hangUpForElsewhere() : restart();
+    }
     onGoneEvent(watchEndFor(reason));
   });
 
@@ -178,7 +198,7 @@ export function useLobbyWatchSession({
   // The room is gone: another tab took the identity, or the sweep removed it. A heartbeat says which.
   const onRoomDisconnected = React.useCallback(
     (reason?: DisconnectReason) => {
-      if (reason === DisconnectReason.DUPLICATE_IDENTITY) return setState({ status: 'elsewhere' });
+      if (reason === DisconnectReason.DUPLICATE_IDENTITY) return hangUpForElsewhere();
       sendLobbyWatchHeartbeat(lobbyId, debateId, credentials)
         .then(beat => (beat.alive ? restart() : answerHeartbeat(false, beat.reason)))
         .catch(() => setState({ status: 'failed', error: null }));
@@ -186,5 +206,5 @@ export function useLobbyWatchSession({
     [credentials, debateId, lobbyId, restart]
   );
 
-  return { state, watcherCount, onRoomDisconnected, retry: restart };
+  return { state, watcherCount, onRoomDisconnected, retry };
 }
