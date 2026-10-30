@@ -388,6 +388,48 @@ export function lobbyErrorMessage(error: unknown, fallback: string, room: LobbyR
       return isGuestListeningOff(error)
         ? `Listening without an account isn’t available in this ${room}. Create an account to join.`
         : `This ${room} has as many listeners without an account as it can take. Create an account to join, or try again in a minute.`;
+    // Watching and chat (GEO-3138).
+    case 'watch_disabled':
+      return 'Watching debates isn’t available right now.';
+    case 'lobby_debate_not_found':
+    case 'lobby_debate_not_live':
+      return 'This debate isn’t live anymore.';
+    case 'watch_own_debate':
+      return 'You’re in this debate.';
+    case 'guest_not_live':
+      return `You’re not listening in this ${room} right now. Listen again, then watch.`;
+    case 'watch_full': {
+      const limit = error.details?.limit;
+      return typeof limit === 'number'
+        ? `This debate has as many watchers as it can take (${limit}). Try again in a minute.`
+        : 'This debate has as many watchers as it can take. Try again in a minute.';
+    }
+    case 'chat_disabled':
+      return 'Chat is read-only right now.';
+    case 'authentication_required':
+      return 'Log in or create an account to chat.';
+    case 'debate_not_found':
+      return 'This debate’s chat isn’t available.';
+    case 'chat_not_watching':
+      return 'Watch the debate to chat about it.';
+    case 'chat_read_only':
+      return 'This debate is over. Its chat is read-only now.';
+    case 'chat_body_required':
+      return 'Write a message first.';
+    case 'chat_body_too_long': {
+      const limit = error.details?.limit;
+      return `Keep messages to ${typeof limit === 'number' ? limit : 500} characters.`;
+    }
+    case 'chat_body_invalid':
+      return 'Remove the special formatting characters from the message.';
+    case 'chat_nonce_required':
+    case 'chat_nonce_too_long':
+    case 'invalid_cursor':
+      return fallback;
+    case 'chat_message_not_found':
+      return 'That message is gone.';
+    case 'chat_not_author':
+      return 'You can only edit your own messages.';
     default:
       return fallback;
   }

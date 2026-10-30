@@ -298,6 +298,7 @@ describe('DebateGatewayClient', () => {
       [
         ['debates', 'account', 'user-a', 'lobby', 'abcd'],
         ['debates', 'account', 'user-a', 'lobby-claims', 'abcd'],
+        ['debates', 'account', 'user-a', 'lobby-chat', 'lobby:abcd'],
       ],
     ],
     [
@@ -308,7 +309,10 @@ describe('DebateGatewayClient', () => {
     [
       'one lobby’s people only',
       { event_type: 'debate.lobby_changed', payload: { lobby_id: 'AB-CD', sections: ['people'] } },
-      [['debates', 'account', 'user-a', 'lobby', 'abcd']],
+      [
+        ['debates', 'account', 'user-a', 'lobby', 'abcd'],
+        ['debates', 'account', 'user-a', 'lobby-chat', 'lobby:abcd'],
+      ],
     ],
   ])('maps %s events to their authoritative query families', async (_label, event, expectedKeys) => {
     client.start(
@@ -1086,6 +1090,78 @@ describe('DebateGatewayClient', () => {
       if (cached) queryClient.setQueryData(lobbyKey, cached);
       await guestsChanged(payload);
       expect(queryClient.getQueryData(lobbyKey)).toEqual(cached);
+      expect(invalidateQueries).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('lobby watching and chat (GEO-3138)', () => {
+    async function event(eventType: string, payload: Record<string, unknown>) {
+      client.start(
+        vi.fn(async () => 'privy-token'),
+        'user-a'
+      );
+      await vi.runAllTicks();
+      sockets[0]!.open();
+      sockets[0]!.receive('READY', readyPayload([]));
+      await flushInvalidations();
+      invalidateQueries.mockClear();
+      sockets[0]!.receive('EVENT', { event_id: `${eventType}-1`, event_type: eventType, payload });
+      await flushInvalidations();
+    }
+
+    const chatMessage = (debateId: string | null, body: string) => ({
+      message_id: '0195',
+      chat: { kind: debateId ? 'debate' : 'lobby', lobby_id: 'abcd', debate_id: debateId },
+      author: { user_id: 'u1', profile_space_id: 's1', display_name: 'Ana', avatar_cid: null },
+      body,
+      client_nonce: 'c-1',
+      created_at: '2026-10-30T12:00:00Z',
+      edited_at: null,
+      deleted_at: null,
+      deleted_by_host: false,
+    });
+    const chatState = {
+      messages: [],
+      nextBefore: null,
+      viewer: { can_post: true, cannot_post_reason: null, can_delete_any: false },
+      pending: [],
+    };
+
+    it('applies a chat message to the cached chat it belongs to, without refetching', async () => {
+      const lobbyChatKey = ['debates', 'account', 'user-a', 'lobby-chat', 'lobby:abcd'];
+      const debateChatKey = ['debates', 'account', 'user-a', 'lobby-chat', 'debate:d1'];
+      queryClient.setQueryData(lobbyChatKey, chatState);
+      queryClient.setQueryData(debateChatKey, chatState);
+      await event('debate.lobby_chat', {
+        lobby_id: 'abcd',
+        debate_id: 'd1',
+        chat_message: { change: 'created', message: chatMessage('d1', 'hi') },
+      });
+      expect(
+        queryClient.getQueryData<{ messages: { body: string }[] }>(debateChatKey)?.messages.map(m => m.body)
+      ).toEqual(['hi']);
+      expect(queryClient.getQueryData<{ messages: unknown[] }>(lobbyChatKey)?.messages).toEqual([]);
+      expect(invalidateQueries).not.toHaveBeenCalled();
+    });
+
+    it('leaves an uncached chat alone', async () => {
+      await event('debate.lobby_chat', {
+        lobby_id: 'abcd',
+        chat_message: { change: 'created', message: chatMessage(null, 'hi') },
+      });
+      expect(queryClient.getQueryData(['debates', 'account', 'user-a', 'lobby-chat', 'lobby:abcd'])).toBeUndefined();
+    });
+
+    it('sets the pair’s watcher count and the debaters’ count, without refetching', async () => {
+      const lobbyKey = ['debates', 'account', 'user-a', 'lobby', 'abcd'];
+      const watch = { debate_id: 'd1', room_name: 'geo-debate-d1', watcher_count: 1 };
+      queryClient.setQueryData(lobbyKey, { lobby_id: 'abcd', members: [], debate_pairs: [{ people: [], watch }] });
+      await event('debate.lobby_watchers_changed', { lobby_id: 'AB-CD', debate_id: 'D1', watcher_count: 6 });
+      expect(
+        queryClient.getQueryData<{ debate_pairs: { watch: { watcher_count: number } }[] }>(lobbyKey)?.debate_pairs[0]!
+          .watch.watcher_count
+      ).toBe(6);
+      expect(queryClient.getQueryData(['debates', 'lobby-watchers', 'd1'])).toBe(6);
       expect(invalidateQueries).not.toHaveBeenCalled();
     });
   });

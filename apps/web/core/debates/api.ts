@@ -1124,7 +1124,7 @@ export type GeoChatSession = {
 export type GetPrivyIdentityToken = () => Promise<string | null | undefined>;
 
 type RequestOptions = {
-  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   auth?: boolean | 'optional';
   getPrivyIdentityToken?: GetPrivyIdentityToken;
@@ -2808,7 +2808,11 @@ export type DebateLobbyPair = {
   people: DebateLobbyPairPerson[];
   /** `null` before it starts and for a hidden debate; absent from older geo-chat. `rounds` is `null` for open rounds. */
   progress?: { round: number | null; rounds: number | null; recording: boolean } | null;
+  /** Set while the debate can be watched from this lobby (GEO-3138); absent from older geo-chat. */
+  watch?: DebateLobbyPairWatch | null;
 };
+
+export type DebateLobbyPairWatch = { debate_id: string; room_name: string; watcher_count: number };
 
 export type DebateLobbyDebateSubject =
   { phase: 'choosing_claim' } | { phase: 'on_claim'; claim_entity_id: string; claim_name: string; space_id: string };

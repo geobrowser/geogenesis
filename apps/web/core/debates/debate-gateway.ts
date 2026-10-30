@@ -43,8 +43,20 @@ import {
   applyLobbyCardPatchToCalendar,
   parseLobbyCardPatch,
 } from './lobbies/lobby-card-patch';
+import {
+  type LobbyChatState,
+  chatRefOf,
+  lobbyChatKeyId,
+  parseLobbyChatEvent,
+  withChatMessage,
+} from './lobbies/lobby-chat/lobby-chat-state';
 import { parseLobbyClaimLists, withLobbyClaimLists } from './lobbies/lobby-claim-lists-state';
 import { type LobbyHighlightsState, parseLobbyHighlights, withLobbyHighlights } from './lobbies/lobby-highlights-state';
+import {
+  debateWatcherCountKey,
+  parseLobbyWatchersChanged,
+  withPairWatcherCount,
+} from './lobbies/lobby-watch/lobby-watchers-state';
 
 export type DebateGatewaySession = GeoChatSession;
 
@@ -99,6 +111,10 @@ type DebateEventPayload = {
   guest_count?: unknown;
   /** On `debate.space_calls_changed`: the call's list row; see `parseSpaceCallPatch`. */
   space_call?: unknown;
+  /** On `debate.lobby_chat`: `{ change, message }`; see `parseLobbyChatEvent`. */
+  chat_message?: unknown;
+  /** On `debate.lobby_watchers_changed`. */
+  watcher_count?: unknown;
   /** On a rowless `debate.space_calls_changed`; see `spaceCallsRefetch`. */
   change?: unknown;
   claim_entity_ids?: string[];
@@ -622,6 +638,30 @@ export class DebateGatewayClient {
         const only = identifiers.sections?.length === 1 ? identifiers.sections[0] : null;
         if (only !== 'claims') this.queueAccountQuery('lobby', lobbyId);
         if (only !== 'people') this.queueAccountQuery('lobby-claims', lobbyId);
+        // Hosting can change, and with it who may delete in the lobby's chat (GEO-3138).
+        if (only !== 'claims') this.queueAccountQuery('lobby-chat', lobbyChatKeyId({ kind: 'lobby', lobbyId }));
+        break;
+      }
+      // GEO-3138. One message, whole: applied by id to a cached chat, never refetched.
+      case 'debate.lobby_chat': {
+        const message = parseLobbyChatEvent(identifiers.chat_message);
+        const key = message ? this.accountQueryKey('lobby-chat', lobbyChatKeyId(chatRefOf(message))) : null;
+        if (!message || !key) break;
+        this.queryClient.setQueryData<LobbyChatState>(key, current =>
+          current ? withChatMessage(current, message) : current
+        );
+        break;
+      }
+      // GEO-3138. Coalesced; sets the count on the lobby's pair and in the debaters' room, never refetches.
+      case 'debate.lobby_watchers_changed': {
+        const change = parseLobbyWatchersChanged(identifiers);
+        if (!change) break;
+        this.queryClient.setQueryData<number>(debateWatcherCountKey(change.debateId), change.watcherCount);
+        if (!this.accountKey) break;
+        this.queryClient.setQueryData<DebateLobbyView>(
+          ['debates', 'account', this.accountKey, 'lobby', change.lobbyId],
+          current => (current ? withPairWatcherCount(current, change.debateId, change.watcherCount) : current)
+        );
         break;
       }
       // GEO-3135. Full state to the roster: replaces the cached copy when newer, never refetches.
@@ -857,6 +897,7 @@ export class DebateGatewayClient {
       | 'lobbies'
       | 'lobby'
       | 'lobby-claims'
+      | 'lobby-chat'
       | 'my-lobby'
       | 'history'
       | 'schedulable-people'
