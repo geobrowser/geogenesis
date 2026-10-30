@@ -130,7 +130,9 @@ export type ExploreDebateClaimsPanelTarget = {
 export const exploreDebateClaimsPanelAtom = atom<ExploreDebateClaimsPanelTarget | null>(null);
 
 /** Which panel the full-screen debate feed has open, or `null`. */
-export const debateFeedPanelAtom = atom<'claims' | 'comments' | null>(null);
+export type DebateFeedPanel = 'claims' | 'comments' | 'chat';
+
+export const debateFeedPanelAtom = atom<DebateFeedPanel | null>(null);
 
 /**
  * Every panel sharing the one right-hand slot. Opening any of these clears the others.
@@ -168,7 +170,7 @@ export const openExploreDebateClaimsPanelAtom = atom(
   }
 );
 
-export const openDebateFeedPanelAtom = atom(null, (_get, set, panel: 'claims' | 'comments' | null) => {
+export const openDebateFeedPanelAtom = atom(null, (_get, set, panel: DebateFeedPanel | null) => {
   set(debateFeedPanelAtom, panel);
   if (panel) set(clearEntityPanelsExceptAtom, 'debateFeed');
 });

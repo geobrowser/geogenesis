@@ -16,6 +16,7 @@ import { useComments } from '~/core/hooks/use-comments';
 import { useOpenClaimInSidePanel } from '~/core/hooks/use-open-claim-in-side-panel';
 import { useSpace } from '~/core/hooks/use-space';
 import { ID } from '~/core/id';
+import { useFeatureFlag } from '~/core/state/feature-flags';
 import { observePanelNavigation } from '~/core/utils/entity-side-panel-link';
 import { isModifiedClick } from '~/core/utils/is-modified-click';
 import { NavUtils } from '~/core/utils/utils';
@@ -27,6 +28,7 @@ import { Text } from '~/design-system/text';
 import { EntityCommentsPanel } from '~/partials/comments/entity-comments-panel';
 import { EXPLORE_CARD_TITLE_CLASS_NAME } from '~/partials/explore/explore-card-title';
 
+import { DebateChatPanel, DebateChatPill } from '../lobbies/lobby-chat/debate-chat-panel';
 import {
   DEBATE_CARD_WIDE_WRAPS_BELOW,
   DEBATE_CARD_WRAPS_BELOW,
@@ -504,6 +506,11 @@ export function DebatesBrowseFeed({
             setActiveId(debate.id);
             setFeedPanel('comments');
           }}
+          chatOpen={openPanel === 'chat' && debate.id === activeId}
+          onOpenChat={() => {
+            setActiveId(debate.id);
+            setFeedPanel('chat');
+          }}
           onPlaybackRequest={() => setActiveId(debate.id)}
         />
       ))}
@@ -526,6 +533,8 @@ export function DebatesBrowseFeed({
         debate={activeDebate}
         onClose={closePanel}
       />
+    ) : openPanel === 'chat' && activeDebate ? (
+      <DebateChatPanel key={activeDebate.id} debateId={activeDebate.id} onClose={closePanel} />
     ) : openPanel === 'comments' && activeDebate ? (
       // Keyed so scrolling to the next debate resets the panel rather than
       // carrying a half-typed reply across to a different debate's thread.
@@ -569,6 +578,8 @@ function DebateFeedItem({
   onActivate,
   onOpenClaims,
   onOpenComments,
+  chatOpen,
+  onOpenChat,
   onPlaybackRequest,
   onPlaybackState,
 }: {
@@ -589,6 +600,8 @@ function DebateFeedItem({
   onActivate: () => void;
   onOpenClaims: () => void;
   onOpenComments: () => void;
+  chatOpen: boolean;
+  onOpenChat: () => void;
   /** Replay on a debate that is not the active one makes it the active one, like its other controls. */
   onPlaybackRequest: () => void;
   onPlaybackState?: DebatePageOutcome['player'];
@@ -602,6 +615,10 @@ function DebateFeedItem({
   const { totalCount: commentCount } = useComments({ entityId: debate.id, spaceId });
   // Only the debate's editors and debaters get the "…", and the row makes room for it only then.
   const canRemove = useCanRemoveDebate(debate);
+  // From when it was watched live in a lobby (GEO-3138); read for the debate on screen only.
+  const chatPill = useFeatureFlag('lobbyWatching') ? (
+    <DebateChatPill debateId={debate.id} enabled={active} open={chatOpen} onOpen={onOpenChat} />
+  ) : null;
 
   React.useEffect(() => {
     const element = itemRef.current;
@@ -670,10 +687,15 @@ function DebateFeedItem({
                 shareOpen={share.open}
                 overflow={
                   canRemove ? (
-                    <span className="md:hidden">
-                      <DebateOverflowMenu debate={debate} />
-                    </span>
-                  ) : null
+                    <>
+                      {chatPill}
+                      <span className="md:hidden">
+                        <DebateOverflowMenu debate={debate} />
+                      </span>
+                    </>
+                  ) : (
+                    chatPill
+                  )
                 }
               />
             }
