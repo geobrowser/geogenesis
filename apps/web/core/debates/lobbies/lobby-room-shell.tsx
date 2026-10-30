@@ -278,16 +278,19 @@ export function LobbyRoomShell({
         ? { role: 'tabpanel', id: tabIds.chat.panel, 'aria-labelledby': tabIds.chat.tab }
         : { 'aria-label': 'Chat' })}
       hidden={phone ? tab !== 'chat' : showAside && !onChatTab}
-      className={cx('flex min-w-0 flex-col', columns ? 'min-h-0 flex-1' : 'h-[calc(100dvh-12rem)] min-h-80 px-4 py-3')}
+      className={cx('flex min-h-0 min-w-0 flex-1 flex-col', !columns && 'px-4 py-3')}
     >
       {chat}
     </section>
   ) : null;
 
+  const phoneChat = tabbed && onChatTab;
+  const fillsScreen = columns || phoneChat;
+
   return (
     <LobbySlotsProvider value={slots.targets}>
       <div
-        className={cx('flex flex-col', columns ? 'h-[calc(100dvh-2.75rem)]' : 'min-h-[calc(100dvh-2.75rem)]')}
+        className={cx('flex flex-col', fillsScreen ? 'h-[calc(100dvh-2.75rem)]' : 'min-h-[calc(100dvh-2.75rem)]')}
         data-testid="debate-lobby"
       >
         {before}
@@ -308,6 +311,8 @@ export function LobbyRoomShell({
         <div
           className={cx(
             'flex-1',
+            // The phone's chat fits between the tabs and the control bar, so its composer stays in view.
+            phoneChat && 'flex min-h-0 flex-col',
             columns &&
               'grid min-h-0 grid-cols-[minmax(0,1fr)_minmax(320px,420px)] grid-rows-[minmax(0,1fr)] items-stretch'
           )}
