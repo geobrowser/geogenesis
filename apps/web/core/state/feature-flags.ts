@@ -63,6 +63,13 @@ export const featureFlagDefinitions = [
     enabledByDefault: false,
   },
   {
+    id: 'lobbyWatching',
+    label: 'Debate lobbies: watching and chat',
+    description:
+      'Watch a lobby’s live debates, chat in the lobby and while watching, and read a published debate’s chat (GEO-3138). Needs geo-chat with lobby watching.',
+    enabledByDefault: false,
+  },
+  {
     id: 'spaceCalls',
     label: 'Community calls',
     description:
