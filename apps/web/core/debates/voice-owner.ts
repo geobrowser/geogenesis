@@ -12,7 +12,8 @@ import {
 // One voice per person across Geo tabs: a tab holds one per-user lock while any of its voice
 // surfaces is in use, and every other tab stops sending and playing.
 
-export type VoiceSurfaceKind = 'lobby' | 'picker' | 'preview' | 'debate';
+/** `watch`: a debate watched from a lobby (GEO-3138), which hangs up that lobby's voice. */
+export type VoiceSurfaceKind = 'lobby' | 'picker' | 'preview' | 'debate' | 'watch';
 
 /** How a surface answers another tab asking for voice. */
 export type VoiceYieldPolicy = 'yield' | 'explicit-only' | 'refuse';
@@ -79,7 +80,7 @@ export function debateVoicePolicy(status: string | null, holdsRoom: boolean): Vo
   return 'refuse';
 }
 
-const SURFACE_KINDS: readonly string[] = ['lobby', 'picker', 'preview', 'debate'] satisfies VoiceSurfaceKind[];
+const SURFACE_KINDS: readonly string[] = ['lobby', 'picker', 'preview', 'debate', 'watch'] satisfies VoiceSurfaceKind[];
 
 function asSurfaceKind(label: string | undefined): VoiceSurfaceKind | null {
   return label && SURFACE_KINDS.includes(label) ? (label as VoiceSurfaceKind) : null;

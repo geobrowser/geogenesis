@@ -1,0 +1,174 @@
+import { act, cleanup, renderHook } from '@testing-library/react';
+
+import { DisconnectReason } from 'livekit-client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { GeoChatRequestError } from '../../api';
+import type { LobbyWatchHeartbeat, LobbyWatchLease } from './lobby-watch-api';
+import { useLobbyWatchSession } from './use-lobby-watch-session';
+
+const api = vi.hoisted(() => ({
+  startLobbyWatch: vi.fn(),
+  sendLobbyWatchHeartbeat: vi.fn(),
+  leaveLobbyWatch: vi.fn(),
+}));
+const voice = vi.hoisted(() => ({ ownership: 'owned' as 'owned' | 'elsewhere', takeOver: vi.fn(async () => true) }));
+
+vi.mock('./lobby-watch-api', () => api);
+vi.mock('../../hooks', () => ({
+  useGeoChatAuth: () => ({ accountKey: 'acct', getPrivyIdentityToken: async () => 'privy' }),
+}));
+vi.mock('../../use-current-geo-chat-user-id', () => ({ useCurrentGeoChatUserId: () => 'me' }));
+vi.mock('../../voice-owner', () => ({
+  useVoiceOwnership: () => ({ ownership: voice.ownership, heldBy: null, takeOver: voice.takeOver }),
+}));
+
+function lease(token = 't1'): LobbyWatchLease {
+  return {
+    watch_id: 'w1',
+    debate_id: 'd1',
+    token,
+    url: 'wss://lk',
+    room_name: 'geo-debate-d1',
+    expires_at: '2026-10-30T12:01:00Z',
+    lease_expires_at: '2026-10-30T12:01:00Z',
+    heartbeat_interval_seconds: 20,
+    watcher_count: 2,
+  };
+}
+const beat = (overrides: Partial<LobbyWatchHeartbeat>): LobbyWatchHeartbeat => ({
+  alive: true,
+  reason: null,
+  lease_expires_at: '2026-10-30T12:02:00Z',
+  watcher_count: 3,
+  ...overrides,
+});
+
+const SEAT = { kind: 'member' as const, connectionId: 'c1' };
+const GUEST_SEAT = { kind: 'guest' as const, guestSecret: 's', admission: 3 };
+
+async function flush() {
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+}
+
+describe('useLobbyWatchSession', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    voice.ownership = 'owned';
+    voice.takeOver.mockClear();
+    api.startLobbyWatch.mockReset().mockResolvedValue(lease());
+    api.sendLobbyWatchHeartbeat.mockReset().mockResolvedValue(beat({}));
+    api.leaveLobbyWatch.mockReset().mockResolvedValue(undefined);
+  });
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it('takes voice, starts on the lobby connection, heartbeats, and leaves on unmount', async () => {
+    const onGone = vi.fn();
+    const { result, unmount } = renderHook(() =>
+      useLobbyWatchSession({ lobbyId: 'l1', debateId: 'd1', seat: SEAT, onGone })
+    );
+    await flush();
+    expect(voice.takeOver).toHaveBeenCalled();
+    expect(api.startLobbyWatch).toHaveBeenCalledWith('l1', 'd1', expect.objectContaining({ connectionId: 'c1' }));
+    expect(result.current.state.status).toBe('watching');
+    expect(result.current.watcherCount).toBe(2);
+
+    await act(async () => {
+      vi.advanceTimersByTime(20_000);
+    });
+    await flush();
+    expect(api.sendLobbyWatchHeartbeat).toHaveBeenCalledTimes(1);
+    expect(result.current.watcherCount).toBe(3);
+
+    unmount();
+    expect(api.leaveLobbyWatch).toHaveBeenCalledWith('l1', 'd1', expect.anything(), true);
+    expect(onGone).not.toHaveBeenCalled();
+  });
+
+  it('hangs up with the heartbeat’s reason', async () => {
+    api.sendLobbyWatchHeartbeat.mockResolvedValue(beat({ alive: false, reason: 'debate_ended', watcher_count: null }));
+    const onGone = vi.fn();
+    renderHook(() => useLobbyWatchSession({ lobbyId: 'l1', debateId: 'd1', seat: SEAT, onGone }));
+    await flush();
+    await act(async () => {
+      vi.advanceTimersByTime(20_000);
+    });
+    await flush();
+    expect(onGone).toHaveBeenCalledWith('debate_ended');
+  });
+
+  it('starts again on a lapsed lease, without leaving in between', async () => {
+    api.sendLobbyWatchHeartbeat.mockResolvedValueOnce(beat({ alive: false, reason: 'lapsed', watcher_count: null }));
+    api.startLobbyWatch.mockResolvedValueOnce(lease('t1')).mockResolvedValueOnce(lease('t2'));
+    const { result } = renderHook(() =>
+      useLobbyWatchSession({ lobbyId: 'l1', debateId: 'd1', seat: SEAT, onGone: vi.fn() })
+    );
+    await flush();
+    await act(async () => {
+      vi.advanceTimersByTime(20_000);
+    });
+    await flush();
+    await flush();
+    expect(api.startLobbyWatch).toHaveBeenCalledTimes(2);
+    expect(api.leaveLobbyWatch).not.toHaveBeenCalled();
+    expect(result.current.state.status === 'watching' && result.current.state.lease.token).toBe('t2');
+  });
+
+  it('treats a debate that is over as ended, and other refusals as a failure to retry', async () => {
+    api.startLobbyWatch.mockRejectedValueOnce(new GeoChatRequestError('x', 'lobby_debate_not_live', 409));
+    const onGone = vi.fn();
+    renderHook(() => useLobbyWatchSession({ lobbyId: 'l1', debateId: 'd1', seat: SEAT, onGone }));
+    await flush();
+    expect(onGone).toHaveBeenCalledWith('debate_ended');
+
+    api.startLobbyWatch.mockRejectedValueOnce(new GeoChatRequestError('x', 'watch_full', 409));
+    const { result } = renderHook(() => useLobbyWatchSession({ lobbyId: 'l1', debateId: 'd2', seat: SEAT, onGone }));
+    await flush();
+    expect(result.current.state.status).toBe('failed');
+    act(() => result.current.retry());
+    await flush();
+    await flush();
+    expect(result.current.state.status).toBe('watching');
+  });
+
+  it('shows another tab’s watch as elsewhere rather than taking it back', async () => {
+    const { result } = renderHook(() =>
+      useLobbyWatchSession({ lobbyId: 'l1', debateId: 'd1', seat: SEAT, onGone: vi.fn() })
+    );
+    await flush();
+    act(() => result.current.onRoomDisconnected(DisconnectReason.DUPLICATE_IDENTITY));
+    expect(result.current.state.status).toBe('elsewhere');
+    expect(api.sendLobbyWatchHeartbeat).not.toHaveBeenCalled();
+  });
+
+  it('asks a heartbeat why the room went away, and reconnects while the lease lives', async () => {
+    const { result } = renderHook(() =>
+      useLobbyWatchSession({ lobbyId: 'l1', debateId: 'd1', seat: SEAT, onGone: vi.fn() })
+    );
+    await flush();
+    act(() => result.current.onRoomDisconnected(DisconnectReason.SERVER_SHUTDOWN));
+    await flush();
+    await flush();
+    expect(api.startLobbyWatch).toHaveBeenCalledTimes(2);
+  });
+
+  it('watches as a guest on the guest session, with no voice to take', async () => {
+    renderHook(() =>
+      useLobbyWatchSession({
+        lobbyId: 'l1',
+        debateId: 'd1',
+        seat: GUEST_SEAT,
+        onGone: vi.fn(),
+      })
+    );
+    await flush();
+    expect(voice.takeOver).not.toHaveBeenCalled();
+    expect(api.startLobbyWatch).toHaveBeenCalledWith('l1', 'd1', { kind: 'guest', guestSecret: 's', admission: 3 });
+  });
+});

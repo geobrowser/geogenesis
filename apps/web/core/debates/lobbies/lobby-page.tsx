@@ -70,6 +70,7 @@ import {
   LobbyClosedCard,
 } from './lobby-state-cards';
 import { type LobbyPageView, isMemberView, lobbyViewForGuest, lobbyViewForMember } from './lobby-view';
+import { LobbyWatchRoom, useLobbyWatchSlots } from './lobby-watch/lobby-watch-room';
 import { useMinuteNow } from './use-minute-now';
 
 export const LOBBY_COPY = {
@@ -436,7 +437,9 @@ function AdmittedLobby({
     <LobbyAnalyticsScope lobby={lobby}>
       <LobbyScheduleProvider lobby={lobby}>
         <LobbyQueuedRequestProvider lobby={lobby} joined={state.status === 'joined'}>
-          <LobbyRoom {...room} />
+          <LobbyWatchRoom {...room}>
+            <LobbyRoom {...room} />
+          </LobbyWatchRoom>
         </LobbyQueuedRequestProvider>
       </LobbyScheduleProvider>
     </LobbyAnalyticsScope>
@@ -561,6 +564,7 @@ function LobbyRoom({
   // People builds up a mark.
   const claimsMark = useClaimsTabMark(highlights, !phone || tab === 'aside', lobby.claim_lists);
   const availability = guest ? null : <HubHeaderControls analyticsSurface="lobby" />;
+  const watchSlots = useLobbyWatchSlots(lobby);
 
   return (
     <LobbyRoomShell
@@ -605,6 +609,7 @@ function LobbyRoom({
       queuedOutcome={queuedRequest.outcome}
       onDismissQueuedOutcome={queuedRequest.dismissOutcome}
       voiceExtras={LOBBY_VOICE_EXTRAS}
+      {...watchSlots}
     />
   );
 }

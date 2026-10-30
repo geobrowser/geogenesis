@@ -49,6 +49,7 @@ import { lobbyErrorMessage } from './lobby-format';
 import { useLobbyRoomNoun } from './lobby-purpose';
 import { LobbySlot } from './lobby-slots';
 import type { MemberLobbyPageView } from './lobby-view';
+import { useLobbyVoicePaused } from './lobby-watch/lobby-watch-context';
 import { registerLobbyCapture, reportLobbyCamera, reportLobbyMic } from './step-out';
 
 type OwnershipState = 'pending' | 'owned' | 'elsewhere';
@@ -170,6 +171,8 @@ export function LobbyVoice({
   );
   const lobbyId = lobby.lobby_id;
   const canPublish = rolePublishes(lobby);
+  // Watching a debate from here hangs up the lobby room; stopping mints a fresh token (GEO-3138).
+  const paused = useLobbyVoicePaused();
 
   // One voice per person across all Geo tabs: another tab's lobby, picker or debate takes turns
   // with this one. Yielding disconnects first, so this tab neither sends nor plays.
@@ -197,7 +200,7 @@ export function LobbyVoice({
     queryKey: voiceTokenKey(accountKey, lobbyId, canPublish),
     queryFn: () =>
       getDebateLobbyVoiceToken(lobbyId, { connection_id: connectionId }, getPrivyIdentityToken, accountKey),
-    enabled: authenticated && ownership === 'owned' && joined,
+    enabled: authenticated && ownership === 'owned' && joined && !paused,
     staleTime: Infinity,
     gcTime: 0,
     retry: false,
@@ -305,6 +308,11 @@ export function LobbyVoice({
 
   // Not connected unless the room below says so.
   React.useEffect(() => () => onConnectedChange(false), [onConnectedChange]);
+  React.useEffect(() => {
+    if (!paused) return;
+    onConnectedChange(false);
+    void queryClient.resetQueries({ queryKey: voiceTokenKey(accountKey, lobbyId, canPublish) });
+  }, [accountKey, canPublish, lobbyId, onConnectedChange, paused, queryClient]);
 
   const notice = ((): VoiceNotice | null => {
     if (!currentUserId || ownership === 'pending') return { message: 'Connecting voice…' };
@@ -329,6 +337,14 @@ export function LobbyVoice({
     if (unavailable) onUnavailable?.();
   }, [onUnavailable, unavailable]);
 
+  if (paused) {
+    return (
+      <>
+        <VoiceBar notice={{ message: LOBBY_VOICE_PAUSED }} />
+        {children}
+      </>
+    );
+  }
   if (notice || !data || !devices.ready) {
     return (
       <>
@@ -717,6 +733,8 @@ function useParticipantVoiceStates(connected: boolean, watchScreens = false) {
 /** Holds the roster's voice state; a member room inside overrides it with its own. */
 export const LobbyVoiceStatesProvider = LobbyVoiceContext.Provider;
 export { NO_VOICE as NO_LOBBY_VOICE };
+
+export const LOBBY_VOICE_PAUSED = 'Lobby voice is off while you watch a debate.';
 
 export const LOBBY_GUEST_VOICE_COPY = {
   listenOnly: 'Listening only. Your mic is off until you have an account.',

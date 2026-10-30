@@ -83,6 +83,7 @@ import {
   useSaveOpenRoundPick,
 } from '~/core/debates/hooks';
 import { useCarriedLobbyChoice, useDebateReturnNavigation } from '~/core/debates/lobbies/lobby-return';
+import { DebateWatcherCount } from '~/core/debates/lobbies/lobby-watch/debate-watcher-count';
 import {
   type LocalAudioGateInput,
   MIC_OVERRUN_MAX_MS,
@@ -3948,6 +3949,11 @@ function DebateRecordingModal({
                 requiredRounds={openRoundsRequiredRebuttalRounds(debate.open_rounds)}
               />
             )}
+            {/* GEO-3138. Takes Leave's place at the end of the row, so Leave sits beside it. */}
+            <DebateWatcherCount
+              debateId={debate.id}
+              className="ml-auto shrink-0 text-footnote text-grey-04 [&+*]:ml-0!"
+            />
             <DebateLeaveButton
               appearance={openRoundsStyle ? 'text' : 'default'}
               returnsToLobby={returnsToLobby}

@@ -36,6 +36,7 @@ import {
   NO_LOBBY_VOICE,
   useLobbyVoiceStates,
 } from './lobby-voice';
+import { useLobbyVoicePaused } from './lobby-watch/lobby-watch-context';
 
 const HANDOFF_NOTICE_MS = 8_000;
 const NO_MODERATION = { last_moderation: null };
@@ -49,7 +50,7 @@ export const LOBBY_ROOM_COPY = {
 
 type LobbyGuestSession = ReturnType<typeof useLobbyGuestSession>;
 
-export type LobbyPhoneTab = 'people' | 'aside';
+export type LobbyPhoneTab = 'people' | 'aside' | 'chat';
 
 /**
  * The second column beside the people (the lobby's claims): on a desktop a scrolling column, on a
@@ -88,6 +89,8 @@ export function LobbyRoomShell({
   queuedOutcome,
   onDismissQueuedOutcome,
   voiceExtras,
+  chat,
+  abovePeople,
 }: {
   lobby: LobbyPageView;
   state: LobbyPresenceState;
@@ -113,6 +116,10 @@ export function LobbyRoomShell({
   onDismissQueuedOutcome?: () => void;
   /** Passed to the member voice room: what a call adds to it. */
   voiceExtras?: Pick<React.ComponentProps<typeof LobbyVoice>, 'screenShare' | 'preJoin'>;
+  /** The room's text chat (GEO-3138): a phone tab, and beside the aside on a desktop. */
+  chat?: React.ReactNode;
+  /** Above the people, under the join status: the debate being watched (GEO-3138). */
+  abovePeople?: React.ReactNode;
 }) {
   const guest = useIsLobbyGuest();
   const call = useIsCallRoom();
@@ -130,6 +137,16 @@ export function LobbyRoomShell({
     guestSession.state.status === 'listening' || guestSession.state.status === 'handingOver'
       ? guestSession.state.session.voice
       : null;
+  // Watching a debate hangs up the guest room too; stopping restarts the session for a fresh token.
+  const voicePaused = useLobbyVoicePaused();
+  const [wasPaused, setWasPaused] = React.useState(false);
+  if (voicePaused && !wasPaused) setWasPaused(true);
+  const { reconnect: reconnectGuestVoice } = guestSession;
+  React.useEffect(() => {
+    if (voicePaused || !wasPaused) return;
+    setWasPaused(false);
+    if (guest) reconnectGuestVoice();
+  }, [guest, reconnectGuestVoice, voicePaused, wasPaused]);
   // An ended guest session in a lobby that is still open means guests were turned off here. Read
   // after a fresh guest view, so a lobby that ended shows its closed notice instead.
   const { dataUpdatedAt: guestViewAt, refetch: refetchGuestView } = useDebateLobbyGuestView(lobby.lobby_id, {
@@ -171,7 +188,11 @@ export function LobbyRoomShell({
   const inVoice = state.status === 'joined' || state.status === 'joining';
   const inside = state.status === 'joined' || guest;
   const showAside = aside !== undefined && inside;
-  const tabbed = phone && showAside;
+  const showChat = chat !== undefined && inside;
+  const tabOrder: LobbyPhoneTab[] = ['people'];
+  if (showAside) tabOrder.push('aside');
+  if (showChat) tabOrder.push('chat');
+  const tabbed = phone && tabOrder.length > 1;
   const tabIds = useTabIds();
   // From the speaker strip on the aside (GEO-3399). The strip's button is about to be hidden with
   // the aside, so focus goes to the People tab rather than being dropped on the page.
@@ -180,8 +201,10 @@ export function LobbyRoomShell({
     onTab('people');
     document.getElementById(peopleTabId)?.focus();
   }, [onTab, peopleTabId]);
-  const onPeopleTab = !phone || !showAside || tab === 'people';
-  const onAsideTab = !phone || tab === 'aside';
+  const onPeopleTab = !tabbed || tab === 'people' || !tabOrder.includes(tab);
+  // On a desktop the column shows the aside or the chat; the aside unless the chat is picked.
+  const onChatTab = showChat && tab === 'chat';
+  const onAsideTab = phone ? tab === 'aside' : !onChatTab;
   const alone = inside && isAlone(lobby, guest ? null : currentUserId, guest, guestVoice !== null);
 
   // The empty-room block stands in for an empty roster's own line.
@@ -216,11 +239,50 @@ export function LobbyRoomShell({
   // On a desktop the people and the aside sit side by side, so each column scrolls on its own
   // under a fixed header and bar; scrolling the page would carry the speakers off with the claims.
   // A phone shows one tab at a time and keeps scrolling the page.
-  const columns = showAside && !phone;
+  const columns = (showAside || showChat) && !phone;
   const columnScroll = columns && 'overflow-y-auto overscroll-contain';
   // The columns fill the viewport and scroll themselves; the page around them must not, or a scroll
   // outside them moves it onto blank space.
   useScrollLock(columns);
+  // Beside the chat, the column's tabs name the aside, and the column draws the border.
+  const sharedColumn = columns && showChat;
+  const asidePanel = showAside ? (
+    <motion.aside
+      // Framer measures its layout animations (the tab underline, Explore's list) through it.
+      layoutScroll
+      {...(tabbed || sharedColumn
+        ? { role: 'tabpanel', id: tabIds.aside.panel, 'aria-labelledby': tabIds.aside.tab }
+        : { 'aria-label': aside.label })}
+      hidden={!onAsideTab}
+      // Its lists page and read cards against this box, only while it scrolls: a box that does
+      // not would hold every row in range at once. The provider rebuilds their observers when
+      // the breakpoint flips it, as the claims stay mounted across that.
+      data-debates-hub-scroll={columns ? '' : undefined}
+      className={cx(
+        'flex min-w-0 flex-col gap-3 px-4 py-5 md:py-3',
+        sharedColumn ? 'min-h-0 flex-1' : 'border-l border-grey-02 md:border-l-0',
+        columnScroll
+      )}
+    >
+      {/* The roster's speaker thumbnails (GEO-3399), drawn here so they stay in view on the aside. */}
+      {tabbed ? <div ref={slots.shareNoticeRef} className="empty:hidden" /> : null}
+      {tabbed ? <div ref={slots.speakerStripRef} className="empty:hidden" /> : null}
+      <HubScrollSelectorProvider value={columns ? HUB_SCROLL_SELECTOR : undefined}>
+        {aside.content}
+      </HubScrollSelectorProvider>
+    </motion.aside>
+  ) : null;
+  const chatPanel = showChat ? (
+    <section
+      {...(tabbed || (sharedColumn && showAside)
+        ? { role: 'tabpanel', id: tabIds.chat.panel, 'aria-labelledby': tabIds.chat.tab }
+        : { 'aria-label': 'Chat' })}
+      hidden={phone ? tab !== 'chat' : showAside && !onChatTab}
+      className={cx('flex min-w-0 flex-col', columns ? 'min-h-0 flex-1' : 'h-[calc(100dvh-12rem)] min-h-80 px-4 py-3')}
+    >
+      {chat}
+    </section>
+  ) : null;
 
   return (
     <LobbySlotsProvider value={slots.targets}>
@@ -236,8 +298,9 @@ export function LobbyRoomShell({
             ids={tabIds}
             tab={tab}
             onTab={onTab}
-            asideLabel={aside.tab}
-            asideMark={aside.mark}
+            order={tabOrder}
+            asideLabel={aside?.tab ?? ''}
+            asideMark={aside?.mark ?? false}
             label={call ? 'Call' : 'Lobby'}
           />
         ) : null}
@@ -257,9 +320,10 @@ export function LobbyRoomShell({
             className={cx('flex min-w-0 flex-col gap-5 px-8 py-5 md:gap-3.5 md:px-4 md:py-3.5', columnScroll)}
           >
             <LobbyRoomStatus state={state} onRetry={onRetry} />
+            {abovePeople}
             {alone ? <LobbyEmptyRoom lobby={lobby} signedIn={!guest} /> : null}
             <LobbyVoiceStatesProvider value={guestVoiceStates}>
-              {guestVoice ? (
+              {guestVoice && !voicePaused ? (
                 <LobbyGuestVoice
                   key={guestVoice.token}
                   token={guestVoice}
@@ -291,31 +355,27 @@ export function LobbyRoomShell({
             </LobbyVoiceStatesProvider>
           </section>
 
-          {showAside ? (
-            <motion.aside
-              // Framer measures its layout animations (the tab underline, Explore's list) through it.
-              layoutScroll
-              {...(tabbed
-                ? { role: 'tabpanel', id: tabIds.aside.panel, 'aria-labelledby': tabIds.aside.tab }
-                : { 'aria-label': aside.label })}
-              hidden={!onAsideTab}
-              // Its lists page and read cards against this box, only while it scrolls: a box that does
-              // not would hold every row in range at once. The provider rebuilds their observers when
-              // the breakpoint flips it, as the claims stay mounted across that.
-              data-debates-hub-scroll={columns ? '' : undefined}
-              className={cx(
-                'flex min-w-0 flex-col gap-3 border-l border-grey-02 px-4 py-5 md:border-l-0 md:py-3',
-                columnScroll
-              )}
-            >
-              {/* The roster's speaker thumbnails (GEO-3399), drawn here so they stay in view on the aside. */}
-              {tabbed ? <div ref={slots.shareNoticeRef} className="empty:hidden" /> : null}
-              {tabbed ? <div ref={slots.speakerStripRef} className="empty:hidden" /> : null}
-              <HubScrollSelectorProvider value={columns ? HUB_SCROLL_SELECTOR : undefined}>
-                {aside.content}
-              </HubScrollSelectorProvider>
-            </motion.aside>
-          ) : null}
+          {columns && showChat ? (
+            // The aside and the chat share the second column, one at a time.
+            <div className="flex min-h-0 min-w-0 flex-col border-l border-grey-02">
+              {showAside ? (
+                <LobbyColumnTabs
+                  ids={tabIds}
+                  chatSelected={onChatTab}
+                  asideLabel={aside.tab}
+                  onTab={onTab}
+                  label={call ? 'Call' : 'Lobby'}
+                />
+              ) : null}
+              {asidePanel}
+              {chatPanel}
+            </div>
+          ) : (
+            <>
+              {asidePanel}
+              {chatPanel}
+            </>
+          )}
         </div>
 
         <LobbyControlBar
@@ -361,10 +421,30 @@ function useTabIds(): TabIds {
   return {
     people: { tab: `${base}-people-tab`, panel: `${base}-people-panel` },
     aside: { tab: `${base}-claims-tab`, panel: `${base}-claims-panel` },
+    chat: { tab: `${base}-chat-tab`, panel: `${base}-chat-panel` },
   };
 }
 
-const PHONE_TAB_ORDER: LobbyPhoneTab[] = ['people', 'aside'];
+const TAB_CLASS =
+  'inline-flex flex-1 items-center justify-center gap-1.5 pb-2 text-[17px] leading-[22px] font-semibold';
+const tabStateClass = (selected: boolean) =>
+  selected ? 'text-text shadow-[inset_0_-1px_0_var(--color-text)]' : 'text-grey-04';
+
+/** The keyboard's next tab in `order`, or `null` for any other key. */
+function tabForKey(key: string, order: LobbyPhoneTab[], current: LobbyPhoneTab): LobbyPhoneTab | null {
+  const index = Math.max(0, order.indexOf(current));
+  const target =
+    key === 'ArrowRight'
+      ? index + 1
+      : key === 'ArrowLeft'
+        ? index - 1
+        : key === 'Home'
+          ? 0
+          : key === 'End'
+            ? order.length - 1
+            : null;
+  return target === null ? null : order[(target + order.length) % order.length]!;
+}
 
 /**
  * Phone: People and the aside (Claims in a lobby), with a dot for something there not seen yet.
@@ -374,6 +454,7 @@ function LobbyPhoneTabs({
   ids,
   tab,
   onTab,
+  order,
   asideLabel,
   asideMark,
   label,
@@ -381,36 +462,23 @@ function LobbyPhoneTabs({
   ids: TabIds;
   tab: LobbyPhoneTab;
   onTab: (tab: LobbyPhoneTab) => void;
+  order: LobbyPhoneTab[];
   asideLabel: string;
   asideMark: boolean;
   label: string;
 }) {
-  const labels: Record<LobbyPhoneTab, string> = { people: 'People', aside: asideLabel };
-  const select = (index: number) => {
-    const next = PHONE_TAB_ORDER[(index + PHONE_TAB_ORDER.length) % PHONE_TAB_ORDER.length]!;
+  const labels: Record<LobbyPhoneTab, string> = { people: 'People', aside: asideLabel, chat: 'Chat' };
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    const next = tabForKey(event.key, order, tab);
+    if (next === null) return;
+    event.preventDefault();
     onTab(next);
     document.getElementById(ids[next].tab)?.focus();
-  };
-  const onKeyDown = (event: React.KeyboardEvent) => {
-    const current = PHONE_TAB_ORDER.indexOf(tab);
-    const target =
-      event.key === 'ArrowRight'
-        ? current + 1
-        : event.key === 'ArrowLeft'
-          ? current - 1
-          : event.key === 'Home'
-            ? 0
-            : event.key === 'End'
-              ? PHONE_TAB_ORDER.length - 1
-              : null;
-    if (target === null) return;
-    event.preventDefault();
-    select(target);
   };
 
   return (
     <div role="tablist" aria-label={label} onKeyDown={onKeyDown} className="mx-4 mt-2 flex border-b border-grey-02">
-      {PHONE_TAB_ORDER.map(id => (
+      {order.map(id => (
         <button
           key={id}
           id={ids[id].tab}
@@ -421,15 +489,58 @@ function LobbyPhoneTabs({
           tabIndex={tab === id ? 0 : -1}
           {...hubAnalyticsAttributes(`Lobby ${labels[id]} tab`, 'navigate_lobby_claims')}
           onClick={() => onTab(id)}
-          className={cx(
-            'inline-flex flex-1 items-center justify-center gap-1.5 pb-2 text-[17px] leading-[22px] font-semibold',
-            tab === id ? 'text-text shadow-[inset_0_-1px_0_var(--color-text)]' : 'text-grey-04'
-          )}
+          className={cx(TAB_CLASS, tabStateClass(tab === id))}
         >
           {labels[id]}
           {id === 'aside' && asideMark ? (
             <span className="size-1.5 rounded-full bg-ctaPrimary" aria-label="New" role="img" />
           ) : null}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Desktop: the aside (Claims) and the chat, one at a time in the second column (GEO-3138). */
+function LobbyColumnTabs({
+  ids,
+  chatSelected,
+  asideLabel,
+  onTab,
+  label,
+}: {
+  ids: TabIds;
+  chatSelected: boolean;
+  asideLabel: string;
+  onTab: (tab: LobbyPhoneTab) => void;
+  label: string;
+}) {
+  const order: LobbyPhoneTab[] = ['aside', 'chat'];
+  const labels: Record<'aside' | 'chat', string> = { aside: asideLabel, chat: 'Chat' };
+  const current: LobbyPhoneTab = chatSelected ? 'chat' : 'aside';
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    const next = tabForKey(event.key, order, current);
+    if (next === null) return;
+    event.preventDefault();
+    onTab(next);
+    document.getElementById(ids[next].tab)?.focus();
+  };
+  return (
+    <div role="tablist" aria-label={label} onKeyDown={onKeyDown} className="mx-4 mt-3 flex border-b border-grey-02">
+      {(['aside', 'chat'] as const).map(id => (
+        <button
+          key={id}
+          id={ids[id].tab}
+          type="button"
+          role="tab"
+          aria-selected={current === id}
+          aria-controls={ids[id].panel}
+          tabIndex={current === id ? 0 : -1}
+          {...hubAnalyticsAttributes(`Lobby ${labels[id]} column tab`, 'navigate_lobby_claims')}
+          onClick={() => onTab(id)}
+          className={cx(TAB_CLASS, tabStateClass(current === id))}
+        >
+          {labels[id]}
         </button>
       ))}
     </div>

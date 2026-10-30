@@ -17,6 +17,7 @@ import { LobbyDebateSubject } from './lobby-debate-subject';
 import { pairRoundLabel, pairSubject, personName } from './lobby-format';
 import { LobbyPersonMenu, personMenuAnalyticsAttributes } from './lobby-person-menu';
 import type { LobbyPageView } from './lobby-view';
+import { WatchPairButton } from './lobby-watch/watch-pair-button';
 
 /** A card per debate a lobby member is in (GEO-3131). Nothing when nobody is debating. */
 export function LobbyDebatePairs({
@@ -74,6 +75,7 @@ export function LobbyDebatePairs({
               </Text>
             </div>
             {pair.progress?.recording ? <RecordingPill /> : null}
+            <WatchPairButton pair={pair} viewerId={viewerId} />
           </li>
         ))}
       </ul>
