@@ -24,7 +24,16 @@ export type LobbyWatchLease = {
 
 /** Checked by geo-chat in this order. Only `lapsed` should start again. */
 export type LobbyWatchGoneReason =
-  'disabled' | 'lobby_ended' | 'banned' | 'removed' | 'debate_ended' | 'left_lobby' | 'moved' | 'lapsed';
+  | 'disabled'
+  | 'lobby_ended'
+  | 'banned'
+  | 'removed'
+  | 'debate_ended'
+  | 'left_lobby'
+  | 'moved'
+  /** Another of this person's connections holds the watch; members only. */
+  | 'elsewhere'
+  | 'lapsed';
 
 export type LobbyWatchHeartbeat = {
   alive: boolean;

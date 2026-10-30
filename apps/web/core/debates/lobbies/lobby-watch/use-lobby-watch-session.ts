@@ -83,8 +83,6 @@ export function useLobbyWatchSession({
   const member = seat.kind === 'member';
   // Whether a lease may be live, so there is something to leave.
   const startedRef = React.useRef(false);
-  // Lapses in a row with no live heartbeat between: a second means another tab or device holds it.
-  const lapsesRef = React.useRef(0);
   // Set once this session has ended or unmounted; nothing after that may start, renew or end it.
   const goneRef = React.useRef(false);
   const [gone, setGone] = React.useState(false);
@@ -155,17 +153,11 @@ export function useLobbyWatchSession({
 
   const restart = React.useCallback(() => setAttempt(value => value + 1), []);
 
-  // Only `lapsed` starts again, once in a row; every other reason hangs up.
+  // Only `lapsed` (no live lease) starts again; `elsewhere` leaves the lease to the connection holding it.
   const answerHeartbeat = React.useEffectEvent((alive: boolean, reason: Parameters<typeof watchEndFor>[0] | null) => {
-    if (goneRef.current || yielded) return;
-    if (alive) {
-      lapsesRef.current = 0;
-      return;
-    }
-    if (reason === 'lapsed' || reason === null) {
-      lapsesRef.current += 1;
-      return lapsesRef.current > 1 ? endForElsewhere() : restart();
-    }
+    if (goneRef.current || yielded || alive) return;
+    if (reason === 'lapsed' || reason === null) return restart();
+    if (reason === 'elsewhere') return endForElsewhere();
     end(watchEndFor(reason));
   });
 

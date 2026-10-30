@@ -136,41 +136,33 @@ describe('useLobbyWatchSession', () => {
     expect(result.current.state.status === 'watching' && result.current.state.lease.token).toBe('t2');
   });
 
-  it('gives the lease up on a second lapse in a row, so two tabs or devices can’t trade it forever', async () => {
-    const lapsed = beat({ alive: false, reason: 'lapsed', watcher_count: null });
-    api.sendLobbyWatchHeartbeat.mockResolvedValue(lapsed);
+  it('hangs up on elsewhere without restarting or leaving, so two connections can’t trade the lease', async () => {
+    api.sendLobbyWatchHeartbeat.mockResolvedValue(beat({ alive: false, reason: 'elsewhere', watcher_count: null }));
     const onGone = vi.fn();
     const { unmount } = renderHook(() => useLobbyWatchSession({ lobbyId: 'l1', debateId: 'd1', seat: SEAT, onGone }));
     await flush();
     await beatOnce();
-    expect(api.startLobbyWatch).toHaveBeenCalledTimes(2);
-    await beatOnce();
-    expect(onGone).toHaveBeenCalledWith('elsewhere', undefined);
+    expect(onGone).toHaveBeenCalledExactlyOnceWith('elsewhere', undefined);
     await beatOnce();
     await beatOnce();
-    expect(api.sendLobbyWatchHeartbeat).toHaveBeenCalledTimes(2);
-    expect(api.startLobbyWatch).toHaveBeenCalledTimes(2);
-    expect(onGone).toHaveBeenCalledTimes(1);
+    expect(api.sendLobbyWatchHeartbeat).toHaveBeenCalledTimes(1);
+    expect(api.startLobbyWatch).toHaveBeenCalledTimes(1);
     expect(voice.takeOver).toHaveBeenCalledTimes(1);
-    // The lease is the other holder's now.
+    // The lease is the other connection's.
     unmount();
     expect(api.leaveLobbyWatch).not.toHaveBeenCalled();
   });
 
-  it('restarts again after a live heartbeat between lapses', async () => {
+  it('starts again on every lapse, which only means there is no live lease', async () => {
     const lapsed = beat({ alive: false, reason: 'lapsed', watcher_count: null });
-    api.sendLobbyWatchHeartbeat
-      .mockResolvedValueOnce(lapsed)
-      .mockResolvedValueOnce(beat({}))
-      .mockResolvedValueOnce(lapsed);
-    const { result } = renderHook(() =>
-      useLobbyWatchSession({ lobbyId: 'l1', debateId: 'd1', seat: SEAT, onGone: vi.fn() })
-    );
+    api.sendLobbyWatchHeartbeat.mockResolvedValueOnce(lapsed).mockResolvedValueOnce(lapsed);
+    const onGone = vi.fn();
+    const { result } = renderHook(() => useLobbyWatchSession({ lobbyId: 'l1', debateId: 'd1', seat: SEAT, onGone }));
     await flush();
     await beatOnce();
     await beatOnce();
-    await beatOnce();
     expect(api.startLobbyWatch).toHaveBeenCalledTimes(3);
+    expect(onGone).not.toHaveBeenCalled();
     expect(result.current.state.status).toBe('watching');
   });
 

@@ -27,6 +27,7 @@ export function watchEndFor(reason: LobbyWatchGoneReason): LobbyWatchEnd | null 
     case 'removed':
     case 'banned':
     case 'lobby_ended':
+    case 'elsewhere':
       return reason;
     // The page's own doing (another watch, leaving the lobby); `lapsed` restarts instead.
     case 'moved':
