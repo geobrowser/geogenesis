@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { dashlessId } from '../../api';
 import { useDebateGatewayScope } from '../../debate-gateway';
-import { debateQueryKeys } from '../../hooks';
+import { debateQueryKeys, useGeoChatAuth } from '../../hooks';
 import { getLobbyLiveDebate } from './lobby-watch-api';
 
 const GUEST_POLL_MS = 5_000;
@@ -28,10 +28,12 @@ export function useLobbyLiveDebate({
   watching: boolean;
   guest: boolean;
 }) {
+  const { accountKey, getPrivyIdentityToken } = useGeoChatAuth();
+  const auth = guest ? null : { getPrivyIdentityToken, accountKey };
   useDebateGatewayScope({ scope: 'debate', debate_id: debateId }, watching && !guest);
   return useQuery({
     queryKey: lobbyLiveDebateKey(lobbyId, debateId),
-    queryFn: ({ signal }) => getLobbyLiveDebate(lobbyId, debateId, signal),
+    queryFn: ({ signal }) => getLobbyLiveDebate(lobbyId, debateId, { auth, signal }),
     enabled: watching,
     refetchInterval: guest ? GUEST_POLL_MS : false,
     refetchIntervalInBackground: false,

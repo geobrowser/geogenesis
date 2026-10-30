@@ -1,4 +1,10 @@
-import { type Debate, type DebateLobbyPerson, type GetPrivyIdentityToken, geoChatRequest } from '../../api';
+import {
+  type Debate,
+  type DebateLobbyChatViewer,
+  type DebateLobbyPerson,
+  type GetPrivyIdentityToken,
+  geoChatRequest,
+} from '../../api';
 
 /* Watching a lobby's debate, and lobby and debate chat (GEO-3138). Every id here is dashless. */
 
@@ -78,11 +84,18 @@ export async function leaveLobbyWatch(
   });
 }
 
-/** Every watcher's read of the debate, without auth; `404 lobby_debate_not_found` / `409 lobby_debate_not_live` once over. */
-export async function getLobbyLiveDebate(lobbyId: string, debateId: string, signal?: AbortSignal) {
+/**
+ * Every watcher's read of the debate. Signed out it is shared and cached; signed in it is fresh and
+ * limited per person. `404 lobby_debate_not_found` / `409 lobby_debate_not_live` once over.
+ */
+export async function getLobbyLiveDebate(
+  lobbyId: string,
+  debateId: string,
+  { auth, signal }: { auth: LobbyChatAuth | null; signal?: AbortSignal }
+) {
   return geoChatRequest<{ debate: Debate; watcher_count: number }>(
     `/debate-lobbies/${lobbyId}/debates/${debateId}/live`,
-    { signal }
+    { auth: auth ? 'optional' : false, ...auth, signal }
   );
 }
 
@@ -102,12 +115,7 @@ export type LobbyChatMessage = {
   deleted_by_host: boolean;
 };
 
-export type LobbyChatViewer = {
-  can_post: boolean;
-  /** A post error code, e.g. `authentication_required`. */
-  cannot_post_reason: string | null;
-  can_delete_any: boolean;
-};
+export type LobbyChatViewer = DebateLobbyChatViewer;
 
 export type LobbyChatPage = {
   /** Newest first. */

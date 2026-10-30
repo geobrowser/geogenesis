@@ -12,6 +12,10 @@ import { WatchTurnClock } from './watch-turn-clock';
 const mocks = vi.hoisted(() => ({ live: vi.fn(), scope: vi.fn() }));
 vi.mock('./lobby-watch-api', () => ({ getLobbyLiveDebate: mocks.live }));
 vi.mock('../../debate-gateway', () => ({ useDebateGatewayScope: mocks.scope }));
+vi.mock('../../hooks', () => ({
+  debateQueryKeys: { debate: (id: string) => ['debates', 'detail', id.replaceAll('-', '').toLowerCase()] },
+  useGeoChatAuth: () => ({ accountKey: 'acct', getPrivyIdentityToken: async () => 'privy' }),
+}));
 vi.mock('../../matchmaking/use-request-countdown', async importOriginal => ({
   ...(await importOriginal<object>()),
   useServerNow: () => Date.parse('2026-10-30T12:00:00Z'),
@@ -44,6 +48,12 @@ describe('useLobbyLiveDebate', () => {
 
     rerender({ watching: true, guest: false });
     await waitFor(() => expect(result.current.data).toEqual({ id: 'd1' }));
+    // Signed in: fresh and per person, so it carries the account.
+    expect(mocks.live).toHaveBeenCalledWith(
+      'l1',
+      'd1',
+      expect.objectContaining({ auth: expect.objectContaining({ accountKey: 'acct' }) })
+    );
     expect(mocks.scope).toHaveBeenLastCalledWith({ scope: 'debate', debate_id: 'd1' }, true);
 
     rerender({ watching: true, guest: true });
