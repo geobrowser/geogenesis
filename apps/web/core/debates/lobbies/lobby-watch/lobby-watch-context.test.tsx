@@ -27,12 +27,16 @@ const watchable = (count = 0): DebateLobbyPair => ({
 });
 const MEMBER_SEAT: LobbyWatchSeat = { kind: 'member', connectionId: 'c1' };
 
+const stopRef: { current: ReturnType<typeof useLobbyWatch>['stop'] | null } = { current: null };
+
 function Probe() {
-  const { watchingDebateId, ended } = useLobbyWatch();
+  const { watchingDebateId, ended, stop } = useLobbyWatch();
+  stopRef.current = stop;
   const paused = useLobbyVoicePaused();
   return (
     <p data-testid="probe">
-      {watchingDebateId ?? 'none'}|{ended ?? 'none'}|{paused ? 'paused' : 'live'}
+      {watchingDebateId ?? 'none'}|{ended?.reason ?? 'none'}|{paused ? 'paused' : 'live'}
+      <span data-testid="ended-message">{ended?.message}</span>
     </p>
   );
 }
@@ -96,6 +100,27 @@ describe('lobby watching', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Watch' }));
     act(() => rerender(<Room pairs={[watchable()]} seat={null} />));
     expect(screen.getByTestId('probe')).toHaveTextContent('none|none|live');
+  });
+
+  it('ignores a stop from a debate that is no longer the one watched', () => {
+    render(
+      <Room pairs={[watchable(), { ...watchable(), watch: { debate_id: 'D-2', room_name: 'r2', watcher_count: 0 } }]} />
+    );
+    fireEvent.click(screen.getAllByRole('button', { name: 'Watch' })[1]!);
+    expect(screen.getByTestId('probe')).toHaveTextContent('d2|none|paused');
+    act(() => stopRef.current!('debate_ended', { debateId: 'D-1' }));
+    expect(screen.getByTestId('probe')).toHaveTextContent('d2|none|paused');
+  });
+
+  it('gives lobby voice back when a watch fails or moves elsewhere, with a notice', () => {
+    render(<Room pairs={[watchable()]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Watch' }));
+    act(() => stopRef.current!('failed', { debateId: 'D-1', message: 'Full.' }));
+    expect(screen.getByTestId('probe')).toHaveTextContent('none|failed|live');
+    expect(screen.getByTestId('ended-message')).toHaveTextContent('Full.');
+    fireEvent.click(screen.getByRole('button', { name: 'Watch' }));
+    act(() => stopRef.current!('elsewhere', { debateId: 'D-1' }));
+    expect(screen.getByTestId('probe')).toHaveTextContent('none|elsewhere|live');
   });
 
   it('reads heartbeat reasons as notices, or hangs up quietly', () => {

@@ -6,7 +6,18 @@ import { type DebateLobbyPair, dashlessId } from '../../api';
 import type { LobbyWatchGoneReason } from './lobby-watch-api';
 
 /** Why watching stopped by itself, as the lobby tells the watcher. */
-export type LobbyWatchEnd = 'debate_ended' | 'unavailable' | 'disabled' | 'removed' | 'banned' | 'lobby_ended';
+export type LobbyWatchEnd =
+  | 'debate_ended'
+  | 'unavailable'
+  | 'disabled'
+  | 'removed'
+  | 'banned'
+  | 'lobby_ended'
+  /** Another tab or device took this person's watch or voice. */
+  | 'elsewhere'
+  | 'failed';
+
+export type LobbyWatchEnded = { reason: LobbyWatchEnd; message: string | null };
 
 /** A heartbeat's reason as the notice reads it; `null` hangs up quietly. */
 export function watchEndFor(reason: LobbyWatchGoneReason): LobbyWatchEnd | null {
@@ -38,9 +49,10 @@ export type LobbyWatch = {
   /** The debate being watched, dashless. */
   watchingDebateId: string | null;
   watch: (pair: DebateLobbyPair) => void;
-  stop: (reason?: LobbyWatchEnd | null) => void;
+  /** With `debateId`, stops only while that debate is still the one watched. */
+  stop: (reason?: LobbyWatchEnd | null, options?: { debateId?: string; message?: string }) => void;
   /** Set when watching stopped by itself, until dismissed or the next watch. */
-  ended: LobbyWatchEnd | null;
+  ended: LobbyWatchEnded | null;
   dismissEnded: () => void;
 };
 
@@ -94,25 +106,35 @@ export function LobbyWatchProvider({
   pairs: DebateLobbyPair[];
   children: React.ReactNode;
 }) {
-  const [watchingDebateId, setWatchingDebateId] = React.useState<string | null>(null);
-  const [ended, setEnded] = React.useState<LobbyWatchEnd | null>(null);
+  const [{ watchingDebateId, ended }, setWatchState] = React.useState<{
+    watchingDebateId: string | null;
+    ended: LobbyWatchEnded | null;
+  }>({ watchingDebateId: null, ended: null });
 
   const watch = React.useCallback((pair: DebateLobbyPair) => {
     const debateId = pairWatchDebateId(pair);
-    if (!debateId) return;
-    setEnded(null);
-    setWatchingDebateId(debateId);
+    if (debateId) setWatchState({ watchingDebateId: debateId, ended: null });
   }, []);
-  const stop = React.useCallback((reason?: LobbyWatchEnd | null) => {
-    setWatchingDebateId(null);
-    setEnded(reason ?? null);
-  }, []);
-  const dismissEnded = React.useCallback(() => setEnded(null), []);
+  const stop = React.useCallback(
+    (reason?: LobbyWatchEnd | null, options?: { debateId?: string; message?: string }) =>
+      setWatchState(current =>
+        options?.debateId && current.watchingDebateId !== dashlessId(options.debateId)
+          ? current
+          : { watchingDebateId: null, ended: reason ? { reason, message: options?.message ?? null } : null }
+      ),
+    []
+  );
+  const dismissEnded = React.useCallback(
+    () => setWatchState(current => (current.ended ? { ...current, ended: null } : current)),
+    []
+  );
 
   const live = findWatchedPair(pairs, watchingDebateId) !== undefined;
   if (watchingDebateId !== null && (!enabled || seat === null || !live)) {
-    setWatchingDebateId(null);
-    setEnded(enabled && seat !== null ? 'debate_ended' : null);
+    setWatchState({
+      watchingDebateId: null,
+      ended: enabled && seat !== null ? { reason: 'debate_ended', message: null } : null,
+    });
   }
 
   const value = React.useMemo<LobbyWatch>(

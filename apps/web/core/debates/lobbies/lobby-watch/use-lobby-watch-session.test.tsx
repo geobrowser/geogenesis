@@ -116,7 +116,7 @@ describe('useLobbyWatchSession', () => {
       vi.advanceTimersByTime(20_000);
     });
     await flush();
-    expect(onGone).toHaveBeenCalledWith('debate_ended');
+    expect(onGone).toHaveBeenCalledWith('debate_ended', undefined);
   });
 
   it('starts again on a lapsed lease, without leaving in between', async () => {
@@ -139,17 +139,18 @@ describe('useLobbyWatchSession', () => {
   it('gives the lease up on a second lapse in a row, so two tabs or devices can’t trade it forever', async () => {
     const lapsed = beat({ alive: false, reason: 'lapsed', watcher_count: null });
     api.sendLobbyWatchHeartbeat.mockResolvedValue(lapsed);
-    const { result, unmount } = renderHook(() =>
-      useLobbyWatchSession({ lobbyId: 'l1', debateId: 'd1', seat: SEAT, onGone: vi.fn() })
-    );
+    const onGone = vi.fn();
+    const { unmount } = renderHook(() => useLobbyWatchSession({ lobbyId: 'l1', debateId: 'd1', seat: SEAT, onGone }));
     await flush();
     await beatOnce();
     expect(api.startLobbyWatch).toHaveBeenCalledTimes(2);
     await beatOnce();
-    expect(result.current.state.status).toBe('elsewhere');
+    expect(onGone).toHaveBeenCalledWith('elsewhere', undefined);
     await beatOnce();
     await beatOnce();
+    expect(api.sendLobbyWatchHeartbeat).toHaveBeenCalledTimes(2);
     expect(api.startLobbyWatch).toHaveBeenCalledTimes(2);
+    expect(onGone).toHaveBeenCalledTimes(1);
     expect(voice.takeOver).toHaveBeenCalledTimes(1);
     // The lease is the other holder's now.
     unmount();
@@ -176,8 +177,9 @@ describe('useLobbyWatchSession', () => {
   it('stops renewing once another tab takes voice, even on a late lapse, and never takes it back', async () => {
     let answer!: (value: LobbyWatchHeartbeat) => void;
     api.sendLobbyWatchHeartbeat.mockImplementationOnce(() => new Promise(resolve => (answer = resolve)));
-    const { result, rerender, unmount } = renderHook(() =>
-      useLobbyWatchSession({ lobbyId: 'l1', debateId: 'd1', seat: SEAT, onGone: vi.fn() })
+    const onGone = vi.fn();
+    const { rerender, unmount } = renderHook(() =>
+      useLobbyWatchSession({ lobbyId: 'l1', debateId: 'd1', seat: SEAT, onGone })
     );
     await flush();
     await beatOnce();
@@ -187,7 +189,7 @@ describe('useLobbyWatchSession', () => {
     await act(async () => answer(beat({ alive: false, reason: 'lapsed', watcher_count: null })));
     await flush();
     await beatOnce();
-    expect(result.current.state.status).toBe('elsewhere');
+    expect(onGone).toHaveBeenCalledExactlyOnceWith('elsewhere', undefined);
     expect(api.startLobbyWatch).toHaveBeenCalledTimes(1);
     expect(api.sendLobbyWatchHeartbeat).toHaveBeenCalledTimes(1);
     expect(voice.takeOver).toHaveBeenCalledTimes(1);
@@ -195,40 +197,69 @@ describe('useLobbyWatchSession', () => {
     expect(api.leaveLobbyWatch).not.toHaveBeenCalled();
   });
 
-  it('treats a debate that is over as ended, and other refusals as a failure to retry', async () => {
+  it('treats a debate that is over as ended, and ends on any other refusal with its message', async () => {
     api.startLobbyWatch.mockRejectedValueOnce(new GeoChatRequestError('x', 'lobby_debate_not_live', 409));
     const onGone = vi.fn();
     renderHook(() => useLobbyWatchSession({ lobbyId: 'l1', debateId: 'd1', seat: SEAT, onGone }));
     await flush();
-    expect(onGone).toHaveBeenCalledWith('debate_ended');
+    expect(onGone).toHaveBeenCalledWith('debate_ended', undefined);
 
     api.startLobbyWatch.mockRejectedValueOnce(new GeoChatRequestError('x', 'watch_full', 409));
-    const { result } = renderHook(() => useLobbyWatchSession({ lobbyId: 'l1', debateId: 'd2', seat: SEAT, onGone }));
+    renderHook(() => useLobbyWatchSession({ lobbyId: 'l1', debateId: 'd2', seat: SEAT, onGone }));
     await flush();
-    expect(result.current.state.status).toBe('failed');
-    act(() => result.current.retry());
-    await flush();
-    await flush();
-    expect(result.current.state.status).toBe('watching');
+    expect(onGone).toHaveBeenLastCalledWith('failed', expect.any(String));
+    await beatOnce();
+    expect(api.startLobbyWatch).toHaveBeenCalledTimes(2);
+    expect(api.sendLobbyWatchHeartbeat).not.toHaveBeenCalled();
   });
 
-  it('shows another tab’s watch as elsewhere rather than taking it back', async () => {
-    const { result } = renderHook(() =>
-      useLobbyWatchSession({ lobbyId: 'l1', debateId: 'd1', seat: SEAT, onGone: vi.fn() })
+  it('ends as elsewhere when another tab connects as the same watcher, without taking it back', async () => {
+    const onGone = vi.fn();
+    const { result, unmount } = renderHook(() =>
+      useLobbyWatchSession({ lobbyId: 'l1', debateId: 'd1', seat: SEAT, onGone })
     );
     await flush();
     act(() => result.current.onRoomDisconnected(DisconnectReason.DUPLICATE_IDENTITY));
-    expect(result.current.state.status).toBe('elsewhere');
+    expect(onGone).toHaveBeenCalledExactlyOnceWith('elsewhere', undefined);
     await beatOnce();
     expect(api.sendLobbyWatchHeartbeat).not.toHaveBeenCalled();
     expect(api.startLobbyWatch).toHaveBeenCalledTimes(1);
+    expect(voice.takeOver).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(api.leaveLobbyWatch).not.toHaveBeenCalled();
+  });
 
-    // Watch here takes voice and starts again.
-    act(() => result.current.retry());
+  it('ignores a heartbeat that answers after the viewer moved on to another debate', async () => {
+    let answer!: (value: LobbyWatchHeartbeat) => void;
+    api.sendLobbyWatchHeartbeat.mockImplementationOnce(() => new Promise(resolve => (answer = resolve)));
+    const onGone = vi.fn();
+    const { rerender } = renderHook(
+      (debateId: string) => useLobbyWatchSession({ lobbyId: 'l1', debateId, seat: SEAT, onGone }),
+      {
+        initialProps: 'd1',
+      }
+    );
     await flush();
+    await beatOnce();
+    rerender('d2');
     await flush();
-    expect(voice.takeOver).toHaveBeenCalledTimes(2);
-    expect(api.startLobbyWatch).toHaveBeenCalledTimes(2);
+    await act(async () => answer(beat({ alive: false, reason: 'moved', watcher_count: null })));
+    await flush();
+    expect(onGone).not.toHaveBeenCalled();
+    expect(api.startLobbyWatch).toHaveBeenLastCalledWith('l1', 'd2', expect.anything());
+  });
+
+  it('a late heartbeat from a stopped watch can’t stop the next one', async () => {
+    let answer!: (value: LobbyWatchHeartbeat) => void;
+    api.sendLobbyWatchHeartbeat.mockImplementationOnce(() => new Promise(resolve => (answer = resolve)));
+    const onGone = vi.fn();
+    const first = renderHook(() => useLobbyWatchSession({ lobbyId: 'l1', debateId: 'd1', seat: SEAT, onGone }));
+    await flush();
+    await beatOnce();
+    first.unmount();
+    await act(async () => answer(beat({ alive: false, reason: 'debate_ended', watcher_count: null })));
+    await flush();
+    expect(onGone).not.toHaveBeenCalled();
   });
 
   it('asks a heartbeat why the room went away, and reconnects while the lease lives', async () => {

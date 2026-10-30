@@ -8,9 +8,9 @@ import type { DebateLobbyPair } from '../../api';
 import { HubPillButton } from '../../matchmaking/hub-pill-button';
 import { LobbyChatPanel } from '../lobby-chat/lobby-chat-panel';
 import { LobbyDebateSubject } from '../lobby-debate-subject';
-import { lobbyErrorMessage, pairLabel, pairRoundLabel, pairSubject } from '../lobby-format';
+import { pairLabel, pairRoundLabel, pairSubject } from '../lobby-format';
 import type { LobbyPageView } from '../lobby-view';
-import { type LobbyWatchSeat, findWatchedPair, useLobbyWatch } from './lobby-watch-context';
+import { type LobbyWatchEnd, type LobbyWatchSeat, findWatchedPair, useLobbyWatch } from './lobby-watch-context';
 import { LOBBY_WATCH_COPY, LOBBY_WATCH_END_COPY, watchingLabel } from './lobby-watch-copy';
 import { LobbyWatchMedia } from './lobby-watch-media';
 import { useLobbyLiveDebate } from './use-lobby-live-debate';
@@ -40,7 +40,12 @@ function WatchingPair({
   seat: LobbyWatchSeat;
 }) {
   const { stop } = useLobbyWatch();
-  const session = useLobbyWatchSession({ lobbyId: lobby.lobby_id, debateId, seat, onGone: stop });
+  // Scoped to this debate, so a late answer from it can't end a watch of another.
+  const onGone = React.useCallback(
+    (reason: LobbyWatchEnd | null, message?: string) => stop(reason, { debateId, message }),
+    [debateId, stop]
+  );
+  const session = useLobbyWatchSession({ lobbyId: lobby.lobby_id, debateId, seat, onGone });
   const { state } = session;
   const subject = pairSubject(pair, lobby.members);
   const round = pairRoundLabel(pair.progress);
@@ -85,27 +90,13 @@ function WatchingPair({
         </HubPillButton>
       </div>
 
-      {state.status === 'failed' ? (
-        <WatchNotice
-          message={lobbyErrorMessage(state.error, LOBBY_WATCH_COPY.failed)}
-          action={LOBBY_WATCH_COPY.retry}
-          onAction={session.retry}
-        />
-      ) : state.status === 'elsewhere' ? (
-        <WatchNotice
-          message={LOBBY_WATCH_COPY.elsewhere}
-          action={LOBBY_WATCH_COPY.watchHere}
-          onAction={session.retry}
-        />
-      ) : (
-        <LobbyWatchMedia
-          // A fresh token is a fresh connection.
-          key={state.status === 'watching' ? state.lease.token : 'starting'}
-          people={pair.people}
-          token={state.status === 'watching' ? state.lease : null}
-          onDisconnected={session.onRoomDisconnected}
-        />
-      )}
+      <LobbyWatchMedia
+        // A fresh token is a fresh connection.
+        key={state.status === 'watching' ? state.lease.token : 'starting'}
+        people={pair.people}
+        token={state.status === 'watching' ? state.lease : null}
+        onDisconnected={session.onRoomDisconnected}
+      />
 
       <Text as="p" variant="footnote" color="grey-04">
         {LOBBY_WATCH_COPY.voicePaused}
@@ -122,19 +113,6 @@ function WatchingPair({
   );
 }
 
-function WatchNotice({ message, action, onAction }: { message: string; action: string; onAction: () => void }) {
-  return (
-    <div className="flex items-center gap-2 rounded-lg bg-grey-01 p-3">
-      <Text as="p" variant="metadata" className="min-w-0 flex-1">
-        {message}
-      </Text>
-      <HubPillButton analyticsLabel="Lobby watch retry" onClick={onAction}>
-        {action}
-      </HubPillButton>
-    </div>
-  );
-}
-
 /** Said once watching stops by itself; the lobby is already back underneath. */
 export function LobbyWatchEndedNotice() {
   const { ended, dismissEnded } = useLobbyWatch();
@@ -142,7 +120,7 @@ export function LobbyWatchEndedNotice() {
   return (
     <div className="flex items-center gap-2 rounded-xl border border-grey-02 bg-white p-3" role="status">
       <Text as="p" variant="metadata" className="min-w-0 flex-1">
-        {LOBBY_WATCH_END_COPY[ended]}
+        {ended.message ?? LOBBY_WATCH_END_COPY[ended.reason]}
       </Text>
       <HubPillButton analyticsLabel="Lobby watch ended dismiss" onClick={dismissEnded}>
         {LOBBY_WATCH_COPY.dismiss}

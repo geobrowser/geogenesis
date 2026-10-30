@@ -8,6 +8,7 @@ import { GeoChatRequestError } from '../../api';
 import { useGeoChatAuth } from '../../hooks';
 import { useCurrentGeoChatUserId } from '../../use-current-geo-chat-user-id';
 import { useVoiceOwnership } from '../../voice-owner';
+import { lobbyErrorMessage } from '../lobby-format';
 import {
   type LobbyWatchCredentials,
   type LobbyWatchLease,
@@ -16,15 +17,11 @@ import {
   startLobbyWatch,
 } from './lobby-watch-api';
 import { type LobbyWatchEnd, type LobbyWatchSeat, watchEndFor } from './lobby-watch-context';
+import { LOBBY_WATCH_COPY } from './lobby-watch-copy';
 
 const HEARTBEAT_FALLBACK_S = 20;
 
-export type LobbyWatchSessionState =
-  | { status: 'starting' }
-  | { status: 'watching'; lease: LobbyWatchLease }
-  /** Another tab holds this person's voice, or connected as the same watcher. */
-  | { status: 'elsewhere' }
-  | { status: 'failed'; error: unknown };
+export type LobbyWatchSessionState = { status: 'starting' } | { status: 'watching'; lease: LobbyWatchLease };
 
 export type LobbyWatchSession = {
   state: LobbyWatchSessionState;
@@ -32,8 +29,6 @@ export type LobbyWatchSession = {
   watcherCount: number | null;
   /** The LiveKit room went away after connecting. */
   onRoomDisconnected: (reason?: DisconnectReason) => void;
-  /** Starts again: after a failure, or to take watching back from another tab. */
-  retry: () => void;
 };
 
 /** Start refusals that mean the debate can't be watched any more, rather than a failed try. */
@@ -41,7 +36,8 @@ const NOT_WATCHABLE = new Set(['lobby_debate_not_found', 'lobby_debate_not_live'
 
 /**
  * One watch of a lobby's debate: holds the voice lock, mints the token right before connecting,
- * heartbeats the lease and leaves on unmount or pagehide. `onGone` gets the reason it ended.
+ * heartbeats the lease and leaves on unmount or pagehide. Every way it ends, a failure included,
+ * goes to `onGone` once, so lobby voice is never held paused by a watch that isn't watching.
  */
 export function useLobbyWatchSession({
   lobbyId,
@@ -52,7 +48,7 @@ export function useLobbyWatchSession({
   lobbyId: string;
   debateId: string;
   seat: LobbyWatchSeat;
-  onGone: (reason: LobbyWatchEnd | null) => void;
+  onGone: (reason: LobbyWatchEnd | null, message?: string) => void;
 }): LobbyWatchSession {
   const { accountKey, getPrivyIdentityToken } = useGeoChatAuth();
   const userId = useCurrentGeoChatUserId();
@@ -74,11 +70,14 @@ export function useLobbyWatchSession({
     [accountKey, seat]
   );
   const [state, setState] = React.useState<LobbyWatchSessionState>({ status: 'starting' });
-  // `claim` is an explicit (re)start that takes voice; `attempt` renews the lease without taking it.
-  const [claim, setClaim] = React.useState(0);
+  // Renews the lease after a lapse; voice is taken once per session, never again by a renewal.
   const [attempt, setAttempt] = React.useState(0);
   const [watcherCount, setWatcherCount] = React.useState<number | null>(null);
-  const onGoneEvent = React.useEffectEvent(onGone);
+  // Ended from effects and from LiveKit and voice-lock callbacks alike.
+  const onGoneRef = React.useRef(onGone);
+  React.useEffect(() => {
+    onGoneRef.current = onGone;
+  }, [onGone]);
 
   // One voice per person across tabs; a guest has nobody's voice to coordinate. Watching was asked
   // for, so it takes voice explicitly; yielding hangs up first.
@@ -87,17 +86,31 @@ export function useLobbyWatchSession({
   const startedRef = React.useRef(false);
   // Lapses in a row with no live heartbeat between: a second means another tab or device holds it.
   const lapsesRef = React.useRef(0);
-  // The lease moved to another tab or device; it is theirs to leave, and this tab stops renewing it.
-  const hangUpForElsewhere = () => {
+  // Set once this session has ended or unmounted; nothing after that may start, renew or end it.
+  const goneRef = React.useRef(false);
+  const [gone, setGone] = React.useState(false);
+  React.useEffect(() => {
+    goneRef.current = false;
+    return () => {
+      goneRef.current = true;
+    };
+  }, []);
+  const end = React.useCallback((reason: LobbyWatchEnd | null, message?: string) => {
+    if (goneRef.current) return;
+    goneRef.current = true;
+    setGone(true);
+    onGoneRef.current(reason, message);
+  }, []);
+  // The lease moved to another tab or device; it is theirs to leave.
+  const endForElsewhere = React.useCallback(() => {
     startedRef.current = false;
-    lapsesRef.current = 0;
-    setState({ status: 'elsewhere' });
-  };
+    end('elsewhere');
+  }, [end]);
   const voice = useVoiceOwnership({
     userId: member ? userId : null,
     kind: 'watch',
     active: member,
-    onYield: () => hangUpForElsewhere(),
+    onYield: () => endForElsewhere(),
   });
   const { takeOver } = voice;
   const [owned, setOwned] = React.useState(!member);
@@ -107,17 +120,17 @@ export function useLobbyWatchSession({
     void takeOver().then(held => {
       if (cancelled) return;
       setOwned(held);
-      if (!held) setState({ status: 'elsewhere' });
+      if (!held) endForElsewhere();
     });
     return () => {
       cancelled = true;
     };
-  }, [claim, member, takeOver]);
+  }, [endForElsewhere, member, takeOver]);
   const yielded = member && voice.ownership === 'elsewhere';
 
   // Start (or renew) right before connecting: the token is only good for 60 s.
   React.useEffect(() => {
-    if (!owned || yielded) return;
+    if (!owned || yielded || gone) return;
     let cancelled = false;
     setState({ status: 'starting' });
     startLobbyWatch(lobbyId, debateId, credentials)
@@ -130,45 +143,44 @@ export function useLobbyWatchSession({
       .catch((error: unknown) => {
         if (cancelled) return;
         if (error instanceof GeoChatRequestError && error.code && NOT_WATCHABLE.has(error.code)) {
-          return onGoneEvent('debate_ended');
+          return end('debate_ended');
         }
-        if (error instanceof GeoChatRequestError && error.code === 'lobby_banned') return onGoneEvent('banned');
-        if (error instanceof GeoChatRequestError && error.code === 'watch_disabled') return onGoneEvent('disabled');
-        setState({ status: 'failed', error });
+        if (error instanceof GeoChatRequestError && error.code === 'lobby_banned') return end('banned');
+        if (error instanceof GeoChatRequestError && error.code === 'watch_disabled') return end('disabled');
+        end('failed', lobbyErrorMessage(error, LOBBY_WATCH_COPY.failed));
       });
     return () => {
       cancelled = true;
     };
-  }, [attempt, claim, credentials, debateId, lobbyId, owned, yielded]);
+  }, [attempt, credentials, debateId, end, gone, lobbyId, owned, yielded]);
 
   const restart = React.useCallback(() => setAttempt(value => value + 1), []);
-  const retry = React.useCallback(() => {
-    lapsesRef.current = 0;
-    setClaim(value => value + 1);
-  }, []);
 
   // Only `lapsed` starts again, once in a row; every other reason hangs up.
   const answerHeartbeat = React.useEffectEvent((alive: boolean, reason: Parameters<typeof watchEndFor>[0] | null) => {
-    if (state.status === 'elsewhere' || yielded) return;
+    if (goneRef.current || yielded) return;
     if (alive) {
       lapsesRef.current = 0;
       return;
     }
     if (reason === 'lapsed' || reason === null) {
       lapsesRef.current += 1;
-      return lapsesRef.current > 1 ? hangUpForElsewhere() : restart();
+      return lapsesRef.current > 1 ? endForElsewhere() : restart();
     }
-    onGoneEvent(watchEndFor(reason));
+    end(watchEndFor(reason));
   });
 
-  const watching = state.status === 'watching';
+  const watching = state.status === 'watching' && !gone;
   const interval = watching ? state.lease.heartbeat_interval_seconds : HEARTBEAT_FALLBACK_S;
   React.useEffect(() => {
     if (!watching) return;
+    // An answer landing after this lease's effect is gone (another debate, a renewal) is not this watch's.
+    let cancelled = false;
     const timer = window.setInterval(
       () => {
         sendLobbyWatchHeartbeat(lobbyId, debateId, credentials)
           .then(beat => {
+            if (cancelled) return;
             if (beat.watcher_count !== null) setWatcherCount(beat.watcher_count);
             answerHeartbeat(beat.alive, beat.reason);
           })
@@ -177,7 +189,10 @@ export function useLobbyWatchSession({
       },
       Math.max(5, interval) * 1_000
     );
-    return () => window.clearInterval(timer);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
   }, [credentials, debateId, interval, lobbyId, watching]);
 
   // Leave when the panel closes, the seat changes, or the page goes away; not between a lapse and
@@ -198,13 +213,18 @@ export function useLobbyWatchSession({
   // The room is gone: another tab took the identity, or the sweep removed it. A heartbeat says which.
   const onRoomDisconnected = React.useCallback(
     (reason?: DisconnectReason) => {
-      if (reason === DisconnectReason.DUPLICATE_IDENTITY) return hangUpForElsewhere();
+      if (goneRef.current) return;
+      if (reason === DisconnectReason.DUPLICATE_IDENTITY) return endForElsewhere();
       sendLobbyWatchHeartbeat(lobbyId, debateId, credentials)
-        .then(beat => (beat.alive ? restart() : answerHeartbeat(false, beat.reason)))
-        .catch(() => setState({ status: 'failed', error: null }));
+        .then(beat => {
+          if (goneRef.current) return;
+          if (beat.alive) restart();
+          else answerHeartbeat(false, beat.reason);
+        })
+        .catch(() => end('failed'));
     },
-    [credentials, debateId, lobbyId, restart]
+    [credentials, debateId, end, endForElsewhere, lobbyId, restart]
   );
 
-  return { state, watcherCount, onRoomDisconnected, retry };
+  return { state, watcherCount, onRoomDisconnected };
 }
