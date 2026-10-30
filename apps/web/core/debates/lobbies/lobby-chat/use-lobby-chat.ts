@@ -49,8 +49,8 @@ export type LobbyChat = {
 };
 
 /**
- * A lobby's chat, or a debate's (GEO-3138). Signed in, `debate.lobby_chat` patches the cache and
- * `debate.lobby_changed` rereads it for the viewer flags; signed out, it polls.
+ * A lobby's chat, or a debate's (GEO-3138). Signed in, `debate.lobby_chat` patches the cache;
+ * signed out, it polls. The posting flags come from the lobby view, not from here.
  */
 export function useLobbyChat(
   target: LobbyChatRef,
