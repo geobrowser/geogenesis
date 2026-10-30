@@ -3952,6 +3952,7 @@ function DebateRecordingModal({
             {/* GEO-3138. Takes Leave's place at the end of the row, so Leave sits beside it. */}
             <DebateWatcherCount
               debateId={debate.id}
+              seed={debate.watcher_count}
               className="ml-auto shrink-0 text-footnote text-grey-04 [&+*]:ml-0!"
             />
             <DebateLeaveButton

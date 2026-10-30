@@ -1,8 +1,8 @@
 import { type DebateLobbyView, dashlessId } from '../../api';
 
 /**
- * A live debate's watcher count as `debate.lobby_watchers_changed` last said it, for its debaters'
- * room (GEO-3138). Set by the gateway only; nothing fetches it.
+ * A live debate's watcher count for its debaters' room (GEO-3138), from the debate read and
+ * `debate.lobby_watchers_changed`, whichever came last. Nothing fetches it.
  */
 export const debateWatcherCountKey = (debateId: string) => ['debates', 'lobby-watchers', dashlessId(debateId)] as const;
 
