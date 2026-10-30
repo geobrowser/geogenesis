@@ -105,8 +105,7 @@ function WatchingPair({
       <LobbyChatPanel
         lobby={lobby}
         target={{ kind: 'debate', debateId }}
-        // Posting needs the watch lease; the page read before it says so.
-        refreshOn={state.status === 'watching' ? state.lease.watch_id : null}
+        watching={state.status === 'watching'}
         className="h-72 rounded-lg border border-grey-02"
       />
     </section>

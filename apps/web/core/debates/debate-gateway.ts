@@ -638,8 +638,6 @@ export class DebateGatewayClient {
         const only = identifiers.sections?.length === 1 ? identifiers.sections[0] : null;
         if (only !== 'claims') this.queueAccountQuery('lobby', lobbyId);
         if (only !== 'people') this.queueAccountQuery('lobby-claims', lobbyId);
-        // Hosting can change, and with it who may delete in the lobby's chat (GEO-3138).
-        if (only !== 'claims') this.queueAccountQuery('lobby-chat', lobbyChatKeyId({ kind: 'lobby', lobbyId }));
         break;
       }
       // GEO-3138. One message, whole: applied by id to a cached chat, never refetched.

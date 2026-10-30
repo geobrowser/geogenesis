@@ -317,6 +317,8 @@ export type DebateTurnYield = {
 
 export type Debate = {
   id: string;
+  /** Watchers of a debate started from a lobby (GEO-3138); `null` in lists or when not watchable. */
+  watcher_count?: number | null;
   claim: DebateClaimSummary;
   status: DebateStatus;
   response_kind: WireResponseKind | null;
@@ -2891,7 +2893,16 @@ export type DebateLobbyView = {
     newcomer?: boolean;
     /** Edits the call's space, so may start, stop and publish its recording (GEO-3421). */
     can_manage_recording?: boolean;
+    /** The lobby chat's flags (GEO-3138); `null` for a call, absent from older geo-chat. */
+    chat?: DebateLobbyChatViewer | null;
   };
+};
+
+export type DebateLobbyChatViewer = {
+  can_post: boolean;
+  /** A post error code, e.g. `authentication_required`. */
+  cannot_post_reason: string | null;
+  can_delete_any: boolean;
 };
 
 export type DebateLobbyPerson = {

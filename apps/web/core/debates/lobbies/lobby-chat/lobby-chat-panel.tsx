@@ -30,13 +30,13 @@ export const LOBBY_CHAT_COPY = {
 export function LobbyChatPanel({
   lobby,
   target,
-  refreshOn,
+  watching = false,
   className,
 }: {
   lobby: LobbyPageView;
   target: LobbyChatRef;
-  /** See `useLobbyChat`. */
-  refreshOn?: string | null;
+  /** A debate's chat takes posts exactly while the viewer's watch of it is alive. */
+  watching?: boolean;
   className?: string;
 }) {
   const guest = useIsLobbyGuest();
@@ -46,9 +46,14 @@ export function LobbyChatPanel({
   const viewerId = guest ? null : currentUserId;
   const selfMember = viewerId ? lobby.members.find(member => sameId(member.user_id, viewerId)) : undefined;
   const self = React.useMemo(() => (viewerId ? chatAuthor(selfMember, viewerId) : null), [selfMember, viewerId]);
-  const chat = useLobbyChat(target, { self, refreshOn });
-  const viewer = chat.viewer;
-  const canPost = !guest && viewer?.can_post === true;
+  const chat = useLobbyChat(target, { self });
+  // The lobby view's flags follow hosting and moderation; a geo-chat without them leaves the page's.
+  const flags = (lobby.viewer.kind === 'member' ? lobby.viewer.chat : undefined) ?? chat.viewer;
+  const posting =
+    target.kind === 'lobby'
+      ? { open: flags?.can_post ?? true, reason: flags?.cannot_post_reason ?? null }
+      : { open: watching, reason: 'chat_not_watching' };
+  const canPost = !guest && posting.open;
 
   const composer: RoomChatComposer = guest
     ? {
@@ -56,9 +61,9 @@ export function LobbyChatPanel({
         label: LOBBY_CHAT_COPY.signIn,
         onSignIn: () => signIn({ component: 'lobby_chat', auth_control: 'chat' }),
       }
-    : viewer && !viewer.can_post
-      ? { kind: 'closed', reason: cannotPostLabel(viewer.cannot_post_reason, room) }
-      : { kind: 'post', onSend: chat.send, maxLength: LOBBY_CHAT_COPY.maxLength };
+    : canPost
+      ? { kind: 'post', onSend: chat.send, maxLength: LOBBY_CHAT_COPY.maxLength }
+      : { kind: 'closed', reason: cannotPostLabel(posting.reason, room) };
 
   return (
     <RoomChat
@@ -73,7 +78,7 @@ export function LobbyChatPanel({
       // Own messages: edited while posting is open, deleted any time.
       onEdit={canPost ? chat.edit : undefined}
       onDelete={guest ? undefined : chat.remove}
-      canDeleteAny={viewer?.can_delete_any === true}
+      canDeleteAny={flags?.can_delete_any === true}
       errorMessage={(error, fallback) => lobbyErrorMessage(error, fallback, room)}
     />
   );

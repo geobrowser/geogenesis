@@ -298,7 +298,6 @@ describe('DebateGatewayClient', () => {
       [
         ['debates', 'account', 'user-a', 'lobby', 'abcd'],
         ['debates', 'account', 'user-a', 'lobby-claims', 'abcd'],
-        ['debates', 'account', 'user-a', 'lobby-chat', 'lobby:abcd'],
       ],
     ],
     [
@@ -309,10 +308,7 @@ describe('DebateGatewayClient', () => {
     [
       'one lobby’s people only',
       { event_type: 'debate.lobby_changed', payload: { lobby_id: 'AB-CD', sections: ['people'] } },
-      [
-        ['debates', 'account', 'user-a', 'lobby', 'abcd'],
-        ['debates', 'account', 'user-a', 'lobby-chat', 'lobby:abcd'],
-      ],
+      [['debates', 'account', 'user-a', 'lobby', 'abcd']],
     ],
   ])('maps %s events to their authoritative query families', async (_label, event, expectedKeys) => {
     client.start(

@@ -57,12 +57,9 @@ export function useLobbyChat(
   {
     self,
     enabled = true,
-    refreshOn = null,
   }: {
     self: RoomChatAuthor | null;
     enabled?: boolean;
-    /** Rereads the page when it changes, e.g. a new watch lease that lets the viewer post. */
-    refreshOn?: string | null;
   }
 ): LobbyChat {
   const { ready, authenticated, accountKey, getPrivyIdentityToken } = useGeoChatAuth();
@@ -98,12 +95,6 @@ export function useLobbyChat(
   });
 
   const { refetch } = query;
-  const refreshedOnRef = React.useRef(refreshOn);
-  React.useEffect(() => {
-    if (refreshedOnRef.current === refreshOn) return;
-    refreshedOnRef.current = refreshOn;
-    void refetch();
-  }, [refetch, refreshOn]);
 
   const update = React.useCallback(
     (change: (state: LobbyChatState) => LobbyChatState) =>
