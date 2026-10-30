@@ -44,7 +44,7 @@ describe('useLobbyLiveDebate', () => {
       { wrapper, initialProps: { watching: false, guest: false } }
     );
     expect(mocks.live).not.toHaveBeenCalled();
-    expect(mocks.scope).toHaveBeenLastCalledWith({ scope: 'debate', debate_id: 'd1' }, false);
+    expect(mocks.scope).toHaveBeenLastCalledWith({ scope: 'debate', debate_id: 'd1' }, false, { watchOnly: true });
 
     rerender({ watching: true, guest: false });
     await waitFor(() => expect(result.current.data).toEqual({ id: 'd1' }));
@@ -54,10 +54,10 @@ describe('useLobbyLiveDebate', () => {
       'd1',
       expect.objectContaining({ auth: expect.objectContaining({ accountKey: 'acct' }) })
     );
-    expect(mocks.scope).toHaveBeenLastCalledWith({ scope: 'debate', debate_id: 'd1' }, true);
+    expect(mocks.scope).toHaveBeenLastCalledWith({ scope: 'debate', debate_id: 'd1' }, true, { watchOnly: true });
 
     rerender({ watching: true, guest: true });
-    expect(mocks.scope).toHaveBeenLastCalledWith({ scope: 'debate', debate_id: 'd1' }, false);
+    expect(mocks.scope).toHaveBeenLastCalledWith({ scope: 'debate', debate_id: 'd1' }, false, { watchOnly: true });
   });
 });
 

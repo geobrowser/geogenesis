@@ -30,7 +30,7 @@ export function useLobbyLiveDebate({
 }) {
   const { accountKey, getPrivyIdentityToken } = useGeoChatAuth();
   const auth = guest ? null : { getPrivyIdentityToken, accountKey };
-  useDebateGatewayScope({ scope: 'debate', debate_id: debateId }, watching && !guest);
+  useDebateGatewayScope({ scope: 'debate', debate_id: debateId }, watching && !guest, { watchOnly: true });
   return useQuery({
     queryKey: lobbyLiveDebateKey(lobbyId, debateId),
     queryFn: ({ signal }) => getLobbyLiveDebate(lobbyId, debateId, { auth, signal }),

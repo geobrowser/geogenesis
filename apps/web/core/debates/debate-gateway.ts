@@ -188,7 +188,8 @@ export class DebateGatewayClient {
   private readonly createWebSocket: NonNullable<DebateGatewayClientOptions['createWebSocket']>;
   private readonly random: () => number;
   private readonly listeners = new Set<() => void>();
-  private readonly scopes = new Map<string, { scope: DebateGatewayScope; count: number }>();
+  /** `watchOnly` counts the holds that only watch the debate (GEO-3138). */
+  private readonly scopes = new Map<string, { scope: DebateGatewayScope; count: number; watchOnly: number }>();
   private readonly sentScopes = new Set<string>();
   private readonly confirmedScopes = new Set<string>();
   /** Retained scopes the server refused; not re-sent on this socket. Retried once per connection. */
@@ -348,13 +349,14 @@ export class DebateGatewayClient {
     this.setSnapshot({ status: 'idle', paused: false, pauseReason: null });
   }
 
-  retainScope(scope: DebateGatewayScope) {
+  retainScope(scope: DebateGatewayScope, { watchOnly = false }: { watchOnly?: boolean } = {}) {
     const key = scopeKey(scope);
     const retained = this.scopes.get(key);
     if (retained) {
       retained.count += 1;
+      if (watchOnly) retained.watchOnly += 1;
     } else {
-      this.scopes.set(key, { scope, count: 1 });
+      this.scopes.set(key, { scope, count: 1, watchOnly: watchOnly ? 1 : 0 });
       this.sendSubscription(scope, 'SUBSCRIBE');
     }
 
@@ -365,6 +367,7 @@ export class DebateGatewayClient {
       const current = this.scopes.get(key);
       if (!current) return;
       current.count -= 1;
+      if (watchOnly) current.watchOnly -= 1;
       if (current.count > 0) return;
       this.scopes.delete(key);
       this.sentScopes.delete(key);
@@ -374,6 +377,14 @@ export class DebateGatewayClient {
       if (this.refusedScopes.delete(key)) return;
       this.sendSubscription(scope, 'UNSUBSCRIBE');
     };
+  }
+
+  /** Every hold on the debate's scope is a watch, and no space scope could have carried the event. */
+  private heardOnlyAsWatcher(debateId: string | undefined, spaceId: string | undefined) {
+    if (!debateId) return false;
+    const held = this.scopes.get(scopeKey({ scope: 'debate', debate_id: debateId }));
+    if (!held || held.watchOnly < held.count) return false;
+    return !spaceId || !this.scopes.has(scopeKey({ scope: 'space', space_id: spaceId }));
   }
 
   private async connect() {
@@ -567,7 +578,8 @@ export class DebateGatewayClient {
         // and carries neither its state nor whose it is, so refreshing on it re-asked every page held
         // for debates that aren't the viewer's. Their own ending changes their activity, which this
         // refreshes; the timeline refreshes history when the debate leaves it (`useRefreshHistoryWhenLiveEnds`).
-        this.queueAccountActivity();
+        // Nor for a debate this page only watches, which every turn would ask of every watcher.
+        if (!this.heardOnlyAsWatcher(identifiers.debate_id, identifiers.space_id)) this.queueAccountActivity();
         break;
       case 'debate.rematch_changed':
         if (identifiers.rematch_session_id) {
@@ -1456,7 +1468,11 @@ export function useDebateGateway(
   return React.useSyncExternalStore(debateGateway.subscribe, debateGateway.getSnapshot, debateGateway.getSnapshot);
 }
 
-export function useDebateGatewayScope(scope: DebateGatewayScope, enabled: boolean) {
+export function useDebateGatewayScope(
+  scope: DebateGatewayScope,
+  enabled: boolean,
+  { watchOnly = false }: { watchOnly?: boolean } = {}
+) {
   const scopeType = scope.scope;
   const scopeId = scope.scope === 'space' ? scope.space_id : scope.scope === 'debate' ? scope.debate_id : null;
 
@@ -1465,9 +1481,10 @@ export function useDebateGatewayScope(scope: DebateGatewayScope, enabled: boolea
     if (scopeType === 'matchmaking') return debateGateway.retainScope({ scope: 'matchmaking' });
     if (!scopeId) return;
     return debateGateway.retainScope(
-      scopeType === 'space' ? { scope: 'space', space_id: scopeId } : { scope: 'debate', debate_id: scopeId }
+      scopeType === 'space' ? { scope: 'space', space_id: scopeId } : { scope: 'debate', debate_id: scopeId },
+      { watchOnly }
     );
-  }, [enabled, scopeId, scopeType]);
+  }, [enabled, scopeId, scopeType, watchOnly]);
 }
 
 /**

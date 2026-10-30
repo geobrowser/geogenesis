@@ -1123,6 +1123,39 @@ describe('DebateGatewayClient', () => {
       pending: [],
     };
 
+    const activityKeys = [
+      ['debates', 'account', 'user-a', 'activity'],
+      ['debates', 'account', 'user-a', 'profile'],
+    ];
+    const invalidatedKeys = () =>
+      invalidateQueries.mock.calls.map((call: unknown[]) => (call[0] as { queryKey?: unknown } | undefined)?.queryKey);
+
+    it('skips account activity for a turn of a debate the page only watches', async () => {
+      client.retainScope({ scope: 'debate', debate_id: 'D-1' }, { watchOnly: true });
+      await event('debate.state_changed', { debate_id: 'd1', space_id: 'space-1' });
+      expect(invalidatedKeys()).toContainEqual(['debates', 'detail', 'd1']);
+      for (const key of activityKeys) expect(invalidatedKeys()).not.toContainEqual(key);
+    });
+
+    it('still refreshes activity when the debate is also held as a debater, or its space is held', async () => {
+      const releaseWatch = client.retainScope({ scope: 'debate', debate_id: 'd1' }, { watchOnly: true });
+      const releaseRoom = client.retainScope({ scope: 'debate', debate_id: 'd1' });
+      await event('debate.state_changed', { debate_id: 'd1', space_id: 'space-1' });
+      for (const key of activityKeys) expect(invalidatedKeys()).toContainEqual(key);
+
+      releaseRoom();
+      client.retainScope({ scope: 'space', space_id: 'space-1' });
+      invalidateQueries.mockClear();
+      sockets[0]!.receive('EVENT', {
+        event_id: 'state-2',
+        event_type: 'debate.state_changed',
+        payload: { debate_id: 'd1', space_id: 'space-1' },
+      });
+      await flushInvalidations();
+      for (const key of activityKeys) expect(invalidatedKeys()).toContainEqual(key);
+      releaseWatch();
+    });
+
     it('applies a chat message to the cached chat it belongs to, without refetching', async () => {
       const lobbyChatKey = ['debates', 'account', 'user-a', 'lobby-chat', 'lobby:abcd'];
       const debateChatKey = ['debates', 'account', 'user-a', 'lobby-chat', 'debate:d1'];
