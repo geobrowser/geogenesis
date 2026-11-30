@@ -220,11 +220,7 @@ export function SourceAddRows({ adds }: { adds: SourceAdds }) {
   );
 }
 
-/**
- * The `+` on a Sources section (GEO-3862): paste a link and it is published as a source of the page,
- * with no review step. Opens for everyone; a signed-out viewer is asked to sign up at submit, and a
- * dismissed sign-in puts the link back (GEO-3861), both through the publish every template add shares.
- */
+/** The `+` on a Sources section (GEO-3862). Opens for everyone; sign-up is asked for at submit (GEO-3861). */
 export function AddSourcePopover({ label, adds }: { label: string; adds: SourceAdds }) {
   const [open, setOpen] = React.useState(false);
   const [url, setUrl] = React.useState('');

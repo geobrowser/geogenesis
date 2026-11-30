@@ -204,9 +204,8 @@ function sameSite(candidate: string | null | undefined, url: string): boolean {
 const squash = (text: string | undefined) => (text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
 /**
- * The existing Publisher a page's site name refers to, or null. A page can claim any name, so the
- * publisher must also own the link's domain (its Website, or a name that is the domain). Best effort:
- * never creates one, and a source without it shows its domain as the publisher.
+ * The existing Publisher a site name refers to, or null; never creates one. A page can claim any name,
+ * so the publisher must also own the link's domain: its Website, or with none, a name that is the domain.
  */
 export async function findPublisher(siteName: string | null, url: string): Promise<SourceMatch | null> {
   if (!siteName) return null;
