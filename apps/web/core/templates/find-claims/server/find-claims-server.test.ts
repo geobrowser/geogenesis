@@ -214,6 +214,11 @@ describe('advanceDraft', () => {
     expect(failed!.error).not.toContain('internal');
   });
 
+  it('a result whose claims cannot be read fails it at once', async () => {
+    inject.fetch.mockResolvedValue(done([null as never]));
+    expect(await advance()).toMatchObject({ status: 'failed' });
+  });
+
   it('a poll that throws leaves it working', async () => {
     inject.fetch.mockRejectedValue(new Error('timeout'));
     expect(await advance()).toMatchObject({ status: 'working' });

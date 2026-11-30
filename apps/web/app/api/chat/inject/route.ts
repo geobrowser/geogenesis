@@ -2,10 +2,10 @@
 // We proxy here so the bearer token stays server-side.
 import { readWalletSessionLowercase } from '~/core/auth/server/wallet-session';
 import type { InjectType } from '~/core/chat/inject-types';
+import { INJECT_SPACE, injectConfig, injectFetch } from '~/core/chat/server/inject-client';
 
 import { ipCeilingLimit, loggedInLimit } from '../rate-limit';
 
-const INJECT_SPACE = 'world-affairs' as const;
 const VALID_TYPES: ReadonlySet<InjectType> = new Set(['news-story-single', 'post', 'tweet']);
 // Inject types that explicitly turn OFF claim extraction. Posts (Reddit + web)
 // and tweets publish a Text block of the full body + Description summary as
@@ -14,7 +14,6 @@ const VALID_TYPES: ReadonlySet<InjectType> = new Set(['news-story-single', 'post
 // claims is the only thing the flag gates today. news-story-single isn't in
 // this set because news-worker runs full enrich on it unconditionally.
 const CLAIMS_OFF_TYPES: ReadonlySet<InjectType> = new Set(['post', 'tweet']);
-const INJECT_FETCH_TIMEOUT_MS = 15_000;
 
 function isSameOrigin(req: Request): boolean {
   // Prefer Sec-Fetch-Site when the browser provides it (Fetch Metadata).
@@ -58,32 +57,6 @@ function rateLimitResponse(reset: number) {
   return jsonError(429, 'Rate limit exceeded.', { 'Retry-After': retryAfter.toString() });
 }
 
-function injectBase(): string | null {
-  const raw = process.env.INJECT_BASE?.trim();
-  if (!raw) return null;
-  return raw.replace(/\/$/, '');
-}
-
-async function postToInject(path: string, body: unknown, apiKey: string) {
-  const base = injectBase();
-  if (!base) throw new Error('INJECT_BASE not configured');
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), INJECT_FETCH_TIMEOUT_MS);
-  try {
-    return await fetch(`${base}${path}`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 export async function POST(req: Request) {
   if (!isSameOrigin(req)) {
     return jsonError(403, 'Forbidden');
@@ -121,13 +94,8 @@ export async function POST(req: Request) {
     return jsonError(400, 'Invalid request body');
   }
 
-  const apiKey = process.env.INJECT_API_KEY?.trim();
-  if (!apiKey) {
-    console.error('[chat/inject] INJECT_API_KEY not configured');
-    return jsonError(503, 'Inject service not configured.');
-  }
-  if (!injectBase()) {
-    console.error('[chat/inject] INJECT_BASE not configured');
+  if (!injectConfig()) {
+    console.error('[chat/inject] INJECT_BASE / INJECT_API_KEY not configured');
     return jsonError(503, 'Inject service not configured.');
   }
 
@@ -140,7 +108,7 @@ export async function POST(req: Request) {
 
   let res: Response;
   try {
-    res = await postToInject('/inject', payload, apiKey);
+    res = await injectFetch('/inject', { method: 'POST', body: JSON.stringify(payload) });
   } catch (err) {
     console.error('[chat/inject] proxy fetch failed', err);
     if (err instanceof Error && err.name === 'AbortError') {

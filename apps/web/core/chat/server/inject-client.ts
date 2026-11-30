@@ -116,7 +116,7 @@ function serializeUnsetValue(u: {
   return { property: bytesToHex(u.property), language: serializeUnsetLanguage(u.language) };
 }
 
-export function serializeOps(ops: Edit['ops']): SerializedOp[] {
+function serializeOps(ops: Edit['ops']): SerializedOp[] {
   return ops.map((op): SerializedOp => {
     switch (op.type) {
       case 'createEntity':
@@ -176,7 +176,7 @@ export function serializeOps(ops: Edit['ops']): SerializedOp[] {
   });
 }
 
-export type InjectEditEnvelope = {
+type InjectEditEnvelope = {
   encoding?: string;
   editId?: string;
   name?: string;
@@ -184,14 +184,14 @@ export type InjectEditEnvelope = {
   data?: string;
 };
 
-export type InjectPollBody = {
+type InjectPollBody = {
   status?: string;
   story?: { edit?: InjectEditEnvelope | null } | null;
   posts?: Array<{ edit?: InjectEditEnvelope | null } | null> | null;
   errors?: unknown;
 };
 
-export function extractEditEnvelope(body: InjectPollBody): InjectEditEnvelope | null {
+function extractEditEnvelope(body: InjectPollBody): InjectEditEnvelope | null {
   if (body.story?.edit) return body.story.edit;
   const firstPost = body.posts?.[0];
   if (firstPost && firstPost.edit) return firstPost.edit;
@@ -199,7 +199,7 @@ export function extractEditEnvelope(body: InjectPollBody): InjectEditEnvelope | 
 }
 
 const INJECT_FETCH_TIMEOUT_MS = 15_000;
-const INJECT_SPACE = 'world-affairs' as const;
+export const INJECT_SPACE = 'world-affairs' as const;
 
 export function injectConfig(): { base: string; apiKey: string } | null {
   const base = process.env.INJECT_BASE?.trim().replace(/\/$/, '');
@@ -219,7 +219,18 @@ const neverReached = (error: unknown) => {
   return typeof cause?.code === 'string' && UNREACHED_CODES.includes(cause.code);
 };
 
-async function injectFetch(path: string, init: RequestInit = {}): Promise<Response> {
+/** The service answered, but not with something usable. The message is safe to show. */
+export class InjectResponseError extends Error {
+  constructor(
+    message: string,
+    readonly detail = ''
+  ) {
+    super(message);
+  }
+}
+
+/** Authenticated request to the service. Rejects with an `AbortError` when it doesn't answer in time. */
+export async function injectFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const config = injectConfig();
   if (!config) throw new Error('INJECT_BASE / INJECT_API_KEY not configured');
   const controller = new AbortController();
@@ -227,7 +238,11 @@ async function injectFetch(path: string, init: RequestInit = {}): Promise<Respon
   try {
     return await fetch(`${config.base}${path}`, {
       ...init,
-      headers: { Authorization: `Bearer ${config.apiKey}`, 'Content-Type': 'application/json', ...init.headers },
+      headers: {
+        Authorization: `Bearer ${config.apiKey}`,
+        ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+        ...init.headers,
+      },
       signal: controller.signal,
     });
   } finally {
@@ -254,32 +269,48 @@ export async function startInjectJob(url: string, type: InjectType): Promise<str
   return String(data.jobId);
 }
 
-/** One poll of a job, decoded. `not_found`: the service has no record of the job. */
+/** One poll of a job, decoded. `not_found`: the service has no record of the job. Throws when it can't be read. */
 export async function fetchInjectJob(jobId: string): Promise<InjectPollResponse | { status: 'not_found' }> {
   let res = await injectFetch(`/inject/${encodeURIComponent(jobId)}`);
+  // A job the public path has dropped may still be on the admin one.
   if (res.status === 404) res = await injectFetch(`/admin/inject/${encodeURIComponent(jobId)}`);
   if (res.status === 404) return { status: 'not_found' };
-  if (!res.ok) throw new Error(`inject poll returned ${res.status}`);
-  return decodeInjectPollBody((await res.json()) as InjectPollBody);
+  if (!res.ok) {
+    throw new InjectResponseError(`Inject service returned ${res.status}.`, await res.text().catch(() => ''));
+  }
+  const body: unknown = await res.json().catch(() => null);
+  if (typeof body !== 'object' || body === null) throw new InjectResponseError('Inject service returned non-JSON.');
+  return decodeInjectPollBody(body as InjectPollBody);
 }
 
-export function decodeInjectPollBody(body: InjectPollBody): InjectPollResponse {
+/** A finished job whose edit can't be read is a failed job: polling it again would read the same edit. */
+function decodeInjectPollBody(body: InjectPollBody): InjectPollResponse {
+  const errors = Array.isArray(body.errors) ? body.errors : [];
   const status = typeof body.status === 'string' ? body.status : 'pending';
-  if (status === 'failed') {
-    const error = Array.isArray(body.errors) && body.errors.length > 0 ? String(body.errors[0]) : undefined;
-    return { status: 'failed', ...(error ? { error } : {}) };
-  }
+  if (status === 'failed') return { status: 'failed', error: errors.length > 0 ? String(errors[0]) : undefined };
   if (status !== 'completed') return { status: 'pending' };
+
   const envelope = extractEditEnvelope(body);
+  // Completed with no edit: preparing the ops hasn't finished, or failed silently.
   if (!envelope?.data) return { status: 'failed', error: 'No edit data in completed job.' };
   if (envelope.encoding && envelope.encoding !== 'grc20-edit-v2-base64') {
+    console.error('[inject] unexpected encoding', envelope.encoding);
     return { status: 'failed', error: `Unsupported edit encoding: ${envelope.encoding}` };
   }
   let decoded: Edit;
   try {
     decoded = decodeEdit(Uint8Array.from(Buffer.from(envelope.data, 'base64')));
-  } catch {
+  } catch (error) {
+    console.error('[inject] decodeEdit failed', error);
     return { status: 'failed', error: 'Failed to decode edit.' };
   }
-  return { status: 'completed', name: decoded.name ?? envelope.name ?? '', ops: serializeOps(decoded.ops) };
+  let ops: SerializedOp[];
+  try {
+    ops = serializeOps(decoded.ops);
+  } catch (error) {
+    console.error('[inject] serializeOps failed', error);
+    return { status: 'failed', error: 'Failed to serialize ops.' };
+  }
+  if (errors.length > 0) console.warn('[inject] completed with errors', errors);
+  return { status: 'completed', name: decoded.name ?? envelope.name ?? '', ops };
 }

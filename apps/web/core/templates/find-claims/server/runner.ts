@@ -97,7 +97,13 @@ export async function advanceDraft(store: DraftStore, draft: ClaimDraft): Promis
       console.warn('[claim-drafts] job failed', hostOf(draft), result.status === 'failed' ? result.error : 'not found');
       return fail(store, polled, ERRORS.failed);
     case 'completed': {
-      const claims = extractClaims(result.ops, polled);
+      let claims: ClaimDraft['claims'];
+      try {
+        claims = extractClaims(result.ops, polled);
+      } catch (error) {
+        console.error('[claim-drafts] claims not read', hostOf(draft), error);
+        return fail(store, polled, ERRORS.failed);
+      }
       return (await settle(store, polled, { status: 'ready', claims })).draft;
     }
   }
