@@ -1,18 +1,11 @@
-import type { IngestionWriteSpace } from '~/core/chat/ingestion-space';
 import type { ClassifyUrlResponse } from '~/core/chat/inject-types';
 import type { AssistantSeed } from '~/core/state/chat-store';
 
 /**
  * Classifies a URL and returns the assistant seed for either the inject job
- * path or the chat-driven ingestion fallback. `writeSpace`, when given, is the space the import writes
- * into instead of the route's (see `AssistantSeed`).
+ * path or the chat-driven ingestion fallback.
  */
-export async function resolveUrlIngestionSeed(
-  normalizedUrl: string,
-  logTag: string,
-  writeSpace?: IngestionWriteSpace
-): Promise<AssistantSeed> {
-  const seedTarget = writeSpace ? { writeSpace } : {};
+export async function resolveUrlIngestionSeed(normalizedUrl: string, logTag: string): Promise<AssistantSeed> {
   let classification: ClassifyUrlResponse = { route: 'chat' };
   try {
     const res = await fetch('/api/chat/classify-url', {
@@ -46,7 +39,6 @@ export async function resolveUrlIngestionSeed(
             url: normalizedUrl,
             jobId: body.jobId,
             injectType: classification.type,
-            ...seedTarget,
           };
         }
       } else {
@@ -57,5 +49,5 @@ export async function resolveUrlIngestionSeed(
     }
   }
 
-  return { mode: 'ingestion', url: normalizedUrl, ...seedTarget };
+  return { mode: 'ingestion', url: normalizedUrl };
 }

@@ -4,7 +4,6 @@ import { ingestionPromptText } from './ingestion-prompt';
 import { resolveUrlIngestionSeed } from './resolve-url-ingestion-seed';
 
 const url = 'https://example.com/a';
-const writeSpace = { spaceId: 'e'.repeat(32), personal: true };
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -18,32 +17,27 @@ describe('resolveUrlIngestionSeed', () => {
           : Response.json({ jobId: 'job-1' }, { status: 202 })
       )
     );
-    expect(await resolveUrlIngestionSeed(url, 'test', writeSpace)).toEqual({
+    expect(await resolveUrlIngestionSeed(url, 'test')).toEqual({
       mode: 'inject',
       url,
       jobId: 'job-1',
       injectType: 'news-story-single',
-      writeSpace,
     });
   });
 
-  it("is a chat seed otherwise, with a non-member's personal space when given", async () => {
+  it('is a chat seed otherwise', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => Response.json({ route: 'chat' }))
     );
     expect(await resolveUrlIngestionSeed(url, 'test')).toEqual({ mode: 'ingestion', url });
-    expect(await resolveUrlIngestionSeed(url, 'test', writeSpace)).toEqual({ mode: 'ingestion', url, writeSpace });
   });
 });
 
 describe('ingestionPromptText', () => {
-  it('names the space the import goes into', () => {
+  it('asks for the URL', () => {
     expect(ingestionPromptText(url)).toBe(
       'Please ingest this URL into this space and stage the entities: `https://example.com/a`'
-    );
-    expect(ingestionPromptText(url, { personalSpace: true })).toBe(
-      'Please ingest this URL into my personal space and stage the entities: `https://example.com/a`'
     );
   });
 });
