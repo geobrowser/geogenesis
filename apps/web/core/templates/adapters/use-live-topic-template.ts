@@ -58,7 +58,7 @@ import {
   freezeClaimOrder,
   orderClaimsByVotes,
 } from './claim-vote-order';
-import { debateParticipantsKey, formatUnixSecDate, toDebateGalleryModel } from './debate-gallery-model';
+import { debateParticipantsKey, toDebateGalleryModel } from './debate-gallery-model';
 import { agendaClaimsForTopic, useRecentAgendaClaims } from './recent-agenda-claims';
 import { topicCoverageIngestionLink } from './source-ingestion-links';
 import { aggregateClaimVotes, baselineVoteFor } from './topic-claim-votes';
@@ -695,7 +695,7 @@ export function useLiveTopicTemplate({
         authorHandle: tweetAuthor?.handle,
         authorAvatarUrl:
           tweetMeta?.avatarUrl ?? (mediaType === 'tweet' ? resolveTemplateImageUrl(row.imageUrl) : undefined),
-        date: formatUnixSecDate(row.createdAtSec),
+        date: formatOntologyDate(row.publishedAt),
         title: row.title || row.entityId,
         excerpt: row.description ?? undefined,
         thumbnailUrl: resolveTemplateImageUrl(row.imageUrl) ?? undefined,

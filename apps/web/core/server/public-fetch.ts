@@ -222,7 +222,8 @@ export async function openPublicUrl(
   throw new Error('too many redirects');
 }
 
-const DEFAULTS = { timeoutMs: 6_000, maxBytes: 1_000_000, maxRedirects: 4 };
+// Some pages put their metadata last, after well over 1 MB (a long Wikipedia article).
+const DEFAULTS = { timeoutMs: 6_000, maxBytes: 3_000_000, maxRedirects: 4 };
 
 const HTML_HEADERS = {
   Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.1',

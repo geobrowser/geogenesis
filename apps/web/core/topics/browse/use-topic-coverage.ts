@@ -14,12 +14,16 @@ import {
 import { exploreCardNodeFields, exploreCardPropertyFragment } from '~/core/explore/explore-card-selection';
 import { ID } from '~/core/id';
 import { graphql } from '~/core/io/graphql-client';
+import { TEMPLATE_ONTOLOGY } from '~/core/templates/ontology';
 import { normId } from '~/core/utils/norm-id';
 import { validateSpaceId } from '~/core/utils/utils';
 
 import { COVERAGE_TYPE_IDS } from '../ontology';
 
 const FRAGMENT = 'TopicCoverageFragment';
+
+/** When a source was published, first match wins. */
+const DATE_PROPERTY_IDS = [TEMPLATE_ONTOLOGY.PUBLISH_DATE_PROPERTY_ID, TEMPLATE_ONTOLOGY.AIR_DATE_PROPERTY_ID];
 
 /**
  * Coverage of a topic: everything published elsewhere that names it.
@@ -58,6 +62,16 @@ const FRAGMENT = 'TopicCoverageFragment';
 function topicCoverageSource(scopeRelation: boolean) {
   // Scoped, the Topics relation must also be published in one of `$spaceIds`, not only the source.
   const relationSpace = scopeRelation ? 'spaceId: { in: $spaceIds }' : '';
+  // Only the template's cards, which read the scoped document, show when a source was published.
+  const publishDates = scopeRelation
+    ? `publishDates: valuesList(filter: { propertyId: { in: [${DATE_PROPERTY_IDS.map(id => `"${id}"`).join(', ')}] } }) {
+            propertyId
+            spaceId
+            datetime
+            date
+            text
+          }`
+    : '';
   return /* GraphQL */ `
   ${exploreCardPropertyFragment(FRAGMENT)}
 
@@ -86,6 +100,7 @@ function topicCoverageSource(scopeRelation: boolean) {
       nodes {
         fromEntity {
           ${exploreCardNodeFields(FRAGMENT, { scopeListsToSpaces: false })}
+          ${publishDates}
         }
       }
     }
@@ -99,9 +114,12 @@ export const topicCoverageDocument = parse(topicCoverageSource(false)) as TypedD
 /** The same query with the Topics relation's own space filtered to `$spaceIds`. */
 export const relationScopedTopicCoverageDocument = parse(topicCoverageSource(true)) as TypedDocumentNode<any, any>;
 
+/** `publishedAt` is read by the relation-scoped query only. */
+export type TopicCoverageRow = ExploreFeedRow & { publishedAt?: string | null };
+
 export type TopicCoveragePage = {
   /** Card rows, still missing the parts only a space lookup can answer. */
-  rows: ExploreFeedRow[];
+  rows: TopicCoverageRow[];
   endCursor: string | null;
   hasNextPage: boolean;
 };
@@ -115,13 +133,38 @@ type CoverageResponse = {
   } | null;
 };
 
-function decodeCoverage(response: CoverageResponse): TopicCoveragePage {
+type DateValue = {
+  propertyId: string;
+  spaceId: string;
+  datetime?: string | null;
+  date?: string | null;
+  text?: string | null;
+};
+
+/** The stored date, from the space the row is shown in if it has one, else from any other. */
+function publishedAtOf(values: readonly DateValue[], spaceId: string): string | null {
+  for (const propertyId of DATE_PROPERTY_IDS) {
+    const dated = values
+      .filter(value => ID.equals(value.propertyId, propertyId))
+      .map(value => ({ spaceId: value.spaceId, date: value.datetime || value.date || value.text?.trim() }));
+    const found =
+      dated.find(value => value.date && ID.equals(value.spaceId, spaceId)) ?? dated.find(value => value.date);
+    if (found?.date) return found.date;
+  }
+  return null;
+}
+
+/** Exported for tests. */
+export function decodeCoverage(response: CoverageResponse): TopicCoveragePage {
   const connection = response.relationsConnection;
 
   const entities: ExploreCardEntity[] = [];
+  const datesById = new Map<string, readonly DateValue[]>();
   for (const node of connection?.nodes ?? []) {
     const decoded = decodeExploreCardEntity(node?.fromEntity);
-    if (decoded) entities.push(decoded);
+    if (!decoded) continue;
+    entities.push(decoded);
+    datesById.set(decoded.id, (node?.fromEntity as { publishDates?: DateValue[] | null }).publishDates ?? []);
   }
 
   // The spaces these rows themselves named, which is the only space list this query can have. It
@@ -132,7 +175,10 @@ function decodeCoverage(response: CoverageResponse): TopicCoveragePage {
   return {
     // No member/editor spaces: Coverage has no membership context, and the card is rendered with
     // its Join button hidden rather than shown in a state this query cannot determine.
-    rows: buildExploreFeedRows(entities, openableSpaceIds, new Set()),
+    rows: buildExploreFeedRows(entities, openableSpaceIds, new Set()).map(row => ({
+      ...row,
+      publishedAt: publishedAtOf(datesById.get(row.entityId) ?? [], row.spaceId),
+    })),
     endCursor: connection?.pageInfo?.endCursor ?? null,
     hasNextPage: connection?.pageInfo?.hasNextPage ?? false,
   };

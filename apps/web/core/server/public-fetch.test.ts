@@ -238,6 +238,12 @@ describe('fetchPublicHtml', () => {
     expect(await fetchPublicHtml('https://example.com/a', { request, maxBytes: 1_000 })).toHaveLength(1_000);
   });
 
+  it('reads to the end of a 2 MB page by default', async () => {
+    const body = `${'a'.repeat(2_000_000)}<title>End</title>`;
+    const { request } = serve({ 'https://example.com/a': { body } });
+    expect((await fetchPublicHtml('https://example.com/a', { request })).endsWith('<title>End</title>')).toBe(true);
+  });
+
   it('decodes the declared charset', async () => {
     const { request } = serve({
       'https://example.com/a': { type: 'text/html; charset=iso-8859-1', body: Buffer.from([0x63, 0xe9]) },

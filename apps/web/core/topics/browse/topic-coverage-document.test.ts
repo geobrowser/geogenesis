@@ -2,8 +2,9 @@ import { type DocumentNode, type FieldNode, Kind, type OperationDefinitionNode, 
 import { describe, expect, it } from 'vitest';
 
 import { exploreEntitiesConnectionDocument } from '~/core/explore/explore-entities-document';
+import { TEMPLATE_ONTOLOGY } from '~/core/templates/ontology';
 
-import { relationScopedTopicCoverageDocument, topicCoverageDocument } from './use-topic-coverage';
+import { decodeCoverage, relationScopedTopicCoverageDocument, topicCoverageDocument } from './use-topic-coverage';
 
 function operation(doc: DocumentNode): OperationDefinitionNode {
   const op = doc.definitions.find(d => d.kind === Kind.OPERATION_DEFINITION);
@@ -89,5 +90,77 @@ describe('the topic coverage document', () => {
     expect(relationFilter(topicCoverageDocument)).not.toContain('spaceId:');
     expect(relationFilter(relationScopedTopicCoverageDocument)).toContain('spaceId: {in: $spaceIds}');
     expect(relationFilter(relationScopedTopicCoverageDocument)).toContain('spaceIds: {overlaps: $spaceIds}');
+  });
+
+  it('reads publish dates in the scoped document only', () => {
+    expect(print(topicCoverageDocument)).not.toContain('publishDates');
+    const printed = print(relationScopedTopicCoverageDocument);
+    expect(printed).toContain('publishDates: valuesList');
+    expect(printed).toContain(TEMPLATE_ONTOLOGY.PUBLISH_DATE_PROPERTY_ID);
+    expect(printed).toContain(TEMPLATE_ONTOLOGY.AIR_DATE_PROPERTY_ID);
+  });
+});
+
+describe("a coverage row's publish date", () => {
+  const HERE = '41e851610e13a19441c4d980f2f2ce6b';
+  const ELSEWHERE = 'c9f267dcb0d270718c2a3c45a64afd32';
+  const { PUBLISH_DATE_PROPERTY_ID: PUBLISHED, AIR_DATE_PROPERTY_ID: AIRED } = TEMPLATE_ONTOLOGY;
+  const dateOf = (...publishDates: object[]) =>
+    decodeCoverage({
+      relationsConnection: {
+        nodes: [
+          {
+            fromEntity: {
+              id: 'e66844fbb15f4a5ab788f591d055d486',
+              name: 'Source',
+              description: null,
+              spaceIds: [HERE],
+              createdAt: '1796048456',
+              backlinks: { totalCount: 0 },
+              types: [],
+              valuesList: [],
+              relationsList: [],
+              publishDates,
+            },
+          },
+        ],
+      },
+    }).rows.map(row => row.publishedAt);
+
+  it.each([
+    ['none stored, never the creation time', [], null],
+    [
+      'the stored instant',
+      [{ propertyId: PUBLISHED, spaceId: HERE, datetime: '2003-08-24T00:00:00Z' }],
+      '2003-08-24T00:00:00Z',
+    ],
+    ['a stored day', [{ propertyId: PUBLISHED, spaceId: HERE, date: '2003-08-24' }], '2003-08-24'],
+    ['an air date', [{ propertyId: AIRED, spaceId: HERE, datetime: '2020-01-01T00:00:00Z' }], '2020-01-01T00:00:00Z'],
+    [
+      'the publish date over an air date',
+      [
+        { propertyId: AIRED, spaceId: HERE, date: '2020-01-01' },
+        { propertyId: PUBLISHED, spaceId: ELSEWHERE, date: '2021-01-01' },
+      ],
+      '2021-01-01',
+    ],
+    [
+      "the shown space's own date first",
+      [
+        { propertyId: PUBLISHED, spaceId: ELSEWHERE, date: '2020-01-01' },
+        { propertyId: PUBLISHED, spaceId: HERE, date: '2021-01-01' },
+      ],
+      '2021-01-01',
+    ],
+    [
+      "another space's when its own is blank",
+      [
+        { propertyId: PUBLISHED, spaceId: HERE, text: ' ' },
+        { propertyId: PUBLISHED, spaceId: ELSEWHERE, date: '2020-01-01' },
+      ],
+      '2020-01-01',
+    ],
+  ])('%s', (_name, values, expected) => {
+    expect(dateOf(...values)).toEqual([expected]);
   });
 });

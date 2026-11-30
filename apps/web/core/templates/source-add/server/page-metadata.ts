@@ -210,8 +210,6 @@ export function parsePageMetadata(html: string): SourcePreview {
     meta.get('parsely-pub-date'),
     meta.get('citation_publication_date')?.replace(/\//g, '-'),
     meta.get('dc.date.issued'),
-    meta.get('dc.date'),
-    meta.get('date'),
   ];
   let publishedAt: string | null = null;
   for (const date of dates) publishedAt ??= toPublishedAt(date);

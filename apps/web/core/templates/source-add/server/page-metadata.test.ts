@@ -47,14 +47,24 @@ describe('parsePageMetadata', () => {
   });
 
   it.each([
-    ['unclosed metas', '<meta '.repeat(160_000)],
-    ['unclosed titles', '<title>'.repeat(140_000)],
-    ['attribute soup', `<meta ${'a '.repeat(4_000)}>`.repeat(120)],
-    ['unclosed comments', '<!--'.repeat(250_000)],
+    ['unclosed metas', '<meta '.repeat(500_000)],
+    ['unclosed titles', '<title>'.repeat(430_000)],
+    ['attribute soup', `<meta ${'a '.repeat(4_000)}>`.repeat(370)],
+    ['unclosed comments', '<!--'.repeat(750_000)],
   ])('a hostile page (%s) is read quickly', (_name, html) => {
     const started = Date.now();
     parsePageMetadata(html);
     expect(Date.now() - started).toBeLessThan(2_000);
+  });
+
+  it('reads metadata at the end of a long page', () => {
+    const ld = JSON.stringify({ '@type': 'Article', headline: 'Long', datePublished: '2003-08-24T19:45:30Z' });
+    const html = `<title>Long</title>${'<p>text</p>'.repeat(200_000)}<script type="application/ld+json">${ld}</script>`;
+    expect(parsePageMetadata(html).publishedAt).toBe('2003-08-24T19:45:30.000Z');
+  });
+
+  it.each(['date', 'dc.date', 'article:modified_time', 'datemodified'])('never dates a page by %s', name => {
+    expect(parsePageMetadata(`<meta name="${name}" content="2026-11-18">`).publishedAt).toBeNull();
   });
 
   it('survives out-of-range character references', () => {
