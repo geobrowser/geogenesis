@@ -38,10 +38,11 @@ export async function POST(request: Request) {
   if (!url || !isFetchableUrl(url)) return json(400, { error: "This source's link can't be read." });
   if (!pageId || !pageSpaceId || !sourceId) return json(400, { error: 'Missing page or source' });
   const name = typeof body?.sourceName === 'string' ? body.sourceName.trim().slice(0, 300) : '';
+  const sourceSpaceId = readId(body?.sourceSpaceId) ?? undefined;
   const sourceName = name || sourceHostname(url);
 
   return withStore(async store => {
-    const input = { wallet, pageId, pageSpaceId, sourceId, sourceName, url };
+    const input = { wallet, pageId, pageSpaceId, sourceId, sourceName, sourceSpaceId, url };
     const result = await startDraft(store, input, spendClaimDraft(wallet));
     switch (result.kind) {
       case 'limited':

@@ -152,6 +152,29 @@ describe('useFindClaims', () => {
     await waitFor(() => expect(result.current.drafts).toMatchObject([{ status: 'published', publishedCount: 1 }]));
   });
 
+  it('sends the space of the card it starts from', async () => {
+    replies.start = { status: 202, body: { draft: draft({ status: 'working', claims: [] }) } };
+    const { result } = setup();
+    await act(async () => void (await result.current.start({ ...source, spaceId: '9'.repeat(32) })));
+    expect(sent()[0]![1]).toMatchObject({ sourceSpaceId: '9'.repeat(32) });
+  });
+
+  it.each([
+    ['of the draft, with no card', '8', undefined, '8'],
+    ['of the draft over the card', '8', '9', '8'],
+    ['of the card, for a draft with none', undefined, '9', '9'],
+  ])("the claims' Sources link names the space %s", async (_, stored, card, expected) => {
+    listed = [draft({ sourceSpaceId: stored?.repeat(32) })];
+    publishBuilt.mockResolvedValue({ ok: false, error: 'x' });
+    const { result } = setup();
+    await waitFor(() => expect(result.current.drafts).toHaveLength(1));
+    await act(async () => void (await result.current.publish(listed[0]!, [claim('1')], { spaceId: card?.repeat(32) })));
+    const owner = { entityId: PAGE, entityName: 'Page', ownerKind: 'topic' as const, spaceId: SPACE };
+    const { relations } = publishBuilt.mock.calls[0]![0].build!(SPACE, owner)!;
+    const link = relations.find(relation => relation.toEntity.id === source.id)!;
+    expect(link.toSpaceId).toBe(expected.repeat(32));
+  });
+
   it('a publish that fails leaves the draft ready', async () => {
     listed = [draft()];
     publishBuilt.mockResolvedValue({ ok: false, error: 'Rejected.' });

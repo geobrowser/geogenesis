@@ -167,7 +167,14 @@ export function useFindClaims({
       }
       if (state !== 'ready_to_write') return { error: 'Your account is still loading. Try again in a moment.' };
       return begin(() =>
-        send('POST', '', { url: source.url, pageId, pageSpaceId, sourceId: source.id, sourceName: source.name })
+        send('POST', '', {
+          url: source.url,
+          pageId,
+          pageSpaceId,
+          sourceId: source.id,
+          sourceName: source.name,
+          sourceSpaceId: source.spaceId,
+        })
       );
     },
     [authenticated, begin, pageId, pageSpaceId, promptSignIn, state]
@@ -203,7 +210,7 @@ export function useFindClaims({
         build: (spaceId, owner) =>
           buildFoundClaimsEdits({
             claims,
-            source: { id: draft.sourceId, name: draft.sourceName, spaceId: source.spaceId },
+            source: { id: draft.sourceId, name: draft.sourceName, spaceId: draft.sourceSpaceId ?? source.spaceId },
             owner,
             spaceId,
           }),

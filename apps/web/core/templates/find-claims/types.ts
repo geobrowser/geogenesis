@@ -28,6 +28,8 @@ export type ClaimDraft = {
   pageSpaceId: string;
   sourceId: string;
   sourceName: string;
+  /** The space of the card the press came from, when it named one. */
+  sourceSpaceId?: string;
   url: string;
   status: ClaimDraftStatus;
   /** Bumped by every write; a write that read an older one is retried. */
@@ -51,6 +53,7 @@ export type ClaimDraftView = Pick<
   | 'pageId'
   | 'sourceId'
   | 'sourceName'
+  | 'sourceSpaceId'
   | 'url'
   | 'status'
   | 'error'
@@ -60,8 +63,20 @@ export type ClaimDraftView = Pick<
 > & { claims: FoundClaim[] };
 
 export function toDraftView(draft: ClaimDraft): ClaimDraftView {
-  const { id, pageId, sourceId, sourceName, url, status, error, startedAt, outcomeSeen, publishedCount, claims } =
-    draft;
+  const {
+    id,
+    pageId,
+    sourceId,
+    sourceName,
+    sourceSpaceId,
+    url,
+    status,
+    error,
+    startedAt,
+    outcomeSeen,
+    publishedCount,
+    claims,
+  } = draft;
   return {
     id,
     pageId,
@@ -72,6 +87,7 @@ export function toDraftView(draft: ClaimDraft): ClaimDraftView {
     startedAt,
     outcomeSeen,
     claims,
+    ...(sourceSpaceId ? { sourceSpaceId } : {}),
     ...(error ? { error } : {}),
     ...(publishedCount !== undefined ? { publishedCount } : {}),
   };
@@ -96,6 +112,7 @@ export type FindClaimsApi = {
   publish: (
     draft: ClaimDraftView,
     claims: readonly FoundClaim[],
+    /** Its rendered card, if there is one: the space for a draft that has none. */
     source: Pick<FindClaimsSource, 'spaceId'>
   ) => Promise<FindClaimsResult>;
 };

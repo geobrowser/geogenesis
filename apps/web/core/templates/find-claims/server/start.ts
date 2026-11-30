@@ -2,7 +2,10 @@ import type { ClaimDraft } from '../types';
 import { submitDraft } from './runner';
 import { type DraftStore, draftId } from './store';
 
-export type StartInput = Pick<ClaimDraft, 'wallet' | 'pageId' | 'pageSpaceId' | 'sourceId' | 'sourceName' | 'url'>;
+export type StartInput = Pick<
+  ClaimDraft,
+  'wallet' | 'pageId' | 'pageSpaceId' | 'sourceId' | 'sourceName' | 'sourceSpaceId' | 'url'
+>;
 
 export type StartResult =
   | { kind: 'started' | 'existing'; draft: ClaimDraft }

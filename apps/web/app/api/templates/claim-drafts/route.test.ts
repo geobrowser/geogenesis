@@ -90,6 +90,32 @@ describe('POST', () => {
     expect(mocks.after).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the source's space through a retry, and none that isn't an id", async () => {
+    mocks.start.mockRejectedValueOnce(new Error('down'));
+    const sourceSpaceId = '4'.repeat(32);
+    const { draft } = (await (await post({ ...body, sourceSpaceId })).json()) as { draft: { id: string } };
+    expect(draft).toMatchObject({ sourceSpaceId });
+    await patch(draft.id, { action: 'retry' });
+    expect((await list()).drafts).toMatchObject([{ status: 'working', sourceSpaceId }]);
+
+    const response = await post({ ...body, url: 'https://news.example/b', sourceSpaceId: 'x' });
+    expect((await response.json()).draft).not.toHaveProperty('sourceSpaceId');
+  });
+
+  it.each([400, 500, 503])('a %i from the service is refunded only when it refused the job', async status => {
+    const real = await vi.importActual<typeof import('~/core/chat/server/inject-client')>(
+      '~/core/chat/server/inject-client'
+    );
+    vi.stubEnv('INJECT_BASE', 'https://inject.example');
+    vi.stubEnv('INJECT_API_KEY', 'k');
+    vi.stubGlobal('fetch', async () => Response.json({}, { status }));
+    mocks.start.mockImplementation(real.startInjectJob);
+    await post();
+    vi.unstubAllGlobals();
+    const refunds = mocks.walletLimit.mock.calls.filter(([, options]) => options?.rate === -1);
+    expect(refunds).toHaveLength(status === 400 ? 1 : 0);
+  });
+
   it('limits per wallet, then everyone together', async () => {
     await post();
     expect(mocks.walletLimit).toHaveBeenCalledWith('0xa');
