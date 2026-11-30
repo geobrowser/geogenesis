@@ -11,6 +11,8 @@
 import type { IngestionLink } from '~/core/chat/ingestion-link';
 import type { Entity } from '~/core/types';
 
+import type { BuiltTemplateAdd } from './adapters/use-template-add-publish';
+
 export type VoteChoice = 'agree' | 'disagree' | null;
 
 /**
@@ -200,7 +202,20 @@ export interface EntityContextDataModel {
  * What a publishing template `+` resolves to: the new entity and the space it was published in, or
  * why it wasn't. Failures have already been shown to the viewer by then.
  */
-export type TemplateAddResult = { ok: true; id: string; spaceId: string } | { ok: false; error: string };
+export type TemplateAddResult =
+  | { ok: true; id: string; spaceId: string; name?: string }
+  | {
+      ok: false;
+      error: string;
+      /**
+       * `duplicate`: the page already has it. `withdrawn`: it never ran (a dismissed sign-in, an
+       * account not set up) and the draft went back to its form. Absent: it ran and failed.
+       */
+      reason?: 'duplicate' | 'withdrawn';
+    };
+
+/** Where a running source add is: reading the link's page, then publishing (the wallet signature included). */
+export type SourceAddStage = 'fetching' | 'publishing';
 
 /** Optional persistence & live search callbacks for live GRC-20 adapters wired through `TemplateShell`. */
 export interface EntityActionCallbacks {
@@ -215,6 +230,11 @@ export interface EntityActionCallbacks {
   }) => Promise<TemplateAddResult>;
   onAddQuote?: (draft: { text: string; speaker?: string; location?: string }) => Promise<TemplateAddResult>;
   onAddEvent?: (draft: { title: string; when?: string; summary?: string }) => Promise<TemplateAddResult>;
+  /** Publishes a pasted link as a source of the page. `onStage` reports its progress. */
+  onAddSource?: (
+    draft: { url: string; entityId: string; listedIds?: readonly string[] },
+    onStage?: (stage: SourceAddStage) => void
+  ) => Promise<TemplateAddResult>;
   /**
    * Called by an Add claim / Add event / Add quote form as it submits, with a way to put its draft
    * back. The forms open for everyone; a signed-out viewer is asked to sign up only at submit
@@ -222,6 +242,8 @@ export interface EntityActionCallbacks {
    * `surface` names the "+" for analytics (`add_surface`, see `addFormAnalytics`).
    */
   holdAddDraft?: (restore: () => void, surface?: string) => void;
+  /** Publishes edits built outside the "+" forms the way a template add is published. */
+  publishBuilt?: (added: BuiltTemplateAdd) => Promise<TemplateAddResult>;
   /** Optional live Geo entity search for `+` relation popovers; falls back to fixture suggestions when omitted. */
   searchEntities?: (query: string) => Promise<readonly { id: string; name: string }[]>;
 }

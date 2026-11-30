@@ -5,16 +5,29 @@ import type { DataType, Relation, Value } from '~/core/types';
 
 import type { ClaimKind, ClaimStance } from '../models';
 import { TEMPLATE_ONTOLOGY } from '../ontology';
+import { type SourceLinkDirection, type SourceMatch, sourceLinkProperty } from '../source-add/source-lookup';
+import type { SourcePreview } from '../source-add/source-preview';
+import { parseXPostUrl, sourceHostname } from '../source-add/source-url';
 
 export type TemplateOwnerKind = 'topic' | 'claim' | 'source' | 'event' | 'news-story' | 'post' | 'podcast' | 'episode';
 
 export type ClaimDraft = { title: string; kind: ClaimKind; stance?: ClaimStance; note?: string };
 export type EventDraft = { title: string; when?: string; summary?: string };
 export type QuoteDraft = { text: string; speaker?: string; location?: string };
+export type SourceDraft = {
+  url: string;
+  /** Minted at the press and kept across retries, so a retry of a publish that did land rewrites it. */
+  entityId: string;
+  /** The rows the section showed, which a link to one of them would repeat. */
+  listedIds?: readonly string[];
+};
 
 /** What a template `+` adds, as it is queued across sign-up (JSON in the queue's `intent`). */
 export type TemplateAddAction =
-  { kind: 'claim'; draft: ClaimDraft } | { kind: 'event'; draft: EventDraft } | { kind: 'quote'; draft: QuoteDraft };
+  | { kind: 'claim'; draft: ClaimDraft }
+  | { kind: 'event'; draft: EventDraft }
+  | { kind: 'quote'; draft: QuoteDraft }
+  | { kind: 'source'; draft: SourceDraft };
 
 /** The page the `+` was pressed on. */
 /** `spaceId` is the page's own space, which links to the page carry when the edit goes elsewhere. */
@@ -31,7 +44,14 @@ function toPage(owner: TemplateAddOwner, spaceId: string, relation: Relation): R
 }
 
 /** One new entity and every value and relation that makes it and links it to the page. */
-export type TemplateAddEdits = { entityId: string; name: string; values: Value[]; relations: Relation[] };
+export type TemplateAddEdits = {
+  entityId: string;
+  name: string;
+  values: Value[];
+  relations: Relation[];
+  /** The space `entityId` opens in, when it is not the one written to (a link to an existing source). */
+  entitySpaceId?: string;
+};
 
 export function makeLocalRelation({
   spaceId,
@@ -301,9 +321,101 @@ export function buildQuoteEdits(owner: TemplateAddOwner, draft: QuoteDraft, spac
   return { entityId: quoteId, name: text, values, relations };
 }
 
+/** Which way a page's Sources section reads its sources. */
+export function sourceLinkDirection(ownerKind: TemplateOwnerKind): SourceLinkDirection {
+  return ownerKind === 'topic' ? 'source-to-page' : 'page-to-source';
+}
+
+/** The relation that makes a source one of the page's, in the direction its Sources section reads. */
+function buildSourceLink(owner: TemplateAddOwner, source: SourceMatch, spaceId: string): Relation {
+  const direction = sourceLinkDirection(owner.ownerKind);
+  const property = sourceLinkProperty(direction);
+  const page = { id: owner.entityId, name: owner.entityName };
+  const [from, to] = direction === 'page-to-source' ? [page, source] : [source, page];
+  const relation = makeLocalRelation({
+    spaceId,
+    typeId: property.id,
+    typeName: property.name,
+    fromId: from.id,
+    fromName: from.name,
+    toId: to.id,
+    toName: to.name,
+  });
+  return direction === 'page-to-source' ? { ...relation, toSpaceId: source.spaceId } : toPage(owner, spaceId, relation);
+}
+
+/** A source already in the graph: only the link to the page is published. */
+export function buildExistingSourceEdits(
+  owner: TemplateAddOwner,
+  source: SourceMatch,
+  spaceId: string
+): TemplateAddEdits {
+  return {
+    entityId: source.id,
+    entitySpaceId: source.spaceId,
+    name: source.name,
+    values: [],
+    relations: [buildSourceLink(owner, source, spaceId)],
+  };
+}
+
+/** A new source: a Tweet for an X post, otherwise an Article, and its link to the page. */
+export function buildSourceEdits(
+  owner: TemplateAddOwner,
+  draft: SourceDraft,
+  { preview, publisher }: { preview: SourcePreview | null; publisher: SourceMatch | null },
+  spaceId: string
+): TemplateAddEdits {
+  const entityId = draft.entityId;
+  const name = preview?.title?.trim() || sourceHostname(draft.url);
+  const value = (propertyId: string, propertyName: string, dataType: DataType, v: string) =>
+    makeLocalValue({ spaceId, entityId, entityName: name, propertyId, propertyName, dataType, value: v });
+  const type = parseXPostUrl(draft.url)
+    ? { id: TEMPLATE_ONTOLOGY.TWEET_TYPE_ID, name: 'Tweet' }
+    : { id: TEMPLATE_ONTOLOGY.ARTICLE_TYPE_ID, name: 'Article' };
+
+  const values = [
+    value(SystemIds.NAME_PROPERTY, 'Name', 'TEXT', name),
+    value(TEMPLATE_ONTOLOGY.WEB_URL_PROPERTY_ID, 'Web URL', 'TEXT', draft.url),
+  ];
+  const publishedAt = preview?.publishedAt ? toStoredDate(preview.publishedAt) : null;
+  if (publishedAt) {
+    values.push(value(TEMPLATE_ONTOLOGY.PUBLISH_DATE_PROPERTY_ID, 'Publish datetime', 'DATETIME', publishedAt));
+  }
+
+  const relations = [
+    makeLocalRelation({
+      spaceId,
+      typeId: SystemIds.TYPES_PROPERTY,
+      typeName: 'Types',
+      fromId: entityId,
+      fromName: name,
+      toId: type.id,
+      toName: type.name,
+    }),
+  ];
+  if (publisher) {
+    relations.push({
+      ...makeLocalRelation({
+        spaceId,
+        typeId: TEMPLATE_ONTOLOGY.PUBLISHER_PROPERTY_ID,
+        typeName: 'Publisher',
+        fromId: entityId,
+        fromName: name,
+        toId: publisher.id,
+        toName: publisher.name,
+      }),
+      toSpaceId: publisher.spaceId,
+    });
+  }
+  relations.push(buildSourceLink(owner, { id: entityId, name, spaceId }, spaceId));
+  return { entityId, name, values, relations };
+}
+
+/** Edits for an add whose form holds everything it needs. A source also reads its page (`prepareSource`). */
 export function buildTemplateAddEdits(
   owner: TemplateAddOwner,
-  action: TemplateAddAction,
+  action: Exclude<TemplateAddAction, { kind: 'source' }>,
   spaceId: string
 ): TemplateAddEdits | null {
   switch (action.kind) {

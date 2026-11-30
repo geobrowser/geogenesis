@@ -172,7 +172,7 @@ export type ActionContext = {
   page_template?: string;
   page_template_renderer?: PageTemplateRenderer;
   /** A template "+" add: what it adds, and which "+" it was (its form, e.g. `add_supporting_claim`). */
-  add_kind?: 'claim' | 'event' | 'quote';
+  add_kind?: 'claim' | 'event' | 'quote' | 'source';
   add_surface?: string;
   /** The action ran from the pending-actions queue after sign-in, not at the press. */
   replayed?: boolean;

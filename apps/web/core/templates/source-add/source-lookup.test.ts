@@ -1,0 +1,99 @@
+import { Effect } from 'effect';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { findPublisher, lookUpSource } from './source-lookup';
+
+const graphql = vi.hoisted(() => vi.fn());
+vi.mock('~/core/io/graphql-client', () => ({ graphql }));
+
+const [PAGE, PAGE_SPACE, MINE, S1, S2, FAR] = ['a', 'b', 'e', '1', '2', 'f'].map(c => c.repeat(32)) as [
+  string,
+  string,
+  string,
+  string,
+  string,
+  string,
+];
+const url = 'https://example.com/a';
+const value = (entityId: string, spaceId: string) => ({ entityId, spaceId, entity: { name: `n${entityId[0]}` } });
+
+/** Answers by operation: sources by URL, links, publishers. */
+function answer({ values = [] as unknown[], relations = [] as unknown[], entities = [] as unknown[] }) {
+  graphql.mockImplementation(({ decoder }: { decoder: (data: unknown) => unknown }) =>
+    Effect.succeed(decoder({ values, relations, entities }))
+  );
+}
+const look = (listedIds: string[] = []) =>
+  lookUpSource({
+    url,
+    pageId: PAGE,
+    direction: 'page-to-source',
+    pageSpaceId: PAGE_SPACE,
+    viewerSpaceId: MINE,
+    listedIds,
+  });
+
+beforeEach(() => {
+  graphql.mockReset();
+});
+
+describe('lookUpSource', () => {
+  it('a link nobody has published is new', async () => {
+    answer({});
+    expect(await look()).toEqual({ kind: 'new' });
+    expect(graphql).toHaveBeenCalledTimes(1);
+  });
+  it('a row the section lists is a duplicate', async () => {
+    answer({ values: [value(S1, FAR)] });
+    expect(await look([S1])).toMatchObject({ kind: 'duplicate', isPage: false, match: { id: S1 } });
+  });
+  it("a source linked in the page's or the viewer's space is a duplicate", async () => {
+    answer({ values: [value(S1, FAR)], relations: [{ fromEntityId: PAGE, toEntityId: S1 }] });
+    expect(await look()).toMatchObject({ kind: 'duplicate', isPage: false });
+    expect(graphql.mock.calls[1]![0].variables).toMatchObject({
+      fromIds: [PAGE],
+      toIds: [S1],
+      spaceIds: [PAGE_SPACE, MINE],
+    });
+  });
+  it("the page's own link is refused", async () => {
+    answer({ values: [value(PAGE, FAR)] });
+    expect(await look()).toMatchObject({ kind: 'duplicate', isPage: true });
+  });
+  it.each([
+    ["the page space's", [value(S1, FAR), value(S1, MINE), value(S2, PAGE_SPACE)], { id: S2, spaceId: PAGE_SPACE }],
+    ["the viewer's", [value(S1, FAR), value(S1, S1), value(S2, MINE)], { id: S2, spaceId: MINE }],
+    ['the most published', [value(S1, FAR), value(S2, FAR), value(S2, S1)], { id: S2, spaceId: FAR }],
+  ])('of several elsewhere, links to %s', async (_name, values, match) => {
+    answer({ values });
+    expect(await look()).toMatchObject({ kind: 'existing', match });
+  });
+  it('throws when the graph cannot answer', async () => {
+    graphql.mockReturnValue(Effect.fail(new Error('down')));
+    await expect(look()).rejects.toThrow();
+  });
+});
+
+describe('findPublisher', () => {
+  const publisher = (site: string | null, name = 'Reuters') => ({
+    id: S1,
+    name,
+    spaceIds: [FAR],
+    valuesList: site ? [{ text: site }] : [],
+  });
+  it.each([
+    ['owns the domain', publisher('https://www.reuters.com'), 'https://uk.reuters.com/a', true],
+    ['owns another domain', publisher('https://www.reuters.com'), 'https://evil.example/a', false],
+    ['only looks like the domain', publisher('reuters.com'), 'https://notreuters.com/a', false],
+    ['has no website but is the domain', publisher(null), 'https://www.reuters.com/a', true],
+    ['has no website and is not the domain', publisher(null), 'https://evil.example/a', false],
+  ])('a publisher that %s', async (_name, entity, link, linked) => {
+    answer({ entities: [entity] });
+    expect((await findPublisher('Reuters', link)) !== null).toBe(linked);
+  });
+  it('is best effort', async () => {
+    graphql.mockReturnValue(Effect.fail(new Error('down')));
+    expect(await findPublisher('Reuters', 'https://reuters.com/a')).toBeNull();
+    expect(await findPublisher(null, 'https://reuters.com/a')).toBeNull();
+  });
+});

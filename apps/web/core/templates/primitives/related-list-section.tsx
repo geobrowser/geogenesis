@@ -14,7 +14,12 @@ import type {
 } from '../models';
 import { resolveTemplateImageUrl } from '../ontology';
 import { TEMPLATE_ACTIONS } from '../template-actions';
-import { EntityInlineContext, EntityOverflowMenu, InlinePagination } from './entity-overflow-menu';
+import {
+  EntityInlineContext,
+  EntityOverflowMenu,
+  InlinePagination,
+  useEntityActionContext,
+} from './entity-overflow-menu';
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -27,7 +32,7 @@ import {
   TweetIcon,
 } from './icons';
 import { ListRankingHeaderControl, ListRankingWorkspace, type RankableListItem, useListRanking } from './list-ranking';
-import { SourceIngestionPopover } from './source-ingestion-popover';
+import { AddSourcePopover, SourceAddRows, useSourceAdds } from './source-add';
 import {
   TEMPLATE_CARD_SURFACE,
   TEMPLATE_INTERACTIVE_CARD_SURFACE,
@@ -90,20 +95,25 @@ const LIST_PAGE_SIZE = 8;
 export function RelatedListSection({ section, className }: RelatedListSectionProps) {
   const { title, subtitle, items, emptyText = 'Nothing linked yet.', action, layout } = section;
   const [page, setPage] = React.useState(1);
-  const allItems = items;
-  // The rows this section shows, so a pasted link that enriches one of them isn't linked a second
-  // time (GEO-3819).
-  const ingestionLink = React.useMemo(
-    () => section.ingestionLink && { ...section.ingestionLink, listedEntityIds: items.map(item => item.id) },
-    [section.ingestionLink, items]
+  const callbacks = useEntityActionContext()?.callbacks;
+  const isSourceSection = /source|evidence/i.test(title);
+  const sourceAdds = useSourceAdds(items, callbacks, section.ingestionLink?.targetEntityId);
+  const allItems = React.useMemo(
+    () => (sourceAdds.addedItems.length > 0 ? [...sourceAdds.addedItems, ...items] : items),
+    [items, sourceAdds.addedItems]
   );
+  // A live page's Sources section names the page it belongs to; fixture pages have no callbacks at all.
+  const canAddSource =
+    isSourceSection &&
+    TEMPLATE_ACTIONS.addSource &&
+    (!callbacks || Boolean(section.ingestionLink && callbacks.onAddSource));
   const rankingKey = React.useMemo(() => {
-    const sig = allItems
+    const sig = items
       .slice(0, 3)
       .map(item => item.id)
       .join(',');
     return `section:${section.id}:${title}:${sig}`;
-  }, [allItems, section.id, title]);
+  }, [items, section.id, title]);
 
   const ranking = useListRanking({ listKey: rankingKey, items: allItems });
 
@@ -181,9 +191,6 @@ export function RelatedListSection({ section, className }: RelatedListSectionPro
     scroller.scrollBy({ left: direction * (colWidth + 16), behavior: 'smooth' });
   }, []);
 
-  const isSourceSection = /source|evidence/i.test(title);
-  const addLabel = 'Add source';
-
   return (
     <section aria-label={title} className={cx('flex flex-col gap-3', className)}>
       {/* One line at any width (GEO-3837): a long title wraps beside the actions instead of the
@@ -248,12 +255,9 @@ export function RelatedListSection({ section, className }: RelatedListSectionPro
             disabled={allItems.length < 2}
           />
 
-          {/* Only Sources has a `+`: a pasted link becomes a source linked to this page through the same
-              ingestion as the Add data panel (GEO-3819). Other sections have no entity type to publish a
-              free-text row as, so they have none. */}
-          {isSourceSection && TEMPLATE_ACTIONS.addSource && (
-            <SourceIngestionPopover label={addLabel} link={ingestionLink} />
-          )}
+          {/* Only Sources has a `+`: a pasted link is published as a source of this page (GEO-3862).
+              Other sections have no entity type to publish a row as. */}
+          {canAddSource && <AddSourcePopover label="Add source" adds={sourceAdds} />}
         </div>
       </div>
 
@@ -270,8 +274,12 @@ export function RelatedListSection({ section, className }: RelatedListSectionPro
         }}
       />
 
+      <SourceAddRows adds={sourceAdds} />
+
       {allItems.length === 0 ? (
-        <TemplateEmptyState>{emptyText}</TemplateEmptyState>
+        sourceAdds.rows.length > 0 ? null : (
+          <TemplateEmptyState>{emptyText}</TemplateEmptyState>
+        )
       ) : useCards ? (
         <HorizontalMasonryRail items={visibleItems} scrollerRef={railRef} />
       ) : (
