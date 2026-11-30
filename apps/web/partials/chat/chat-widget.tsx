@@ -16,7 +16,7 @@ import { recordAction } from '~/core/analytics-operations';
 import { applyInjectOpsToStore } from '~/core/chat/apply-inject-ops';
 import { hasPendingClientToolCall, shouldResubmitAfterClientExecution } from '~/core/chat/client-tools';
 import { useEditDispatcher } from '~/core/chat/edit-dispatcher';
-import { type IngestionLink, ingestionPromptText, stageIngestionLink } from '~/core/chat/ingestion-link';
+import { ingestionPromptText } from '~/core/chat/ingestion-prompt';
 import { type IngestionWriteSpace, ingestionChatContext } from '~/core/chat/ingestion-space';
 import type { InjectType } from '~/core/chat/inject-types';
 import {
@@ -261,7 +261,6 @@ export function ChatWidget({ openOnMount = null }: { openOnMount?: string | null
     injectType: InjectType;
     assistantMessageId: string;
     applied: boolean;
-    link?: IngestionLink;
   } | null>(null);
   const injectState = useInjectJob({ jobId: injectJob?.jobId ?? null, enabled: injectJob !== null });
 
@@ -940,14 +939,13 @@ export function ChatWidget({ openOnMount = null }: { openOnMount?: string | null
         injectType: seed.injectType,
         assistantMessageId,
         applied: false,
-        link: seed.link,
       });
       setSeed(null);
       return;
     }
 
     modeRef.current = seed.mode;
-    const text = ingestionPromptText(seed.url, seed.link, { personalSpace: writeSpaceRef.current?.personal === true });
+    const text = ingestionPromptText(seed.url, { personalSpace: writeSpaceRef.current?.personal === true });
     trackAssistantMessage(text, 'typed');
     sendMessageRef.current({ text });
     setSeed(null);
@@ -1038,17 +1036,6 @@ export function ChatWidget({ openOnMount = null }: { openOnMount?: string | null
         return;
       }
       const result = applyInjectOpsToStore(injectState.ops, injectJob.spaceId);
-      // Added from a page's Sources `+`: link the new source back to that page so it shows in the
-      // section it was added from (GEO-3819). Staged with the rest of the import.
-      if (injectJob.link) {
-        stageIngestionLink({
-          link: injectJob.link,
-          primaryEntityId: result.primaryEntityId,
-          primaryEntityName: result.primaryEntityName,
-          spaceId: injectJob.spaceId,
-          ops: injectState.ops,
-        });
-      }
       // Ingestion genuinely succeeded here (job polled to `completed` and its ops
       // applied to the store), so this is the only place we mark the daily upload
       // activity done — not at submission time, where the job could still fail.
@@ -1100,7 +1087,7 @@ export function ChatWidget({ openOnMount = null }: { openOnMount?: string | null
       updateAssistantText(`News pipeline didn't return results (${reason}) — falling back to the standard import.`);
       setInjectInline(null);
       modeRef.current = 'ingestion';
-      const fallbackText = ingestionPromptText(injectJob.url, injectJob.link, {
+      const fallbackText = ingestionPromptText(injectJob.url, {
         personalSpace: writeSpaceRef.current?.personal === true,
       });
       trackAssistantMessage(fallbackText, 'typed');

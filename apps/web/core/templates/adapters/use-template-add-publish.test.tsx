@@ -12,6 +12,7 @@ import { pendingActionsAtom } from '~/core/state/pending-actions';
 
 import type { TemplateAddResult } from '../models';
 import { TEMPLATE_ONTOLOGY } from '../ontology';
+import { topicCoverageIngestionLink } from './source-ingestion-links';
 import type { TemplateAddOwner } from './template-add-edits';
 import { parseTemplateAddIntent, useTemplateAddPublish } from './use-template-add-publish';
 
@@ -518,7 +519,14 @@ describe('useTemplateAddPublish analytics', () => {
 });
 
 describe('a source add', () => {
-  const SOURCE = { kind: 'source' as const, draft: { url: 'https://example.com/a', entityId: 'c'.repeat(32) } };
+  const SOURCE = {
+    kind: 'source' as const,
+    draft: {
+      url: 'https://example.com/a',
+      entityId: 'c'.repeat(32),
+      link: topicCoverageIngestionLink(PAGE, 'Gaza ceasefire', PAGE_SPACE),
+    },
+  };
   const edits = (spaceId: string) => ({
     entityId: SOURCE.draft.entityId,
     name: 'The story',
@@ -624,11 +632,35 @@ describe('a source add', () => {
     expect(mocks.makeProposal).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['its own page', PAGE, true],
+    ['another page', 'd'.repeat(32), false],
+  ])('a replay carries the link of %s', async (_name, pageId, published) => {
+    auth.authenticated = false;
+    const { result, rerender, store } = renderPublisher();
+    const link = topicCoverageIngestionLink(pageId, 'Gaza ceasefire', PAGE_SPACE);
+    let pending!: Promise<TemplateAddResult>;
+    act(() => {
+      pending = result.current.add({ ...SOURCE, draft: { ...SOURCE.draft, link } });
+    });
+    auth.authenticated = true;
+    rerender();
+    await act(async () => {
+      await store.get(pendingActionsAtom)[0]!.run();
+    });
+    await expect(pending).resolves.toMatchObject({ ok: published });
+    if (published) expect(source.prepare).toHaveBeenCalledWith(expect.objectContaining({ draft: SOURCE.draft }));
+    else expect(source.prepare).not.toHaveBeenCalled();
+  });
+
   it('a stored draft that was tampered with is dropped', () => {
     const intent = (draft: unknown) => JSON.stringify({ kind: 'source', draft });
     expect(parseTemplateAddIntent(intent(SOURCE.draft))).toEqual(SOURCE);
     expect(parseTemplateAddIntent(intent({ ...SOURCE.draft, url: 'javascript:alert(1)' }))).toBeNull();
     expect(parseTemplateAddIntent(intent({ ...SOURCE.draft, entityId: 'nope' }))).toBeNull();
+    expect(parseTemplateAddIntent(intent({ ...SOURCE.draft, link: undefined }))).toBeNull();
+    const link = { ...SOURCE.draft.link, propertyId: 'd'.repeat(32) };
+    expect(parseTemplateAddIntent(intent({ ...SOURCE.draft, link }))).toBeNull();
     expect(parseTemplateAddIntent(intent(null))).toBeNull();
   });
 });

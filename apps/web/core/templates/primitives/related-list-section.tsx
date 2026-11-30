@@ -97,7 +97,7 @@ export function RelatedListSection({ section, className }: RelatedListSectionPro
   const [page, setPage] = React.useState(1);
   const callbacks = useEntityActionContext()?.callbacks;
   const isSourceSection = /source|evidence/i.test(title);
-  const sourceAdds = useSourceAdds(items, callbacks, section.ingestionLink?.targetEntityId);
+  const sourceAdds = useSourceAdds(items, callbacks, section.ingestionLink);
   const allItems = React.useMemo(
     () => (sourceAdds.addedItems.length > 0 ? [...sourceAdds.addedItems, ...items] : items),
     [items, sourceAdds.addedItems]

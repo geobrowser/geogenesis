@@ -1,4 +1,3 @@
-import type { IngestionLink } from '~/core/chat/ingestion-link';
 import type { IngestionWriteSpace } from '~/core/chat/ingestion-space';
 import type { ClassifyUrlResponse } from '~/core/chat/inject-types';
 import type { AssistantSeed } from '~/core/state/chat-store';
@@ -11,10 +10,9 @@ import type { AssistantSeed } from '~/core/state/chat-store';
 export async function resolveUrlIngestionSeed(
   normalizedUrl: string,
   logTag: string,
-  link?: IngestionLink,
   writeSpace?: IngestionWriteSpace
 ): Promise<AssistantSeed> {
-  const seedTarget = { ...(link ? { link } : {}), ...(writeSpace ? { writeSpace } : {}) };
+  const seedTarget = writeSpace ? { writeSpace } : {};
   let classification: ClassifyUrlResponse = { route: 'chat' };
   try {
     const res = await fetch('/api/chat/classify-url', {

@@ -1,6 +1,8 @@
 import { Effect } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { sourcesIngestionLink, topicCoverageIngestionLink } from '../adapters/source-ingestion-links';
+import { TEMPLATE_ONTOLOGY } from '../ontology';
 import { findPublisher, lookUpSource } from './source-lookup';
 
 const graphql = vi.hoisted(() => vi.fn());
@@ -23,11 +25,10 @@ function answer({ values = [] as unknown[], relations = [] as unknown[], entitie
     Effect.succeed(decoder({ values, relations, entities }))
   );
 }
-const look = (listedIds: string[] = []) =>
+const look = (listedIds: string[] = [], link = sourcesIngestionLink(PAGE, 'Gaza', PAGE_SPACE)) =>
   lookUpSource({
     url,
-    pageId: PAGE,
-    direction: 'page-to-source',
+    link,
     pageSpaceId: PAGE_SPACE,
     viewerSpaceId: MINE,
     listedIds,
@@ -54,6 +55,15 @@ describe('lookUpSource', () => {
       fromIds: [PAGE],
       toIds: [S1],
       spaceIds: [PAGE_SPACE, MINE],
+    });
+  });
+  it('on a Topic, reads the link the Topic section reads', async () => {
+    answer({ values: [value(S1, FAR)], relations: [{ fromEntityId: S1, toEntityId: PAGE }] });
+    expect(await look([], topicCoverageIngestionLink(PAGE, 'Gaza', PAGE_SPACE))).toMatchObject({ kind: 'duplicate' });
+    expect(graphql.mock.calls[1]![0].variables).toMatchObject({
+      typeId: TEMPLATE_ONTOLOGY.TOPICS_PROPERTY_ID,
+      fromIds: [S1],
+      toIds: [PAGE],
     });
   });
   it("the page's own link is refused", async () => {

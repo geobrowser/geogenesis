@@ -4,7 +4,6 @@ import * as React from 'react';
 
 import { useSetAtom } from 'jotai';
 
-import type { IngestionLink } from '~/core/chat/ingestion-link';
 import type { IngestionWriteSpace } from '~/core/chat/ingestion-space';
 import { resolveUrlIngestionSeed } from '~/core/chat/resolve-url-ingestion-seed';
 import { assistantSeedAtom, isChatOpenAtom } from '~/core/state/chat-store';
@@ -13,8 +12,6 @@ import { normalizeHttpUrl } from '~/core/utils/normalize-http-url';
 type Options = {
   logTag: string;
   onComplete?: () => void;
-  /** The page the link is added from; the new source is linked back to it (GEO-3819). */
-  link?: IngestionLink;
   /**
    * Picks the space the import writes into, before the link goes to the ingestion (the Sources `+`,
    * GEO-3819). Without it the import writes into the route's space.
@@ -46,17 +43,15 @@ export function useStartUrlIngestion() {
     async ({
       url,
       logTag,
-      link,
       writeSpace,
       isCurrent,
     }: {
       url: string;
       logTag: string;
-      link?: IngestionLink;
       writeSpace?: IngestionWriteSpace;
       isCurrent?: () => boolean;
     }) => {
-      const seed = await resolveUrlIngestionSeed(url, logTag, link, writeSpace);
+      const seed = await resolveUrlIngestionSeed(url, logTag, writeSpace);
       if (isCurrent && !isCurrent()) return;
       setSeed(seed);
       setChatOpen(true);
@@ -65,14 +60,12 @@ export function useStartUrlIngestion() {
   );
 }
 
-export function useUrlIngestionSubmit({ logTag, onComplete, link, resolveSpace, initialUrl }: Options) {
+export function useUrlIngestionSubmit({ logTag, onComplete, resolveSpace, initialUrl }: Options) {
   const startIngestion = useStartUrlIngestion();
   const [url, setUrl] = React.useState(initialUrl ?? '');
   const [submitting, setSubmitting] = React.useState(false);
   const onCompleteRef = React.useRef(onComplete);
   onCompleteRef.current = onComplete;
-  const linkRef = React.useRef(link);
-  linkRef.current = link;
   const resolveSpaceRef = React.useRef(resolveSpace);
   resolveSpaceRef.current = resolveSpace;
 
@@ -91,7 +84,7 @@ export function useUrlIngestionSubmit({ logTag, onComplete, link, resolveSpace, 
           : { kind: 'ingest' };
         if (decision.kind === 'blocked') return;
         if (decision.kind === 'ingest') {
-          await startIngestion({ url: normalizedUrl, logTag, link: linkRef.current, writeSpace: decision.writeSpace });
+          await startIngestion({ url: normalizedUrl, logTag, writeSpace: decision.writeSpace });
         }
         setUrl('');
         onCompleteRef.current?.();

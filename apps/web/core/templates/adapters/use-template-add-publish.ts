@@ -24,30 +24,16 @@ import { usePrivy } from '~/core/wallet/auth-hooks';
 import type { SourceAddStage, TemplateAddResult } from '../models';
 import { prepareSource } from '../source-add/prepare-source';
 import { cleanSourceUrl } from '../source-add/source-url';
+import { parseIngestionLink } from './source-ingestion-links';
 import {
+  type BuiltTemplateAdd,
   type TemplateAddAction,
-  type TemplateAddEdits,
   type TemplateAddOwner,
   buildTemplateAddEdits,
 } from './template-add-edits';
 
 /** Editors publish template adds into the page's space; everyone else into their personal space. */
 export const TEMPLATE_ADD_WRITERS: PageSpaceWriters = 'editors';
-
-/** An add's edits, built once the space they are written to is known. */
-export type BuiltTemplateAdd = {
-  /** What is being added, as the messages name it ("source"). */
-  noun: string;
-  /** The analytics of the add. `surface` is the "+" it came from. */
-  kind: TemplateAddAction['kind'];
-  surface?: string;
-  /** Anything read before the write. Runs before a space is picked, and may settle the add itself. */
-  prepare?: () => Promise<TemplateAddResult | ((spaceId: string) => TemplateAddEdits | null)>;
-  build?: (spaceId: string) => TemplateAddEdits | null;
-  onStage?: (stage: SourceAddStage) => void;
-  /** The caller shows failures on the page itself, so none goes to the status bar from here. */
-  quiet?: boolean;
-};
 
 /** Refetches after the indexer has had time to pick the publish up. */
 const INDEXER_REFETCH_DELAYS_MS = [3_000, 7_000, 12_000];
@@ -84,8 +70,9 @@ export function parseTemplateAddIntent(intent: string | undefined): QueuedTempla
     const parsed = JSON.parse(intent) as QueuedTemplateAdd;
     if (parsed?.kind === 'source') {
       const { url, entityId, listedIds } = parsed.draft ?? {};
-      if (typeof url !== 'string' || cleanSourceUrl(url) !== url || !IdUtils.isValid(entityId)) return null;
-      parsed.draft = { url, entityId, ...(isStringArray(listedIds) ? { listedIds } : {}) };
+      const link = parseIngestionLink(parsed.draft?.link);
+      if (typeof url !== 'string' || cleanSourceUrl(url) !== url || !IdUtils.isValid(entityId) || !link) return null;
+      parsed.draft = { url, entityId, link, ...(isStringArray(listedIds) ? { listedIds } : {}) };
     }
     const valid =
       parsed?.kind === 'source' ||
@@ -250,7 +237,7 @@ export function useTemplateAddPublish({ owner, pageSpaceId }: { owner: TemplateA
         added.build = spaceId => buildTemplateAddEdits(owner, action, spaceId);
       } else {
         added.prepare = async () => {
-          const source = await prepareSource({ owner, draft: action.draft, pageSpaceId, viewerSpaceId });
+          const source = await prepareSource({ draft: action.draft, pageSpaceId, viewerSpaceId });
           switch (source.kind) {
             case 'duplicate':
               return { ok: false, error: source.message, reason: 'duplicate' };
@@ -299,7 +286,10 @@ export function useTemplateAddPublish({ owner, pageSpaceId }: { owner: TemplateA
     liveOnly: true,
     run: async (intent, { isCurrent }) => {
       replayingRef.current = true;
-      const action = parseTemplateAddIntent(intent);
+      const parsed = parseTemplateAddIntent(intent);
+      // A source links to the page it was pasted on, which is the page replaying it.
+      const action =
+        parsed?.kind === 'source' && !ID.equals(parsed.draft.link.targetEntityId, owner.entityId) ? null : parsed;
       // After a redirect the press's row is gone, so nothing on the page would show a failure.
       const replayOptions = {
         onStage: waitingStageRef.current,

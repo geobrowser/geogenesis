@@ -3,10 +3,8 @@ import { ID } from '~/core/id';
 import {
   type SourceDraft,
   type TemplateAddEdits,
-  type TemplateAddOwner,
   buildExistingSourceEdits,
   buildSourceEdits,
-  sourceLinkDirection,
 } from '../adapters/template-add-edits';
 import { findPublisher, lookUpSource } from './source-lookup';
 import { fetchSourcePreview } from './source-preview';
@@ -19,20 +17,17 @@ export type PreparedSource =
 
 /** Everything a source add reads before it writes. Throws when the graph can't say whether it is a duplicate. */
 export async function prepareSource({
-  owner,
   draft,
   pageSpaceId,
   viewerSpaceId,
 }: {
-  owner: TemplateAddOwner;
   draft: SourceDraft;
   pageSpaceId: string;
   viewerSpaceId: string;
 }): Promise<PreparedSource> {
   const found = await lookUpSource({
     url: draft.url,
-    pageId: owner.entityId,
-    direction: sourceLinkDirection(owner.ownerKind),
+    link: draft.link,
     pageSpaceId,
     viewerSpaceId,
     listedIds: draft.listedIds,
@@ -45,9 +40,9 @@ export async function prepareSource({
     };
   }
   if (found.kind === 'existing') {
-    return { kind: 'edits', build: spaceId => buildExistingSourceEdits(owner, found.match, spaceId) };
+    return { kind: 'edits', build: spaceId => buildExistingSourceEdits(draft.link, found.match, spaceId) };
   }
   const preview = await fetchSourcePreview(draft.url);
   const publisher = await findPublisher(preview?.siteName ?? null, draft.url);
-  return { kind: 'edits', build: spaceId => buildSourceEdits(owner, draft, { preview, publisher }, spaceId) };
+  return { kind: 'edits', build: spaceId => buildSourceEdits(draft, { preview, publisher }, spaceId) };
 }

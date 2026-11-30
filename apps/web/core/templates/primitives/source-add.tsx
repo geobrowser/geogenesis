@@ -5,10 +5,12 @@ import * as React from 'react';
 import { ID } from '~/core/id';
 import { NavUtils } from '~/core/utils/utils';
 
+import type { IngestionLink } from '../adapters/source-ingestion-links';
 import type { EntityActionCallbacks, EntityLinkRowModel, SourceAddStage } from '../models';
 import { publicationFromUrl } from '../ontology';
 import { cleanSourceUrl, isSameSourceUrl, parseXPostUrl, sourceHostname } from '../source-add/source-url';
 import { ADD_FORM_ACTIONS_CLASS, AddFormSurface, addFormAnalytics, useAddFormAutoFocus } from './entity-overflow-menu';
+import { useUnlistedRows } from './use-pending-adds';
 
 const ADD_SOURCE_SURFACE = addFormAnalytics('Add source').surface;
 const ALREADY_LISTED = 'That link is already a source on this page.';
@@ -16,8 +18,8 @@ const ALREADY_LISTED = 'That link is already a source on this page.';
 /** One submitted link. `waiting` is for an account: signing in, or a new one being set up. */
 export type SourceAddRow = {
   key: string;
-  /** The page it was submitted on: the section can be reused for the next page without remounting. */
-  pageId: string | undefined;
+  /** The section it was submitted on, which can be reused for the next page without remounting. */
+  link: IngestionLink | undefined;
   url: string;
   entityId: string;
   state:
@@ -27,6 +29,8 @@ export type SourceAddRow = {
     | { status: 'duplicate'; message: string }
     | { status: 'added'; id: string; spaceId: string | null; name: string };
 };
+
+const addedId = ({ state }: SourceAddRow) => (state.status === 'added' ? state.id : null);
 
 let nextRowKey = 0;
 
@@ -53,13 +57,16 @@ function addedItem(row: SourceAddRow): EntityLinkRowModel | null {
 export function useSourceAdds(
   items: readonly EntityLinkRowModel[],
   callbacks: EntityActionCallbacks | undefined,
-  pageId: string | undefined
+  link: IngestionLink | undefined
 ) {
   const [allRows, setRows] = React.useState<readonly SourceAddRow[]>([]);
   // Puts a withdrawn link (a dismissed sign-in) back in the form it was pasted in.
   const [restored, setRestored] = React.useState<{ url: string } | null>(null);
 
-  const rows = React.useMemo(() => allRows.filter(row => row.pageId === pageId), [allRows, pageId]);
+  const listedIds = React.useMemo(() => items.map(item => item.id), [items]);
+  const unlisted = useUnlistedRows(allRows, setRows, listedIds, addedId);
+  const pageId = link?.targetEntityId;
+  const rows = React.useMemo(() => unlisted.filter(row => row.link?.targetEntityId === pageId), [pageId, unlisted]);
 
   const setState = React.useCallback(
     (key: string, state: SourceAddRow['state']) =>
@@ -70,16 +77,15 @@ export function useSourceAdds(
 
   const run = React.useCallback(
     (row: SourceAddRow) => {
-      const { key, url, entityId } = row;
+      const { key, url, entityId, link } = row;
       const onAddSource = callbacks?.onAddSource;
       // A fixture page has nothing to publish to.
       if (!onAddSource) {
         return setState(key, { status: 'added', id: entityId, spaceId: null, name: sourceHostname(url) });
       }
+      if (!link) return setState(key, { status: 'failed' });
       callbacks?.holdAddDraft?.(() => setRestored({ url }), ADD_SOURCE_SURFACE);
-      onAddSource({ url, entityId, listedIds: items.map(item => item.id) }, stage =>
-        setState(key, { status: stage })
-      ).then(
+      onAddSource({ url, entityId, link, listedIds }, stage => setState(key, { status: stage })).then(
         result => {
           if (result.ok) {
             const name = result.name ?? sourceHostname(url);
@@ -94,7 +100,7 @@ export function useSourceAdds(
         () => setState(key, { status: 'failed' })
       );
     },
-    [callbacks, dismiss, items, setState]
+    [callbacks, dismiss, listedIds, setState]
   );
 
   /** Why a link can't be submitted, judged from what is on the page, or null. */
@@ -109,7 +115,7 @@ export function useSourceAdds(
   const submit = (url: string) => {
     const row: SourceAddRow = {
       key: `source-add-${++nextRowKey}`,
-      pageId,
+      link,
       url,
       // The same link again after a failure is a retry of it.
       entityId: rows.find(other => isSameSourceUrl(other.url, url))?.entityId ?? ID.createEntityId(),
@@ -124,21 +130,11 @@ export function useSourceAdds(
     run(row);
   };
 
-  const unlisted = React.useMemo(
-    () => rows.filter(({ state }) => state.status !== 'added' || !items.some(item => ID.equals(item.id, state.id))),
-    [items, rows]
-  );
-  // Once listed, a row is gone for good: a later list that leaves it out mustn't bring it back.
-  React.useEffect(() => {
-    if (unlisted.length === rows.length) return;
-    const listed = new Set(rows.filter(row => !unlisted.includes(row)).map(row => row.key));
-    setRows(prev => prev.filter(row => !listed.has(row.key)));
-  }, [rows, unlisted]);
-  const addedItems = React.useMemo(() => unlisted.flatMap(row => addedItem(row) ?? []), [unlisted]);
+  const addedItems = React.useMemo(() => rows.flatMap(row => addedItem(row) ?? []), [rows]);
 
   return {
     /** Rows with something to say: not yet published, failed, or refused. */
-    rows: unlisted.filter(row => row.state.status !== 'added'),
+    rows: rows.filter(row => row.state.status !== 'added'),
     /** Published, and not in the section's own list yet. */
     addedItems,
     restored,

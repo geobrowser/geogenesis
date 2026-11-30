@@ -3,11 +3,12 @@ import { IdUtils, Position, SystemIds } from '@geoprotocol/geo-sdk/lite';
 import { ID } from '~/core/id';
 import type { DataType, Relation, Value } from '~/core/types';
 
-import type { ClaimKind, ClaimStance } from '../models';
+import type { ClaimKind, ClaimStance, SourceAddStage, TemplateAddResult } from '../models';
 import { TEMPLATE_ONTOLOGY } from '../ontology';
-import { type SourceLinkDirection, type SourceMatch, sourceLinkProperty } from '../source-add/source-lookup';
+import type { SourceMatch } from '../source-add/source-lookup';
 import type { SourcePreview } from '../source-add/source-preview';
 import { parseXPostUrl, sourceHostname } from '../source-add/source-url';
+import { type IngestionLink, ingestionLinkEnds } from './source-ingestion-links';
 
 export type TemplateOwnerKind = 'topic' | 'claim' | 'source' | 'event' | 'news-story' | 'post' | 'podcast' | 'episode';
 
@@ -18,6 +19,8 @@ export type SourceDraft = {
   url: string;
   /** Minted at the press and kept across retries, so a retry of a publish that did land rewrites it. */
   entityId: string;
+  /** The section's own link: what makes the source one of its rows. */
+  link: IngestionLink;
   /** The rows the section showed, which a link to one of them would repeat. */
   listedIds?: readonly string[];
 };
@@ -39,8 +42,8 @@ export type TemplateAddOwner = {
 };
 
 /** A link to the page from an edit in another space (a personal space) names the page's space. */
-function toPage(owner: TemplateAddOwner, spaceId: string, relation: Relation): Relation {
-  return owner.spaceId && owner.spaceId !== spaceId ? { ...relation, toSpaceId: owner.spaceId } : relation;
+function toPage(page: { spaceId?: string }, spaceId: string, relation: Relation): Relation {
+  return page.spaceId && page.spaceId !== spaceId ? { ...relation, toSpaceId: page.spaceId } : relation;
 }
 
 /** One new entity and every value and relation that makes it and links it to the page. */
@@ -51,6 +54,21 @@ export type TemplateAddEdits = {
   relations: Relation[];
   /** The space `entityId` opens in, when it is not the one written to (a link to an existing source). */
   entitySpaceId?: string;
+};
+
+/** An add's edits, built once the space they are written to is known. */
+export type BuiltTemplateAdd = {
+  /** What is being added, as the messages name it ("source"). */
+  noun: string;
+  /** The analytics of the add. `surface` is the "+" it came from. */
+  kind: TemplateAddAction['kind'];
+  surface?: string;
+  /** Anything read before the write. Runs before a space is picked, and may settle the add itself. */
+  prepare?: () => Promise<TemplateAddResult | ((spaceId: string) => TemplateAddEdits | null)>;
+  build?: (spaceId: string) => TemplateAddEdits | null;
+  onStage?: (stage: SourceAddStage) => void;
+  /** The caller shows failures on the page itself, so none goes to the status bar from here. */
+  quiet?: boolean;
 };
 
 export function makeLocalRelation({
@@ -321,47 +339,36 @@ export function buildQuoteEdits(owner: TemplateAddOwner, draft: QuoteDraft, spac
   return { entityId: quoteId, name: text, values, relations };
 }
 
-/** Which way a page's Sources section reads its sources. */
-export function sourceLinkDirection(ownerKind: TemplateOwnerKind): SourceLinkDirection {
-  return ownerKind === 'topic' ? 'source-to-page' : 'page-to-source';
-}
-
-/** The relation that makes a source one of the page's, in the direction its Sources section reads. */
-function buildSourceLink(owner: TemplateAddOwner, source: SourceMatch, spaceId: string): Relation {
-  const direction = sourceLinkDirection(owner.ownerKind);
-  const property = sourceLinkProperty(direction);
-  const page = { id: owner.entityId, name: owner.entityName };
-  const [from, to] = direction === 'page-to-source' ? [page, source] : [source, page];
+/** The relation that makes a source one of the section's rows. */
+function buildSourceLink(link: IngestionLink, source: SourceMatch, spaceId: string): Relation {
+  const { from, to } = ingestionLinkEnds(link, source);
   const relation = makeLocalRelation({
     spaceId,
-    typeId: property.id,
-    typeName: property.name,
+    typeId: link.propertyId,
+    typeName: link.propertyName,
     fromId: from.id,
     fromName: from.name,
     toId: to.id,
     toName: to.name,
   });
-  return direction === 'page-to-source' ? { ...relation, toSpaceId: source.spaceId } : toPage(owner, spaceId, relation);
+  return link.direction === 'target-to-source'
+    ? { ...relation, toSpaceId: source.spaceId }
+    : toPage({ spaceId: link.targetSpaceId }, spaceId, relation);
 }
 
 /** A source already in the graph: only the link to the page is published. */
-export function buildExistingSourceEdits(
-  owner: TemplateAddOwner,
-  source: SourceMatch,
-  spaceId: string
-): TemplateAddEdits {
+export function buildExistingSourceEdits(link: IngestionLink, source: SourceMatch, spaceId: string): TemplateAddEdits {
   return {
     entityId: source.id,
     entitySpaceId: source.spaceId,
     name: source.name,
     values: [],
-    relations: [buildSourceLink(owner, source, spaceId)],
+    relations: [buildSourceLink(link, source, spaceId)],
   };
 }
 
 /** A new source: a Tweet for an X post, otherwise an Article, and its link to the page. */
 export function buildSourceEdits(
-  owner: TemplateAddOwner,
   draft: SourceDraft,
   { preview, publisher }: { preview: SourcePreview | null; publisher: SourceMatch | null },
   spaceId: string
@@ -408,7 +415,7 @@ export function buildSourceEdits(
       toSpaceId: publisher.spaceId,
     });
   }
-  relations.push(buildSourceLink(owner, { id: entityId, name, spaceId }, spaceId));
+  relations.push(buildSourceLink(draft.link, { id: entityId, name, spaceId }, spaceId));
   return { entityId, name, values, relations };
 }
 

@@ -8,10 +8,10 @@
  * Optional modules on page models follow Geo's progressive disclosure rule:
  * "Modules render only when they have something to say."
  */
-import type { IngestionLink } from '~/core/chat/ingestion-link';
 import type { Entity } from '~/core/types';
 
-import type { BuiltTemplateAdd } from './adapters/use-template-add-publish';
+import type { IngestionLink } from './adapters/source-ingestion-links';
+import type { BuiltTemplateAdd, SourceDraft } from './adapters/template-add-edits';
 
 export type VoteChoice = 'agree' | 'disagree' | null;
 
@@ -231,10 +231,7 @@ export interface EntityActionCallbacks {
   onAddQuote?: (draft: { text: string; speaker?: string; location?: string }) => Promise<TemplateAddResult>;
   onAddEvent?: (draft: { title: string; when?: string; summary?: string }) => Promise<TemplateAddResult>;
   /** Publishes a pasted link as a source of the page. `onStage` reports its progress. */
-  onAddSource?: (
-    draft: { url: string; entityId: string; listedIds?: readonly string[] },
-    onStage?: (stage: SourceAddStage) => void
-  ) => Promise<TemplateAddResult>;
+  onAddSource?: (draft: SourceDraft, onStage?: (stage: SourceAddStage) => void) => Promise<TemplateAddResult>;
   /**
    * Called by an Add claim / Add event / Add quote form as it submits, with a way to put its draft
    * back. The forms open for everyone; a signed-out viewer is asked to sign up only at submit

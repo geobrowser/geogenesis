@@ -5,6 +5,7 @@ import * as React from 'react';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { SourceDraft } from '../adapters/template-add-edits';
 import type { EntityActionCallbacks, EntityListSectionModel, SourceAddStage, TemplateAddResult } from '../models';
 import { TEMPLATE_ACTIONS } from '../template-actions';
 import { EntityActionProvider } from './entity-overflow-menu';
@@ -35,7 +36,7 @@ const listed = {
 };
 
 type Press = {
-  draft: { url: string; entityId: string; listedIds?: readonly string[] };
+  draft: SourceDraft;
   stage: (stage: SourceAddStage) => void;
   settle: (result: TemplateAddResult) => Promise<void>;
 };
@@ -84,7 +85,11 @@ describe('Sources "+"', () => {
     submitLink();
     expect(field()).toBeNull();
     const [press] = presses;
-    expect(press!.draft).toMatchObject({ url: 'https://example.com/story', listedIds: [listed.id] });
+    expect(press!.draft).toMatchObject({
+      url: 'https://example.com/story',
+      link: section.ingestionLink,
+      listedIds: [listed.id],
+    });
     expect(holdAddDraft).toHaveBeenCalledWith(expect.any(Function), 'add_source');
 
     press!.stage('fetching');

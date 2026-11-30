@@ -7,20 +7,12 @@ import { ID } from '~/core/id';
 import { graphql } from '~/core/io/graphql-client';
 import { COVERAGE_TYPE_IDS } from '~/core/topics/ontology';
 
+import { type IngestionLink, ingestionLinkEnds } from '../adapters/source-ingestion-links';
 import { TEMPLATE_ONTOLOGY, publicationFromUrl } from '../ontology';
 import { sourceHostname, sourceUrlVariants } from './source-url';
 
 /** A source entity that already exists, and the space its page opens in. */
 export type SourceMatch = { id: string; name: string; spaceId: string };
-
-/** How a page's Sources section reads a source: the page's `Sources`, or (a Topic) the source's `Topics`. */
-export type SourceLinkDirection = 'page-to-source' | 'source-to-page';
-
-export function sourceLinkProperty(direction: SourceLinkDirection): { id: string; name: string } {
-  return direction === 'page-to-source'
-    ? { id: TEMPLATE_ONTOLOGY.SOURCES_PROPERTY_ID, name: 'Sources' }
-    : { id: TEMPLATE_ONTOLOGY.TOPICS_PROPERTY_ID, name: 'Topics' };
-}
 
 type UrlMatches = {
   values?: {
@@ -104,15 +96,13 @@ export type SourceLookup =
  */
 export async function lookUpSource({
   url,
-  pageId,
-  direction,
+  link,
   pageSpaceId,
   viewerSpaceId,
   listedIds = [],
 }: {
   url: string;
-  pageId: string;
-  direction: SourceLinkDirection;
+  link: IngestionLink;
   pageSpaceId: string;
   viewerSpaceId: string;
   /** Rows the section shows. Not all come from the link relation (a Topic also lists its Stories). */
@@ -154,29 +144,29 @@ export async function lookUpSource({
   };
   const candidates = [...byId.values()];
 
-  const page = candidates.find(candidate => ID.equals(candidate.id, pageId));
+  const page = candidates.find(candidate => ID.equals(candidate.id, link.targetEntityId));
   if (page) return { kind: 'duplicate', match: home(page), isPage: true };
 
   const listed = candidates.find(candidate => listedIds.some(id => ID.equals(id, candidate.id)));
   if (listed) return { kind: 'duplicate', match: home(listed), isPage: false };
 
-  const ids = candidates.map(candidate => candidate.id);
-  const fromPage = direction === 'page-to-source';
+  const ends = candidates.map(candidate => ingestionLinkEnds(link, candidate));
   const links = await Effect.runPromise(
     graphql({
       query: SOURCE_LINKS,
       decoder: data => data.relations ?? [],
       variables: {
-        typeId: sourceLinkProperty(direction).id,
-        fromIds: fromPage ? [pageId] : ids,
-        toIds: fromPage ? ids : [pageId],
+        typeId: link.propertyId,
+        fromIds: [...new Set(ends.map(({ from }) => from.id))],
+        toIds: [...new Set(ends.map(({ to }) => to.id))],
         spaceIds: [...new Set([pageSpaceId, viewerSpaceId])],
       },
     })
   );
-  const linked = candidates.find(candidate =>
-    links.some(link => ID.equals(fromPage ? link.toEntityId : link.fromEntityId, candidate.id))
-  );
+  const linked = candidates.find((_, index) => {
+    const { from, to } = ends[index]!;
+    return links.some(found => ID.equals(found.fromEntityId, from.id) && ID.equals(found.toEntityId, to.id));
+  });
   if (linked) return { kind: 'duplicate', match: home(linked), isPage: false };
 
   // The page's own space first, then the viewer's, then whichever most spaces have published.
