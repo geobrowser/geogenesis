@@ -26,12 +26,8 @@ function isSameSite(a: string, b: string): boolean {
 }
 
 /**
- * The claims an import created, which is all that is taken from it. The import turns a link into a whole
- * news story; the story, its other articles and every update to an existing entity are left behind.
- *
- * - Claims get fresh ids, so publishing one can never write to an entity that already exists.
- * - A claim keeps relations only to existing entities; the ones the import made aren't published.
- * - A claim drawn only from another outlet's article isn't in this source, and is dropped.
+ * The claims an import created, under fresh ids so publishing one never writes to an existing entity.
+ * Relations are kept only to existing entities; a claim drawn only from another outlet is dropped.
  */
 export function extractClaims(
   ops: readonly SerializedOp[],

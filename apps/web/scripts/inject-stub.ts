@@ -1,8 +1,6 @@
 /**
- * Local stand-in for the inject service (GEO-3862), returning a real GRC-20 edit.
- * `STUB_PORT=8811 bun scripts/inject-stub.ts`, with INJECT_BASE=http://localhost:8811 and
- * INJECT_API_KEY=stub-key on the dev server. STUB_DELAY_MS sets how long a job takes. `POST /stub/fail`
- * and `POST /stub/ok` switch whether jobs that finish from then on fail.
+ * Local inject service: `STUB_PORT=8811 bun scripts/inject-stub.ts`, then INJECT_BASE=http://localhost:8811
+ * and INJECT_API_KEY=stub-key on the dev server. `POST /stub/fail` and `/stub/ok` switch how jobs end.
  */
 import { SystemIds } from '@geoprotocol/geo-sdk/lite';
 import { EditBuilder, encodeEdit, formatId, parseId, randomId } from '@geoprotocol/grc-20';

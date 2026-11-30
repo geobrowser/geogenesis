@@ -11,9 +11,8 @@ const PREFIX = 'claim-drafts';
 const MAX_WRITE_TRIES = 8;
 
 /**
- * The few operations drafts need, so Redis and the local-dev fallback share all the logic. Values are
- * strings. `compareAndSet` writes only while the key still holds `expected` (null: no key); a null
- * `next` deletes.
+ * What drafts need from Redis or the local-dev fallback. `compareAndSet` writes only while the key holds
+ * `expected` (null: no key); a null `next` deletes.
  */
 export type DraftBackend = {
   get(key: string): Promise<string | null>;

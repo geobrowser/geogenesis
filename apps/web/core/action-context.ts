@@ -88,9 +88,8 @@ export type ActionKind =
    */
   | 'grade_debate'
   /**
-   * GEO-3862. "Find claims" on a template page's source. `mutation_kind`: `started` when the import is
-   * asked for, `ready` when a page first shows its result (`item_count` claims, which can be none). A
-   * failed outcome is either of those failing. Publishing them is a `publish` (`add_kind: found_claims`).
+   * GEO-3862. "Find claims" on a source. `mutation_kind`: `started`, or `ready` when a page first shows
+   * the result (`item_count` claims, possibly none). Publishing them is a `publish`.
    */
   | 'find_claims';
 export type ActionContext = {
