@@ -1,6 +1,45 @@
-import type { IngestionLink } from '~/core/chat/ingestion-link';
+import { IdUtils } from '@geoprotocol/geo-sdk/lite';
+
+import { ID } from '~/core/id';
 
 import { TEMPLATE_ONTOLOGY } from '../ontology';
+
+/**
+ * The relation a page's Sources section reads, so a link pasted through its `+` becomes a source there
+ * (GEO-3819). `target-to-source`: page --property--> source. `source-to-target`: the reverse (a Topic).
+ */
+export type IngestionLink = {
+  targetEntityId: string;
+  targetEntityName: string | null;
+  propertyId: string;
+  propertyName: string;
+  direction: 'target-to-source' | 'source-to-target';
+  /** The page's space. Not always the route's: templates also render in the entity side panel. */
+  targetSpaceId?: string;
+};
+
+type LinkEnd = { id: string; name: string | null };
+
+/** The relation's from / to ends for a source linked through `link`. */
+export function ingestionLinkEnds(link: IngestionLink, source: LinkEnd): { from: LinkEnd; to: LinkEnd } {
+  const target = { id: link.targetEntityId, name: link.targetEntityName };
+  return link.direction === 'target-to-source' ? { from: target, to: source } : { from: source, to: target };
+}
+
+/** A link read back from storage, rebuilt by the section that made it; null when no section makes such a link. */
+export function parseIngestionLink(value: unknown): IngestionLink | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { targetEntityId, targetEntityName, propertyId, direction, targetSpaceId } = value as Record<string, unknown>;
+  const isId = (id: unknown): id is string => typeof id === 'string' && IdUtils.isValid(id);
+  if (!isId(targetEntityId) || !isId(propertyId)) return null;
+  if (targetEntityName !== null && typeof targetEntityName !== 'string') return null;
+  if (targetSpaceId !== undefined && !isId(targetSpaceId)) return null;
+  return (
+    [sourcesIngestionLink, topicCoverageIngestionLink]
+      .map(build => build(targetEntityId, targetEntityName, targetSpaceId))
+      .find(link => link.direction === direction && ID.equals(link.propertyId, propertyId)) ?? null
+  );
+}
 
 /**
  * For a page whose Sources section reads its own `Sources` relation (News story, Claim, Event,

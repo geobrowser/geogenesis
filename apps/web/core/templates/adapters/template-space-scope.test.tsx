@@ -40,6 +40,7 @@ const state = vi.hoisted(() => ({
     title: string;
     types?: { id: string; name: string | null }[];
     relationSpaceId?: string;
+    publishedAt?: string;
   }[],
   tweetAuthors: undefined as Map<string, { name?: string; handle?: string; avatarUrl?: string | null }> | undefined,
   entityReads: [] as { id?: string; spaceId?: string }[],
@@ -290,7 +291,7 @@ beforeEach(() => {
             .map(({ relationSpaceId: _relationSpaceId, ...row }) => ({
               ...row,
               types: row.types ?? [],
-              createdAtSec: 0,
+              createdAtSec: 1_796_048_456,
               description: null,
               imageUrl: null,
             })),
@@ -817,6 +818,21 @@ describe('Topic template', () => {
     const [pageRead, viewerRead] = mocks.useTopicCoverage.mock.calls.slice(-2).map(call => call[0]);
     expect(pageRead).toMatchObject({ spaceIds: [SPACE], scopeRelationToSpaces: true });
     expect(viewerRead).toMatchObject({ spaceIds: [VIEWER], scopeRelationToSpaces: true, enabled: true });
+  });
+
+  it('dates a source by when it was published, never by when it was added', async () => {
+    topicCorpus();
+    state.coverage = [
+      { entityId: 'r1', spaceId: SPACE, title: 'Dated', publishedAt: '2003-08-24T00:00:00Z' },
+      { entityId: 'r2', spaceId: SPACE, title: 'Undated' },
+    ];
+    const { result } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
+
+    await waitFor(() => expect(result.current.data?.sections).toBeDefined());
+    expect(result.current.data!.sections?.[0]?.items.map(item => [item.title, item.date])).toEqual([
+      ['Dated', 'Aug 24, 2003'],
+      ['Undated', undefined],
+    ]);
   });
 
   it('keeps the viewer’s own personal-space sources for that viewer', async () => {
