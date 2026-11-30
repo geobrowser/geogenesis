@@ -291,7 +291,7 @@ function ReviewClaims({
       >
         {allKept ? 'Untick all' : 'Tick all'}
       </button>
-      <ul className="m-0 flex min-h-0 list-none flex-col overflow-y-auto p-0 md:overflow-visible">
+      <ul className="m-0 flex min-h-0 list-none flex-col overflow-y-auto overscroll-contain p-0">
         {draft.claims.map(claim => (
           <li key={claim.id} className="border-t border-divider/80">
             <button
@@ -318,7 +318,7 @@ function ReviewClaims({
           {error}
         </p>
       )}
-      <div className={ADD_FORM_ACTIONS_CLASS}>
+      <div className={`${ADD_FORM_ACTIONS_CLASS} shrink-0`}>
         <button
           type="button"
           disabled={busy}

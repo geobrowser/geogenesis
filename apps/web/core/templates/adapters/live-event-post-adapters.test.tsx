@@ -15,6 +15,8 @@ import { useLivePostTemplate } from './use-live-post-template';
 
 const state = vi.hoisted(() => ({
   entity: null as Entity | null,
+  /** Links the viewer has on the page in their own space. */
+  viewerRelations: [] as Relation[],
   authorMeta: undefined as { name?: string; handle?: string; avatarUrl?: string | null } | undefined,
   sourceCards: [] as { id: string; title: string; kind: string }[],
   actions: {} as EntityActionCallbacks,
@@ -32,9 +34,10 @@ vi.mock('~/core/responses/use-claim-response-summaries', () => ({
   useClaimResponseSummaryBatch: () => ({ data: undefined }),
 }));
 vi.mock('./use-live-entity-actions', () => ({ useLiveEntityActions: () => state.actions }));
-// Viewer personal-space sources (GEO-3819 #3172) read the wallet; these tests have no viewer.
+// Viewer personal-space sources (GEO-3819 #3172) read the wallet, which these tests don't have.
 vi.mock('./use-viewer-sources', () => ({
-  useEntityWithViewerSources: ({ entity }: { entity: Entity | null }) => entity,
+  useEntityWithViewerSources: ({ entity }: { entity: Entity | null }) =>
+    entity && { ...entity, relations: [...entity.relations, ...state.viewerRelations] },
 }));
 vi.mock('./use-hydrated-source-cards', () => ({
   useHydratedSourceCards: () => ({ items: state.sourceCards }),
@@ -80,6 +83,7 @@ function entity(over: Partial<Entity>): Entity {
 
 beforeEach(() => {
   state.entity = null;
+  state.viewerRelations = [];
   state.authorMeta = undefined;
   state.sourceCards = [];
   state.actions = {};
@@ -116,6 +120,13 @@ describe('useLiveEventTemplate with a Claim + News event entity', () => {
     expect(model.breadcrumbs?.[0]?.label).toBe('Crypto hacks');
     expect(model.sections.map(section => section.id)).toEqual(['sources', 'topics']);
     expect(model.claims).toEqual([]);
+  });
+
+  it('shows the claims the viewer linked from the event in their own space', () => {
+    state.entity = entity({ name: 'Event' });
+    state.viewerRelations = [relation(TEMPLATE_ONTOLOGY.RELATED_CLAIMS_PROPERTY_ID, 'c'.repeat(32), 'Mine')];
+    const { result } = renderHook(() => useLiveEventTemplate({ entityId: 'e', spaceId: SPACE }));
+    expect(result.current.data?.claims.map(claim => claim.title)).toEqual(['Mine']);
   });
 
   it('keeps an empty Sources section and leaves out the rest it has nothing for', () => {

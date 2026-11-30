@@ -164,3 +164,43 @@ describe("a coverage row's publish date", () => {
     expect(dateOf(...values)).toEqual([expected]);
   });
 });
+
+describe("a coverage row's link", () => {
+  const HERE = '41e851610e13a19441c4d980f2f2ce6b';
+  const ELSEWHERE = 'c9f267dcb0d270718c2a3c45a64afd32';
+  const linkOf = (...webUrls: object[]) =>
+    decodeCoverage({
+      relationsConnection: {
+        nodes: [
+          {
+            fromEntity: {
+              id: 'e66844fbb15f4a5ab788f591d055d486',
+              name: 'Source',
+              description: null,
+              spaceIds: [HERE],
+              createdAt: '1796048456',
+              backlinks: { totalCount: 0 },
+              types: [],
+              valuesList: [],
+              relationsList: [],
+              webUrls,
+            },
+          },
+        ],
+      },
+    }).rows.map(row => row.webUrl);
+
+  it.each([
+    ['none stored', [], null],
+    ['a blank one', [{ spaceId: HERE, text: ' ' }], null],
+    ["another space's", [{ spaceId: ELSEWHERE, text: 'https://b.example' }], 'https://b.example'],
+    [
+      "the shown space's own first",
+      [
+        { spaceId: ELSEWHERE, text: 'https://b.example' },
+        { spaceId: HERE, text: 'https://a.example' },
+      ],
+      'https://a.example',
+    ],
+  ])('reads %s', (_, webUrls, expected) => expect(linkOf(...webUrls)).toEqual([expected]));
+});
