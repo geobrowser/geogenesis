@@ -21,9 +21,8 @@ function normId(id: string) {
 }
 
 /**
- * The rows the list does not hold yet, by the entity `idOf` says each published as (null: none yet).
- * Once listed, a row is gone for good: a later list that leaves it out mustn't bring it back.
- * `idOf` must be stable.
+ * The rows the list does not hold yet, by `idOf` (stable; null: not published). Once listed, a row is
+ * gone for good: a later list that leaves it out mustn't bring it back.
  */
 export function useUnlistedRows<Row>(
   rows: readonly Row[],
