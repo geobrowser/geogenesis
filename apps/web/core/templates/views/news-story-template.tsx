@@ -123,6 +123,7 @@ export function NewsStoryTemplate({
         excerpt: source.excerpt,
         thumbnailUrl: source.thumbnailUrl ?? undefined,
         externalUrl: source.url,
+        spaceId: source.spaceId,
         href: source.href,
         onSelect: source.onSelect,
       })),

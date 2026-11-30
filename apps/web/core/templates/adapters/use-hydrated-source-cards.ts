@@ -341,6 +341,7 @@ export function useHydratedSourceCards({
         excerpt,
         thumbnailUrl,
         externalUrl: webUrl,
+        spaceId: targetSpace,
         href: NavUtils.toEntity(targetSpace, src.id),
       };
     });

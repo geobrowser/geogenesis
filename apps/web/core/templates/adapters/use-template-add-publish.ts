@@ -182,7 +182,7 @@ export function useTemplateAddPublish({ owner, pageSpaceId }: { owner: TemplateA
         });
         if (!isCurrent()) return cancelled();
 
-        const edits = build?.(writeSpace.spaceId);
+        const edits = build?.(writeSpace.spaceId, owner);
         if (!edits) {
           failure = 'invalid_input';
           return fail(`Your ${noun} is empty.`, { show: !added.quiet });
@@ -210,6 +210,7 @@ export function useTemplateAddPublish({ owner, pageSpaceId }: { owner: TemplateA
           id: edits.entityId,
           spaceId: edits.entitySpaceId ?? writeSpace.spaceId,
           ...(added.kind === 'source' ? { name: edits.name } : {}),
+          ...(edits.entityIds ? { ids: edits.entityIds } : {}),
         };
       };
       return runObservedAction(
@@ -217,10 +218,17 @@ export function useTemplateAddPublish({ owner, pageSpaceId }: { owner: TemplateA
         context,
         run,
         () => failure,
-        result => (result.ok ? { entity_id: result.id, space_id: result.spaceId } : {})
+        result =>
+          result.ok
+            ? {
+                entity_id: result.id,
+                space_id: result.spaceId,
+                ...(result.ids ? { target_entity_ids: result.ids, item_count: result.ids.length } : {}),
+              }
+            : {}
       );
     },
-    [actionContext, fail, makeProposal, owner.entityId, pageSpaceId, queryClient, tx]
+    [actionContext, fail, makeProposal, owner, pageSpaceId, queryClient, tx]
   );
 
   const publishNow = React.useCallback(
@@ -258,7 +266,9 @@ export function useTemplateAddPublish({ owner, pageSpaceId }: { owner: TemplateA
     async (added: BuiltTemplateAdd): Promise<TemplateAddResult> =>
       authenticated && isRegistered && personalSpaceId
         ? publishEdits(added, personalSpaceId)
-        : fail(`Finish setting up your account to add a ${added.noun}.`, { show: !added.quiet }),
+        : fail(`Finish setting up your account to add ${added.noun === 'claims' ? '' : 'a '}${added.noun}.`, {
+            show: !added.quiet,
+          }),
     [authenticated, fail, isRegistered, personalSpaceId, publishEdits]
   );
 

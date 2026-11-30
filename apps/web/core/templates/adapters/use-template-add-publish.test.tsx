@@ -727,3 +727,37 @@ describe('publishBuilt', () => {
     expect(mocks.makeProposal).not.toHaveBeenCalled();
   });
 });
+
+describe('publishBuilt with several entities', () => {
+  const built = {
+    noun: 'claims',
+    kind: 'found_claims' as const,
+    surface: 'find_claims',
+    quiet: true,
+    build: vi.fn(() => ({ entityId: 'one', entityIds: ['one', 'two'], name: 'An article', values: [], relations: [] })),
+  };
+
+  it.each([
+    ['an editor', true, PAGE_SPACE],
+    ['a non-editor member', false, PERSONAL_SPACE],
+  ])('publishes them as one edit where %s may write', async (_, isEditor, spaceId) => {
+    role(isEditor, true);
+    const { result } = renderPublisher();
+    let outcome: TemplateAddResult | undefined;
+    await act(async () => {
+      outcome = await result.current.publishBuilt(built);
+    });
+    expect(built.build).toHaveBeenLastCalledWith(spaceId, OWNER);
+    expect(outcome).toEqual({ ok: true, id: 'one', ids: ['one', 'two'], spaceId });
+    expect(mocks.makeProposal).toHaveBeenCalledTimes(1);
+    expect(mocks.makeProposal.mock.calls[0]![0]).toMatchObject({ spaceId, name: 'Add claims: An article' });
+    const completed = mocks.capture.mock.calls.find(([event]) => event === 'action_completed')!;
+    expect(completed[1]).toMatchObject({
+      add_kind: 'found_claims',
+      add_surface: 'find_claims',
+      outcome: 'succeeded',
+      item_count: 2,
+      target_entity_ids: ['one', 'two'],
+    });
+  });
+});

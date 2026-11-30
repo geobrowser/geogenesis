@@ -46,6 +46,7 @@ function addedItem(row: SourceAddRow): EntityLinkRowModel | null {
     title: name,
     publisher: publicationFromUrl(row.url),
     externalUrl: row.url,
+    ...(spaceId ? { spaceId } : {}),
     href: spaceId ? NavUtils.toEntity(spaceId, id) : undefined,
   };
 }

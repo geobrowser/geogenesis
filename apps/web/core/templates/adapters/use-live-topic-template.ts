@@ -699,6 +699,8 @@ export function useLiveTopicTemplate({
         title: row.title || row.entityId,
         excerpt: row.description ?? undefined,
         thumbnailUrl: resolveTemplateImageUrl(row.imageUrl) ?? undefined,
+        externalUrl: row.webUrl ?? undefined,
+        spaceId: row.spaceId || spaceId,
         href: NavUtils.toEntity(row.spaceId || spaceId, row.entityId),
       });
     };

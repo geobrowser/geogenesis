@@ -111,7 +111,7 @@ export function useLiveEventTemplate({
     const spaceLabel = space?.entity?.name?.trim() || 'Everyone';
     const when = formatOntologyDate(readEntityTextValue(entity, TEMPLATE_ONTOLOGY.EVENT_DATE_PROPERTY_ID)) ?? '';
     const topics = readEntityRelations(entity, TEMPLATE_ONTOLOGY.TOPICS_PROPERTY_ID);
-    const relatedClaimsRels = readEntityRelations(entity, TEMPLATE_ONTOLOGY.RELATED_CLAIMS_PROPERTY_ID);
+    const relatedClaimsRels = readEntityRelations(sourcesEntity, TEMPLATE_ONTOLOGY.RELATED_CLAIMS_PROPERTY_ID);
 
     const firstTopic = topics[0];
     const breadcrumbs: BreadcrumbItem[] | undefined = firstTopic
@@ -218,7 +218,16 @@ export function useLiveEventTemplate({
       claims: Array.from(claimsById.values()),
       sections,
     };
-  }, [entity, hydratedSourceCards, linkedClaims, responseBatch.data, serverCoverUrl, space?.entity?.name, spaceId]);
+  }, [
+    entity,
+    hydratedSourceCards,
+    linkedClaims,
+    responseBatch.data,
+    serverCoverUrl,
+    sourcesEntity,
+    space?.entity?.name,
+    spaceId,
+  ]);
 
   return {
     data: model,

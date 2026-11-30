@@ -10,10 +10,13 @@
  *
  * `addSource` is the Sources "+", which publishes a pasted link as a source of the page (GEO-3862).
  *
+ * `findClaims` is "Find claims" on a source card, which imports the source in the background (GEO-3862).
+ *
  * Read these flags at render time (not destructured at module load) so tests can flip them.
  */
-export const TEMPLATE_ACTIONS: { addContext: boolean; dispute: boolean; addSource: boolean } = {
+export const TEMPLATE_ACTIONS: { addContext: boolean; dispute: boolean; addSource: boolean; findClaims: boolean } = {
   addContext: false,
   dispute: false,
   addSource: true,
+  findClaims: true,
 };

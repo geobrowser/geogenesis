@@ -86,7 +86,13 @@ export type ActionKind =
    * `mutation_kind` says whether the grade was published (`published`) or only set in the ranking
    * screen's draft (`draft`); grades per ranker per day count the published ones.
    */
-  | 'grade_debate';
+  | 'grade_debate'
+  /**
+   * GEO-3862. "Find claims" on a template page's source. `mutation_kind`: `started` when the import is
+   * asked for, `ready` when a page first shows its result (`item_count` claims, which can be none). A
+   * failed outcome is either of those failing. Publishing them is a `publish` (`add_kind: found_claims`).
+   */
+  | 'find_claims';
 export type ActionContext = {
   component: ActionComponent;
   page_path: string;
@@ -172,7 +178,7 @@ export type ActionContext = {
   page_template?: string;
   page_template_renderer?: PageTemplateRenderer;
   /** A template "+" add: what it adds, and which "+" it was (its form, e.g. `add_supporting_claim`). */
-  add_kind?: 'claim' | 'event' | 'quote' | 'source';
+  add_kind?: 'claim' | 'event' | 'quote' | 'source' | 'found_claims';
   add_surface?: string;
   /** The action ran from the pending-actions queue after sign-in, not at the press. */
   replayed?: boolean;
