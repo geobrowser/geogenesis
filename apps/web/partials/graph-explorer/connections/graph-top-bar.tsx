@@ -25,6 +25,7 @@ export type GraphTrailStep = { name: string; index: number };
 export function GraphTopBar({
   back,
   trail,
+  centreIndex = trail.at(-1)?.index,
   onStep,
   search,
   kinds,
@@ -36,6 +37,7 @@ export function GraphTopBar({
   back: { label: string; onClick: () => void } | null;
   /** Steps from the start of the walk to the centre, which is last. */
   trail: GraphTrailStep[];
+  centreIndex?: number;
   /** Re-centre on an earlier step; without it the path is text only. */
   onStep?: (index: number) => void;
   search: React.ReactNode;
@@ -95,7 +97,7 @@ export function GraphTopBar({
             )}
             {part.kind === 'more' ? (
               <HiddenSteps steps={part.steps} onStep={step} />
-            ) : part.step === trail.at(-1) ? (
+            ) : part.step.index === centreIndex ? (
               // The centre takes whatever the earlier steps leave, and they are capped below a third
               // each, so it is never cut shorter than any of them.
               <span aria-current="location" className="min-w-0 flex-1 truncate text-[13px] font-semibold text-text">

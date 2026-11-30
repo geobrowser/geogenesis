@@ -213,6 +213,7 @@ export function GraphViewer({
     <GraphTopBar
       back={back}
       trail={trail.length ? trail : topicName ? [{ name: topicName, index: history.back.length }] : []}
+      centreIndex={history.back.length}
       onStep={jumpTo}
       search={
         <GraphSearch
