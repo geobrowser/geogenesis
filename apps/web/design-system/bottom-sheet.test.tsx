@@ -116,7 +116,7 @@ describe('BottomSheet', () => {
       </BottomSheet>
     );
     expect(screen.getByRole('heading', { name: 'Filters' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Close filters' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close Filters' })).toBeInTheDocument();
 
     rerender(
       <BottomSheet
@@ -130,6 +130,6 @@ describe('BottomSheet', () => {
       </BottomSheet>
     );
     expect(screen.getByRole('button', { name: 'Clear all' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Close filters' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Close Filters' })).not.toBeInTheDocument();
   });
 });

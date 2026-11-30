@@ -100,7 +100,7 @@ export function BottomSheet({
               <Title className="text-smallTitle text-text">{title}</Title>
               {headerAction ?? (
                 <Close
-                  aria-label={`Close ${title.toLowerCase()}`}
+                  aria-label={`Close ${title}`}
                   className="flex h-8 w-8 items-center justify-center rounded-full text-grey-04 hover:bg-grey-01"
                 >
                   <CloseSmall />
