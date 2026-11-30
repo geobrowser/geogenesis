@@ -1,3 +1,4 @@
+import { SystemIds } from '@geoprotocol/geo-sdk/lite';
 import type { TypedDocumentNode } from '@graphql-typed-document-node/core';
 
 import { Effect } from 'effect';
@@ -61,12 +62,13 @@ const SOURCE_LINKS = parse(/* GraphQL */ `
 >;
 
 const PUBLISHERS_BY_NAME = parse(/* GraphQL */ `
-  query TemplatePublishersByName($name: String!, $typeId: UUID!, $urlPropertyIds: [UUID!]!) {
-    entities(first: 10, filter: { name: { isInsensitive: $name }, typeIds: { overlaps: [$typeId] } }) {
+  query TemplatePublishersByName($name: String!, $typeId: UUID!, $propertyIds: [UUID!]!) {
+    entities(first: 100, filter: { name: { isInsensitive: $name }, typeIds: { overlaps: [$typeId] } }) {
       id
       name
-      spaceIds
-      valuesList(filter: { propertyId: { in: $urlPropertyIds } }) {
+      valuesList(filter: { propertyId: { in: $propertyIds } }) {
+        propertyId
+        spaceId
         text
       }
     }
@@ -76,14 +78,51 @@ const PUBLISHERS_BY_NAME = parse(/* GraphQL */ `
     entities?: {
       id: string;
       name?: string | null;
-      spaceIds?: string[] | null;
-      valuesList?: { text?: string | null }[] | null;
+      valuesList?: { propertyId: string; spaceId: string; text?: string | null }[] | null;
     }[];
   },
-  { name: string; typeId: string; urlPropertyIds: string[] }
+  { name: string; typeId: string; propertyIds: string[] }
 >;
 
 type Candidate = SourceMatch & { spaces: string[] };
+
+/** The page's space and the viewer's own. */
+type OwnSpaces = { pageSpaceId: string; viewerSpaceId: string };
+
+/**
+ * Which spaces an existing entity may be reused from: the page's, the viewer's own, or a public one.
+ * Never only someone else's personal space, which its owner alone controls.
+ */
+async function reusableSpaces(
+  spaceIds: readonly string[],
+  { pageSpaceId, viewerSpaceId }: OwnSpaces
+): Promise<(spaceId: string) => boolean> {
+  const isOwn = (id: string) => ID.equals(id, pageSpaceId) || ID.equals(id, viewerSpaceId);
+  const types = await fetchSpaceTypes(spaceIds.filter(id => !isOwn(id)));
+  return id => isOwn(id) || types.get(normId(id)) === 'DAO';
+}
+
+function home({ id, name, spaceId, spaces }: Candidate, { pageSpaceId, viewerSpaceId }: OwnSpaces): SourceMatch {
+  const own = [pageSpaceId, viewerSpaceId].find(ownId => spaces.some(space => ID.equals(space, ownId)));
+  return { id, name, spaceId: own ?? spaceId };
+}
+
+/** The page space's candidate first, then the viewer's, then whichever most public spaces have published. */
+function preferred(candidates: readonly Candidate[], own: OwnSpaces): SourceMatch | null {
+  const rank = ({ spaces }: Candidate) =>
+    spaces.some(id => ID.equals(id, own.pageSpaceId))
+      ? Infinity
+      : spaces.some(id => ID.equals(id, own.viewerSpaceId))
+        ? Number.MAX_SAFE_INTEGER
+        : spaces.length;
+  const [first, ...rest] = candidates;
+  return first
+    ? home(
+        rest.reduce((a, b) => (rank(b) > rank(a) ? b : a), first),
+        own
+      )
+    : null;
+}
 
 export type SourceLookup =
   /** Already one of the page's sources, or the page itself. */
@@ -105,11 +144,9 @@ export async function lookUpSource({
 }: {
   url: string;
   link: IngestionLink;
-  pageSpaceId: string;
-  viewerSpaceId: string;
   /** Rows the section shows. Not all come from the link relation (a Topic also lists its Stories). */
   listedIds?: readonly string[];
-}): Promise<SourceLookup> {
+} & OwnSpaces): Promise<SourceLookup> {
   const rows = await Effect.runPromise(
     graphql({
       query: SOURCES_BY_URL,
@@ -138,19 +175,14 @@ export async function lookUpSource({
       });
     }
   }
-  const home = (candidate: Candidate): SourceMatch => {
-    const spaceId =
-      [pageSpaceId, viewerSpaceId].find(id => candidate.spaces.some(space => ID.equals(space, id))) ??
-      candidate.spaceId;
-    return { id: candidate.id, name: candidate.name, spaceId };
-  };
+  const own = { pageSpaceId, viewerSpaceId };
   const candidates = [...byId.values()];
 
   const page = candidates.find(candidate => ID.equals(candidate.id, link.targetEntityId));
-  if (page) return { kind: 'duplicate', match: home(page), isPage: true };
+  if (page) return { kind: 'duplicate', match: home(page, own), isPage: true };
 
   const listed = candidates.find(candidate => listedIds.some(id => ID.equals(id, candidate.id)));
-  if (listed) return { kind: 'duplicate', match: home(listed), isPage: false };
+  if (listed) return { kind: 'duplicate', match: home(listed, own), isPage: false };
 
   const ends = candidates.map(candidate => ingestionLinkEnds(link, candidate));
   const links = await Effect.runPromise(
@@ -169,26 +201,18 @@ export async function lookUpSource({
     const { from, to } = ends[index]!;
     return links.some(found => ID.equals(found.fromEntityId, from.id) && ID.equals(found.toEntityId, to.id));
   });
-  if (linked) return { kind: 'duplicate', match: home(linked), isPage: false };
+  if (linked) return { kind: 'duplicate', match: home(linked, own), isPage: false };
 
-  // A source only in someone else's personal space is never reused: its owner alone controls it.
-  const isOwn = (id: string) => ID.equals(id, pageSpaceId) || ID.equals(id, viewerSpaceId);
-  const types = await fetchSpaceTypes(candidates.flatMap(candidate => candidate.spaces).filter(id => !isOwn(id)));
+  const isReusable = await reusableSpaces(
+    candidates.flatMap(candidate => candidate.spaces),
+    own
+  );
   const reusable = candidates.flatMap(candidate => {
-    const spaces = candidate.spaces.filter(id => isOwn(id) || types.get(normId(id)) === 'DAO');
+    const spaces = candidate.spaces.filter(isReusable);
     return spaces[0] ? [{ ...candidate, spaceId: spaces[0], spaces }] : [];
   });
-  if (reusable.length === 0) return { kind: 'new' };
-
-  // The page's own space first, then the viewer's, then whichever most public spaces have published.
-  const rank = (candidate: Candidate) =>
-    candidate.spaces.some(id => ID.equals(id, pageSpaceId))
-      ? Infinity
-      : candidate.spaces.some(id => ID.equals(id, viewerSpaceId))
-        ? Number.MAX_SAFE_INTEGER
-        : candidate.spaces.length;
-  const best = reusable.reduce((a, b) => (rank(b) > rank(a) ? b : a));
-  return { kind: 'existing', match: home(best) };
+  const existing = preferred(reusable, own);
+  return existing ? { kind: 'existing', match: existing } : { kind: 'new' };
 }
 
 function sameSite(candidate: string | null | undefined, url: string): boolean {
@@ -206,9 +230,9 @@ const squash = (text: string | undefined) => (text ?? '').toLowerCase().replace(
 
 /**
  * The existing Publisher a site name refers to, or null; never creates one. A page can claim any name,
- * so the publisher must also own the link's domain: its Website, or with none, a name that is the domain.
+ * so the publisher must also own the link's domain, as reusable spaces tell it: its Website, or its name.
  */
-export async function findPublisher(siteName: string | null, url: string): Promise<SourceMatch | null> {
+export async function findPublisher(siteName: string | null, url: string, own: OwnSpaces): Promise<SourceMatch | null> {
   if (!siteName) return null;
   try {
     const publishers = await Effect.runPromise(
@@ -218,19 +242,31 @@ export async function findPublisher(siteName: string | null, url: string): Promi
         variables: {
           name: siteName,
           typeId: TEMPLATE_ONTOLOGY.PUBLISHER_TYPE_ID,
-          urlPropertyIds: [TEMPLATE_ONTOLOGY.WEBSITE_PROPERTY_ID, TEMPLATE_ONTOLOGY.WEB_URL_PROPERTY_ID],
+          propertyIds: [
+            SystemIds.NAME_PROPERTY,
+            TEMPLATE_ONTOLOGY.WEBSITE_PROPERTY_ID,
+            TEMPLATE_ONTOLOGY.WEB_URL_PROPERTY_ID,
+          ],
         },
       })
     );
+    const isReusable = await reusableSpaces(
+      publishers.flatMap(({ valuesList }) => (valuesList ?? []).map(value => value.spaceId)),
+      own
+    );
     const isDomainName = squash(siteName) === squash(publicationFromUrl(url));
-    const owned = publishers
-      .filter(({ spaceIds }) => (spaceIds?.length ?? 0) > 0)
-      .filter(({ valuesList }) => {
-        const sites = (valuesList ?? []).filter(({ text }) => text?.trim());
-        return sites.length > 0 ? sites.some(({ text }) => sameSite(text?.trim(), url)) : isDomainName;
-      })
-      .sort((a, b) => b.spaceIds!.length - a.spaceIds!.length)[0];
-    return owned ? { id: owned.id, name: owned.name ?? siteName, spaceId: owned.spaceIds![0]! } : null;
+    const owned = publishers.flatMap(({ id, name, valuesList }): Candidate[] => {
+      const values = (valuesList ?? []).filter(value => value.text?.trim() && isReusable(value.spaceId));
+      const isName = (value: (typeof values)[number]) => ID.equals(value.propertyId, SystemIds.NAME_PROPERTY);
+      const sites = values.filter(value => !isName(value));
+      const proof =
+        sites.length > 0
+          ? sites.filter(site => sameSite(site.text?.trim(), url))
+          : values.filter(value => isDomainName && squash(value.text ?? '') === squash(siteName));
+      const spaces = [...new Set(proof.map(value => value.spaceId))];
+      return spaces[0] ? [{ id, name: name ?? siteName, spaceId: spaces[0], spaces }] : [];
+    });
+    return preferred(owned, own);
   } catch {
     return null;
   }

@@ -43,6 +43,6 @@ export async function prepareSource({
     return { kind: 'edits', build: spaceId => buildExistingSourceEdits(draft.link, found.match, spaceId) };
   }
   const preview = await fetchSourcePreview(draft.url);
-  const publisher = await findPublisher(preview?.siteName ?? null, draft.url);
+  const publisher = await findPublisher(preview?.siteName ?? null, draft.url, { pageSpaceId, viewerSpaceId });
   return { kind: 'edits', build: spaceId => buildSourceEdits(draft, { preview, publisher }, spaceId) };
 }

@@ -1,3 +1,5 @@
+import { SystemIds } from '@geoprotocol/geo-sdk/lite';
+
 import { Effect } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -132,25 +134,86 @@ describe('lookUpSource', () => {
 });
 
 describe('findPublisher', () => {
-  const publisher = (site: string | null, name = 'Reuters') => ({
-    id: S1,
-    name,
-    spaceIds: [FAR],
-    valuesList: site ? [{ text: site }] : [],
+  const SITE = TEMPLATE_ONTOLOGY.WEBSITE_PROPERTY_ID;
+  const at = (spaceId: string, site: string | null, name = 'Reuters') => [
+    { propertyId: SystemIds.NAME_PROPERTY, spaceId, text: name },
+    ...(site ? [{ propertyId: SITE, spaceId, text: site }] : []),
+  ];
+  const publisher = (id: string, ...values: ReturnType<typeof at>[]) => ({
+    id,
+    name: 'Reuters',
+    valuesList: values.flat(),
   });
+  const find = (url = 'https://www.reuters.com/a', name: string | null = 'Reuters') =>
+    findPublisher(name, url, { pageSpaceId: PAGE_SPACE, viewerSpaceId: MINE });
+  beforeEach(() => {
+    fetchSpaceTypes.mockResolvedValue(
+      new Map([
+        [STRANGER, 'PERSONAL'],
+        [FAR, 'DAO'],
+      ])
+    );
+  });
+
   it.each([
-    ['owns the domain', publisher('https://www.reuters.com'), 'https://uk.reuters.com/a', true],
-    ['owns another domain', publisher('https://www.reuters.com'), 'https://evil.example/a', false],
-    ['only looks like the domain', publisher('reuters.com'), 'https://notreuters.com/a', false],
-    ['has no website but is the domain', publisher(null), 'https://www.reuters.com/a', true],
-    ['has no website and is not the domain', publisher(null), 'https://evil.example/a', false],
-  ])('a publisher that %s', async (_name, entity, link, linked) => {
-    answer({ entities: [entity] });
-    expect((await findPublisher('Reuters', link)) !== null).toBe(linked);
+    ['owns the domain', at(FAR, 'https://www.reuters.com'), 'https://uk.reuters.com/a', true],
+    ['owns another domain', at(FAR, 'https://www.reuters.com'), 'https://evil.example/a', false],
+    ['only looks like the domain', at(FAR, 'reuters.com'), 'https://notreuters.com/a', false],
+    ['has no website but is the domain', at(FAR, null), 'https://www.reuters.com/a', true],
+    ['has no website and is not the domain', at(FAR, null), 'https://evil.example/a', false],
+  ])('a publisher that %s', async (_name, values, url, linked) => {
+    answer({ entities: [publisher(S1, values)] });
+    expect((await find(url)) !== null).toBe(linked);
   });
+
+  const site = 'https://www.reuters.com';
+  it.each([
+    ["never one only in a stranger's personal space", [publisher(S1, at(STRANGER, site))], null],
+    ['nor one named there alone', [publisher(S1, at(STRANGER, null))], null],
+    ['nor one in a space of unknown type', [publisher(S1, at(UNKNOWN, site))], null],
+    [
+      "a public one over a stranger's",
+      [publisher(S1, at(STRANGER, site)), publisher(S2, at(FAR, site))],
+      { id: S2, spaceId: FAR },
+    ],
+    [
+      'one in both, opened in the public space',
+      [publisher(S1, at(STRANGER, site), at(FAR, site))],
+      { id: S1, spaceId: FAR },
+    ],
+    [
+      "a stranger's website on a public publisher proves nothing",
+      [publisher(S1, at(FAR, 'https://other.example'), at(STRANGER, site))],
+      null,
+    ],
+    [
+      "nor does it unseat the public one's own proof",
+      [publisher(S1, at(FAR, null), at(STRANGER, 'https://evil.example'))],
+      { id: S1, spaceId: FAR },
+    ],
+    [
+      "the viewer's over a public one",
+      [publisher(S1, at(FAR, site)), publisher(S2, at(MINE, site))],
+      { id: S2, spaceId: MINE },
+    ],
+    [
+      "the page space's over the viewer's",
+      [publisher(S1, at(MINE, site)), publisher(S2, at(PAGE_SPACE, site))],
+      { id: S2, spaceId: PAGE_SPACE },
+    ],
+  ])('%s', async (_name, entities, expected) => {
+    answer({ entities });
+    const found = await find();
+    if (expected) expect(found).toMatchObject(expected);
+    else expect(found).toBeNull();
+  });
+
   it('is best effort', async () => {
+    expect(await find(undefined, null)).toBeNull();
+    answer({ entities: [publisher(S1, at(FAR, site))] });
+    fetchSpaceTypes.mockRejectedValue(new Error('down'));
+    expect(await find()).toBeNull();
     graphql.mockReturnValue(Effect.fail(new Error('down')));
-    expect(await findPublisher('Reuters', 'https://reuters.com/a')).toBeNull();
-    expect(await findPublisher(null, 'https://reuters.com/a')).toBeNull();
+    expect(await find()).toBeNull();
   });
 });
