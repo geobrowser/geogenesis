@@ -11,8 +11,10 @@ import { useMutate } from '~/core/sync/use-mutate';
 import { useSyncEngine } from '~/core/sync/use-sync-engine';
 import type { Entity } from '~/core/types';
 
+import { useFindClaims } from '../find-claims/use-find-claims';
 import type { EntityActionCallbacks, SourceAddStage } from '../models';
 import { CANONICAL_PREDICATE_PROPERTY_IDS, TEMPLATE_ONTOLOGY } from '../ontology';
+import { TEMPLATE_ACTIONS } from '../template-actions';
 import {
   type ClaimDraft,
   type EventDraft,
@@ -27,6 +29,9 @@ import { useTemplateAddPublish } from './use-template-add-publish';
  * `EntityActionCallbacks` for live templates. Add claim / event / quote / source publish on submit
  * (`useTemplateAddPublish`); Add context, Dispute and relation deletes only stage local edits.
  */
+/** The pages with a Sources section, which is where "Find claims" is. */
+const FIND_CLAIMS_OWNERS: readonly TemplateOwnerKind[] = ['topic', 'claim', 'event', 'news-story', 'post'];
+
 export function useLiveEntityActions({
   entityId,
   entityName,
@@ -212,6 +217,12 @@ export function useLiveEntityActions({
     [entityId, entityName, ownerKind, spaceId]
   );
   const { add, holdAddDraft, publishBuilt } = useTemplateAddPublish({ owner, pageSpaceId: spaceId });
+  const findClaims = useFindClaims({
+    pageId: entityId,
+    pageSpaceId: spaceId,
+    enabled: TEMPLATE_ACTIONS.findClaims && FIND_CLAIMS_OWNERS.includes(ownerKind),
+    publishBuilt,
+  });
   const onAddClaim = React.useCallback((draft: ClaimDraft) => add({ kind: 'claim', draft }), [add]);
   const onAddEvent = React.useCallback((draft: EventDraft) => add({ kind: 'event', draft }), [add]);
   const onAddQuote = React.useCallback((draft: QuoteDraft) => add({ kind: 'quote', draft }), [add]);
@@ -231,9 +242,11 @@ export function useLiveEntityActions({
       onAddSource,
       holdAddDraft,
       publishBuilt,
+      findClaims,
       searchEntities,
     }),
     [
+      findClaims,
       holdAddDraft,
       publishBuilt,
       onAddClaim,

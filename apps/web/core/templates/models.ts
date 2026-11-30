@@ -12,6 +12,7 @@ import type { Entity } from '~/core/types';
 
 import type { IngestionLink } from './adapters/source-ingestion-links';
 import type { BuiltTemplateAdd, SourceDraft } from './adapters/template-add-edits';
+import type { FindClaimsApi } from './find-claims/types';
 
 export type VoteChoice = 'agree' | 'disagree' | null;
 
@@ -203,7 +204,7 @@ export interface EntityContextDataModel {
  * why it wasn't. Failures have already been shown to the viewer by then.
  */
 export type TemplateAddResult =
-  | { ok: true; id: string; spaceId: string; name?: string }
+  | { ok: true; id: string; spaceId: string; name?: string; ids?: readonly string[] }
   | {
       ok: false;
       error: string;
@@ -241,6 +242,8 @@ export interface EntityActionCallbacks {
   holdAddDraft?: (restore: () => void, surface?: string) => void;
   /** Publishes edits built outside the "+" forms the way a template add is published. */
   publishBuilt?: (added: BuiltTemplateAdd) => Promise<TemplateAddResult>;
+  /** "Find claims" on the page's sources. Absent where there is nothing to publish to. */
+  findClaims?: FindClaimsApi;
   /** Optional live Geo entity search for `+` relation popovers; falls back to fixture suggestions when omitted. */
   searchEntities?: (query: string) => Promise<readonly { id: string; name: string }[]>;
 }
@@ -264,6 +267,8 @@ export interface EntityLinkRowModel {
   authorAvatarUrl?: string | null;
   thumbnailUrl?: string;
   externalUrl?: string;
+  /** The space the entity opens in, which a relation to it from another space names. */
+  spaceId?: string;
   href?: string;
   onSelect?: () => void;
   /** Optional side-by-side avatars (used for debate rows). */
@@ -724,6 +729,7 @@ export interface NewsStorySourceModel {
   url?: string;
   excerpt?: string;
   thumbnailUrl?: string | null;
+  spaceId?: string;
   href?: string;
   onSelect?: () => void;
 }

@@ -62,13 +62,17 @@ const DATE_PROPERTY_IDS = [TEMPLATE_ONTOLOGY.PUBLISH_DATE_PROPERTY_ID, TEMPLATE_
 function topicCoverageSource(scopeRelation: boolean) {
   // Scoped, the Topics relation must also be published in one of `$spaceIds`, not only the source.
   const relationSpace = scopeRelation ? 'spaceId: { in: $spaceIds }' : '';
-  // Only the template's cards, which read the scoped document, show when a source was published.
+  // Only the template's cards, which read the scoped document, use a source's date and link.
   const publishDates = scopeRelation
     ? `publishDates: valuesList(filter: { propertyId: { in: [${DATE_PROPERTY_IDS.map(id => `"${id}"`).join(', ')}] } }) {
             propertyId
             spaceId
             datetime
             date
+            text
+          }
+          webUrls: valuesList(filter: { propertyId: { is: "${TEMPLATE_ONTOLOGY.WEB_URL_PROPERTY_ID}" } }) {
+            spaceId
             text
           }`
     : '';
@@ -114,8 +118,8 @@ export const topicCoverageDocument = parse(topicCoverageSource(false)) as TypedD
 /** The same query with the Topics relation's own space filtered to `$spaceIds`. */
 export const relationScopedTopicCoverageDocument = parse(topicCoverageSource(true)) as TypedDocumentNode<any, any>;
 
-/** `publishedAt` is read by the relation-scoped query only. */
-export type TopicCoverageRow = ExploreFeedRow & { publishedAt?: string | null };
+/** `publishedAt` and `webUrl` are read by the relation-scoped query only. */
+export type TopicCoverageRow = ExploreFeedRow & { publishedAt?: string | null; webUrl?: string | null };
 
 export type TopicCoveragePage = {
   /** Card rows, still missing the parts only a space lookup can answer. */
@@ -154,17 +158,27 @@ function publishedAtOf(values: readonly DateValue[], spaceId: string): string | 
   return null;
 }
 
+type UrlValue = { spaceId: string; text?: string | null };
+
+/** The stored link, from the space the row is shown in if it has one, else from any other. */
+function webUrlOf(values: readonly UrlValue[], spaceId: string): string | null {
+  const urls = values.filter(value => value.text?.trim());
+  return (urls.find(value => ID.equals(value.spaceId, spaceId)) ?? urls[0])?.text?.trim() ?? null;
+}
+
 /** Exported for tests. */
 export function decodeCoverage(response: CoverageResponse): TopicCoveragePage {
   const connection = response.relationsConnection;
 
   const entities: ExploreCardEntity[] = [];
   const datesById = new Map<string, readonly DateValue[]>();
+  const urlsById = new Map<string, readonly UrlValue[]>();
   for (const node of connection?.nodes ?? []) {
     const decoded = decodeExploreCardEntity(node?.fromEntity);
     if (!decoded) continue;
     entities.push(decoded);
     datesById.set(decoded.id, (node?.fromEntity as { publishDates?: DateValue[] | null }).publishDates ?? []);
+    urlsById.set(decoded.id, (node?.fromEntity as { webUrls?: UrlValue[] | null }).webUrls ?? []);
   }
 
   // The spaces these rows themselves named, which is the only space list this query can have. It
@@ -178,6 +192,7 @@ export function decodeCoverage(response: CoverageResponse): TopicCoveragePage {
     rows: buildExploreFeedRows(entities, openableSpaceIds, new Set()).map(row => ({
       ...row,
       publishedAt: publishedAtOf(datesById.get(row.entityId) ?? [], row.spaceId),
+      webUrl: webUrlOf(urlsById.get(row.entityId) ?? [], row.spaceId),
     })),
     endCursor: connection?.pageInfo?.endCursor ?? null,
     hasNextPage: connection?.pageInfo?.hasNextPage ?? false,

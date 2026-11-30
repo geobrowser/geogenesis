@@ -848,7 +848,6 @@ describe('GEO-3819 layout fixes', () => {
 });
 
 describe('EventTemplate Sources section (GEO-3819)', () => {
-
   it('shows "No sources" with an add button when the event has none', () => {
     render(
       <EventTemplate
@@ -869,7 +868,6 @@ describe('EventTemplate Sources section (GEO-3819)', () => {
 });
 
 describe('PostTemplate Sources section (GEO-3819)', () => {
-
   it('shows "No sources" with an add button when the post has none', () => {
     render(
       <PostTemplate
@@ -916,7 +914,7 @@ describe('Add context and Dispute switched off (GEO-3819 defaults)', () => {
   };
 
   it('ships the actions off in the one switch', () => {
-    expect(SHIPPED_TEMPLATE_ACTIONS).toEqual({ addContext: false, dispute: false, addSource: true });
+    expect(SHIPPED_TEMPLATE_ACTIONS).toEqual({ addContext: false, dispute: false, addSource: true, findClaims: true });
   });
 
   it('shows no Add context / Dispute entry point and no empty Context or Disputes section', () => {

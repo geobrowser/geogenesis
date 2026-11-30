@@ -40,6 +40,7 @@ import {
   VoteBox,
   useListRanking,
 } from '../primitives';
+import { ShownClaims } from '../primitives/shown-claims';
 import { PUBLISHING_LABEL, usePendingAdds } from '../primitives/use-pending-adds';
 
 // Gray for every kind (GEO-3845).
@@ -97,6 +98,7 @@ export function ClaimTemplate({
       actionCallbacks={actionCallbacks}
       className={className}
     >
+      <ShownClaims claims={[model]} />
       {!startAtSubClaims && <ClaimTemplateHeader model={model} headerActions={headerActions} />}
 
       {isLoadingSections ? (
@@ -281,6 +283,7 @@ function GroupedSubClaimSections({
 
   return (
     <>
+      <ShownClaims claims={combined} />
       {sections.map(section => (
         <SubClaimGroupSection
           key={section.id}

@@ -46,9 +46,12 @@ function toPage(page: { spaceId?: string }, spaceId: string, relation: Relation)
   return page.spaceId && page.spaceId !== spaceId ? { ...relation, toSpaceId: page.spaceId } : relation;
 }
 
-/** One new entity and every value and relation that makes it and links it to the page. */
+/** What an add publishes as one edit: every value and relation that makes its entities and links them. */
 export type TemplateAddEdits = {
+  /** The entity added, or the first of several. */
   entityId: string;
+  /** Every entity added, when there are several. */
+  entityIds?: readonly string[];
   name: string;
   values: Value[];
   relations: Relation[];
@@ -60,12 +63,14 @@ export type TemplateAddEdits = {
 export type BuiltTemplateAdd = {
   /** What is being added, as the messages name it ("source"). */
   noun: string;
+  /** The same after "add" ("a source", "claims"). */
+  nounWithArticle: string;
   /** The analytics of the add. `surface` is the "+" it came from. */
-  kind: TemplateAddAction['kind'];
+  kind: TemplateAddAction['kind'] | 'found_claims';
   surface?: string;
   /** Anything read before the write. Runs before a space is picked, and may settle the add itself. */
   prepare?: () => Promise<TemplateAddResult | ((spaceId: string) => TemplateAddEdits | null)>;
-  build?: (spaceId: string) => TemplateAddEdits | null;
+  build?: (spaceId: string, owner: TemplateAddOwner) => TemplateAddEdits | null;
   onStage?: (stage: SourceAddStage) => void;
   /** The caller shows failures on the page itself, so none goes to the status bar from here. */
   quiet?: boolean;
@@ -82,7 +87,7 @@ export function makeLocalRelation({
 }: {
   spaceId: string;
   typeId: string;
-  typeName: string;
+  typeName: string | null;
   fromId: string;
   fromName: string | null;
   toId: string;
@@ -103,7 +108,7 @@ export function makeLocalRelation({
   };
 }
 
-function makeLocalValue({
+export function makeLocalValue({
   spaceId,
   entityId,
   entityName,
@@ -116,7 +121,7 @@ function makeLocalValue({
   entityId: string;
   entityName: string;
   propertyId: string;
-  propertyName: string;
+  propertyName: string | null;
   dataType: DataType;
   value: string;
 }): Value {
@@ -162,6 +167,29 @@ function claimLink(
   }
 }
 
+/** The relation that puts a new claim, written to `spaceId`, in the page's Claims section. */
+export function buildClaimPageLink(
+  owner: TemplateAddOwner,
+  claim: { id: string; name: string },
+  spaceId: string,
+  stance?: ClaimStance
+): Relation {
+  const link = claimLink(owner, stance);
+  const page = { id: owner.entityId, name: owner.entityName };
+  const [from, to] = link.fromPage ? [page, claim] : [claim, page];
+  const relation = makeLocalRelation({
+    spaceId,
+    typeId: link.typeId,
+    typeName: link.typeName,
+    fromId: from.id,
+    fromName: from.name,
+    toId: to.id,
+    toName: to.name,
+  });
+  // The claim lives in the space this edit goes to, which the page's list links into.
+  return link.fromPage ? { ...relation, toSpaceId: spaceId } : toPage(owner, spaceId, relation);
+}
+
 export function buildClaimEdits(owner: TemplateAddOwner, draft: ClaimDraft, spaceId: string): TemplateAddEdits | null {
   const title = draft.title.trim();
   if (!title) return null;
@@ -177,7 +205,6 @@ export function buildClaimEdits(owner: TemplateAddOwner, draft: ClaimDraft, spac
   const note = draft.note?.trim();
   if (note) values.push(value(SystemIds.DESCRIPTION_PROPERTY, 'Description', 'TEXT', note));
 
-  const link = claimLink(owner, draft.stance);
   const relations = [
     makeLocalRelation({
       spaceId,
@@ -188,33 +215,7 @@ export function buildClaimEdits(owner: TemplateAddOwner, draft: ClaimDraft, spac
       toId: TEMPLATE_ONTOLOGY.CLAIM_TYPE_ID,
       toName: 'Claim',
     }),
-    link.fromPage
-      ? {
-          ...makeLocalRelation({
-            spaceId,
-            typeId: link.typeId,
-            typeName: link.typeName,
-            fromId: owner.entityId,
-            fromName: owner.entityName,
-            toId: claimId,
-            toName: title,
-          }),
-          // The claim lives in the space this edit goes to, which the page's list links into.
-          toSpaceId: spaceId,
-        }
-      : toPage(
-          owner,
-          spaceId,
-          makeLocalRelation({
-            spaceId,
-            typeId: link.typeId,
-            typeName: link.typeName,
-            fromId: claimId,
-            fromName: title,
-            toId: owner.entityId,
-            toName: owner.entityName,
-          })
-        ),
+    buildClaimPageLink(owner, { id: claimId, name: title }, spaceId, draft.stance),
   ];
 
   return { entityId: claimId, name: title, values, relations };

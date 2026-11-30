@@ -398,6 +398,7 @@ export function useLiveNewsStoryTemplate({
         url,
         excerpt: srcExcerpt,
         thumbnailUrl: srcThumb,
+        spaceId: targetSpace,
         href: NavUtils.toEntity(targetSpace, rel.toEntity.id),
       };
     });

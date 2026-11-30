@@ -20,6 +20,7 @@ import {
   InlinePagination,
   useEntityActionContext,
 } from './entity-overflow-menu';
+import { type FindClaimsSection, SourceFindClaims, UnlistedDrafts, useFindClaimsSection } from './find-claims';
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -107,6 +108,10 @@ export function RelatedListSection({ section, className }: RelatedListSectionPro
     isSourceSection &&
     TEMPLATE_ACTIONS.addSource &&
     (!callbacks || Boolean(section.ingestionLink && callbacks.onAddSource));
+  const findClaims = useFindClaimsSection(
+    isSourceSection && section.ingestionLink ? callbacks?.findClaims : undefined,
+    allItems
+  );
   const rankingKey = React.useMemo(() => {
     const sig = items
       .slice(0, 3)
@@ -275,13 +280,15 @@ export function RelatedListSection({ section, className }: RelatedListSectionPro
       />
 
       <SourceAddRows adds={sourceAdds} />
+      {findClaims.section && <UnlistedDrafts items={allItems} section={findClaims.section} />}
+      {findClaims.dialog}
 
       {allItems.length === 0 ? (
         sourceAdds.rows.length > 0 ? null : (
           <TemplateEmptyState>{emptyText}</TemplateEmptyState>
         )
       ) : useCards ? (
-        <HorizontalMasonryRail items={visibleItems} scrollerRef={railRef} />
+        <HorizontalMasonryRail items={visibleItems} scrollerRef={railRef} findClaims={findClaims.section} />
       ) : (
         <div className={cx('divide-y divide-divider overflow-hidden', TEMPLATE_CARD_SURFACE)}>
           {visibleItems.map(item => (
@@ -334,9 +341,11 @@ const RAIL_COLUMN_WIDTH_CLASS = 'w-[84cqw] @[540px]:w-[calc((100cqw-1rem)/2)] @[
 function HorizontalMasonryRail({
   items,
   scrollerRef,
+  findClaims,
 }: {
   items: readonly EntityLinkRowModel[];
   scrollerRef: React.RefObject<HTMLDivElement | null>;
+  findClaims: FindClaimsSection | null;
 }) {
   const columns = React.useMemo<EntityLinkRowModel[][]>(() => {
     if (items.length <= 3) {
@@ -377,7 +386,7 @@ function HorizontalMasonryRail({
             className={cx('flex shrink-0 snap-start flex-col gap-4', RAIL_COLUMN_WIDTH_CLASS)}
           >
             {colItems.map(item => (
-              <RichMediaCard key={item.id} item={item} />
+              <RichMediaCard key={item.id} item={item} findClaims={findClaims} />
             ))}
           </div>
         ))}
@@ -552,7 +561,7 @@ function CardText({ item, title, description }: { item: EntityLinkRowModel; titl
   );
 }
 
-function RichMediaCard({ item }: { item: EntityLinkRowModel }) {
+function RichMediaCard({ item, findClaims }: { item: EntityLinkRowModel; findClaims: FindClaimsSection | null }) {
   const mediaType = inferMediaType(item);
   const leadQuote = item.quotes?.[0];
   const resolvedThumb = resolveTemplateImageUrl(item.thumbnailUrl);
@@ -657,6 +666,7 @@ function RichMediaCard({ item }: { item: EntityLinkRowModel }) {
           {leadQuote && <SourceQuoteBlock quote={leadQuote} />}
           <EntityInlineContext targetId={item.id} targetTitle={item.title} targetKind={item.kindLabel || 'Source'} />
         </div>
+        {findClaims && <SourceFindClaims item={item} section={findClaims} />}
       </article>
     );
   }
@@ -702,6 +712,7 @@ function RichMediaCard({ item }: { item: EntityLinkRowModel }) {
           {item.meta}
         </span>
       )}
+      {findClaims && <SourceFindClaims item={item} section={findClaims} />}
     </article>
   );
 }

@@ -22,5 +22,10 @@ export const config: VercelConfig = {
       path: '/api/explore/warm-fresh-list',
       schedule: '* * * * *',
     },
+    {
+      // GEO-3862: finish "Find claims" imports that outlived the request that started them.
+      path: '/api/templates/claim-drafts/sweep',
+      schedule: '* * * * *',
+    },
   ],
 };
