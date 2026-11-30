@@ -82,7 +82,8 @@ export function BottomSheet({
             debates panel's surface is transformed, which makes it the containing block. So the cap is
             that sheet's height (`max-h-full`); 85dvh of the screen is taller than a panel at peek, and
             its overflow-hidden would clip the title and Clear all off the top with no way to scroll
-            to them. */}
+            to them. On its own, `85vh` is the cap for browsers without `dvh` (iOS Safari before 15.4),
+            which would otherwise drop the cap and let a tall sheet push Close off the top. */}
         {/* `aria-modal` said outright, as Radix does not set it: a surface underneath that steps aside
             for a modal dialog (the debates panel's Escape handler) can only tell from this. */}
         <Content
@@ -91,7 +92,7 @@ export function BottomSheet({
           data-no-sheet-drag
           aria-modal="true"
           aria-describedby={undefined}
-          className={`fixed inset-x-0 bottom-0 ${Z_LAYER_CLASS.bottomSheet} rounded-t-2xl flex ${container ? 'max-h-full' : 'max-h-[85dvh]'} flex-col overflow-y-auto overscroll-contain bg-white px-4 pt-4 pb-[max(1.75rem,env(safe-area-inset-bottom))] focus:outline-hidden`}
+          className={`fixed inset-x-0 bottom-0 ${Z_LAYER_CLASS.bottomSheet} rounded-t-2xl flex ${container ? 'max-h-full' : 'max-h-[85vh] supports-[height:100dvh]:max-h-[85dvh]'} flex-col overflow-y-auto overscroll-contain bg-white px-4 pt-4 pb-[max(1.75rem,env(safe-area-inset-bottom))] focus:outline-hidden`}
           data-testid="bottom-sheet"
         >
           {showTitle ? (
