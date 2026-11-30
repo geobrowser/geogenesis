@@ -259,6 +259,7 @@ export function useEntityTemplatePageOnScreen(active: boolean) {
 
 /**
  * Container-query wrapper shared by every v2 entity template.
+ * Each view must render `<ShownClaims>` for its claim sections.
  */
 export function TemplateShell({
   children,

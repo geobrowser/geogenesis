@@ -12,7 +12,7 @@ import type { Entity } from '~/core/types';
 
 import type { IngestionLink } from './adapters/source-ingestion-links';
 import type { BuiltTemplateAdd, SourceDraft } from './adapters/template-add-edits';
-import type { FindClaimsApi } from './find-claims/use-find-claims';
+import type { FindClaimsApi } from './find-claims/types';
 
 export type VoteChoice = 'agree' | 'disagree' | null;
 

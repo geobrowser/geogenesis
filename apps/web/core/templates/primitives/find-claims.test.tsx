@@ -5,8 +5,7 @@ import * as React from 'react';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ClaimDraftView } from '../find-claims/types';
-import type { FindClaimsApi, FindClaimsResult } from '../find-claims/use-find-claims';
+import type { ClaimDraftView, FindClaimsApi, FindClaimsResult } from '../find-claims/types';
 import type { EntityLinkRowModel, EntityListSectionModel } from '../models';
 import { EntityActionProvider } from './entity-overflow-menu';
 import { RelatedListSection } from './related-list-section';

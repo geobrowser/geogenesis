@@ -81,3 +81,21 @@ export function toDraftView(draft: ClaimDraft): ClaimDraftView {
 export function isActive(draft: Pick<ClaimDraft, 'status' | 'claims'>): boolean {
   return draft.status === 'working' || (draft.status === 'ready' && draft.claims.length > 0);
 }
+
+export type FindClaimsSource = { id: string; name: string; url: string; spaceId?: string };
+
+/** null: it worked. Otherwise what to show the viewer. */
+export type FindClaimsResult = { error: string } | null;
+
+export type FindClaimsApi = {
+  /** The viewer's drafts for this page. */
+  drafts: readonly ClaimDraftView[];
+  start: (source: FindClaimsSource) => Promise<FindClaimsResult>;
+  retry: (draft: ClaimDraftView) => Promise<FindClaimsResult>;
+  dismiss: (draft: ClaimDraftView) => Promise<FindClaimsResult>;
+  publish: (
+    draft: ClaimDraftView,
+    claims: readonly FoundClaim[],
+    source: Pick<FindClaimsSource, 'spaceId'>
+  ) => Promise<FindClaimsResult>;
+};

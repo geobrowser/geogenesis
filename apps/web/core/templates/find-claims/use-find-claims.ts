@@ -14,30 +14,12 @@ import { usePrivy } from '~/core/wallet/auth-hooks';
 import type { BuiltTemplateAdd } from '../adapters/template-add-edits';
 import type { TemplateAddResult } from '../models';
 import { buildFoundClaimsEdits } from './claim-edits';
-import type { ClaimDraftView, FoundClaim } from './types';
+import type { ClaimDraftView, FindClaimsApi, FindClaimsResult, FindClaimsSource } from './types';
 
 const ENDPOINT = '/api/templates/claim-drafts';
 const WORKING_POLL_MS = 5_000;
 const FIND_CLAIMS_SURFACE = 'find_claims';
 const OFFLINE = "We couldn't reach the server. Try again.";
-
-export type FindClaimsSource = { id: string; name: string; url: string; spaceId?: string };
-
-/** null: it worked. Otherwise what to show the viewer. */
-export type FindClaimsResult = { error: string } | null;
-
-export type FindClaimsApi = {
-  /** The viewer's drafts for this page. */
-  drafts: readonly ClaimDraftView[];
-  start: (source: FindClaimsSource) => Promise<FindClaimsResult>;
-  retry: (draft: ClaimDraftView) => Promise<FindClaimsResult>;
-  dismiss: (draft: ClaimDraftView) => Promise<FindClaimsResult>;
-  publish: (
-    draft: ClaimDraftView,
-    claims: readonly FoundClaim[],
-    source: Pick<FindClaimsSource, 'spaceId'>
-  ) => Promise<FindClaimsResult>;
-};
 
 type Reply = { status: number; body: { error?: string; draft?: ClaimDraftView | null; first?: boolean } };
 
@@ -214,6 +196,7 @@ export function useFindClaims({
     async (draft, claims, source) => {
       const result = await publishBuilt({
         noun: 'claims',
+        nounWithArticle: 'claims',
         kind: 'found_claims',
         surface: FIND_CLAIMS_SURFACE,
         quiet: true,

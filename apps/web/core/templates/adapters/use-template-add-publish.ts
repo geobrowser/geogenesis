@@ -45,6 +45,13 @@ const NOUN: Record<TemplateAddAction['kind'], string> = {
   source: 'source',
 };
 
+const NOUN_WITH_ARTICLE: Record<TemplateAddAction['kind'], string> = {
+  claim: 'a claim',
+  event: 'an event',
+  quote: 'a quote',
+  source: 'a source',
+};
+
 /** Whether a query's key names this entity, in either id spelling. */
 export function queryKeyMentionsEntity(queryKey: readonly unknown[], entityId: string): boolean {
   const key = JSON.stringify(queryKey).toLowerCase();
@@ -240,7 +247,14 @@ export function useTemplateAddPublish({ owner, pageSpaceId }: { owner: TemplateA
       { onStage, quiet = false }: { onStage?: (stage: SourceAddStage) => void; quiet?: boolean } = {}
     ) => {
       const { kind, surface } = action;
-      const added: BuiltTemplateAdd = { noun: NOUN[kind], kind, surface, onStage, quiet };
+      const added: BuiltTemplateAdd = {
+        noun: NOUN[kind],
+        nounWithArticle: NOUN_WITH_ARTICLE[kind],
+        kind,
+        surface,
+        onStage,
+        quiet,
+      };
       if (action.kind !== 'source') {
         added.build = spaceId => buildTemplateAddEdits(owner, action, spaceId);
       } else {
@@ -266,7 +280,7 @@ export function useTemplateAddPublish({ owner, pageSpaceId }: { owner: TemplateA
     async (added: BuiltTemplateAdd): Promise<TemplateAddResult> =>
       authenticated && isRegistered && personalSpaceId
         ? publishEdits(added, personalSpaceId)
-        : fail(`Finish setting up your account to add ${added.noun === 'claims' ? '' : 'a '}${added.noun}.`, {
+        : fail(`Finish setting up your account to add ${added.nounWithArticle}.`, {
             show: !added.quiet,
           }),
     [authenticated, fail, isRegistered, personalSpaceId, publishEdits]
@@ -323,7 +337,7 @@ export function useTemplateAddPublish({ owner, pageSpaceId }: { owner: TemplateA
       if (!isCurrent())
         return settleOrRestore({ ok: false, error: 'Your addition was cancelled.', reason: 'withdrawn' });
       if (!freshPersonalSpaceId) {
-        return settleWaiting(fail(`Finish setting up your account to add a ${NOUN[action.kind]}.`));
+        return settleWaiting(fail(`Finish setting up your account to add ${NOUN_WITH_ARTICLE[action.kind]}.`));
       }
       settleOrRestore(await publishNow(action, freshPersonalSpaceId, isCurrent, true, replayOptions));
     },
@@ -372,7 +386,6 @@ export function useTemplateAddPublish({ owner, pageSpaceId }: { owner: TemplateA
       added: TemplateAddAction,
       { onStage }: { onStage?: (stage: SourceAddStage) => void } = {}
     ): Promise<TemplateAddResult> => {
-      const noun = NOUN[added.kind];
       const restore = heldRestoreRef.current;
       heldRestoreRef.current = null;
       const surface = heldSurfaceRef.current;
@@ -410,7 +423,7 @@ export function useTemplateAddPublish({ owner, pageSpaceId }: { owner: TemplateA
           promptSignIn(undefined, { onCancel: cancel });
         });
       }
-      return turnAway(`Finish setting up your account to add a ${noun}.`);
+      return turnAway(`Finish setting up your account to add ${NOUN_WITH_ARTICLE[added.kind]}.`);
     },
     [
       authResolving,

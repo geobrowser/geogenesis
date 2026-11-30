@@ -63,6 +63,8 @@ export type TemplateAddEdits = {
 export type BuiltTemplateAdd = {
   /** What is being added, as the messages name it ("source"). */
   noun: string;
+  /** The same after "add" ("a source", "claims"). */
+  nounWithArticle: string;
   /** The analytics of the add. `surface` is the "+" it came from. */
   kind: TemplateAddAction['kind'] | 'found_claims';
   surface?: string;

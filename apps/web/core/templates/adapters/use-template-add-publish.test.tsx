@@ -714,7 +714,9 @@ describe('publishBuilt', () => {
     role(false, true);
     const { result } = renderPublisher();
     await act(async () => {
-      expect(await result.current.publishBuilt({ noun: 'source', kind: 'source', build })).toMatchObject({ ok: true });
+      expect(
+        await result.current.publishBuilt({ noun: 'source', nounWithArticle: 'a source', kind: 'source', build })
+      ).toMatchObject({ ok: true });
     });
     expect(mocks.makeProposal.mock.calls[0]![0]).toMatchObject({ spaceId: PERSONAL_SPACE });
   });
@@ -722,7 +724,9 @@ describe('publishBuilt', () => {
     Object.assign(account, { personalSpaceId: null, isRegistered: false });
     const { result } = renderPublisher();
     await act(async () => {
-      expect(await result.current.publishBuilt({ noun: 'source', kind: 'source', build })).toMatchObject({ ok: false });
+      expect(
+        await result.current.publishBuilt({ noun: 'source', nounWithArticle: 'a source', kind: 'source', build })
+      ).toMatchObject({ ok: false });
     });
     expect(mocks.makeProposal).not.toHaveBeenCalled();
   });
@@ -731,6 +735,7 @@ describe('publishBuilt', () => {
 describe('publishBuilt with several entities', () => {
   const built = {
     noun: 'claims',
+    nounWithArticle: 'claims',
     kind: 'found_claims' as const,
     surface: 'find_claims',
     quiet: true,

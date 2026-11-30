@@ -11,8 +11,7 @@ import { Z_LAYER_CLASS } from '~/core/z-layers';
 import { BottomSheet } from '~/design-system/bottom-sheet';
 import { CheckboxVisual } from '~/design-system/checkbox';
 
-import type { ClaimDraftView } from '../find-claims/types';
-import type { FindClaimsApi, FindClaimsResult } from '../find-claims/use-find-claims';
+import type { ClaimDraftView, FindClaimsApi, FindClaimsResult } from '../find-claims/types';
 import type { EntityLinkRowModel } from '../models';
 import { cleanSourceUrl } from '../source-add/source-url';
 import { ADD_FORM_ACTIONS_CLASS } from './entity-overflow-menu';
