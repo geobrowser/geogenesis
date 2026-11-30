@@ -1,5 +1,6 @@
+import { fetchFxTweet } from '~/core/server/fx-twitter';
+import { BlockedAddressError, fetchPublicHtml } from '~/core/server/public-fetch';
 import { parsePageMetadata } from '~/core/templates/source-add/server/page-metadata';
-import { BlockedAddressError, fetchPublicHtml } from '~/core/templates/source-add/server/safe-fetch';
 import type { SourcePreview } from '~/core/templates/source-add/source-preview';
 import { cleanSourceUrl, parseXPostUrl } from '~/core/templates/source-add/source-url';
 
@@ -11,18 +12,13 @@ export const runtime = 'nodejs';
 export const maxDuration = 15;
 
 const X_TIMEOUT_MS = 5_000;
+const X_USER_AGENT = 'Mozilla/5.0 (compatible; GeoSourcePreview/1.0; +https://geobrowser.io)';
 
-async function readXPost({ user, statusId }: { user: string; statusId: string }): Promise<SourcePreview | null> {
-  // x.com serves no metadata to a plain fetch; FxTwitter answers a post as JSON, as /api/chat/web-fetch does.
-  const response = await fetch(`https://api.fxtwitter.com/${user}/status/${statusId}`, {
-    headers: { Accept: 'application/json' },
-    redirect: 'error',
-    signal: AbortSignal.timeout(X_TIMEOUT_MS),
-  });
-  if (!response.ok) return null;
-  const { tweet } = (await response.json()) as { tweet?: { text?: unknown; created_timestamp?: unknown } };
-  const text = typeof tweet?.text === 'string' ? [...tweet.text.replace(/\s+/g, ' ').trim()] : [];
-  const seconds = tweet?.created_timestamp;
+async function readXPost(post: { user: string; statusId: string }): Promise<SourcePreview | null> {
+  const tweet = await fetchFxTweet(post, { timeoutMs: X_TIMEOUT_MS, userAgent: X_USER_AGENT });
+  if (!tweet) return null;
+  const text = typeof tweet.text === 'string' ? [...tweet.text.replace(/\s+/g, ' ').trim()] : [];
+  const seconds = tweet.created_timestamp;
   return {
     title: text.length > 300 ? `${text.slice(0, 299).join('')}…` : text.join('') || null,
     siteName: null,

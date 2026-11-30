@@ -9,8 +9,11 @@ import {
   assertFetchableUrl,
   fetchPublicHtml,
   guardedLookup,
+  isFetchableUrl,
   isPublicAddress,
-} from './safe-fetch';
+  openPublicUrl,
+  readCapped,
+} from './public-fetch';
 
 describe('isPublicAddress', () => {
   it.each(['8.8.8.8', '172.15.0.1', '172.32.0.1', '100.63.0.1', '2606:4700::1111'])('%s is public', address =>
@@ -72,6 +75,79 @@ describe('assertFetchableUrl', () => {
     'http://[fe80::1]/',
     'nonsense',
   ])('blocks %s', url => expect(() => assertFetchableUrl(url)).toThrow(BlockedAddressError));
+});
+
+describe('isFetchableUrl', () => {
+  const host = (name: string) => `http://${name.includes(':') && !name.startsWith('[') ? `[${name}]` : name}/`;
+  it.each([
+    ['localhost'],
+    ['app.localhost'],
+    ['127.0.0.1'],
+    ['127.255.255.255'],
+    ['0.0.0.0'],
+    ['10.0.0.1'],
+    ['10.255.255.255'],
+    ['192.168.0.1'],
+    ['192.168.255.255'],
+    ['172.16.0.1'],
+    ['172.31.255.255'],
+    ['169.254.169.254'],
+    ['::1'],
+    ['[::1]'],
+    ['::'],
+    ['[::]'],
+    ['fc00::1'],
+    ['fd12::abcd'],
+    ['fe80::1'],
+    ['FE80::1'],
+    ['0:0:0:0:0:0:0:1'],
+    ['[0:0:0:0:0:0:0:1]'],
+    ['0:0:0:0:0:0:0:0'],
+    ['::ffff:127.0.0.1'],
+    ['[::ffff:127.0.0.1]'],
+    ['::ffff:10.0.0.1'],
+    ['::ffff:7f00:1'],
+    ['::FFFF:C0A8:0001'],
+    ['2002:7f00:0001::'],
+    ['2002:c0a8:0001::'],
+    // inet_aton encodings. `new URL()` keeps the hostname as written and a resolver takes all of
+    // these, so a check that only reads dotted-decimal sees an ordinary name. The 169.254.169.254
+    // rows are the ones that matter — that is the cloud metadata address.
+    ['2130706433'],
+    ['0x7f000001'],
+    ['0177.0.0.1'],
+    ['127.1'],
+    ['127.0.1'],
+    ['2852039166'],
+    ['0xA9FEA9FE'],
+    ['0251.0376.0251.0376'],
+    ['0xa9.0xfe.0xa9.0xfe'],
+    ['3232235777'],
+    ['0300.0250.0.1'],
+  ])('blocks %s', name => expect(isFetchableUrl(host(name))).toBe(false));
+
+  it.each([
+    ['example.com'],
+    ['api.fxtwitter.com'],
+    ['x.com'],
+    ['8.8.8.8'],
+    ['172.15.0.1'],
+    ['172.32.0.1'],
+    ['11.0.0.1'],
+    ['192.169.0.1'],
+    ['2606:4700:4700::1111'],
+    // The same encodings of a public address.
+    ['134744072'],
+    ['0x08080808'],
+    ['fac.ad'],
+    ['1e100.net'],
+  ])('allows %s', name => expect(isFetchableUrl(host(name))).toBe(true));
+
+  // Public addresses written inside IPv6, and names `new URL` refuses as malformed IPv4.
+  it.each([['::ffff:8.8.8.8'], ['2002:0808:0808::'], ['8.8.8.8.8'], ['256.1.1.1'], ['099.1.1.1']])(
+    'refuses %s too',
+    name => expect(isFetchableUrl(host(name))).toBe(false)
+  );
 });
 
 describe('guardedLookup', () => {
@@ -175,8 +251,32 @@ describe('fetchPublicHtml', () => {
   });
 
   it('ends at the deadline', async () => {
-    const request: RequestPage = (_url, signal) =>
+    const request: RequestPage = (_url, { signal }) =>
       new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
     await expect(fetchPublicHtml('https://example.com/a', { request, timeoutMs: 20 })).rejects.toThrow(/timeout/i);
+  });
+});
+
+describe('openPublicUrl and readCapped', () => {
+  const open = (answer: Answer) =>
+    openPublicUrl('https://example.com/a.png', {
+      signal: AbortSignal.timeout(1_000),
+      headers: { Accept: 'image/*' },
+      request: serve({ 'https://example.com/a.png': answer }).request,
+    });
+
+  it('hands back an error status, and a redirect with nowhere to go, for the caller to judge', async () => {
+    expect((await open({ status: 404 })).status).toBe(404);
+    expect((await open({ status: 304 })).status).toBe(304);
+  });
+
+  it.each([
+    ['under', 9, false],
+    ['at', 10, false],
+    ['over', 11, true],
+  ])('a body %s the cap', async (_name, size, truncated) => {
+    const read = await readCapped(await open({ body: Buffer.alloc(size, 1) }), 10);
+    expect(read).toMatchObject({ truncated });
+    expect(read.bytes).toHaveLength(Math.min(size, 10));
   });
 });

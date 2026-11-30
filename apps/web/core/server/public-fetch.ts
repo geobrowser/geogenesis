@@ -62,6 +62,16 @@ export function isPublicAddress(address: string): boolean {
   }
 }
 
+/**
+ * Whether a URL names a public host, as far as that shows before DNS. `new URL` has already turned the
+ * hex, octal and integer IPv4 spellings into dotted form.
+ */
+export function hasPublicHost(url: URL): boolean {
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  if (net.isIP(host)) return isPublicAddress(host);
+  return host.includes('.') && !/\.localhost\.?$/.test(host);
+}
+
 /** The URL, if the server may ask for it at all: http(s) on its default port, no credentials, no private literal. */
 export function assertFetchableUrl(rawUrl: string): URL {
   let url: URL;
@@ -73,11 +83,19 @@ export function assertFetchableUrl(rawUrl: string): URL {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new BlockedAddressError(url.protocol);
   if (url.username || url.password) throw new BlockedAddressError('a URL with credentials');
   if (url.port) throw new BlockedAddressError(`port ${url.port}`);
-  // An IP literal never goes through `lookup`, so it is checked here. `new URL` has already turned
-  // the hex, octal and integer IPv4 spellings into dotted form.
-  const host = url.hostname.replace(/^\[|\]$/g, '');
-  if (net.isIP(host) ? !isPublicAddress(host) : !host.includes('.')) throw new BlockedAddressError(host);
+  // An IP literal never goes through `lookup`, so it is checked here.
+  if (!hasPublicHost(url)) throw new BlockedAddressError(url.hostname);
   return url;
+}
+
+/** Whether the server may ask for a URL, before any DNS. */
+export function isFetchableUrl(rawUrl: string): boolean {
+  try {
+    assertFetchableUrl(rawUrl);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 type LookupAll = (hostname: string) => Promise<readonly dns.LookupAddress[]>;
@@ -105,9 +123,12 @@ export function guardedLookup(lookup: LookupAll = systemLookup): net.LookupFunct
 }
 
 export type PageResponse = { status: number; headers: http.IncomingHttpHeaders; body: Readable; discard: () => void };
-export type RequestPage = (url: URL, signal: AbortSignal) => Promise<PageResponse>;
+export type RequestPage = (
+  url: URL,
+  init: { signal: AbortSignal; headers: Record<string, string> }
+) => Promise<PageResponse>;
 
-const requestPage: RequestPage = (url, signal) =>
+const requestPage: RequestPage = (url, { signal, headers }) =>
   new Promise((resolve, reject) => {
     const request = (url.protocol === 'https:' ? https : http).request(
       url,
@@ -116,12 +137,7 @@ const requestPage: RequestPage = (url, signal) =>
         agent: false,
         lookup: guardedLookup(),
         signal,
-        headers: {
-          Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.1',
-          'Accept-Language': 'en',
-          'Accept-Encoding': 'gzip, deflate, br',
-          'User-Agent': 'Mozilla/5.0 (compatible; GeoSourcePreview/1.0; +https://geobrowser.io)',
-        },
+        headers: { ...headers, 'Accept-Encoding': 'gzip, deflate, br' },
       },
       response =>
         resolve({
@@ -150,17 +166,20 @@ function decompressed(response: PageResponse): Readable {
   return response.body.pipe(decoder);
 }
 
-/** The first `maxBytes` of the decompressed body. Metadata sits at the top, so a long page is cut, not refused. */
-async function readCapped(response: PageResponse, maxBytes: number): Promise<Buffer> {
+/** The first `maxBytes` of the decompressed body, and whether there was more. */
+export async function readCapped(
+  response: PageResponse,
+  maxBytes: number
+): Promise<{ bytes: Buffer; truncated: boolean }> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of decompressed(response)) {
     const buffer = Buffer.from(chunk as Buffer);
-    chunks.push(buffer.subarray(0, maxBytes - size));
+    chunks.push(buffer.subarray(0, Math.max(0, maxBytes - size)));
     size += buffer.length;
-    if (size >= maxBytes) break;
+    if (size > maxBytes) break;
   }
-  return Buffer.concat(chunks);
+  return { bytes: Buffer.concat(chunks), truncated: size > maxBytes };
 }
 
 function decodeHtml(bytes: Buffer, contentType: string): string {
@@ -174,7 +193,42 @@ function decodeHtml(bytes: Buffer, contentType: string): string {
   }
 }
 
+/**
+ * A public URL's response, every redirect checked as the first address was. The caller reads the body
+ * (`readCapped`) and must `discard` it.
+ */
+export async function openPublicUrl(
+  rawUrl: string,
+  {
+    signal,
+    headers,
+    maxRedirects = 5,
+    request = requestPage,
+  }: { signal: AbortSignal; headers: Record<string, string>; maxRedirects?: number; request?: RequestPage }
+): Promise<PageResponse> {
+  let current = rawUrl;
+  for (let hop = 0; hop <= maxRedirects; hop += 1) {
+    const url = assertFetchableUrl(current);
+    const response = await request(url, { signal, headers });
+    const { location } = response.headers;
+    if (response.status < 300 || response.status >= 400 || !location) return response;
+    response.discard();
+    try {
+      current = new URL(location, url).toString();
+    } catch {
+      throw new Error('invalid redirect');
+    }
+  }
+  throw new Error('too many redirects');
+}
+
 const DEFAULTS = { timeoutMs: 6_000, maxBytes: 1_000_000, maxRedirects: 4 };
+
+const HTML_HEADERS = {
+  Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.1',
+  'Accept-Language': 'en',
+  'User-Agent': 'Mozilla/5.0 (compatible; GeoSourcePreview/1.0; +https://geobrowser.io)',
+};
 
 /** A public page's HTML. Throws when it can't be had: blocked, too slow, an error status, or not HTML. */
 export async function fetchPublicHtml(
@@ -188,22 +242,14 @@ export async function fetchPublicHtml(
 ): Promise<string> {
   // One deadline for DNS, every redirect and the body together.
   const signal = AbortSignal.timeout(timeoutMs);
-  let current = rawUrl;
-  for (let hop = 0; hop <= maxRedirects; hop += 1) {
-    const url = assertFetchableUrl(current);
-    const response = await request(url, signal);
-    try {
-      if (response.status >= 300 && response.status < 400 && response.headers.location) {
-        current = new URL(response.headers.location, url).toString();
-        continue;
-      }
-      if (response.status < 200 || response.status >= 300) throw new Error(`page answered ${response.status}`);
-      const contentType = response.headers['content-type'] ?? '';
-      if (!/^(text\/html|application\/xhtml\+xml)/i.test(contentType.trim())) throw new Error('not an HTML page');
-      return decodeHtml(await readCapped(response, maxBytes), contentType);
-    } finally {
-      response.discard();
-    }
+  const response = await openPublicUrl(rawUrl, { signal, headers: HTML_HEADERS, maxRedirects, request });
+  try {
+    if (response.status < 200 || response.status >= 300) throw new Error(`page answered ${response.status}`);
+    const contentType = response.headers['content-type'] ?? '';
+    if (!/^(text\/html|application\/xhtml\+xml)/i.test(contentType.trim())) throw new Error('not an HTML page');
+    // Metadata sits at the top, so a long page is cut, not refused.
+    return decodeHtml((await readCapped(response, maxBytes)).bytes, contentType);
+  } finally {
+    response.discard();
   }
-  throw new Error('too many redirects');
 }

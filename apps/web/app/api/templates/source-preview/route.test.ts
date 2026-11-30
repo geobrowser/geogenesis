@@ -1,14 +1,14 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { BlockedAddressError } from '~/core/templates/source-add/server/safe-fetch';
+import { BlockedAddressError } from '~/core/server/public-fetch';
 
 import { POST } from './route';
 
 const mocks = vi.hoisted(() => ({ limit: vi.fn(), fetchPublicHtml: vi.fn() }));
 vi.mock('./rate-limit', () => ({ sourcePreviewIpLimit: { limit: mocks.limit } }));
-vi.mock('~/core/templates/source-add/server/safe-fetch', async importOriginal => ({
-  ...(await importOriginal<typeof import('~/core/templates/source-add/server/safe-fetch')>()),
+vi.mock('~/core/server/public-fetch', async importOriginal => ({
+  ...(await importOriginal<typeof import('~/core/server/public-fetch')>()),
   fetchPublicHtml: mocks.fetchPublicHtml,
 }));
 
@@ -77,7 +77,7 @@ describe('POST /api/templates/source-preview', () => {
 
   it('reads an X post from FxTwitter, as one line', async () => {
     const fetchMock = vi.fn(async () =>
-      Response.json({ tweet: { text: 'Hello\n\nworld', created_timestamp: 1767225600 } })
+      Response.json({ code: 200, tweet: { text: 'Hello\n\nworld', created_timestamp: 1767225600 } })
     );
     vi.stubGlobal('fetch', fetchMock);
     const response = await post({ url: 'https://twitter.com/bob/status/12' });

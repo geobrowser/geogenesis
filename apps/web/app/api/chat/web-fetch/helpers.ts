@@ -1,3 +1,8 @@
+import type { FxTweet } from '~/core/server/fx-twitter';
+import { hasPublicHost } from '~/core/server/public-fetch';
+
+export type { FxTweet };
+
 export const MAX_URL_CHARS = 2_000;
 export const MAX_SUMMARY_CHARS = 8_000;
 
@@ -7,139 +12,6 @@ export type ParsedUrl = {
   isXPost: boolean;
   xPath: { user: string; statusId: string } | null;
 };
-
-// Defense-in-depth SSRF block — neither FxTwitter nor Anthropic's webFetch uses
-// the user-supplied URL for a server-side fetch today, but any future direct
-// fetch path must not be steered at loopback / RFC1918 / link-local hosts.
-/**
- * Dotted-quad form of an IPv4 address written in any of the encodings `inet_aton` accepts, or null.
- *
- * `new URL()` keeps the hostname as written, and the dotted-decimal regexes below only match one of
- * the four forms a resolver will happily take. `2852039166`, `0xA9FEA9FE` and `0251.0376.0251.0376`
- * are all 169.254.169.254 — the cloud metadata address — and all three read as ordinary hostnames
- * to a test that is looking for `169.254.`.
- *
- * The rules are inet_aton's: one to four parts, `0x`-prefixed hex, `0`-prefixed octal, bare
- * decimal, and the last part absorbing whatever bytes the earlier ones did not name (so `127.1` is
- * 127.0.0.1). Anything outside them is not an address and is left alone.
- */
-function inetAtonDottedQuad(host: string): string | null {
-  const parts = host.split('.');
-  if (parts.length === 0 || parts.length > 4) return null;
-
-  const values: number[] = [];
-  for (const part of parts) {
-    if (part.length === 0) return null;
-    let value: number;
-    if (/^0[xX][0-9a-fA-F]+$/.test(part)) value = parseInt(part.slice(2), 16);
-    else if (/^0[0-7]+$/.test(part)) value = parseInt(part.slice(1), 8);
-    else if (/^(0|[1-9][0-9]*)$/.test(part)) value = Number(part);
-    else return null;
-    if (!Number.isSafeInteger(value) || value < 0) return null;
-    values.push(value);
-  }
-
-  // Every part but the last is one byte; the last fills the remaining ones.
-  const lastMax = 256 ** (4 - values.length + 1);
-  for (let i = 0; i < values.length - 1; i += 1) {
-    if (values[i] > 255) return null;
-  }
-  if (values[values.length - 1] >= lastMax) return null;
-
-  let packed = values[values.length - 1];
-  for (let i = 0; i < values.length - 1; i += 1) {
-    packed += values[i] * 256 ** (3 - i);
-  }
-  if (packed > 0xffffffff) return null;
-
-  return `${(packed >>> 24) & 0xff}.${(packed >>> 16) & 0xff}.${(packed >>> 8) & 0xff}.${packed & 0xff}`;
-}
-
-export function isPrivateHost(hostname: string): boolean {
-  const host = hostname.toLowerCase();
-  // Strip surrounding brackets so `[::1]` and `::1` are treated identically.
-  const bare = host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
-  if (bare === 'localhost' || bare.endsWith('.localhost')) return true;
-
-  // Normalise the non-dotted-decimal IPv4 encodings before the tests below, which all assume it.
-  // Guarded on "looks like it could be numeric" so a real hostname never takes this path.
-  if (/^[0-9a-fx.]+$/i.test(bare)) {
-    const dotted = inetAtonDottedQuad(bare);
-    if (dotted !== null && dotted !== bare) return isPrivateHost(dotted);
-  }
-
-  if (bare === '0.0.0.0') return true;
-  if (/^10\./.test(bare)) return true;
-  if (/^192\.168\./.test(bare)) return true;
-  if (/^172\.(1[6-9]|2\d|3[01])\./.test(bare)) return true;
-  if (/^127\./.test(bare)) return true;
-  if (/^169\.254\./.test(bare)) return true;
-  // IPv6 loopback / unspecified, including the unabbreviated form.
-  if (bare === '::' || bare === '::1' || bare === '0:0:0:0:0:0:0:0' || bare === '0:0:0:0:0:0:0:1') return true;
-  // Unique-local (fc00::/7) and link-local (fe80::/10).
-  if (/^fc[0-9a-f]{2}:|^fd[0-9a-f]{2}:|^fe80:/i.test(bare)) return true;
-  // IPv4-mapped IPv6 (::ffff:a.b.c.d / ::ffff:7f00:1) — re-check the embedded address.
-  const mapped = bare.match(/^::ffff:([0-9a-f.:]+)$/i);
-  if (mapped) {
-    const inner = mapped[1];
-    if (/^[0-9.]+$/.test(inner)) return isPrivateHost(inner);
-    // Hex form (::ffff:7f00:1) — decode the last two groups to dotted-quad.
-    const groups = inner.split(':');
-    if (groups.length === 2) {
-      const hi = parseInt(groups[0], 16);
-      const lo = parseInt(groups[1], 16);
-      if (Number.isFinite(hi) && Number.isFinite(lo)) {
-        const dotted = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
-        return isPrivateHost(dotted);
-      }
-    }
-  }
-  // 6to4 (2002::/16) embeds the IPv4 address in the next 32 bits.
-  const sixtofour = bare.match(/^2002:([0-9a-f]{1,4}):([0-9a-f]{1,4})/i);
-  if (sixtofour) {
-    const hi = parseInt(sixtofour[1], 16);
-    const lo = parseInt(sixtofour[2], 16);
-    if (Number.isFinite(hi) && Number.isFinite(lo)) {
-      const dotted = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
-      if (isPrivateHost(dotted)) return true;
-    }
-  }
-  return false;
-}
-
-// Re-checks isPrivateHost on every redirect hop — input-side validation alone
-// lets a 302 to 127.0.0.1 / 169.254.x.x sneak past.
-export class SsrfBlockedError extends Error {
-  constructor(public readonly host: string) {
-    super(`refusing to fetch private host: ${host}`);
-    this.name = 'SsrfBlockedError';
-  }
-}
-
-export async function safeFetch(initialUrl: string, init: RequestInit = {}, maxRedirects = 5): Promise<Response> {
-  let currentUrl = initialUrl;
-  for (let hop = 0; hop <= maxRedirects; hop++) {
-    let parsed: URL;
-    try {
-      parsed = new URL(currentUrl);
-    } catch {
-      throw new Error(`invalid URL after redirect: ${currentUrl}`);
-    }
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      throw new Error(`unsupported protocol after redirect: ${parsed.protocol}`);
-    }
-    if (isPrivateHost(parsed.hostname)) {
-      throw new SsrfBlockedError(parsed.hostname);
-    }
-    const res = await fetch(currentUrl, { ...init, redirect: 'manual' });
-    if (res.status < 300 || res.status >= 400) return res;
-    const location = res.headers.get('location');
-    if (!location) return res;
-    await res.body?.cancel().catch(() => {});
-    currentUrl = new URL(location, currentUrl).toString();
-  }
-  throw new Error(`too many redirects (>${maxRedirects})`);
-}
 
 const X_HOSTS = new Set(['x.com', 'twitter.com', 'mobile.twitter.com', 'www.x.com', 'www.twitter.com']);
 
@@ -154,7 +26,8 @@ export function validateUrl(input: unknown): ParsedUrl | null {
     return null;
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
-  if (isPrivateHost(url.hostname)) return null;
+  // Nothing here fetches the URL itself; this keeps it safe for anything that later does.
+  if (!hasPublicHost(url)) return null;
 
   const host = url.hostname.toLowerCase();
   if (X_HOSTS.has(host)) {
@@ -219,19 +92,6 @@ export function stripHtml(html: string): string {
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
-
-// FxTwitter — returns clean JSON. Docs: https://github.com/FixTweet/FxTwitter
-export type FxTweetMedia = { type?: unknown; url?: unknown };
-export type FxTweet = {
-  id?: unknown;
-  url?: unknown;
-  text?: unknown;
-  created_at?: unknown;
-  author?: { name?: unknown; screen_name?: unknown };
-  media?: { photos?: FxTweetMedia[]; videos?: FxTweetMedia[] };
-  quote?: { text?: unknown; author?: { name?: unknown; screen_name?: unknown } };
-  replying_to?: unknown;
-};
 
 export function summarizeFxTweet(tweet: FxTweet, originalUrl: string): { summary: string; sources: Source[] } | null {
   const text = typeof tweet.text === 'string' ? tweet.text.trim() : '';

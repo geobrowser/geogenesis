@@ -1,83 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type FxTweet, MAX_SUMMARY_CHARS, isPrivateHost, stripHtml, summarizeFxTweet, validateUrl } from './helpers';
-
-describe('isPrivateHost', () => {
-  it.each([
-    ['localhost'],
-    ['app.localhost'],
-    ['127.0.0.1'],
-    ['127.255.255.255'],
-    ['0.0.0.0'],
-    ['10.0.0.1'],
-    ['10.255.255.255'],
-    ['192.168.0.1'],
-    ['192.168.255.255'],
-    ['172.16.0.1'],
-    ['172.31.255.255'],
-    ['169.254.169.254'],
-    ['::1'],
-    ['[::1]'],
-    ['::'],
-    ['[::]'],
-    ['fc00::1'],
-    ['fd12::abcd'],
-    ['fe80::1'],
-    ['FE80::1'],
-    ['0:0:0:0:0:0:0:1'],
-    ['[0:0:0:0:0:0:0:1]'],
-    ['0:0:0:0:0:0:0:0'],
-    ['::ffff:127.0.0.1'],
-    ['[::ffff:127.0.0.1]'],
-    ['::ffff:10.0.0.1'],
-    ['::ffff:7f00:1'],
-    ['::FFFF:C0A8:0001'],
-    ['2002:7f00:0001::'],
-    ['2002:c0a8:0001::'],
-    // inet_aton encodings. `new URL()` keeps the hostname as written and a resolver takes all of
-    // these, so a check that only reads dotted-decimal sees an ordinary name. The 169.254.169.254
-    // rows are the ones that matter — that is the cloud metadata address.
-    ['2130706433'],
-    ['0x7f000001'],
-    ['0177.0.0.1'],
-    ['127.1'],
-    ['127.0.1'],
-    ['2852039166'],
-    ['0xA9FEA9FE'],
-    ['0251.0376.0251.0376'],
-    ['0xa9.0xfe.0xa9.0xfe'],
-    ['3232235777'],
-    ['0300.0250.0.1'],
-  ])('blocks %s', host => {
-    expect(isPrivateHost(host)).toBe(true);
-  });
-
-  it.each([
-    ['example.com'],
-    ['api.fxtwitter.com'],
-    ['x.com'],
-    ['8.8.8.8'],
-    ['172.15.0.1'],
-    ['172.32.0.1'],
-    ['11.0.0.1'],
-    ['192.169.0.1'],
-    ['2606:4700:4700::1111'],
-    ['::ffff:8.8.8.8'],
-    ['2002:0808:0808::'],
-    // The same encodings pointing somewhere public must still be allowed — the normalisation
-    // decides what an address *is*, it does not blanket-refuse anything that parses as one.
-    ['134744072'],
-    ['0x08080808'],
-    ['8.8.8.8.8'],
-    ['256.1.1.1'],
-    ['0x.ax'],
-    ['fac.ad'],
-    ['1e100.net'],
-    ['099.1.1.1'],
-  ])('allows %s', host => {
-    expect(isPrivateHost(host)).toBe(false);
-  });
-});
+import { type FxTweet, MAX_SUMMARY_CHARS, stripHtml, summarizeFxTweet, validateUrl } from './helpers';
 
 describe('validateUrl', () => {
   it('rejects non-strings', () => {
@@ -116,6 +39,10 @@ describe('validateUrl', () => {
     expect(validateUrl('http://192.168.1.1/')).toBeNull();
     expect(validateUrl('http://169.254.169.254/latest/meta-data/')).toBeNull();
     expect(validateUrl('http://[::1]/')).toBeNull();
+  });
+
+  it('accepts a port: the server does not make this request', () => {
+    expect(validateUrl('https://example.com:8443/a')?.url.port).toBe('8443');
   });
 
   it('accepts a plain https URL and flags it as non-X', () => {
