@@ -5,7 +5,9 @@ import { parse } from 'graphql';
 
 import { ID } from '~/core/id';
 import { graphql } from '~/core/io/graphql-client';
+import { fetchSpaceTypes } from '~/core/io/subgraph/fetch-personal-space-ids';
 import { COVERAGE_TYPE_IDS } from '~/core/topics/ontology';
+import { normId } from '~/core/utils/norm-id';
 
 import { type IngestionLink, ingestionLinkEnds } from '../adapters/source-ingestion-links';
 import { TEMPLATE_ONTOLOGY, publicationFromUrl } from '../ontology';
@@ -25,7 +27,7 @@ type UrlMatches = {
 const SOURCES_BY_URL = parse(/* GraphQL */ `
   query TemplateSourcesByUrl($propertyId: UUID!, $urls: [String!]!, $typeIds: [UUID!]!) {
     values(
-      first: 50
+      first: 1000
       filter: { propertyId: { is: $propertyId }, text: { in: $urls }, entity: { typeIds: { overlaps: $typeIds } } }
     ) {
       entityId
@@ -86,7 +88,7 @@ type Candidate = SourceMatch & { spaces: string[] };
 export type SourceLookup =
   /** Already one of the page's sources, or the page itself. */
   | { kind: 'duplicate'; match: SourceMatch; isPage: boolean }
-  /** In the graph, not on this page. */
+  /** Not on this page, but in its space, the viewer's own, or a public space. */
   | { kind: 'existing'; match: SourceMatch }
   | { kind: 'new' };
 
@@ -169,14 +171,23 @@ export async function lookUpSource({
   });
   if (linked) return { kind: 'duplicate', match: home(linked), isPage: false };
 
-  // The page's own space first, then the viewer's, then whichever most spaces have published.
+  // A source only in someone else's personal space is never reused: its owner alone controls it.
+  const isOwn = (id: string) => ID.equals(id, pageSpaceId) || ID.equals(id, viewerSpaceId);
+  const types = await fetchSpaceTypes(candidates.flatMap(candidate => candidate.spaces).filter(id => !isOwn(id)));
+  const reusable = candidates.flatMap(candidate => {
+    const spaces = candidate.spaces.filter(id => isOwn(id) || types.get(normId(id)) === 'DAO');
+    return spaces[0] ? [{ ...candidate, spaceId: spaces[0], spaces }] : [];
+  });
+  if (reusable.length === 0) return { kind: 'new' };
+
+  // The page's own space first, then the viewer's, then whichever most public spaces have published.
   const rank = (candidate: Candidate) =>
     candidate.spaces.some(id => ID.equals(id, pageSpaceId))
       ? Infinity
       : candidate.spaces.some(id => ID.equals(id, viewerSpaceId))
         ? Number.MAX_SAFE_INTEGER
         : candidate.spaces.length;
-  const best = candidates.reduce((a, b) => (rank(b) > rank(a) ? b : a));
+  const best = reusable.reduce((a, b) => (rank(b) > rank(a) ? b : a));
   return { kind: 'existing', match: home(best) };
 }
 

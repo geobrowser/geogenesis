@@ -7,6 +7,8 @@ import { findPublisher, lookUpSource } from './source-lookup';
 
 const graphql = vi.hoisted(() => vi.fn());
 vi.mock('~/core/io/graphql-client', () => ({ graphql }));
+const fetchSpaceTypes = vi.hoisted(() => vi.fn());
+vi.mock('~/core/io/subgraph/fetch-personal-space-ids', () => ({ fetchSpaceTypes }));
 
 const [PAGE, PAGE_SPACE, MINE, S1, S2, FAR] = ['a', 'b', 'e', '1', '2', 'f'].map(c => c.repeat(32)) as [
   string,
@@ -16,6 +18,7 @@ const [PAGE, PAGE_SPACE, MINE, S1, S2, FAR] = ['a', 'b', 'e', '1', '2', 'f'].map
   string,
   string,
 ];
+const [STRANGER, UNKNOWN] = ['8'.repeat(32), '9'.repeat(32)];
 const url = 'https://example.com/a';
 const value = (entityId: string, spaceId: string) => ({ entityId, spaceId, entity: { name: `n${entityId[0]}` } });
 
@@ -36,6 +39,7 @@ const look = (listedIds: string[] = [], link = sourcesIngestionLink(PAGE, 'Gaza'
 
 beforeEach(() => {
   graphql.mockReset();
+  fetchSpaceTypes.mockReset().mockResolvedValue(new Map([FAR, S1].map(id => [id, 'DAO'])));
 });
 
 describe('lookUpSource', () => {
@@ -77,6 +81,49 @@ describe('lookUpSource', () => {
   ])('of several elsewhere, links to %s', async (_name, values, match) => {
     answer({ values });
     expect(await look()).toMatchObject({ kind: 'existing', match });
+  });
+  it.each([
+    ["only in a stranger's personal space", [value(S1, STRANGER)], { kind: 'new' }],
+    ['only in a space of unknown type', [value(S1, UNKNOWN)], { kind: 'new' }],
+    [
+      "a stranger's, and another in a public space",
+      [value(S1, STRANGER), value(S2, FAR)],
+      { kind: 'existing', match: { id: S2, spaceId: FAR } },
+    ],
+    [
+      'one source in both, opened in the public space',
+      [value(S1, STRANGER), value(S1, FAR)],
+      { kind: 'existing', match: { id: S1, spaceId: FAR } },
+    ],
+    [
+      'personal spaces do not count towards most published',
+      [value(S1, FAR), value(S1, STRANGER), value(S1, UNKNOWN), value(S2, FAR), value(S2, S1)],
+      { kind: 'existing', match: { id: S2 } },
+    ],
+    [
+      "the viewer's over a public one",
+      [value(S1, FAR), value(S2, MINE)],
+      { kind: 'existing', match: { id: S2, spaceId: MINE } },
+    ],
+  ])('reuse: %s', async (_name, values, expected) => {
+    fetchSpaceTypes.mockResolvedValue(
+      new Map([
+        [STRANGER, 'PERSONAL'],
+        [FAR, 'DAO'],
+        [S1, 'DAO'],
+      ])
+    );
+    answer({ values });
+    expect(await look()).toMatchObject(expected);
+  });
+  it("a stranger's source already on the page is still a duplicate", async () => {
+    answer({ values: [value(S1, STRANGER)], relations: [{ fromEntityId: PAGE, toEntityId: S1 }] });
+    expect(await look()).toMatchObject({ kind: 'duplicate' });
+  });
+  it('throws when the space types cannot be read', async () => {
+    answer({ values: [value(S1, FAR)] });
+    fetchSpaceTypes.mockRejectedValue(new Error('down'));
+    await expect(look()).rejects.toThrow();
   });
   it('throws when the graph cannot answer', async () => {
     graphql.mockReturnValue(Effect.fail(new Error('down')));
