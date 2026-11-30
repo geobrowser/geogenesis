@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { InjectNotStartedError } from '~/core/chat/server/inject-client';
+
 import { PATCH } from './[id]/route';
 import { GET, POST } from './route';
 import { GET as SWEEP } from './sweep/route';
@@ -16,7 +18,8 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('next/server', () => ({ after: mocks.after }));
 vi.mock('~/core/auth/server/wallet-session', () => ({ readWalletSessionLowercase: async () => mocks.wallet }));
-vi.mock('~/core/chat/server/inject-client', () => ({
+vi.mock('~/core/chat/server/inject-client', async importOriginal => ({
+  ...(await importOriginal<typeof import('~/core/chat/server/inject-client')>()),
   injectConfig: () => (mocks.configured ? { base: 'b', apiKey: 'secret-key' } : null),
   startInjectJob: mocks.start,
   fetchInjectJob: mocks.fetch,
@@ -105,6 +108,31 @@ describe('POST', () => {
   it('the global cap is a 429', async () => {
     mocks.globalLimit.mockResolvedValue({ success: false, reset: Date.now() + 60_000 });
     expect((await post()).status).toBe(429);
+    expect(mocks.start).not.toHaveBeenCalled();
+  });
+
+  it('refused by the global cap, the wallet gets its own back', async () => {
+    mocks.globalLimit.mockResolvedValue({ success: false, reset: 0 });
+    await post();
+    expect(mocks.walletLimit.mock.calls).toEqual([['0xa'], ['0xa', { rate: -1 }]]);
+    expect(mocks.globalLimit).toHaveBeenCalledTimes(1);
+    expect((await list()).drafts).toEqual([]);
+  });
+
+  it('a submit that started no job gives both back; one that may have keeps both', async () => {
+    mocks.start.mockRejectedValueOnce(new InjectNotStartedError('503'));
+    await post();
+    expect(mocks.walletLimit).toHaveBeenLastCalledWith('0xa', { rate: -1 });
+    expect(mocks.globalLimit).toHaveBeenLastCalledWith('all', { rate: -1 });
+    mocks.start.mockRejectedValueOnce(new Error('timed out'));
+    await post({ ...body, url: 'https://news.example/b' });
+    expect(mocks.walletLimit).toHaveBeenLastCalledWith('0xa');
+  });
+
+  it('a limiter that timed out is no answer in production', async () => {
+    mocks.walletLimit.mockResolvedValue({ success: true, reset: 0, reason: 'timeout' });
+    vi.stubEnv('NODE_ENV', 'production');
+    expect((await post()).status).toBe(503);
     expect(mocks.start).not.toHaveBeenCalled();
   });
 

@@ -17,8 +17,16 @@ import {
 import { type StartInput, startDraft } from './start';
 import { DRAFT_TTL_MS, createDraftStore, memoryBackend, redisBackend } from './store';
 
-const inject = vi.hoisted(() => ({ start: vi.fn(), fetch: vi.fn() }));
-vi.mock('~/core/chat/server/inject-client', () => ({ startInjectJob: inject.start, fetchInjectJob: inject.fetch }));
+const inject = vi.hoisted(() => ({
+  start: vi.fn(),
+  fetch: vi.fn(),
+  NotStarted: class extends Error {},
+}));
+vi.mock('~/core/chat/server/inject-client', () => ({
+  startInjectJob: inject.start,
+  fetchInjectJob: inject.fetch,
+  InjectNotStartedError: inject.NotStarted,
+}));
 
 const CLAIM = 'c'.repeat(32);
 const ops: SerializedOp[] = [
@@ -47,6 +55,7 @@ const input: StartInput = {
 };
 const otherPage = { ...input, pageId: '9'.repeat(32) };
 const spend = vi.fn();
+const refund = vi.fn();
 let store = createDraftStore(memoryBackend());
 const start = (from = input) => startDraft(store, from, spend);
 const only = async () => (await store.list(input.wallet, input.pageId))[0]!;
@@ -60,7 +69,8 @@ beforeEach(() => {
   store = createDraftStore(memoryBackend());
   inject.start.mockReset().mockResolvedValue('job-1');
   inject.fetch.mockReset().mockResolvedValue({ status: 'pending' });
-  spend.mockReset().mockResolvedValue({ ok: true });
+  refund.mockReset();
+  spend.mockReset().mockResolvedValue({ ok: true, refund });
   return () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
@@ -122,6 +132,49 @@ describe('startDraft', () => {
     expect(await start()).toMatchObject({ kind: 'started', draft: { status: 'working', attempt: 2 } });
     expect((await only()).error).toBeUndefined();
     expect(spend).toHaveBeenCalledTimes(2);
+  });
+
+  it('presses at the same moment spend once', async () => {
+    await Promise.all([start(), start()]);
+    expect(spend).toHaveBeenCalledTimes(1);
+    expect(refund).not.toHaveBeenCalled();
+  });
+
+  it('a press that comes while the first is spending gets its draft', async () => {
+    let second: Promise<unknown> | undefined;
+    spend.mockImplementationOnce(async () => {
+      second = start();
+      await second;
+      return { ok: true, refund };
+    });
+    expect(await start()).toMatchObject({ kind: 'started' });
+    expect(await second).toMatchObject({ kind: 'existing' });
+    expect(spend).toHaveBeenCalledTimes(1);
+  });
+
+  it('a retry over the limit leaves the draft failed as it was', async () => {
+    inject.start.mockRejectedValueOnce(new Error('down'));
+    await start();
+    const { error } = await only();
+    spend.mockResolvedValueOnce({ ok: false, retryAfterSeconds: 9 });
+    expect(await start()).toMatchObject({ kind: 'limited' });
+    expect(await only()).toMatchObject({ status: 'failed', error });
+    expect(await store.listWorking(10)).toEqual([]);
+    expect(await start(otherPage)).toMatchObject({ kind: 'started' });
+  });
+
+  it('refunds a submit that started no job, and no other failure', async () => {
+    inject.start.mockRejectedValueOnce(new inject.NotStarted('503'));
+    await start();
+    expect(refund).toHaveBeenCalledTimes(1);
+    inject.start.mockRejectedValueOnce(new Error('timed out'));
+    await start();
+    inject.start.mockResolvedValue('job-2');
+    await start();
+    wait(MIN_POLL_GAP_MS);
+    inject.fetch.mockResolvedValue({ status: 'failed' });
+    await advance();
+    expect(refund).toHaveBeenCalledTimes(1);
   });
 
   it('two retries at the same moment submit one job', async () => {
@@ -236,6 +289,18 @@ describe('listWorking', () => {
   });
 });
 
+describe('list', () => {
+  it('is the newest 200, newest first', async () => {
+    for (let i = 0; i < 201; i++) {
+      wait(1);
+      await start({ ...input, url: `https://news.example/${i}` });
+    }
+    const drafts = await store.list(input.wallet, input.pageId);
+    expect(drafts).toHaveLength(200);
+    expect([drafts[0]!.url, drafts[199]!.url]).toEqual(['https://news.example/200', 'https://news.example/1']);
+  });
+});
+
 describe('redisBackend', () => {
   const redis = { get: vi.fn(), eval: vi.fn(), zadd: vi.fn(), zrem: vi.fn(), zrange: vi.fn(), pexpire: vi.fn() };
   const backend = redisBackend(redis as never);
@@ -248,6 +313,15 @@ describe('redisBackend', () => {
     redis.eval.mockResolvedValue(0);
     expect(await backend.compareAndSet('k', 'old', null, DRAFT_TTL_MS)).toBe(false);
     expect(redis.eval.mock.calls[1]!.slice(1)).toEqual([['k'], ['1', 'old', '0', '', '604800000']]);
+  });
+
+  it('reads a set from either end', async () => {
+    await backend.members('s', 5);
+    await backend.members('s', 5, true);
+    expect(redis.zrange.mock.calls).toEqual([
+      ['s', 0, 4, { rev: false }],
+      ['s', 0, 4, { rev: true }],
+    ]);
   });
 
   it('a set expires with its newest member', async () => {

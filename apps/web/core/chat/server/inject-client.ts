@@ -207,6 +207,18 @@ export function injectConfig(): { base: string; apiKey: string } | null {
   return base && apiKey ? { base, apiKey } : null;
 }
 
+/** A submit that certainly started no job. Other failures (a timeout, a dropped reply) may have. */
+export class InjectNotStartedError extends Error {}
+
+/** A gateway's own answers: the service behind it may have taken the request. */
+const AMBIGUOUS_STATUSES = [502, 504];
+const UNREACHED_CODES = ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT'];
+
+const neverReached = (error: unknown) => {
+  const cause = (error as { cause?: { code?: unknown } } | null)?.cause;
+  return typeof cause?.code === 'string' && UNREACHED_CODES.includes(cause.code);
+};
+
 async function injectFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const config = injectConfig();
   if (!config) throw new Error('INJECT_BASE / INJECT_API_KEY not configured');
@@ -225,12 +237,18 @@ async function injectFetch(path: string, init: RequestInit = {}): Promise<Respon
 
 /** Submits a URL; resolves to the job id. Throws on any failure. */
 export async function startInjectJob(url: string, type: InjectType): Promise<string> {
+  if (!injectConfig()) throw new InjectNotStartedError('INJECT_BASE / INJECT_API_KEY not configured');
   const res = await injectFetch('/inject', {
     method: 'POST',
     // Unlike the chat import, posts and tweets keep claim extraction on: the claims are what is wanted.
     body: JSON.stringify({ space: INJECT_SPACE, url, type }),
+  }).catch((error: unknown) => {
+    throw neverReached(error) ? new InjectNotStartedError('inject service unreachable') : error;
   });
-  if (!res.ok) throw new Error(`inject submit returned ${res.status}`);
+  if (!res.ok) {
+    const message = `inject submit returned ${res.status}`;
+    throw AMBIGUOUS_STATUSES.includes(res.status) ? new Error(message) : new InjectNotStartedError(message);
+  }
   const data = (await res.json()) as { jobId?: unknown };
   if (data.jobId === undefined || data.jobId === null) throw new Error('inject submit response missing jobId');
   return String(data.jobId);

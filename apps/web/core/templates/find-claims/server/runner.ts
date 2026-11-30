@@ -1,5 +1,5 @@
 import type { InjectType } from '~/core/chat/inject-types';
-import { fetchInjectJob, startInjectJob } from '~/core/chat/server/inject-client';
+import { InjectNotStartedError, fetchInjectJob, startInjectJob } from '~/core/chat/server/inject-client';
 
 import { extractClaims } from '../extract-claims';
 import type { ClaimDraft } from '../types';
@@ -44,14 +44,22 @@ function settle(store: DraftStore, { id, attempt }: ClaimDraft, changes: Partial
 const fail = async (store: DraftStore, draft: ClaimDraft, error: string) =>
   (await settle(store, draft, { status: 'failed', error })).draft;
 
-/** Submits a new attempt's job. Only the request that created the attempt calls this, so it runs once. */
-export async function submitDraft(store: DraftStore, draft: ClaimDraft): Promise<ClaimDraft | null> {
+/**
+ * Submits a new attempt's job. Only the request that created the attempt calls this, so it runs once.
+ * `refund` is for a submit that certainly started no job: one that timed out may have.
+ */
+export async function submitDraft(
+  store: DraftStore,
+  draft: ClaimDraft,
+  refund: () => Promise<void>
+): Promise<ClaimDraft | null> {
   let jobId: string;
   try {
     jobId = await startInjectJob(draft.url, injectTypeForUrl(draft.url));
   } catch (error) {
     // The host only: a link can carry private query parameters.
     console.error('[claim-drafts] job not started', hostOf(draft), (error as Error)?.message);
+    if (error instanceof InjectNotStartedError) await refund();
     return fail(store, draft, ERRORS.start);
   }
   return (await settle(store, draft, { jobId, lastPolledAt: Date.now() })).draft;

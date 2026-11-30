@@ -11,35 +11,27 @@ export type StartResult =
   | { kind: 'limited'; retryAfterSeconds: number }
   | { kind: 'conflict' };
 
-export type SpendAllowance = () => Promise<{ ok: true } | { ok: false; retryAfterSeconds: number }>;
+/** `refund` gives the spend back, for when no job ran. */
+export type SpendAllowance = () => Promise<
+  { ok: true; refund: () => Promise<void> } | { ok: false; retryAfterSeconds: number }
+>;
 
 /**
- * Starts an import, or a retry of a failed one. Every check that can turn it away for free runs before
- * `spend`, which counts against the limits, and the job is submitted only after that.
+ * Starts an import, or a retry of a failed one. Writing the draft picks the one press that goes on to
+ * `spend` and submit; a refused spend takes the draft back.
  */
 export async function startDraft(store: DraftStore, input: StartInput, spend: SpendAllowance): Promise<StartResult> {
   const id = draftId(input.wallet, input.pageId, input.url);
   const existing = await store.get(id);
   if (existing && existing.status !== 'failed') return { kind: 'existing', draft: existing };
 
-  const hold = { wallet: input.wallet, url: input.url, id };
-  const holder = await store.hold(hold);
+  const holder = await store.hold({ wallet: input.wallet, url: input.url, id });
   if (holder) return { kind: 'elsewhere', draft: holder };
-
-  const allowance = await spend().catch(async error => {
-    await store.unhold(hold);
-    throw error;
-  });
-  if (!allowance.ok) {
-    await store.unhold(hold);
-    return { kind: 'limited', retryAfterSeconds: allowance.retryAfterSeconds };
-  }
 
   const now = Date.now();
   const fresh = { status: 'working' as const, jobId: null, startedAt: now, lastPolledAt: 0, outcomeSeen: false };
   let draft: ClaimDraft | null;
   if (existing) {
-    // Only one of two retries pressed together moves the failed draft on, so only one submits a job.
     const retried = await store.update(id, current =>
       current.status === 'failed' ? { ...fresh, error: undefined, claims: [], attempt: current.attempt + 1 } : null
     );
@@ -52,6 +44,23 @@ export async function startDraft(store: DraftStore, input: StartInput, spend: Sp
       return other ? { kind: 'existing', draft: other } : { kind: 'conflict' };
     }
   }
-  const submitted = draft && (await submitDraft(store, draft));
+  if (!draft) return { kind: 'conflict' };
+  const { attempt } = draft;
+
+  const takeBack = () =>
+    store.update(id, current => {
+      if (current.status !== 'working' || current.attempt !== attempt) return null;
+      if (!existing) return 'delete';
+      return { status: 'failed', error: existing.error, outcomeSeen: existing.outcomeSeen };
+    });
+  const allowance = await spend().catch(async error => {
+    await takeBack();
+    throw error;
+  });
+  if (!allowance.ok) {
+    await takeBack();
+    return { kind: 'limited', retryAfterSeconds: allowance.retryAfterSeconds };
+  }
+  const submitted = await submitDraft(store, draft, allowance.refund);
   return submitted ? { kind: 'started', draft: submitted } : { kind: 'conflict' };
 }

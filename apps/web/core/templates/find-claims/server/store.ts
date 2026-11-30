@@ -19,8 +19,8 @@ export type DraftBackend = {
   compareAndSet(key: string, expected: string | null, next: string | null, ttlMs: number): Promise<boolean>;
   addMember(key: string, member: string, score: number, ttlMs: number): Promise<void>;
   removeMember(key: string, member: string): Promise<void>;
-  /** Lowest score first. */
-  members(key: string, limit: number): Promise<string[]>;
+  /** The set's members by score, from the lowest, or from the highest when `newest`. */
+  members(key: string, limit: number, newest?: boolean): Promise<string[]>;
 };
 
 const COMPARE_AND_SET = `
@@ -58,7 +58,7 @@ export function redisBackend(
     removeMember: async (key, member) => {
       await redis.zrem(key, member);
     },
-    members: (key, limit) => redis.zrange<string[]>(key, 0, limit - 1),
+    members: (key, limit, newest = false) => redis.zrange<string[]>(key, 0, limit - 1, { rev: newest }),
   };
 }
 
@@ -79,9 +79,9 @@ export function memoryBackend(): DraftBackend {
     removeMember: async (key, member) => {
       sets.get(key)?.delete(member);
     },
-    members: async (key, limit) =>
+    members: async (key, limit, newest = false) =>
       [...(sets.get(key) ?? [])]
-        .sort((a, b) => a[1] - b[1])
+        .sort((a, b) => (newest ? b[1] - a[1] : a[1] - b[1]))
         .slice(0, limit)
         .map(([member]) => member),
   };
@@ -157,9 +157,9 @@ export function createDraftStore(backend: DraftBackend) {
 
     /** Newest first. */
     async list(wallet: string, pageId: string): Promise<ClaimDraft[]> {
-      const ids = await backend.members(pageKey(wallet, pageId), 200);
+      const ids = await backend.members(pageKey(wallet, pageId), 200, true);
       const drafts = await Promise.all(ids.map(get));
-      return drafts.filter((draft): draft is ClaimDraft => draft?.wallet === wallet).reverse();
+      return drafts.filter((draft): draft is ClaimDraft => draft?.wallet === wallet);
     },
 
     /** Working drafts, the one started longest ago first. Ones that expired are dropped from the set. */
@@ -187,13 +187,6 @@ export function createDraftStore(backend: DraftBackend) {
         if (holder === id || (await backend.compareAndSet(key, holder, id, DRAFT_TTL_MS))) return null;
       }
       throw new Error('claim draft hold is being written too often');
-    },
-
-    /** Gives the hold back when the start didn't go through, unless another press of it did. */
-    async unhold({ wallet, url, id }: { wallet: string; url: string; id: string }): Promise<void> {
-      const draft = await get(id);
-      if (draft && isActive(draft)) return;
-      await backend.compareAndSet(activeKey(wallet, url), id, null, DRAFT_TTL_MS);
     },
 
     /** Writes a new draft. False when one with its id already exists. */
