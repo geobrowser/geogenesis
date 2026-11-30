@@ -210,8 +210,8 @@ export function injectConfig(): { base: string; apiKey: string } | null {
 /** A submit that certainly started no job. Other failures (a timeout, a dropped reply) may have. */
 export class InjectNotStartedError extends Error {}
 
-/** A gateway's own answers: the service behind it may have taken the request. */
-const AMBIGUOUS_STATUSES = [502, 504];
+/** Whether an answer turns the request away. A 5xx, 408 or 429 can follow a job being queued. */
+const isRefusal = (status: number) => status >= 400 && status < 500 && status !== 408 && status !== 429;
 const UNREACHED_CODES = ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT'];
 
 const neverReached = (error: unknown) => {
@@ -262,7 +262,7 @@ export async function startInjectJob(url: string, type: InjectType): Promise<str
   });
   if (!res.ok) {
     const message = `inject submit returned ${res.status}`;
-    throw AMBIGUOUS_STATUSES.includes(res.status) ? new Error(message) : new InjectNotStartedError(message);
+    throw isRefusal(res.status) ? new InjectNotStartedError(message) : new Error(message);
   }
   const data = (await res.json()) as { jobId?: unknown };
   if (data.jobId === undefined || data.jobId === null) throw new Error('inject submit response missing jobId');

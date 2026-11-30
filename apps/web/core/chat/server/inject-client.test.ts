@@ -22,9 +22,13 @@ afterEach(() => {
 it.each([
   [200, 'started'],
   [400, 'not started'],
-  [429, 'not started'],
-  [503, 'not started'],
+  [401, 'not started'],
+  [422, 'not started'],
+  [408, 'unknown'],
+  [429, 'unknown'],
+  [500, 'unknown'],
   [502, 'unknown'],
+  [503, 'unknown'],
   [504, 'unknown'],
 ])('a %i answer is %s', async (status, expected) => {
   vi.stubGlobal('fetch', async () => Response.json({ jobId: 'j' }, { status }));
@@ -33,7 +37,9 @@ it.each([
 
 it.each([
   ['ECONNREFUSED', 'not started'],
+  ['UND_ERR_CONNECT_TIMEOUT', 'not started'],
   ['ECONNRESET', 'unknown'],
+  ['UND_ERR_HEADERS_TIMEOUT', 'unknown'],
 ])('%s is %s', async (code, expected) => {
   vi.stubGlobal('fetch', async () => Promise.reject(network(code)));
   expect(await submit()).toBe(expected);
