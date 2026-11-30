@@ -13,6 +13,7 @@ import type { SelectedNode } from '~/core/graph-explorer/select-graph';
 import { SKELETON_SELECTION, isSkeletonNode } from '~/core/graph-explorer/skeleton-graph';
 
 import {
+  CENTRE_BOTTOM_VAR,
   ConnectionsCanvas,
   centreCrossDim,
   coveredLabels,
@@ -490,6 +491,33 @@ describe('ConnectionsCanvas', () => {
       expect(faintestNearer).toBeLessThan(0.6);
     } finally {
       sizes.forEach(restore => restore());
+    }
+  });
+
+  it('publishes where the centre’s card ends, below its anchor, for the empty-map message', () => {
+    const old = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => 200 });
+    try {
+      render(
+        <ConnectionsCanvas
+          selection={{ nodes: [selection.nodes[0]], links: [] }}
+          phone={false}
+          onSelect={vi.fn()}
+          renderNode={entry => entry.node.name}
+          labelFor={() => 'label'}
+        />
+      );
+      const stage = screen.getByTestId('connections-stage');
+      expect(stage.style.getPropertyValue(CENTRE_BOTTOM_VAR)).toBe('');
+      runFrames(2600);
+      const [, y] = /translate3d\([-\d.]+px,([-\d.]+)px/.exec(
+        screen.getByRole('button', { name: 'Centre' }).style.transform
+      )!;
+      const bottom = parseFloat(stage.style.getPropertyValue(CENTRE_BOTTOM_VAR));
+      expect(stage.style.getPropertyValue(CENTRE_BOTTOM_VAR)).toMatch(/^\d+px$/);
+      expect(bottom).toBeGreaterThan(Number(y));
+    } finally {
+      if (old) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', old);
     }
   });
 
