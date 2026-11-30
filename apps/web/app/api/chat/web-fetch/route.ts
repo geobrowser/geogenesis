@@ -14,11 +14,12 @@ import { generateText, stepCountIs } from 'ai';
 
 import { readWalletSessionLowercase } from '~/core/auth/server/wallet-session';
 import { fetchFxTweet } from '~/core/server/fx-twitter';
+import { stripHtml } from '~/core/server/strip-html';
 
 import { logCallCost } from '../cost';
 import { RESEARCH_MODEL } from '../models';
 import { ipCeilingLimit, loggedInLimit } from '../rate-limit';
-import { type ParsedUrl, type Source, clampSummary, stripHtml, summarizeFxTweet, validateUrl } from './helpers';
+import { type ParsedUrl, type Source, clampSummary, summarizeFxTweet, validateUrl } from './helpers';
 
 const anthropic = createAnthropic({
   apiKey: process.env.CLAUDE_API_KEY,

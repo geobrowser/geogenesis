@@ -274,6 +274,16 @@ export function useTemplateAddPublish({ owner, pageSpaceId }: { owner: TemplateA
     waitingStageRef.current = undefined;
   }, []);
 
+  /** Settles the press, and puts a draft that was withdrawn back in its form (`TemplateAddResult`). */
+  const settleOrRestore = React.useCallback(
+    (result: TemplateAddResult) => {
+      const restore = waitingRestoreRef.current;
+      settleWaiting(result);
+      if (!result.ok && result.reason === 'withdrawn') restore?.();
+    },
+    [settleWaiting]
+  );
+
   const replayingRef = React.useRef(false);
   const { isQueued, queue, cancel } = useQueuedAction({
     id: `template-add:${ID.uuidToHex(owner.entityId)}:${ID.uuidToHex(pageSpaceId)}`,
@@ -300,11 +310,12 @@ export function useTemplateAddPublish({ owner, pageSpaceId }: { owner: TemplateA
         personalSpaceId,
         isRegistered,
       });
-      if (!isCurrent()) return settleWaiting({ ok: false, error: 'Your addition was cancelled.', reason: 'withdrawn' });
+      if (!isCurrent())
+        return settleOrRestore({ ok: false, error: 'Your addition was cancelled.', reason: 'withdrawn' });
       if (!freshPersonalSpaceId) {
         return settleWaiting(fail(`Finish setting up your account to add a ${NOUN[action.kind]}.`));
       }
-      settleWaiting(await publishNow(action, freshPersonalSpaceId, isCurrent, true, replayOptions));
+      settleOrRestore(await publishNow(action, freshPersonalSpaceId, isCurrent, true, replayOptions));
     },
   });
 
@@ -319,12 +330,10 @@ export function useTemplateAddPublish({ owner, pageSpaceId }: { owner: TemplateA
     if (!wasQueuedRef.current) return;
     wasQueuedRef.current = false;
     if (!replayingRef.current) {
-      const restore = waitingRestoreRef.current;
-      settleWaiting({ ok: false, error: 'Your addition was cancelled.', reason: 'withdrawn' });
-      restore?.();
+      settleOrRestore({ ok: false, error: 'Your addition was cancelled.', reason: 'withdrawn' });
     }
     replayingRef.current = false;
-  }, [isQueued, settleWaiting]);
+  }, [isQueued, settleOrRestore]);
 
   // A draft still queued when the page goes away is dropped rather than published later, out of
   // sight, by the next page for this entity.

@@ -608,13 +608,15 @@ describe('a source add', () => {
     expect(stages).toEqual(['fetching', 'publishing']);
   });
 
-  it('withdrawn while its page is being read, it publishes nothing', async () => {
+  it('withdrawn while its page is being read, it publishes nothing and its link goes back in the form', async () => {
     auth.authenticated = false;
     let prepared!: (value: unknown) => void;
     source.prepare.mockReturnValue(new Promise(resolve => (prepared = resolve)));
     const { result, rerender, store } = renderPublisher();
+    const restore = vi.fn();
     let pending!: Promise<TemplateAddResult>;
     act(() => {
+      result.current.holdAddDraft(restore, 'add_source');
       pending = result.current.add(SOURCE);
     });
     auth.authenticated = true;
@@ -629,7 +631,48 @@ describe('a source add', () => {
       await replay;
     });
     await expect(pending).resolves.toMatchObject({ ok: false, reason: 'withdrawn' });
+    expect(restore).toHaveBeenCalledTimes(1);
     expect(mocks.makeProposal).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['published', { kind: 'edits', build: edits }],
+    ['a duplicate', { kind: 'duplicate', message: 'Already here.' }],
+  ])('a replay that ran (%s) leaves the form alone', async (_name, prepared) => {
+    auth.authenticated = false;
+    source.prepare.mockResolvedValue(prepared);
+    const { result, rerender, store } = renderPublisher();
+    const restore = vi.fn();
+    act(() => {
+      result.current.holdAddDraft(restore, 'add_source');
+      void result.current.add(SOURCE);
+    });
+    auth.authenticated = true;
+    rerender();
+    await act(async () => {
+      await store.get(pendingActionsAtom)[0]!.run();
+    });
+    expect(restore).not.toHaveBeenCalled();
+  });
+
+  it('a claim withdrawn during its replay goes back in its form too', async () => {
+    auth.authenticated = false;
+    const { result, rerender, store } = renderPublisher();
+    const restore = vi.fn();
+    let pending!: Promise<TemplateAddResult>;
+    act(() => {
+      result.current.holdAddDraft(restore, 'add_claim');
+      pending = result.current.add({ kind: 'claim', draft: { title: 'A claim', kind: 'fact' } });
+    });
+    auth.authenticated = true;
+    rerender();
+    await act(async () => {
+      const replay = store.get(pendingActionsAtom)[0]!.run();
+      store.set(pendingActionsAtom, []);
+      await replay;
+    });
+    await expect(pending).resolves.toMatchObject({ ok: false, reason: 'withdrawn' });
+    expect(restore).toHaveBeenCalledTimes(1);
   });
 
   it.each([

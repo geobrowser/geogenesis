@@ -1,5 +1,6 @@
+import { stripHtml } from '~/core/server/strip-html';
+
 import type { SourcePreview } from '../source-preview';
-import { stripHtml } from '~/app/api/chat/web-fetch/helpers';
 
 const MAX_TITLE_CHARS = 300;
 const MAX_SITE_CHARS = 100;
