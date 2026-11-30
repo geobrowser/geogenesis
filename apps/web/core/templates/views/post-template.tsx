@@ -24,6 +24,7 @@ import {
   TemplateTitleRow,
   TemplateVoteRows,
 } from '../primitives';
+import { ShownClaims } from '../primitives/shown-claims';
 import { TEMPLATE_ACTIONS } from '../template-actions';
 
 export interface PostTemplateProps {
@@ -176,6 +177,7 @@ export function PostTemplate({
 
         {/* Right: claims + bridging context notes */}
         <div className="flex min-w-0 flex-col gap-6">
+          <ShownClaims claims={model.claims.map(({ claim }) => claim)} />
           {model.claims.length > 0 && (
             // The same rows as every other template claim list (GEO-3837); the post's stance on the
             // claim joins its meta line.

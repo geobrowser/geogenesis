@@ -24,6 +24,7 @@ import {
   useEntityActionContext,
 } from './entity-overflow-menu';
 import { ListRankingHeaderControl, ListRankingWorkspace, type RankableListItem, useListRanking } from './list-ranking';
+import { ShownClaims } from './shown-claims';
 import { SplitBars } from './split-bars';
 import { ClaimVoteBinding, ClaimVotePills, type TemplateVoteBinding, TemplateVoteRows } from './template-claim-vote';
 import { TEMPLATE_CLAIM_LIST_SURFACE, type TemplateBadgeTone } from './template-shell';
@@ -122,6 +123,7 @@ export function ClaimExplorer({ claims, title = 'Claims', hideKindOnPhone = true
   return (
     <section id="claims" aria-label={title} className={cx('flex flex-col gap-4', className)}>
       <div className="flex items-center justify-between gap-3">
+        <ShownClaims claims={allClaims} />
         <h2 className="m-0 text-mediumTitle font-semibold text-text">{title}</h2>
         <div className="flex items-center gap-1">
           <ListRankingHeaderControl

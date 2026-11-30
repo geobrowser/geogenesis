@@ -33,6 +33,7 @@ import {
   TopicImagePills,
   VoteBox,
 } from '../primitives';
+import { ShownClaims } from '../primitives/shown-claims';
 import { PUBLISHING_LABEL, usePendingAdds } from '../primitives/use-pending-adds';
 
 export interface NewsStoryTemplateProps {
@@ -165,6 +166,10 @@ export function NewsStoryTemplate({
             </div>
           )}
 
+          {model.claimGroups?.map(group => (
+            <ShownClaims key={group.id} claims={group.claims} />
+          ))}
+          <ShownClaims claims={flatClaims} />
           {/* Editorial header: title first, type/metadata strip below */}
           <header className="flex flex-col gap-3.5">
             <TemplateTitleRow

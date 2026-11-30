@@ -10,6 +10,7 @@ import type { BreadcrumbItem, EntityActionCallbacks, EntityContextDataModel } fr
 import { resolveTemplateImageUrl } from '../ontology';
 import { EntityActionProvider } from './entity-overflow-menu';
 import { ChevronRightIcon } from './icons';
+import { ShownClaimsProvider } from './shown-claims';
 import { entityTemplatePagesOnScreenAtom } from '~/atoms';
 
 /**
@@ -334,7 +335,7 @@ export function TemplateShell({
               className={compact ? undefined : '-mt-3 -mb-4 @[600px]:-mt-2 @[600px]:-mb-6'}
             />
           )}
-          {children}
+          <ShownClaimsProvider>{children}</ShownClaimsProvider>
         </div>
       </div>
     </EntityActionProvider>

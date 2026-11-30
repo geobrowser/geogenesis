@@ -17,6 +17,7 @@ import type { EntityLinkRowModel } from '../models';
 import { cleanSourceUrl } from '../source-add/source-url';
 import { ADD_FORM_ACTIONS_CLASS } from './entity-overflow-menu';
 import { CloseIcon } from './icons';
+import { claimNameKey, useReadShownClaims } from './shown-claims';
 
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
@@ -208,20 +209,23 @@ export function UnlistedDrafts({
 
 /** The review state of a section: which draft is open. Held here so a card that moves keeps it open. */
 export function useFindClaimsSection(api: FindClaimsApi | undefined, items: readonly EntityLinkRowModel[]) {
-  const [reviewingId, setReviewingId] = React.useState<string | null>(null);
+  const readShownClaims = useReadShownClaims();
+  // What the page showed as the review opened, so publishing doesn't relabel the list behind it.
+  const [reviewing, setReviewing] = React.useState<{ id: string; shown: ReadonlySet<string> } | null>(null);
   const section = React.useMemo<FindClaimsSection | null>(
-    () => (api ? { api, review: draft => setReviewingId(draft.id) } : null),
-    [api]
+    () => (api ? { api, review: draft => setReviewing({ id: draft.id, shown: readShownClaims() }) } : null),
+    [api, readShownClaims]
   );
-  const draft = api?.drafts.find(({ id, status }) => id === reviewingId && status === 'ready');
+  const draft = api?.drafts.find(({ id, status }) => id === reviewing?.id && status === 'ready');
   const dialog =
-    api && draft ? (
+    api && draft && reviewing ? (
       <ReviewClaims
         key={draft.id}
         draft={draft}
         api={api}
+        shown={reviewing.shown}
         spaceId={items.find(item => ID.equals(item.id, draft.sourceId))?.spaceId}
-        onClose={() => setReviewingId(null)}
+        onClose={() => setReviewing(null)}
       />
     ) : null;
   return { section, dialog };
@@ -230,17 +234,22 @@ export function useFindClaimsSection(api: FindClaimsApi | undefined, items: read
 function ReviewClaims({
   draft,
   api,
+  shown,
   spaceId,
   onClose,
 }: {
   draft: ClaimDraftView;
   api: FindClaimsApi;
+  /** Keys of the claims already on the page. They start unticked. */
+  shown: ReadonlySet<string>;
   spaceId: string | undefined;
   onClose: () => void;
 }) {
   const phone = useIsPhoneLayout();
   const { busy, error, press } = usePress();
-  const [dropped, setDropped] = React.useState<ReadonlySet<string>>(() => new Set());
+  const [dropped, setDropped] = React.useState<ReadonlySet<string>>(
+    () => new Set(draft.claims.filter(claim => shown.has(claimNameKey(claim.name))).map(claim => claim.id))
+  );
   const kept = draft.claims.filter(claim => !dropped.has(claim.id));
   const allKept = kept.length === draft.claims.length;
   const title = 'Claims found in this source';
@@ -307,6 +316,10 @@ function ReviewClaims({
                 <span className="text-[15px] leading-[21px]">{claim.name}</span>
                 {claim.description && (
                   <span className="text-[13px] leading-[18px] text-grey-04">{claim.description}</span>
+                )}
+                {/* Keeps the name and the label apart when read aloud. */}{' '}
+                {shown.has(claimNameKey(claim.name)) && (
+                  <span className="text-[13px] leading-[18px] font-medium text-grey-04">Already on this page</span>
                 )}
               </span>
             </button>

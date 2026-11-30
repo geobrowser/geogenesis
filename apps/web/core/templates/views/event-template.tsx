@@ -19,6 +19,7 @@ import {
   TemplateShell,
   TemplateTitleRow,
 } from '../primitives';
+import { ShownClaims } from '../primitives/shown-claims';
 
 export interface EventTemplateProps {
   model: EventTemplateModel;
@@ -76,6 +77,7 @@ export function EventTemplate({
         <EntityInlineContext targetId={model.id} targetTitle={model.title} targetKind="Event" />
       </header>
 
+      <ShownClaims claims={model.claims} />
       {model.claims.length > 0 && (
         <section aria-label="Agreed and split claims" className="flex flex-col gap-4">
           <h2 className="m-0 text-mediumTitle font-semibold text-text">Agreed and split claims</h2>

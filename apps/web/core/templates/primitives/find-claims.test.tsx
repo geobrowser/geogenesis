@@ -10,6 +10,7 @@ import type { FindClaimsApi, FindClaimsResult } from '../find-claims/use-find-cl
 import type { EntityLinkRowModel, EntityListSectionModel } from '../models';
 import { EntityActionProvider } from './entity-overflow-menu';
 import { RelatedListSection } from './related-list-section';
+import { ShownClaims, ShownClaimsProvider, claimNameKey } from './shown-claims';
 
 const SOURCE = 'c'.repeat(32);
 const item: EntityLinkRowModel = {
@@ -51,7 +52,7 @@ const api: Omit<FindClaimsApi, 'drafts'> = {
   publish: vi.fn(() => press()),
 };
 
-function show(drafts: ClaimDraftView[] = [], items = [item]) {
+function show(drafts: ClaimDraftView[] = [], items = [item], shown: string[] = []) {
   const section: EntityListSectionModel = {
     id: 'sources',
     title: 'Sources',
@@ -67,7 +68,10 @@ function show(drafts: ClaimDraftView[] = [], items = [item]) {
   };
   return render(
     <EntityActionProvider callbacks={{ findClaims: { ...api, drafts } }}>
-      <RelatedListSection section={section} />
+      <ShownClaimsProvider>
+        <ShownClaims claims={shown.map(title => ({ title }))} />
+        <RelatedListSection section={section} />
+      </ShownClaimsProvider>
     </EntityActionProvider>
   );
 }
@@ -156,4 +160,20 @@ describe('Find claims', () => {
     await click(button('2 claims found, review'));
     expect(screen.getByTestId('find-claims-review')).toBeInTheDocument();
   });
+
+  it('a claim the page shows starts unticked and labelled, and can be ticked', async () => {
+    show([draft({})], [item], ['  claim 1. ']);
+    await click(button('2 claims found, review'));
+    const again = screen.getByRole('checkbox', { name: 'Claim 1 Already on this page' });
+    expect(again).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByRole('checkbox', { name: 'Claim 2' })).toHaveAttribute('aria-checked', 'true');
+    expect(button('Publish 1 claim')).toBeEnabled();
+    await click(again);
+    expect(button('Publish 2 claims')).toBeEnabled();
+  });
+
+  it.each([
+    ['Geo’s  “plan” works.', 'geo\'s "plan" works', true],
+    ['Prices rose 5%', 'Prices rose 6%', false],
+  ])('%s and %s: same name is %s', (a, b, same) => expect(claimNameKey(a) === claimNameKey(b)).toBe(same));
 });
