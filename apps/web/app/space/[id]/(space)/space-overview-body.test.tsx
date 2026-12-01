@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   resolveSpaceSidebar: vi.fn(),
-  loadSpaceFeaturedTopics: vi.fn(),
   SpaceTopicExploreContent: () => null,
   SpaceFeaturedTopicsContainer: () => null,
 }));
@@ -20,7 +19,6 @@ vi.mock('~/core/telemetry/tracked-error-boundary', () => ({ TrackedErrorBoundary
 vi.mock('./space-topic-explore-content', () => ({ SpaceTopicExploreContent: mocks.SpaceTopicExploreContent }));
 vi.mock('~/partials/space-page/space-featured-topics-container', () => ({
   SpaceFeaturedTopicsContainer: mocks.SpaceFeaturedTopicsContainer,
-  loadSpaceFeaturedTopics: mocks.loadSpaceFeaturedTopics,
 }));
 vi.mock('~/partials/editor/editor', () => ({ Editor: () => null }));
 vi.mock('~/partials/entity-page/backlinks-server-container', () => ({ BacklinksServerContainer: () => null }));
@@ -60,14 +58,5 @@ describe('SpaceTopicExploreBody', () => {
     expect(featured.props.children?.type).toBe(mocks.SpaceFeaturedTopicsContainer);
     expect(featured.props.children?.props).toEqual({ spaceId: SPACE_ID, spaceTopicId: TOPIC_ID });
     expect(content.type).toBe(mocks.SpaceTopicExploreContent);
-  });
-
-  it('starts the featured topics request before anything renders', () => {
-    // The section reserves no space, so the earlier it arrives the less of the page it pushes down.
-    mocks.loadSpaceFeaturedTopics.mockReset();
-
-    SpaceTopicExploreBody({ spaceId: SPACE_ID, spaceTopicId: TOPIC_ID });
-
-    expect(mocks.loadSpaceFeaturedTopics).toHaveBeenCalledWith(SPACE_ID, TOPIC_ID);
   });
 });

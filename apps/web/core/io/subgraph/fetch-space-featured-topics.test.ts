@@ -1,10 +1,14 @@
 import { SystemIds } from '@geoprotocol/geo-sdk/lite';
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { FEATURED_TAG_ID, TAG_PROPERTY_ID, TOPIC_TYPE_ID } from '~/core/constants';
 
-import { decodeSpaceFeaturedTopics, spaceFeaturedTopicsQuery } from './fetch-space-featured-topics';
+import {
+  decodeSpaceFeaturedTopics,
+  fetchSpaceFeaturedTopics,
+  spaceFeaturedTopicsQuery,
+} from './fetch-space-featured-topics';
 
 const SPACE_ID = '89bd89bf28ff8a0963faf92a8c905e20';
 
@@ -86,5 +90,50 @@ describe('decodeSpaceFeaturedTopics', () => {
     });
 
     expect(topics.map(topic => topic.id)).toEqual(['a']);
+  });
+});
+
+describe('fetchSpaceFeaturedTopics', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const respond = (body: unknown) =>
+    new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+
+  it('hands the caller’s signal to the request, so the homepage deadline cancels it', async () => {
+    const fetch = vi.fn(async () =>
+      respond({ data: { entitiesConnection: { nodes: [node('a', 'Iran War', '100')] } } })
+    );
+    vi.stubGlobal('fetch', fetch);
+    const controller = new AbortController();
+
+    expect(await fetchSpaceFeaturedTopics(SPACE_ID, { signal: controller.signal })).toEqual([
+      { id: 'a', name: 'Iran War' },
+    ]);
+    expect(fetch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ signal: controller.signal }));
+  });
+
+  it('rethrows an abort as is, so the deadline is not reported as a failure', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        // What Node's fetch throws on abort (jsdom's DOMException is not an Error, so build it plainly).
+        throw Object.assign(new Error('This operation was aborted'), { name: 'AbortError' });
+      })
+    );
+
+    await expect(fetchSpaceFeaturedTopics(SPACE_ID)).rejects.toMatchObject({ _tag: 'AbortError' });
+  });
+
+  it('turns a GraphQL error into a failure the caller reports', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => respond({ data: null, errors: [{ message: 'boom' }] }))
+    );
+
+    await expect(fetchSpaceFeaturedTopics(SPACE_ID)).rejects.toThrow(
+      `Failed to fetch featured topics for space ${SPACE_ID}`
+    );
   });
 });
