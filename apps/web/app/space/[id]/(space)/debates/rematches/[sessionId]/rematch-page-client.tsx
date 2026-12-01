@@ -3956,6 +3956,7 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
           participants={incomingRequestParticipants}
           currentUserId={currentUserId}
           formatId={incomingRequest.turn_format_id}
+          turnDurationsMs={incomingRequest.turn_durations_ms}
           openRounds={requestOpenRounds(incomingRequest)}
           busy={acceptRequest.isPending || rejectRequest.isPending}
           error={

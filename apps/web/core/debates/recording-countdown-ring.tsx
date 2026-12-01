@@ -7,6 +7,7 @@ import cx from 'classnames';
 import { LABEL_FONT, STAMP_FONT } from './browse/stamp-styles';
 import { MutedMicrophoneIndicator } from './debate-room-controls';
 import { RoomExit } from './debate-room-stamps';
+import { formatCountdownClock } from './formats';
 import { recordingFont } from './recording-overlay-styles';
 
 const COUNTDOWN_SIZE = 51;
@@ -192,14 +193,16 @@ export function RecordingCountdownRing({
         style={{
           color: numberColor,
           fontFamily: (final ? STAMP_FONT : proportional ? recordingFont : LABEL_FONT).fontFamily,
-          fontSize: proportional ? '4cqw' : 22,
+          // Sized for a four-character clock ("2:00") inside the rim since GEO-3911 doubled the
+          // turns; the two-digit count it replaced was drawn at 4cqw / 22px.
+          fontSize: proportional ? (final ? '2.8cqw' : '3cqw') : 15,
           fontWeight: final ? 700 : 500,
           fontVariantNumeric: proportional ? 'tabular-nums' : undefined,
           lineHeight: 1,
           transform: 'none',
         }}
       >
-        {remainingSeconds}
+        {formatCountdownClock(remainingSeconds)}
       </span>
     </>
   );

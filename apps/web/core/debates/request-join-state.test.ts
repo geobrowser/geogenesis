@@ -139,6 +139,22 @@ describe('describeFormatLine', () => {
     expect(line).not.toContain('total');
   });
 
+  // GEO-3911: a request stored before the catalog doubled still runs, and reads, its own turns.
+  it('labels a fixed format from the turns it totals, not the catalog label', () => {
+    expect(
+      describeFormatLine({
+        label: '2/2 1.5/1.5 1/1',
+        turnDurationsMs: [60_000, 60_000, 45_000, 45_000, 30_000, 30_000],
+      })
+    ).toBe('1/1 45/45 30/30 · 4 min 30s total');
+    expect(
+      describeFormatLine({
+        label: '2/2 1.5/1.5 1/1',
+        turnDurationsMs: [120_000, 120_000, 90_000, 90_000, 60_000, 60_000],
+      })
+    ).toBe('2/2 1.5/1.5 1/1 · 9 min total');
+  });
+
   it('does not promise a format label it was not given', () => {
     expect(describeFormatLine({ label: null, turnDurationsMs: [30_000, 30_000] })).toBe('1 min total');
   });

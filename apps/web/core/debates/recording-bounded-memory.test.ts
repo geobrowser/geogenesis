@@ -590,4 +590,14 @@ describe('bounded recording memory', () => {
       await expect(queue.readDebateRecordingUploadBlob(row)).rejects.toMatchObject({ code: 'blob_unreadable' });
     });
   });
+
+  it('lets go of saved bytes well before a doubled standard debate would fill memory (GEO-3911)', async () => {
+    const { debateFormatById } = await import('./formats');
+    const standardMs = (debateFormatById('standard')?.turnDurationsMs ?? []).reduce((total, ms) => total + ms, 0);
+    // The rate the limit was sized for; a doubled debate is about 9.5 minutes of it.
+    const standardBytes = (standardMs / 1_000) * (2_500_000 / 8);
+
+    expect(standardMs).toBe(570_000);
+    expect(stream.RECORDING_RETAINED_BYTES_LIMIT).toBeLessThan(standardBytes / 2);
+  });
 });

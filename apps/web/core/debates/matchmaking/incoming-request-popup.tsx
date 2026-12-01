@@ -58,6 +58,7 @@ export function IncomingRequestPopup({
       participants={participants}
       currentUserId={currentUserId}
       formatId={request.turn_format_id}
+      turnDurationsMs={request.turn_durations_ms}
       openRounds={requestOpenRounds(request)}
       busy={busy}
       error={error ? debatesErrorMessage(error) : null}
