@@ -34,6 +34,12 @@ describe('spaceFeaturedTopicsQuery', () => {
     expect(query).toContain(`{ relations: { some: { ${featuredInSpace} } } }`);
     expect(query).toContain(`relationsList(filter: { ${featuredInSpace} })`);
   });
+
+  it('asks for the Name this space gave each topic, in the same request', () => {
+    expect(query).toContain(
+      `valuesList(filter: { spaceId: { is: "${SPACE_ID}" }, propertyId: { is: "${SystemIds.NAME_PROPERTY}" } }) { text }`
+    );
+  });
 });
 
 describe('decodeSpaceFeaturedTopics', () => {
@@ -82,6 +88,36 @@ describe('decodeSpaceFeaturedTopics', () => {
     ]);
 
     expect(topics).toEqual([{ id: 'a', name: 'Rising US-Cuba tensions' }]);
+  });
+
+  it('labels each topic with the name this space gave it, falling back to the graph name', () => {
+    const topics = decodeSpaceFeaturedTopics([
+      // The AI space calls "Venture capital funding" "AI Capital Surge" (with a trailing newline).
+      { ...node('a', 'Venture capital funding', '300'), valuesList: [{ text: 'AI Capital Surge\n' }] },
+      { ...node('b', 'Deep Learning', '200'), valuesList: [{ text: '' }, { text: 'Deep learning' }] },
+      { ...node('c', 'Prompting', '100'), valuesList: [] },
+      { ...node('d', 'Automation', '50'), valuesList: [{ text: '  ' }] },
+    ]);
+
+    expect(topics).toEqual([
+      { id: 'a', name: 'AI Capital Surge' },
+      { id: 'b', name: 'Deep learning' },
+      { id: 'c', name: 'Prompting' },
+      { id: 'd', name: 'Automation' },
+    ]);
+  });
+
+  it('dedupes by the label shown, not the graph name', () => {
+    const topics = decodeSpaceFeaturedTopics([
+      { ...node('a', 'Venture capital funding', '300'), valuesList: [{ text: 'AI funding' }] },
+      { ...node('b', 'AI funding', '200'), valuesList: [] },
+      { ...node('c', 'Venture capital funding', '100'), valuesList: [] },
+    ]);
+
+    expect(topics).toEqual([
+      { id: 'a', name: 'AI funding' },
+      { id: 'c', name: 'Venture capital funding' },
+    ]);
   });
 
   it('leaves out the space’s own topic', () => {

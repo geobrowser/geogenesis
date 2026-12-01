@@ -22,6 +22,8 @@ const MAX_FEATURED_TOPICS = 50;
 interface FeaturedTopicNode {
   id: string;
   name: string | null;
+  /** The Name values this space published for the topic; usually one. */
+  valuesList?: Array<{ text: string | null }> | null;
   relationsList: Array<{ entity: { createdAt: string | null } | null }> | null;
 }
 
@@ -38,7 +40,8 @@ interface NetworkResult {
  * featured would show here too, the same way the tagged-claims query scopes its tag relation
  * (`core/debates/tagged-claims.ts`).
  *
- * The `relationsList` returns those same tag relations, for their creation time.
+ * The `relationsList` returns those same tag relations, for their creation time. The `valuesList`
+ * returns the Name this space gave the topic, since a chip should read like the page it opens.
  */
 export const spaceFeaturedTopicsQuery = (spaceId: string) => {
   const featuredInSpace = `typeId: { is: ${JSON.stringify(TAG_PROPERTY_ID)} }, toEntityId: { is: ${JSON.stringify(FEATURED_TAG_ID)} }, spaceId: { is: ${JSON.stringify(spaceId)} }`;
@@ -57,6 +60,9 @@ export const spaceFeaturedTopicsQuery = (spaceId: string) => {
       nodes {
         id
         name
+        valuesList(filter: { spaceId: { is: ${JSON.stringify(spaceId)} }, propertyId: { is: ${JSON.stringify(SystemIds.NAME_PROPERTY)} } }) {
+          text
+        }
         relationsList(filter: { ${featuredInSpace} }) {
           entity {
             createdAt
@@ -79,12 +85,26 @@ function newestTagTime(node: FeaturedTopicNode): number {
 }
 
 /**
+ * The name this space gave the topic, falling back to the graph's name: the rule the topic page's
+ * title follows (`Entities.nameInSpace`, GEO-2778), so the chip reads like the page it opens. An
+ * empty value counts as unnamed there too.
+ */
+function nameInSpace(node: FeaturedTopicNode): string | undefined {
+  for (const value of node.valuesList ?? []) {
+    const text = value.text?.trim();
+    if (text) return text;
+  }
+  return node.name?.trim() || undefined;
+}
+
+/**
  * Newest tag first, so this week's picks lead a list that also holds older curation, then by name.
  *
  * Not the tag relation's `position`: that orders the tag among one topic's own tags, not the space's
  * featured topics against each other, and no UI lets a curator set it for this.
  *
- * Names are trimmed (some carry a trailing space) and nameless topics dropped, since a chip needs a
+ * Labels are this space's name for the topic (`nameInSpace`), trimmed (some carry a trailing space
+ * or newline), and nameless topics dropped, since a chip needs a
  * label. One chip per entity, and one per name, as the subtopic chips do: two entities sharing a
  * name would read as a duplicate. The space's own topic is left out, since the page already is it.
  */
@@ -95,7 +115,7 @@ export function decodeSpaceFeaturedTopics(
   const candidates: Array<SpaceFeaturedTopic & { taggedAt: number }> = [];
 
   for (const node of nodes) {
-    const name = node.name?.trim();
+    const name = nameInSpace(node);
     if (!node.id || !name || node.id === excludeTopicId) continue;
     candidates.push({ id: node.id, name, taggedAt: newestTagTime(node) });
   }
