@@ -24,6 +24,7 @@ import {
   EntityInlineContext,
   EntityOverflowMenu,
   ExpandableLede,
+  FittedChipRow,
   GraphConnectionsStrip,
   RecentDebatesGallery,
   RelatedListSection,
@@ -42,6 +43,11 @@ import { PUBLISHING_LABEL, usePendingAdds } from '../primitives/use-pending-adds
  */
 const NO_CLAIMS: readonly ClaimSummaryModel[] = [];
 const EVENT_DATE_INPUT = { propertyId: TEMPLATE_ONTOLOGY.EVENT_DATE_PROPERTY_ID, dataType: 'DATE' } as const;
+const SUBTOPIC_CHIP_ANALYTICS = { label: 'Template subtopic', intent: 'open_subtopic' };
+const SUBTOPIC_TOGGLE_ANALYTICS = {
+  more: { label: 'Template subtopics show more', intent: 'expand_subtopics' },
+  less: { label: 'Template subtopics show less', intent: 'collapse_subtopics' },
+};
 
 export interface TopicTemplateProps {
   model: TopicTemplateModel;
@@ -78,70 +84,22 @@ export function TopicTemplate({
     [model.timelineHighlights]
   );
   const addedTimelineTurns = usePendingAdds<TopicTimelineHighlightModel>(listedTimelineIds);
-  const [subtopicsExpanded, setSubtopicsExpanded] = React.useState(false);
-  // Subtopics show only on request, so the description leads (GEO-3837).
-  const [subtopicsOpen, setSubtopicsOpen] = React.useState(false);
-  const subtopicsNavId = React.useId();
   const timelineHighlights = [...addedTimelineTurns.rows, ...(model.timelineHighlights ?? [])];
   const subtopics = model.subtopics ?? [];
-  const visibleSubtopics = subtopicsExpanded ? subtopics : subtopics.slice(0, 10);
-  const hiddenSubtopicsCount = Math.max(0, subtopics.length - 10);
   const hasContextOrLive = (model.graphConnections && model.graphConnections.length > 0) || Boolean(actionCallbacks);
   const hasFlagsOrLive = Boolean(model.contextByEntityId?.[model.id]?.flags?.length) || Boolean(actionCallbacks);
 
-  const subtopicsNav = (collapsible: boolean) =>
+  // Always shown, held to two lines with "Show more" for the rest (GEO-3910).
+  const subtopicsNav =
     subtopics.length > 0 ? (
-      <nav
-        id={collapsible ? subtopicsNavId : undefined}
-        aria-label="Subtopics"
-        className={cx(
-          'flex-wrap items-center gap-1.5',
-          collapsible && !subtopicsOpen ? 'hidden' : 'flex',
-          !embedded && 'mt-1'
-        )}
-      >
-        {visibleSubtopics.map(sub =>
-          sub.href ? (
-            <Link
-              key={sub.id}
-              href={sub.href}
-              data-geo-analytics-label="Template subtopic"
-              data-geo-analytics-intent="open_subtopic"
-              className="inline-flex h-7 items-center rounded-md border border-divider bg-white px-2.5 text-[13.5px] font-medium text-text no-underline transition-colors hover:border-text hover:text-[#4c1fd4]"
-            >
-              {sub.label}
-            </Link>
-          ) : sub.onSelect ? (
-            <button
-              key={sub.id}
-              type="button"
-              onClick={sub.onSelect}
-              data-geo-analytics-label="Template subtopic"
-              data-geo-analytics-intent="open_subtopic"
-              className="inline-flex h-7 cursor-pointer items-center rounded-md border border-divider bg-white px-2.5 text-[13.5px] font-medium text-text transition-colors hover:border-text hover:text-[#4c1fd4]"
-            >
-              {sub.label}
-            </button>
-          ) : (
-            <TemplateBadge key={sub.id} tone="neutral">
-              {sub.label}
-            </TemplateBadge>
-          )
-        )}
-        {hiddenSubtopicsCount > 0 && (
-          <button
-            type="button"
-            onClick={() => setSubtopicsExpanded(prev => !prev)}
-            data-geo-analytics-label={
-              subtopicsExpanded ? 'Template subtopics show less' : 'Template subtopics show more'
-            }
-            data-geo-analytics-intent={subtopicsExpanded ? 'collapse_subtopics' : 'expand_subtopics'}
-            className="inline-flex h-7 cursor-pointer items-center rounded-md border border-divider bg-grey-01 px-2.5 text-[13px] font-medium text-grey-04 transition-colors hover:border-text hover:text-text"
-          >
-            {subtopicsExpanded ? 'Show less' : `+${hiddenSubtopicsCount} more`}
-          </button>
-        )}
-      </nav>
+      <FittedChipRow
+        items={subtopics}
+        label="Subtopics"
+        noun="subtopics"
+        chipAnalytics={SUBTOPIC_CHIP_ANALYTICS}
+        toggleAnalytics={SUBTOPIC_TOGGLE_ANALYTICS}
+        className={embedded ? undefined : 'mt-1'}
+      />
     ) : null;
 
   return (
@@ -158,7 +116,7 @@ export function TopicTemplate({
     >
       {/* Hero header (omitted when embedded inside a Topic Space shell that renders the space header) */}
       {embedded ? (
-        subtopicsNav(false)
+        subtopicsNav
       ) : (
         <header className="flex flex-col gap-3.5">
           <TemplateTitleRow
@@ -191,21 +149,7 @@ export function TopicTemplate({
 
           {model.lede && <ExpandableLede text={model.lede} className="mt-1" />}
 
-          {subtopics.length > 0 && (
-            <button
-              type="button"
-              aria-expanded={subtopicsOpen}
-              aria-controls={subtopicsNavId}
-              onClick={() => setSubtopicsOpen(open => !open)}
-              data-geo-analytics-label="Template subtopics toggle"
-              data-geo-analytics-intent={subtopicsOpen ? 'hide_subtopics' : 'show_subtopics'}
-              className="inline-flex cursor-pointer items-center gap-1 self-start border-0 bg-transparent p-0 text-[14px] font-medium text-grey-04 transition-colors hover:text-text"
-            >
-              {subtopicsOpen ? 'Hide subtopics' : 'Show subtopics'}
-              <ChevronRightIcon className={cx('size-3.5', subtopicsOpen ? '-rotate-90' : 'rotate-90')} />
-            </button>
-          )}
-          {subtopicsNav(true)}
+          {subtopicsNav}
         </header>
       )}
 
