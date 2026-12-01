@@ -214,7 +214,7 @@ export function recordingBytesReleasedError(start: number) {
  * able to start at all — the bytes it has not sent pile up. Past this many held in memory, the
  * oldest ones already saved in IndexedDB are let go and read back from there when they are needed.
  * About three and a half minutes of a 2.5 Mbps recording. Since GEO-3911 doubled the rounds a
- * standard debate runs about 9.5 minutes (~180 MB at that rate) and a capped Open rounds debate
+ * standard debate runs 9 minutes (~170 MB at that rate) and a capped Open rounds debate
  * about 25 (~470 MB), so this limit, not the debate's length, is what bounds memory when the
  * upload falls behind. Without IndexedDB nothing can be let go, and only uploading frees memory.
  */
