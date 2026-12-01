@@ -24,13 +24,21 @@ vi.mock('~/partials/space-chat/call-chat-panel', () => ({
     spaceId,
     roomId,
     onArrival,
+    shown,
   }: {
     callId: string;
     spaceId: string;
     roomId: string | null;
     onArrival?: () => void;
+    shown?: boolean;
   }) => (
-    <div data-testid="space-chat-panel" data-call={callId} data-space={spaceId} data-room={roomId ?? ''}>
+    <div
+      data-testid="space-chat-panel"
+      data-shown={String(shown)}
+      data-call={callId}
+      data-space={spaceId}
+      data-room={roomId ?? ''}
+    >
       <button type="button" onClick={onArrival}>
         Arrive
       </button>
@@ -200,5 +208,24 @@ describe('CallRoom chat (GEO-3422)', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Arrive' }));
     expect(screen.getByRole('button', { name: 'Chat tab' })).toHaveAttribute('data-mark', 'false');
+  });
+
+  it('tells a phone’s chat whether its tab is open', () => {
+    mocks.flag = true;
+    mocks.phone = true;
+    render(
+      <RoomCapabilitiesProvider purpose={CALL_PURPOSE}>{room(withChatRoom(speaker(null)))}</RoomCapabilitiesProvider>
+    );
+    expect(screen.getByTestId('space-chat-panel')).toHaveAttribute('data-shown', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'Chat tab' }));
+    expect(screen.getByTestId('space-chat-panel')).toHaveAttribute('data-shown', 'true');
+  });
+
+  it('tells a desktop’s chat it is always shown', () => {
+    mocks.flag = true;
+    render(
+      <RoomCapabilitiesProvider purpose={CALL_PURPOSE}>{room(withChatRoom(speaker(null)))}</RoomCapabilitiesProvider>
+    );
+    expect(screen.getByTestId('space-chat-panel')).toHaveAttribute('data-shown', 'true');
   });
 });

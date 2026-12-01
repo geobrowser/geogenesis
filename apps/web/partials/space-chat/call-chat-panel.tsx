@@ -9,14 +9,24 @@ export function CallChatPanel({
   roomId,
   className,
   onArrival,
+  shown,
 }: {
   callId: string;
   spaceId: string;
   roomId: string | null;
   className?: string;
   onArrival?: () => void;
+  /** False while mounted on a tab that is not open. */
+  shown?: boolean;
 }) {
   return (
-    <SpaceChatPanel callId={callId} spaceId={spaceId} roomId={roomId} className={className} onArrival={onArrival} />
+    <SpaceChatPanel
+      callId={callId}
+      spaceId={spaceId}
+      roomId={roomId}
+      className={className}
+      onArrival={onArrival}
+      shown={shown}
+    />
   );
 }

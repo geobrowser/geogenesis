@@ -8,6 +8,7 @@ import Link from 'next/link';
 import type { GeoChatRequestError } from '~/core/debates/api';
 import { useGeoChatAuth } from '~/core/debates/hooks';
 import { useAccessControl } from '~/core/hooks/use-access-control';
+import { useIsMobileLayout } from '~/core/hooks/use-is-mobile-layout';
 import { useJoinSpace } from '~/core/hooks/use-join-space';
 import { useIsMembershipPending } from '~/core/hooks/use-pending-memberships';
 import { usePrivySignIn } from '~/core/hooks/use-privy-sign-in';
@@ -91,6 +92,7 @@ export function SpaceChatPanel({
   onOpenThread,
   onThreadRoom,
   callId = null,
+  shown = true,
   className,
 }: {
   spaceId: string;
@@ -112,6 +114,8 @@ export function SpaceChatPanel({
   onThreadRoom?: (roomId: string) => void;
   /** Shows this call's chat alone, in place of the room's list. */
   callId?: string | null;
+  /** Whether the panel can be seen: false while mounted on a tab that is not open. */
+  shown?: boolean;
   className?: string;
 }) {
   const { ready: authReady, authenticated } = useGeoChatAuth();
@@ -163,9 +167,15 @@ export function SpaceChatPanel({
   const listed = React.useMemo(() => listedMessages(state), [state]);
   const threadRootId = thread?.rootId ?? null;
   const replies = React.useMemo(() => threadReplies(state, threadRootId), [state, threadRootId]);
-  const shown = callMode ? replies : listed;
+  const drawn = callMode ? replies : listed;
   const newestId = listed[0]?.id ?? null;
-  useMarkChannelRead(channel, newestId, channel !== null);
+  const threaded = state?.threaded === true && onOpenThread !== undefined && !callId;
+  const threadOpen = threaded || (target !== null && (state === undefined || state.partial === true));
+  const pane = !callId && target !== null && thread && thread.status !== 'unsupported' && threadOpen ? thread : null;
+  const narrow = useIsMobileLayout();
+  // What can be seen now: a narrow screen's open thread covers the list.
+  const onScreen = { list: shown && !(pane && narrow), thread: shown && (callMode || pane !== null) };
+  useMarkChannelRead(channel, newestId, channel !== null && onScreen.list);
   const participants = useSpaceChatParticipants(spaceId, true);
 
   const selfId = viewerPersonId(viewer);
@@ -179,13 +189,13 @@ export function SpaceChatPanel({
   const messages = React.useMemo(
     () =>
       draw(
-        shown,
+        drawn,
         callMode
           ? entry => Boolean(entry.call_id && callId && sameMessageId(entry.call_id, callId))
           : entry => !entry.call_id && !entry.thread_root_id,
         callMode ? threadRootId : null
       ),
-    [callId, callMode, draw, shown, threadRootId]
+    [callId, callMode, draw, drawn, threadRootId]
   );
   const threadMessages = React.useMemo(
     () =>
@@ -200,8 +210,8 @@ export function SpaceChatPanel({
     const root = threadRootId ? state?.messages.find(message => sameMessageId(message.id, threadRootId)) : undefined;
     return root ? (draw([root], () => false, null)[0] ?? null) : null;
   }, [draw, state, threadRootId]);
-  const recentAuthors = React.useMemo(() => recentPeople(shown, people), [shown, people]);
-  useArrivals(shown, viewer, onArrival);
+  const recentAuthors = React.useMemo(() => recentPeople(drawn, people), [drawn, people]);
+  useArrivals(drawn, viewer, onArrival);
 
   const threadRoomId = callId ? null : (thread?.roomId ?? null);
   const roomId = room?.id ?? null;
@@ -299,9 +309,6 @@ export function SpaceChatPanel({
                 };
   }
 
-  const threaded = state?.threaded === true && onOpenThread !== undefined && !callId;
-  const threadOpen = threaded || (target !== null && (state === undefined || state.partial === true));
-  const pane = !callId && target !== null && thread && thread.status !== 'unsupported' && threadOpen ? thread : null;
   const threadComposer: ChatViewComposer = archived
     ? { kind: 'closed', reason: SPACE_CHAT_COPY.archived }
     : pane?.status !== 'ready' || !threadRootId
@@ -334,7 +341,7 @@ export function SpaceChatPanel({
       className={
         pane
           ? // Under the thread, still laid out, so closing it finds the list where it was.
-            'min-h-0 min-w-0 flex-1 max-[1023px]:invisible max-[1023px]:absolute max-[1023px]:inset-0'
+            'min-h-0 min-w-0 flex-1 lg:invisible lg:absolute lg:inset-0'
           : onOpenThread
             ? 'min-h-0 min-w-0 flex-1'
             : className
@@ -375,7 +382,7 @@ export function SpaceChatPanel({
         <SpaceChatView
           key={openMessageId}
           {...shared}
-          className="min-h-0 w-[340px] shrink-0 border-l border-grey-02 max-[1023px]:w-full max-[1023px]:border-l-0"
+          className="min-h-0 w-[340px] shrink-0 border-l border-grey-02 lg:w-full lg:border-l-0"
           header={{
             title: SPACE_CHAT_VIEW_COPY.thread,
             subtitle: [threadRoot?.call?.name, ruleName ? SPACE_CHAT_COPY.threadIn(ruleName) : null]
