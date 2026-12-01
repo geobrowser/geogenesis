@@ -626,7 +626,7 @@ describe('space chat threads', () => {
       const totals = new Map<number, SpaceChatThread>();
       let next = 1;
       let state: SpaceChatState = UNREAD_CHAT_STATE;
-      let queue: SpaceChatRoomEvent[] = [];
+      const queue: SpaceChatRoomEvent[] = [];
       let online = true;
 
       const total = (root: number) => totals.get(root) ?? null;

@@ -284,10 +284,7 @@ function settlePending(pending: PendingSpaceChatMessage[], messages: SpaceChatMe
   return left.length === pending.length ? pending : left;
 }
 
-/**
- * A newest page laid over what was read. `floor` is set when the page does not reach it: messages
- * older than the floor are no longer contiguous and are dropped, newer ones came live and stay.
- */
+/** A newest page over what was read. `floor`, when it does not reach that: list messages below it go. */
 function withReadPage(
   read: ReadSpan | undefined,
   messages: readonly SpaceChatMessage[],
@@ -431,10 +428,8 @@ export function withCallReply(current: SpaceChatState, callId: string, message: 
 }
 
 /**
- * The newest page laid over what is cached: older pages already loaded stay while the page reaches
- * what was read, else the list starts over from it and opened threads keep their messages. A page's
- * reactions carry the viewer's own `reacted`, so they win.
- * A flat page over a threaded list, from a replica without threads, updates it without unfolding it.
+ * The newest page laid over the cached list. A page not reaching what was read starts the list over;
+ * a flat page over a threaded list, from a replica without threads, leaves it threaded.
  */
 export function withChatPage(current: SpaceChatState | undefined, page: SpaceChatPage): SpaceChatState {
   const nextBefore = page.next_before?.before_message_id ?? null;
