@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseScheduledParams, scheduledCallsTabHref, seriesSynced } from './after-publish';
+import { listedCount, parseScheduledParams, scheduledCallsTabHref, seriesSynced } from './after-publish';
 
 const schedule = 'DTSTART;TZID=America/New_York:20261104T120000\nRRULE:FREQ=WEEKLY';
 
@@ -56,5 +56,11 @@ describe('seriesSynced', () => {
     expect(seriesSynced({ series: [{ ...row(schedule), publish_ahead: 3 }] }, params)).toBe(true);
     const unset = { ...params, autoPublishAhead: 0 };
     expect(seriesSynced({ series: [{ ...row(schedule), publish_ahead: null }] }, unset)).toBe(true);
+  });
+
+  it('reads a stored count as geo-chat does, 10 at most', () => {
+    const params = { seriesId: 'series1', outcome: 'executed' as const, schedule, autoPublishAhead: 40_000 };
+    expect(seriesSynced({ series: [{ ...row(schedule), publish_ahead: 10 }] }, params)).toBe(true);
+    expect([1, 10, 11, 40_000, 0, -3, 2.5, NaN].map(listedCount)).toEqual([1, 10, 10, 10, 0, 0, 0, 0]);
   });
 });

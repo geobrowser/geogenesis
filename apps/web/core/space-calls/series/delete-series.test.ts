@@ -45,7 +45,7 @@ vi.mock('./schedule-outcome', () => ({ readScheduleOutcome: async () => mocks.ou
 vi.mock('../api', () => ({ refreshCallSeries: (...args: unknown[]) => mocks.refresh(...args) }));
 
 const { useDeleteCallSeries } = await import('./delete-series');
-const { useRemovedCallSeries, useForgetRemovedCallSeries } = await import('./removed-series');
+const { useRemovedCallSeries, useForgetRemovedCallSeries, removedSeriesKey } = await import('./removed-series');
 
 const key = spaceCallKeys.viewerList('space1', 'acct');
 const rows = { calls: [{ call_id: 'call1' }] };
@@ -59,7 +59,7 @@ function setup() {
     () => ({
       remove: useDeleteCallSeries('space1'),
       removed: useRemovedCallSeries(),
-      forget: useForgetRemovedCallSeries(),
+      forget: useForgetRemovedCallSeries('space1'),
     }),
     { wrapper }
   );
@@ -105,8 +105,18 @@ describe('useDeleteCallSeries', () => {
       expect.anything(),
       'acct'
     );
-    expect(hook.result.current.removed).toHaveProperty('series1');
+    expect(hook.result.current.removed).toHaveProperty([removedSeriesKey('space1', 'series1')]);
     expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+  });
+
+  it('remembers the schedules it had, on the graph and as listed', async () => {
+    const { client, hook } = setup();
+    client.setQueryData(key, { calls: [], series: [{ series_id: 'series1', schedule: 'LISTED' }] });
+    await run(hook);
+    expect(hook.result.current.removed[removedSeriesKey('space1', 'series1')]?.schedules).toEqual([
+      'DTSTART:20261203T160000Z',
+      'LISTED',
+    ]);
   });
 
   it.each(['pending', 'unknown'])('changes nothing when the deletion is only %s', async outcome => {
@@ -114,7 +124,7 @@ describe('useDeleteCallSeries', () => {
     const { client, hook } = setup();
     expect(await run(hook)).toBe(outcome);
     expect(mocks.refresh).not.toHaveBeenCalled();
-    expect(hook.result.current.removed).not.toHaveProperty('series1');
+    expect(hook.result.current.removed).not.toHaveProperty([removedSeriesKey('space1', 'series1')]);
     expect(client.getQueryData(key)).toBe(rows);
     expect(client.getQueryState(key)?.isInvalidated).toBe(false);
   });
@@ -124,7 +134,7 @@ describe('useDeleteCallSeries', () => {
     const { hook } = setup();
     expect(await run(hook)).toBe('failed');
     expect(mocks.refresh).not.toHaveBeenCalled();
-    expect(hook.result.current.removed).not.toHaveProperty('series1');
+    expect(hook.result.current.removed).not.toHaveProperty([removedSeriesKey('space1', 'series1')]);
   });
 
   it('does not publish without the series’ blocks, which it deletes too', async () => {
@@ -138,7 +148,7 @@ describe('useDeleteCallSeries', () => {
     mocks.refresh.mockRejectedValue(new GeoChatRequestError('no', 'call_series_not_found', 404));
     const { hook } = setup();
     expect(await run(hook)).toBe('failed');
-    expect(hook.result.current.removed).not.toHaveProperty('series1');
+    expect(hook.result.current.removed).not.toHaveProperty([removedSeriesKey('space1', 'series1')]);
   });
 
   it('retries without a second proposal while the index still has the deleted schedule', async () => {
@@ -195,13 +205,13 @@ describe('useDeleteCallSeries', () => {
     mocks.refresh.mockRejectedValue(new GeoChatRequestError('no', null, 404));
     const { hook } = setup();
     expect(await run(hook)).toBe('executed');
-    expect(hook.result.current.removed).toHaveProperty('series1');
+    expect(hook.result.current.removed).toHaveProperty([removedSeriesKey('space1', 'series1')]);
   });
 
   it('stays hidden when the refresh fails, as the sweep applies it', async () => {
     mocks.refresh.mockRejectedValue(new Error('503'));
     const { hook } = setup();
     expect(await run(hook)).toBe('executed');
-    expect(hook.result.current.removed).toHaveProperty('series1');
+    expect(hook.result.current.removed).toHaveProperty([removedSeriesKey('space1', 'series1')]);
   });
 });

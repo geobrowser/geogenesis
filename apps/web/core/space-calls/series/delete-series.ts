@@ -14,7 +14,7 @@ import { usePublish } from '~/core/hooks/use-publish';
 import { ID } from '~/core/id';
 import { getEntity, getRelationsByFromEntityId } from '~/core/io/queries';
 
-import { refreshCallSeries } from '../api';
+import { type SpaceCallsResponse, refreshCallSeries } from '../api';
 import { spaceCallKeys } from '../query-keys';
 import { isPreOpenCallView } from '../space-calls-patch';
 import { useDeletedCallSchedules, useHideRemovedCallSeries, useShowRemovedCallSeries } from './removed-series';
@@ -43,15 +43,27 @@ export function useDeleteCallSeries(spaceId: string) {
   const { accountKey, getPrivyIdentityToken } = useGeoChatAuth();
   const queryClient = useQueryClient();
   const { makeProposal } = usePublish();
-  const hideSeries = useHideRemovedCallSeries();
-  const showSeries = useShowRemovedCallSeries();
-  const { isDeleted, record } = useDeletedCallSchedules();
+  const hideSeries = useHideRemovedCallSeries(spaceId);
+  const showSeries = useShowRemovedCallSeries(spaceId);
+  const { isDeleted, record } = useDeletedCallSchedules(spaceId);
+
+  const hide = (seriesId: string, schedule: string | null) => {
+    const lists = queryClient.getQueriesData<SpaceCallsResponse>({ queryKey: spaceCallKeys.list(spaceId) });
+    const listed = lists.map(([, list]) => list?.series?.find(row => sameId(row.series_id, seriesId))?.schedule);
+    hideSeries(
+      seriesId,
+      [schedule, ...listed].filter((known): known is string => Boolean(known))
+    );
+  };
 
   return useMutation({
     mutationFn: async ({ seriesId, name }: { seriesId: string; name: string }): Promise<ScheduleOutcome> => {
       const schedule = await readSchedule(seriesId, spaceId);
       // Nothing left to delete in this space: another proposal would only repeat the unsets.
-      if (schedule === '' || (schedule && isDeleted(seriesId, schedule))) return 'executed';
+      if (schedule === '' || (schedule && isDeleted(seriesId, schedule))) {
+        hide(seriesId, schedule);
+        return 'executed';
+      }
       const existingBlockRelations = await Effect.runPromise(
         getRelationsByFromEntityId(seriesId, SystemIds.BLOCKS, spaceId)
       );
@@ -72,12 +84,14 @@ export function useDeleteCallSeries(spaceId: string) {
       });
       if (!published) throw new Error('The series deletion was not published');
       const outcome = await readScheduleOutcome({ spaceId, proposalId });
-      if (outcome === 'executed' && schedule) record(seriesId, schedule);
+      if (outcome === 'executed') {
+        if (schedule) record(seriesId, schedule);
+        hide(seriesId, schedule);
+      }
       return outcome;
     },
     onSuccess: async (outcome, { seriesId }) => {
       if (outcome !== 'executed') return;
-      hideSeries(seriesId);
       // A failed refresh is left to geo-chat's sweep; the series stays hidden here meanwhile.
       await refreshCallSeries(
         spaceId,

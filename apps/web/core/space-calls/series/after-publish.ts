@@ -7,7 +7,13 @@ import { sameId } from '~/core/debates/rooms/room-presence';
 import { type SpaceCallsResponse, refreshCallSeries } from '../api';
 import { spaceCallsTabPath } from '../routes';
 import { useForgetRemovedCallSeries } from './removed-series';
+import { sameSchedule } from './same-schedule';
 import { type ScheduleOutcome, readScheduleOutcome } from './schedule-outcome';
+
+/** Auto publish ahead as geo-chat reads it: 1 to 10, or `0` for none. The graph may hold any integer. */
+export function listedCount(count: number) {
+  return Number.isInteger(count) && count >= 1 ? Math.min(count, 10) : 0;
+}
 
 /** Query params the Calls tab reads to show a just-published series before geo-chat lists it. */
 const SERIES_PARAM = 'scheduled';
@@ -44,23 +50,15 @@ export function parseScheduledParams(params: Pick<URLSearchParams, 'get'>): Sche
   };
 }
 
-/** Line by line, trimmed: geo-chat's own check trims, and a graph read may change line endings. */
-function normalizeSchedule(schedule: string) {
-  return schedule
-    .split(/\r?\n/)
-    .map(line => line.trim())
-    .filter(Boolean)
-    .join('\n');
-}
-
 /** geo-chat lists the series as published, so the optimistic note can go. */
 export function seriesSynced(list: Pick<SpaceCallsResponse, 'series'> | undefined, params: ScheduledParams) {
   const series = list?.series?.find(row => sameId(row.series_id, params.seriesId));
   if (!series) return false;
   // An older geo-chat sends no count to compare.
-  const ahead = params.autoPublishAhead ?? null;
-  if (ahead !== null && series.publish_ahead !== undefined && (series.publish_ahead ?? 0) !== ahead) return false;
-  return params.schedule === null || normalizeSchedule(series.schedule) === normalizeSchedule(params.schedule);
+  const ahead = params.autoPublishAhead == null ? null : listedCount(params.autoPublishAhead);
+  if (ahead !== null && series.publish_ahead !== undefined && listedCount(series.publish_ahead ?? 0) !== ahead)
+    return false;
+  return params.schedule === null || sameSchedule(series.schedule, params.schedule);
 }
 
 /**
@@ -70,7 +68,7 @@ export function seriesSynced(list: Pick<SpaceCallsResponse, 'series'> | undefine
  */
 export function useAfterSeriesPublish(spaceId: string) {
   const { accountKey, getPrivyIdentityToken } = useGeoChatAuth();
-  const forgetRemoved = useForgetRemovedCallSeries();
+  const forgetRemoved = useForgetRemovedCallSeries(spaceId);
   return async ({
     seriesId,
     proposalId,
@@ -87,7 +85,7 @@ export function useAfterSeriesPublish(spaceId: string) {
       forgetRemoved(seriesId);
       const refused = await refreshCallSeries(
         spaceId,
-        { series_id: dashlessId(seriesId), schedule, auto_publish_ahead: autoPublishAhead },
+        { series_id: dashlessId(seriesId), schedule, auto_publish_ahead: listedCount(autoPublishAhead) },
         getPrivyIdentityToken,
         accountKey
       ).then(

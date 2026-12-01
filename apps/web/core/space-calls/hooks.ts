@@ -72,7 +72,7 @@ export function useSpaceCalls(spaceId: string, enabled = true, { live = true }: 
     ...debateQueryNetworkOptions,
     queryKey: spaceCallKeys.viewerList(spaceId, viewerKey),
     queryFn: ({ signal }) => listSpaceCalls(spaceId, getPrivyIdentityToken, viewerKey, signal),
-    select: data => withoutRemovedSeries(data, removed, Date.now()),
+    select: data => withoutRemovedSeries(data, removed, spaceId, Date.now()),
     enabled: enabled && ready && Boolean(spaceId),
     refetchOnWindowFocus: live && !authenticated,
     refetchInterval: query =>

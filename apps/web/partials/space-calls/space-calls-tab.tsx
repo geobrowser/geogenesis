@@ -57,7 +57,9 @@ function SpaceCallsTabInner({ spaceId }: { spaceId: string }) {
   const removed = useRemovedCallSeries();
   const [deleting, setDeleting] = React.useState<DeleteTarget | null>(null);
   const showScheduled =
-    scheduled !== null && !isSeriesRemoved(removed, scheduled.seriesId, Date.now()) && !seriesSynced(data, scheduled);
+    scheduled !== null &&
+    !isSeriesRemoved(removed, data, { spaceId, seriesId: scheduled.seriesId, now: Date.now() }) &&
+    !seriesSynced(data, scheduled);
 
   if (data?.supported === false) {
     return (
