@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import type { SpaceChatMessage, SpaceChatThread } from './api';
 import {
+  REMEMBERED_DELETES,
+  type SpaceChatRoomEvent,
   type SpaceChatState,
   UNREAD_CHAT_STATE,
   callRootId,
@@ -12,6 +14,7 @@ import {
   withChatMessage,
   withChatPage,
   withOlderChatPage,
+  withPendingMessage,
   withRoomEvent,
   withThreadPage,
 } from './state';
@@ -301,5 +304,153 @@ describe('space chat threads', () => {
     state = withThreadPage(state, stale);
     expect(state.unplacedReplies).toBe(1);
     expect(withThreadPage(state, stale).unplacedReplies).toBe(1);
+  });
+
+  describe('events in any order, some repeated', () => {
+    const call = { call_id: 'ca11', name: 'Call', status: 'live' as const, starts_at: '', ended_at: null };
+    const total = (version: number, count: number) => ({ ...thread(1, version, count), call_id: 'ca11' });
+    const root = message(1, { call, reaction_version: 0, thread_root_id: undefined });
+    const answer = reply(2, 1, { reaction_version: 0 });
+    const react = (at: number, version: number, count: number): SpaceChatRoomEvent => ({
+      type: 'reaction',
+      messageId: id(at),
+      userId: 'u',
+      value: '👍',
+      added: true,
+      reactionVersion: version,
+      reactions: [{ value: '👍', count }],
+    });
+    const edit = (at: number, body: string, editedAt: string): SpaceChatRoomEvent => ({
+      type: 'edited',
+      messageId: id(at),
+      body,
+      editedAt,
+    });
+    const deletion = (at: number, total?: SpaceChatThread): SpaceChatRoomEvent => ({
+      type: 'deleted',
+      messageId: id(at),
+      deletedAt: '2026-12-01T14:00:00Z',
+      ...(total ? { thread: total } : {}),
+    });
+
+    /** Every order of the events once each, then shuffles of each event twice, the same every run. */
+    function orders(events: SpaceChatRoomEvent[]): SpaceChatRoomEvent[][] {
+      const permute = (rest: SpaceChatRoomEvent[]): SpaceChatRoomEvent[][] =>
+        rest.length <= 1
+          ? [rest]
+          : rest.flatMap((event, at) =>
+              permute([...rest.slice(0, at), ...rest.slice(at + 1)]).map(more => [event, ...more])
+            );
+      let seed = 1;
+      const random = (below: number) => (seed = (seed * 48271) % 2147483647) % below;
+      const shuffles = Array.from({ length: 2_000 }, () => {
+        const twice = [...events, ...events];
+        for (let at = twice.length - 1; at > 0; at -= 1) {
+          const other = random(at + 1);
+          [twice[at], twice[other]] = [twice[other]!, twice[at]!];
+        }
+        return twice;
+      });
+      return [...permute(events), ...shuffles];
+    }
+    const shown = (item: SpaceChatMessage) => ({
+      at: n(item),
+      body: item.body,
+      deleted: item.deleted_at !== null,
+      reactions: (item.reactions ?? []).map(({ value, count }) => `${value}${count}`),
+      status: item.call?.status,
+    });
+    const drawn = (state: SpaceChatState) => ({
+      list: listedMessages(state).map(shown),
+      thread: threadReplies(state, id(1)).map(shown),
+      total: state.threadTotals?.[id(1)] ?? null,
+    });
+    function endStates(start: SpaceChatState, events: SpaceChatRoomEvent[]) {
+      const ends = new Set<string>();
+      for (const order of orders(events)) {
+        const end = order.reduce((state, event) => withRoomEvent(state, event, null), start);
+        ends.add(JSON.stringify(drawn(end)));
+      }
+      return [...ends].map(end => JSON.parse(end) as ReturnType<typeof drawn>);
+    }
+    const starts: [string, SpaceChatState][] = [
+      ['the main list', withChatPage(undefined, roots([]))],
+      ['a call’s chat read empty', withThreadPage(undefined, threadPage(null, []), { callId: 'ca11' })],
+      ['both', withChatPage(withThreadPage(undefined, threadPage(null, []), { callId: 'ca11' }), roots([]))],
+    ];
+
+    it.each(starts)('%s: messages made and deleted unheld stay deleted', (name, start) => {
+      const ends = endStates(start, [
+        { type: 'created', message: root, thread: total(1, 1) },
+        { type: 'created', message: answer, thread: total(1, 1) },
+        deletion(2, total(2, 0)),
+        edit(2, 'edited', '2026-12-01T13:00:00Z'),
+        react(2, 1, 1),
+        deletion(1),
+      ]);
+      const gone = (at: number) => ({ at, body: '', deleted: true, reactions: [] });
+      expect(ends).toEqual([
+        {
+          list: name.startsWith('a call') ? [] : [{ ...gone(1), status: 'live' }],
+          thread: name === 'the main list' ? [] : [gone(2)],
+          total: total(2, 0),
+        },
+      ]);
+    });
+
+    it('a held root and reply end on the last edit, the last reactions and the highest total', () => {
+      const start = withThreadPage(withChatPage(undefined, roots([root])), threadPage(root, [answer]));
+      const ends = endStates(start, [
+        { type: 'created', message: root, thread: total(1, 1) },
+        { type: 'created', message: answer, thread: total(1, 1) },
+        edit(1, 'first', '2026-12-01T13:00:00Z'),
+        edit(1, 'last', '2026-12-01T13:00:01Z'),
+        react(2, 1, 1),
+        react(2, 2, 2),
+        { type: 'created', message: reply(3, 1), thread: total(2, 2) },
+      ]);
+      expect(ends).toEqual([
+        {
+          list: [{ at: 1, body: 'last', deleted: false, reactions: [], status: 'live' }],
+          thread: [
+            { at: 3, body: 'm3', deleted: false, reactions: [] },
+            { at: 2, body: 'm2', deleted: false, reactions: ['👍2'] },
+          ],
+          total: total(2, 2),
+        },
+      ]);
+    });
+
+    it('a created for a held message changes only the optimistic copy', () => {
+      const ended = { ...root, call: { ...call, status: 'ended' as const } };
+      let state = withChatPage(undefined, roots([ended]));
+      state = withPendingMessage(state, { client_nonce: 'c-1', body: 'x', reply_to_message_id: null, created_at: '' });
+      state = withRoomEvent(state, { type: 'created', message: root }, null);
+      expect(listedMessages(state)[0]!.call?.status).toBe('ended');
+      expect(state.pending).toEqual([]);
+    });
+
+    it('a page read before a delete does not bring the message back', () => {
+      let state = withRoomEvent(UNREAD_CHAT_STATE, deletion(1), null);
+      state = withChatPage(state, roots([root]));
+      state = withRoomEvent(state, deletion(2), null);
+      state = withThreadPage(state, threadPage(root, [answer]));
+      expect([...listedMessages(state), ...threadReplies(state, id(1))].map(item => item.body)).toEqual(['', '']);
+    });
+
+    it('a deleted message that left the cache comes back deleted', () => {
+      let state = withChatPage(undefined, roots([message(1)]));
+      state = withRoomEvent(state, deletion(1), null);
+      state = withChatPage(state, roots([message(9), message(8)], 8));
+      state = withRoomEvent(state, { type: 'created', message: message(1) }, null);
+      expect(state.messages.find(item => n(item) === 1)).toMatchObject({ body: '', deleted_at: expect.any(String) });
+    });
+
+    it('remembers a bounded number of deletes, the latest', () => {
+      let state = withChatPage(undefined, roots([]));
+      for (let at = 1; at <= REMEMBERED_DELETES + 5; at += 1) state = withRoomEvent(state, deletion(at), null);
+      expect(Object.keys(state.deletes ?? {})).toHaveLength(REMEMBERED_DELETES);
+      expect(state.deletes).toHaveProperty(id(REMEMBERED_DELETES + 5));
+    });
   });
 });

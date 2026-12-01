@@ -57,6 +57,8 @@ export type SpaceChatState = {
   openCalls?: Record<string, true>;
   /** Grows with each reply an open thread may have missed: it is read again. */
   unplacedReplies?: number;
+  /** The latest deletes by message id (dashless), held or not. */
+  deletes?: Record<string, string>;
 };
 
 /** A room before its first page: held while that page loads, so events meanwhile are kept. */
@@ -277,6 +279,25 @@ function settlePending(pending: PendingSpaceChatMessage[], messages: SpaceChatMe
   return left.length === pending.length ? pending : left;
 }
 
+/** A `created` or page behind its delete lands within seconds, so the latest deletes are enough. */
+export const REMEMBERED_DELETES = 200;
+
+function withDelete(current: SpaceChatState, messageId: string, deletedAt: string): SpaceChatState {
+  const id = dashlessId(messageId);
+  if (current.deletes?.[id]) return current;
+  const deletes = { ...current.deletes, [id]: deletedAt };
+  for (const oldest of Object.keys(deletes).slice(0, -REMEMBERED_DELETES)) delete deletes[oldest];
+  return { ...current, deletes };
+}
+
+/** Incoming copies, those known to be deleted redacted: a copy can come after its delete. */
+function currentCopies(current: SpaceChatState, messages: SpaceChatMessage[]): SpaceChatMessage[] {
+  return messages.map(message => {
+    const deletedAt = current.deletes?.[dashlessId(message.id)];
+    return deletedAt && !message.deleted_at ? redacted(message, deletedAt) : message;
+  });
+}
+
 /** Whether a message is drawn under another, rather than in the room's list. */
 export function isReply(message: Pick<SpaceChatMessage, 'thread_root_id' | 'reply_to_message_id'>) {
   return Boolean(message.thread_root_id === undefined ? message.reply_to_message_id : message.thread_root_id);
@@ -404,7 +425,7 @@ export function withChatPage(current: SpaceChatState | undefined, page: SpaceCha
   // Replies that came before the list was known to thread are kept as any other event's are.
   const known = threaded ? keptInThreads(held, held.messages) : held.messages;
   const kept = !gap ? known : threaded ? threadMessages(held) : [];
-  const messages = upsertAll(kept, incoming);
+  const messages = upsertAll(kept, currentCopies(held, incoming));
   const oldestCached = listed.at(-1);
   const olderLoaded =
     !gap &&
@@ -437,7 +458,7 @@ export function withOlderChatPage(current: SpaceChatState, page: SpaceChatPage):
   return withCallRoots(
     {
       ...current,
-      messages: upsertAll(current.messages, incoming),
+      messages: upsertAll(current.messages, currentCopies(current, incoming)),
       nextBefore: page.next_before?.before_message_id ?? null,
     },
     incoming
@@ -476,7 +497,7 @@ export function withThreadPage(
     dashlessId(oldestRead.id) > dashlessId(newestHeld.id);
   const dropped = gap ? new Set(held.map(message => message.id)) : null;
   const kept = dropped ? state.messages.filter(message => !dropped.has(message.id)) : state.messages;
-  const messages = upsertAll(kept, threadedCopies([page.root, ...page.messages]));
+  const messages = upsertAll(kept, currentCopies(state, threadedCopies([page.root, ...page.messages])));
   const olderLoaded =
     !older &&
     !gap &&
@@ -503,7 +524,8 @@ export function withThreadPage(
  * A write's own response, or `message.created`: added if new, else the later copy kept. A reply is
  * added only to an opened thread, or to a flat list.
  */
-export function withChatMessage(current: SpaceChatState, message: SpaceChatMessage): SpaceChatState {
+export function withChatMessage(state: SpaceChatState, message: SpaceChatMessage): SpaceChatState {
+  const current = message.deleted_at ? withDelete(state, message.id, message.deleted_at) : state;
   // `message.created` and a POST answer carry `reactions: []`; an existing copy keeps its own.
   const known = current.messages.find(item => sameMessageId(item.id, message.id));
   const incoming = known && message.reactions?.length === 0 ? { ...message, reactions: known.reactions } : message;
@@ -515,7 +537,8 @@ export function withChatMessage(current: SpaceChatState, message: SpaceChatMessa
       ? current
       : { ...current, pending, unplacedReplies: unplaced };
   }
-  return withCallRoots({ ...current, messages: upsertAll(current.messages, [incoming]), pending }, [incoming]);
+  const messages = upsertAll(current.messages, currentCopies(current, [incoming]));
+  return withCallRoots({ ...current, messages, pending }, [incoming]);
 }
 
 /** A thread's state from an event or page, kept when its `version` is above the one held. */
@@ -629,18 +652,26 @@ export function withRoomEvent(
   viewer: ChatViewer | null
 ): SpaceChatState {
   switch (event.type) {
-    case 'created':
-      return withChatMessage(event.thread ? withThreadState(current, event.thread) : current, event.message);
+    case 'created': {
+      const state = event.thread ? withThreadState(current, event.thread) : current;
+      // It can come after later changes, so for a held message it only settles the optimistic copy.
+      const held = state.messages.some(message => sameMessageId(message.id, event.message.id));
+      if (!held) return withChatMessage(state, event.message);
+      const pending = settlePending(state.pending, [event.message]);
+      return pending === state.pending ? state : { ...state, pending };
+    }
     case 'edited':
       return patchMessage(current, event.messageId, message =>
         message.deleted_at || (message.edited_at !== null && Date.parse(message.edited_at) > Date.parse(event.editedAt))
           ? message
           : { ...message, body: event.body, edited_at: event.editedAt }
       );
-    case 'deleted':
-      return patchMessage(event.thread ? withThreadState(current, event.thread) : current, event.messageId, message =>
+    case 'deleted': {
+      const state = event.thread ? withThreadState(current, event.thread) : current;
+      return patchMessage(withDelete(state, event.messageId, event.deletedAt), event.messageId, message =>
         redacted(message, event.deletedAt)
       );
+    }
     case 'reaction': {
       const own = isViewerId(viewer, event.userId);
       return patchMessage(current, event.messageId, message => withReactionChange(message, event, own));
