@@ -5,9 +5,6 @@
  * topics), so every row that says "two lines, then More" answers it the same way.
  */
 
-/** A `gap-2` row, the facet pills' spacing. Rows with another gap pass their own. */
-const DEFAULT_GAP_PX = 8;
-
 /**
  * Lays `widths` out as flex-wrap would across lines of `available` pixels. Returns how many lines
  * that takes, and how far along the last one it ends.
@@ -45,7 +42,7 @@ export function fitPills({
   trailing,
   available,
   lines,
-  gap = DEFAULT_GAP_PX,
+  gap,
   moreBeyond = false,
 }: {
   leading?: number;
@@ -53,7 +50,8 @@ export function fitPills({
   trailing: number;
   available: number;
   lines: number;
-  gap?: number;
+  /** The row's gap, which has to agree with its CSS. */
+  gap: number;
   /** Options exist past `items` that were never measured, so the trailing control is always drawn. */
   moreBeyond?: boolean;
 }): number {
