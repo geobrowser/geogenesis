@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useIsPhoneLayout } from '~/core/hooks/use-is-phone-layout';
 import { CallRoom } from '~/core/space-calls/call-room';
 import { CallScreenStage } from '~/core/space-calls/call-screen-stage';
+import { useCallRecordingEnabled } from '~/core/space-calls/recording/call-recording-room';
 import { EndedCallRecording } from '~/core/space-calls/recording/ended-call-recording';
 import { spaceCallPath, spaceCallsTabPath } from '~/core/space-calls/routes';
 import { useBrowseSidebarPageDefault } from '~/core/state/browse-sidebar-state';
@@ -17,6 +18,7 @@ import { Spinner } from '~/design-system/spinner';
 import { Text } from '~/design-system/text';
 
 import { CallPreOpen } from '~/partials/space-calls/call-pre-open';
+import { EndedCallPage } from '~/partials/space-calls/ended-call-page';
 
 import { type DebateLobbyView, isLobbyNotFound } from '../api';
 import { useDebateActivity, useGeoChatAuth } from '../hooks';
@@ -241,6 +243,8 @@ function LobbyAccess({
   const { noun, space, recording } = useRoomCapabilities();
   // Scheduled calls (GEO-3420) are the community calls feature; off, a call page reads as before.
   const spaceCalls = useFeatureFlag('spaceCalls');
+  // Whatever gates the recording gates the page it is on.
+  const endedCallPage = useCallRecordingEnabled() && recording;
   // A call gone from geo-chat leaves quietly, never showing a cached copy.
   if (missing && space && spaceCalls) {
     return (
@@ -265,7 +269,10 @@ function LobbyAccess({
   switch (lobby.access.status) {
     case 'banned':
       return <LobbyBannedCard name={lobby.name} />;
-    case 'closed':
+    case 'closed': {
+      // No `past` (never held, or an older geo-chat): the closed card, as before.
+      const past = lobby.access.reason === 'cancelled' ? null : (lobby.call?.past ?? null);
+      if (endedCallPage && past) return <EndedCallPage lobby={lobby} past={past} />;
       return (
         <LobbyClosedCard
           lobby={lobby}
@@ -284,6 +291,7 @@ function LobbyAccess({
           }
         />
       );
+    }
     case 'not_yet_open':
       return space && spaceCalls ? <CallPreOpen lobby={lobby} /> : <NotYetOpen lobby={lobby} onEdit={onEdit} />;
     case 'admitted':
