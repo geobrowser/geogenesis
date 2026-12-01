@@ -453,4 +453,288 @@ describe('space chat threads', () => {
       expect(state.deletes).toHaveProperty(id(REMEMBERED_DELETES + 5));
     });
   });
+
+  describe('messages missed while away', () => {
+    const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, at) => to - at);
+    const created = (item: SpaceChatMessage): SpaceChatRoomEvent => ({ type: 'created', message: item });
+    // 1 to 5 read, 6 to 65 missed, 66 arrives live, then the reconcile's page of 50 lands.
+    const list = () => {
+      let state = withChatPage(undefined, roots(range(1, 5).map(at => message(at))));
+      state = withRoomEvent(state, created(message(66)), null);
+      return withChatPage(
+        state,
+        roots(
+          range(17, 66).map(at => message(at)),
+          17
+        )
+      );
+    };
+    const opened = () => {
+      let state = withChatPage(undefined, roots([message(1)]));
+      state = withThreadPage(
+        state,
+        threadPage(
+          message(1),
+          range(2, 5).map(at => reply(at, 1))
+        )
+      );
+      state = withRoomEvent(state, created(reply(66, 1)), null);
+      return withThreadPage(
+        state,
+        threadPage(
+          message(1),
+          range(17, 66).map(at => reply(at, 1)),
+          17
+        )
+      );
+    };
+
+    it('can all be loaded in the list', () => {
+      let state = list();
+      expect(listed(state)).toEqual(range(17, 66));
+      expect(state.nextBefore).toBe(id(17));
+      state = withOlderChatPage(state, roots(range(1, 16).map(at => message(at))));
+      expect(listed(state)).toEqual(range(1, 66));
+      expect(state.nextBefore).toBeNull();
+    });
+
+    it('can all be loaded in a thread', () => {
+      let state = opened();
+      expect(replies(state, 1)).toEqual(range(17, 66));
+      expect(state.threads?.[id(1)]?.nextBefore).toBe(id(17));
+      state = withThreadPage(
+        state,
+        threadPage(
+          message(1),
+          range(2, 16).map(at => reply(at, 1))
+        ),
+        { older: true }
+      );
+      expect(replies(state, 1)).toEqual(range(2, 66));
+    });
+
+    it('keeps a message newer than the page, and what is optimistic', () => {
+      let state = withChatPage(undefined, roots([message(1)]));
+      state = withPendingMessage(state, { client_nonce: 'p', body: 'x', reply_to_message_id: null, created_at: '' });
+      state = withRoomEvent(state, created(message(9)), null);
+      state = withChatPage(state, roots([message(8), message(7)], 7));
+      expect(listed(state)).toEqual([9, 8, 7]);
+      expect(state.pending).toHaveLength(1);
+      state = withThreadPage(state, threadPage(message(1), [reply(2, 1)]));
+      state = withRoomEvent(state, created(reply(19, 1)), null);
+      state = withThreadPage(state, threadPage(message(1), [reply(18, 1), reply(17, 1)], 17));
+      expect(replies(state, 1)).toEqual([19, 18, 17]);
+    });
+
+    it('in a room or call read while empty', () => {
+      let state = withChatPage(undefined, roots([]));
+      state = withRoomEvent(state, created(message(66)), null);
+      state = withChatPage(
+        state,
+        roots(
+          range(17, 66).map(at => message(at)),
+          17
+        )
+      );
+      expect(state.nextBefore).toBe(id(17));
+      const call = { call_id: 'ca11', name: 'Call', status: 'live' as const, starts_at: '', ended_at: null };
+      state = withThreadPage(undefined, threadPage(null, []), { callId: 'ca11' });
+      state = withRoomEvent(
+        state,
+        { ...created(reply(66, 1)), thread: { ...thread(1, 9), call_id: 'ca11' } } as SpaceChatRoomEvent,
+        null
+      );
+      state = withThreadPage(
+        state,
+        threadPage(
+          message(1, { call }),
+          range(17, 66).map(at => reply(at, 1)),
+          17
+        ),
+        { callId: 'ca11' }
+      );
+      expect(state.threads?.[id(1)]?.nextBefore).toBe(id(17));
+    });
+
+    it('keeps the older pages loaded while a page reaches what was read', () => {
+      let state = withChatPage(undefined, roots([message(9), message(8)], 8));
+      state = withOlderChatPage(state, roots([message(7), message(6)], 6));
+      state = withRoomEvent(state, created(message(11)), null);
+      state = withChatPage(state, roots([message(11), message(10), message(9)], 9));
+      expect(listed(state)).toEqual([11, 10, 9, 8, 7, 6]);
+      expect(state.nextBefore).toBe(id(6));
+    });
+
+    it('a first page while events arrive starts the list at that page', () => {
+      let state = withRoomEvent(UNREAD_CHAT_STATE, created(message(3)), null);
+      state = withRoomEvent(state, created(message(90)), null);
+      state = withChatPage(
+        state,
+        roots(
+          range(40, 89).map(at => message(at)),
+          40
+        )
+      );
+      expect(listed(state)).toEqual([90, ...range(40, 89)]);
+      state = withOlderChatPage(state, roots(range(1, 39).map(at => message(at))));
+      expect(listed(state)).toEqual(range(1, 90));
+    });
+
+    it('a deleted message keeps no page from reaching back', () => {
+      let state = withChatPage(undefined, roots([message(5), message(4)], 4));
+      state = withRoomEvent(state, { type: 'deleted', messageId: id(5), deletedAt: '2026-12-01T14:00:00Z' }, null);
+      state = withChatPage(state, roots([message(6), message(5)], 5));
+      expect(listed(state)).toEqual([6, 5, 4]);
+      expect(state.messages.find(item => n(item) === 5)!.body).toBe('');
+      expect(state.nextBefore).toBe(id(4));
+    });
+
+    it('keeps a newer edit of the oldest message of a page that starts the list over', () => {
+      let state = withChatPage(undefined, roots([message(1)]));
+      state = withRoomEvent(state, created(message(7)), null);
+      state = withRoomEvent(
+        state,
+        { type: 'edited', messageId: id(7), body: 'edited', editedAt: '2026-12-01T13:00:00Z' },
+        null
+      );
+      state = withChatPage(state, roots([message(8), message(7)], 7));
+      expect(state.messages.map(item => item.body)).toEqual(['m8', 'edited']);
+    });
+
+    it('a poll that fits extends the list, and one that does not restarts it', () => {
+      let state = withChatPage(undefined, roots([message(5), message(4)], 4));
+      state = withChatPage(state, roots([message(7), message(6)]));
+      expect([listed(state), state.nextBefore]).toEqual([[7, 6, 5, 4], id(4)]);
+      state = withChatPage(
+        state,
+        roots(
+          range(20, 39).map(at => message(at)),
+          20
+        )
+      );
+      expect([listed(state), state.nextBefore]).toEqual([range(20, 39), id(20)]);
+    });
+  });
+
+  it.each(Array.from({ length: 300 }, (_, seed) => seed + 1))(
+    'ends equal to the server after events, pages and gaps in any order (seed %i)',
+    seed => {
+      let value = seed;
+      const random = (below: number) => (value = (value * 48271) % 2147483647) % below;
+      const LIMIT = 4;
+      const server: SpaceChatMessage[] = [];
+      const totals = new Map<number, SpaceChatThread>();
+      let next = 1;
+      let state: SpaceChatState = UNREAD_CHAT_STATE;
+      let queue: SpaceChatRoomEvent[] = [];
+      let online = true;
+
+      const total = (root: number) => totals.get(root) ?? null;
+      const serve = (list: SpaceChatMessage[], before: string | null) => {
+        const rest = list.filter(item => before === null || item.id < before).sort((a, b) => (a.id < b.id ? 1 : -1));
+        const page = rest.slice(0, LIMIT).map(item => ({ ...item, thread: total(n(item)) }));
+        return {
+          messages: page,
+          next_before: rest.length > LIMIT ? { before_message_id: page.at(-1)!.id } : null,
+        };
+      };
+      const serveList = (before: string | null = null) => ({
+        ...serve(
+          server.filter(item => !item.thread_root_id),
+          before
+        ),
+        threads: true,
+      });
+      const serveThread = (before: string | null = null) => ({
+        room_id: 'room',
+        root: { ...server.find(item => n(item) === 1)!, thread: total(1) },
+        ...serve(
+          server.filter(item => item.thread_root_id === id(1)),
+          before
+        ),
+      });
+      const emit = (event: SpaceChatRoomEvent) => {
+        // Away, a new message is missed; a change to one already there comes late instead.
+        if (online || event.type !== 'created') queue.push(event);
+      };
+      const count = (root: number, by: number) => {
+        const held = total(root);
+        totals.set(root, thread(root, (held?.version ?? 0) + 1, (held?.reply_count ?? 0) + by));
+        return totals.get(root)!;
+      };
+      const create = (root: number | null) => {
+        const item = root === null ? message(next) : reply(next, root);
+        next += 1;
+        server.push(item);
+        emit({ type: 'created', message: item, thread: root === null ? null : count(root, 1) });
+      };
+      const remove = () => {
+        const at = random(server.length);
+        const item = server[at]!;
+        if (item.deleted_at) return;
+        const deleted_at = '2026-12-01T14:00:00Z';
+        server[at] = { ...item, body: '', deleted_at };
+        const root = item.thread_root_id ? Number(item.thread_root_id.slice(-4)) : null;
+        emit({ type: 'deleted', messageId: item.id, deletedAt: deleted_at, thread: root ? count(root, -1) : null });
+      };
+      const deliver = (most: number) => {
+        for (let left = random(most + 1); left > 0 && queue.length > 0; left -= 1) {
+          const at = random(queue.length);
+          state = withRoomEvent(state, queue[at]!, null);
+          if (random(3) > 0) queue.splice(at, 1);
+        }
+      };
+      // Reads answer late: events land between the server's answer and its arrival.
+      const reconcile = () => {
+        const list = serveList();
+        const opened = serveThread();
+        if (random(2)) create(random(2) ? 1 : null);
+        deliver(4);
+        state = withChatPage(state, list);
+        deliver(2);
+        state = withThreadPage(state, opened);
+      };
+      const loadOlder = () => {
+        if (!state.partial && state.nextBefore) state = withOlderChatPage(state, serveList(state.nextBefore));
+        const before = state.threads?.[id(1)]?.nextBefore;
+        if (before) state = withThreadPage(state, serveThread(before), { older: true });
+      };
+
+      create(null);
+      for (let step = 0; step < 80; step += 1) {
+        const what = random(12);
+        if (what < 5) create(random(2) ? 1 : null);
+        else if (what === 5) create(1 + random(next - 1) === 1 ? 1 : null);
+        else if (what === 6) remove();
+        else if (what < 9) deliver(5);
+        else if (what === 9) online = false;
+        else if (what === 10) loadOlder();
+        else {
+          online = true;
+          reconcile();
+        }
+      }
+      online = true;
+      reconcile();
+      while (queue.length > 0) state = withRoomEvent(state, queue.pop()!, null);
+      reconcile();
+      while (queue.length > 0) state = withRoomEvent(state, queue.pop()!, null);
+      for (let guard = 0; guard < 100 && (state.nextBefore || state.threads?.[id(1)]?.nextBefore); guard += 1) {
+        loadOlder();
+      }
+
+      const shown = (item: SpaceChatMessage) => [n(item), item.body];
+      const sorted = (list: SpaceChatMessage[]) => [...list].sort((a, b) => (a.id < b.id ? 1 : -1)).map(shown);
+      expect(listedMessages(state).map(shown)).toEqual(sorted(server.filter(item => !item.thread_root_id)));
+      expect(threadReplies(state, id(1)).map(shown)).toEqual(
+        sorted(server.filter(item => item.thread_root_id === id(1)))
+      );
+      expect(
+        threadOf(
+          state,
+          state.messages.find(item => n(item) === 1)!
+        )
+      ).toEqual(total(1));
+    }
+  );
 });

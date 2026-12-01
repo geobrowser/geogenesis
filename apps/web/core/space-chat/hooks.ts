@@ -190,7 +190,8 @@ export function useSpaceChatRoom(
     enabled && ready && (auth !== null || (visible && room !== null && room.kind !== 'editor')),
     auth !== null
   );
-  const lastFullReadAt = React.useRef(0);
+  // Of this key alone: another room or thread starts with a full read.
+  const lastFullRead = React.useRef({ queryKey, at: 0 });
   const threadQuery = useThreadQuery(roomId, queryKey, threadTarget, { enabled: enabled && ready, auth, live });
   const readsList = listWanted || threadStatus(threadQuery) === 'unsupported';
 
@@ -198,15 +199,16 @@ export function useSpaceChatRoom(
     queryKey,
     queryFn: async ({ signal }) => {
       seedRoom(queryClient, queryKey);
-      const newest = listedMessages(queryClient.getQueryData<SpaceChatState>(queryKey))[0]?.id;
+      const current = queryClient.getQueryData<SpaceChatState>(queryKey);
+      const readThrough = current?.partial ? undefined : current?.readThrough;
       // Live events cover changes while the gateway is up, so its reconciles always read in full.
-      const poll = !live && newest !== undefined && Date.now() - lastFullReadAt.current < POLL_FULL_READ_MS;
+      const poll = !live && Boolean(readThrough) && isRecentRead(lastFullRead.current, queryKey);
       const page = await getSpaceChatMessages(roomId!, {
         auth,
-        ...(poll ? { after: newest, limit: POLL_PAGE_LIMIT } : { limit: FIRST_PAGE_LIMIT }),
+        ...(poll ? { after: readThrough, limit: POLL_PAGE_LIMIT } : { limit: FIRST_PAGE_LIMIT }),
         signal,
       });
-      if (!poll) lastFullReadAt.current = Date.now();
+      if (!poll) lastFullRead.current = { queryKey, at: Date.now() };
       // Read once the response is in, so an event that landed meanwhile is kept.
       return withChatPage(queryClient.getQueryData<SpaceChatState>(queryKey), page);
     },
@@ -324,7 +326,10 @@ export function useSpaceChatRoom(
     if (!nextBefore || loadingOlder || !roomId) return;
     setLoadingOlder(true);
     getSpaceChatMessages(roomId, { before: nextBefore, auth, limit: FIRST_PAGE_LIMIT })
-      .then(page => update(current => withOlderChatPage(current, page)))
+      .then(page =>
+        // The list may have started over meanwhile: this page is not next to it.
+        update(current => (current.nextBefore === nextBefore ? withOlderChatPage(current, page) : current))
+      )
       .catch(() => undefined)
       .finally(() => setLoadingOlder(false));
   }, [auth, loadingOlder, nextBefore, roomId, update]);
@@ -344,6 +349,10 @@ export function useSpaceChatRoom(
   };
 }
 
+function isRecentRead(read: { queryKey: QueryKey; at: number }, queryKey: QueryKey) {
+  return read.queryKey === queryKey && Date.now() - read.at < POLL_FULL_READ_MS;
+}
+
 function seedRoom(queryClient: QueryClient, roomKey: QueryKey) {
   queryClient.setQueryData<SpaceChatState>(roomKey, current => current ?? UNREAD_CHAT_STATE);
 }
@@ -360,7 +369,8 @@ function useThreadQuery(
     () => (target && roomId ? spaceChatQueryKeys.thread(roomKey, target) : ['space-chat-thread-none']),
     [roomId, roomKey, target]
   );
-  const lastFullReadAt = React.useRef(0);
+  // Of this key alone: another room or thread starts with a full read.
+  const lastFullRead = React.useRef({ queryKey, at: 0 });
   return useQuery({
     queryKey,
     queryFn: async ({ signal }): Promise<{ rootId: string | null; roomId: string }> => {
@@ -368,14 +378,14 @@ function useThreadQuery(
       const held = queryClient.getQueryData<{ rootId: string | null }>(queryKey);
       const before = queryClient.getQueryData<SpaceChatState>(roomKey);
       const root = held?.rootId ?? (target!.kind === 'call' ? callRootId(before, target!.callId) : null);
-      const newest = threadReplies(before, root)[0]?.id;
-      const poll = !live && newest !== undefined && Date.now() - lastFullReadAt.current < POLL_FULL_READ_MS;
+      const readThrough = root ? before?.threads?.[root]?.readThrough : undefined;
+      const poll = !live && Boolean(readThrough) && isRecentRead(lastFullRead.current, queryKey);
       const page = await getSpaceChatThread(target!, {
         auth,
-        ...(poll ? { after: newest, limit: POLL_PAGE_LIMIT } : { limit: FIRST_PAGE_LIMIT }),
+        ...(poll ? { after: readThrough, limit: POLL_PAGE_LIMIT } : { limit: FIRST_PAGE_LIMIT }),
         signal,
       });
-      if (!poll) lastFullReadAt.current = Date.now();
+      if (!poll) lastFullRead.current = { queryKey, at: Date.now() };
       // A message's thread may be in another room (a link under the wrong channel): not this state's.
       if (dashlessId(page.room_id) === dashlessId(roomId!)) {
         queryClient.setQueryData<SpaceChatState>(roomKey, current =>
@@ -431,17 +441,19 @@ function useThreadView(
   const nextBefore = rootId ? (room?.threads?.[rootId]?.nextBefore ?? null) : null;
   const [loadingOlder, setLoadingOlder] = React.useState(false);
   const loadOlder = React.useCallback(() => {
-    if (!target || !nextBefore || loadingOlder) return;
+    if (!target || !rootId || !nextBefore || loadingOlder) return;
     setLoadingOlder(true);
     getSpaceChatThread(target, { before: nextBefore, auth, limit: FIRST_PAGE_LIMIT })
       .then(page =>
         queryClient.setQueryData<SpaceChatState>(roomKey, current =>
-          current ? withThreadPage(current, page, { older: true }) : current
+          current?.threads?.[rootId]?.nextBefore === nextBefore
+            ? withThreadPage(current, page, { older: true })
+            : current
         )
       )
       .catch(() => undefined)
       .finally(() => setLoadingOlder(false));
-  }, [auth, loadingOlder, nextBefore, queryClient, roomKey, target]);
+  }, [auth, loadingOlder, nextBefore, queryClient, rootId, roomKey, target]);
 
   if (!target) return null;
   return {
