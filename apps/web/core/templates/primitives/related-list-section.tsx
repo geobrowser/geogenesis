@@ -9,6 +9,7 @@ import type {
   EntityLinkKind,
   EntityLinkRowModel,
   EntityListSectionModel,
+  SectionMoreModel,
   SourceMediaKind,
   SourceQuoteModel,
 } from '../models';
@@ -32,6 +33,7 @@ import {
   TweetIcon,
 } from './icons';
 import { ListRankingHeaderControl, ListRankingWorkspace, type RankableListItem, useListRanking } from './list-ranking';
+import { ShowMoreButton, ShowMoreTile, firstFocusableIn, useFocusFirstAppended } from './show-more';
 import { AddSourcePopover, SourceAddRows, useSourceAdds } from './source-add';
 import {
   TEMPLATE_CARD_SURFACE,
@@ -108,12 +110,14 @@ export function RelatedListSection({ section, className }: RelatedListSectionPro
     TEMPLATE_ACTIONS.addSource &&
     (!callbacks || Boolean(section.ingestionLink && callbacks.onAddSource));
   const rankingKey = React.useMemo(() => {
-    const sig = items
-      .slice(0, 3)
-      .map(item => item.id)
-      .join(',');
+    const sig =
+      section.rankingKey ??
+      items
+        .slice(0, 3)
+        .map(item => item.id)
+        .join(',');
     return `section:${section.id}:${title}:${sig}`;
-  }, [items, section.id, title]);
+  }, [items, section.id, section.rankingKey, title]);
 
   const ranking = useListRanking({ listKey: rankingKey, items: allItems });
 
@@ -181,7 +185,43 @@ export function RelatedListSection({ section, className }: RelatedListSectionPro
       observer?.disconnect();
       window.removeEventListener('resize', schedule);
     };
-  }, [orderedItems.length, useCards]);
+    // The tile is measured as the rail's last column, so its coming and going re-measures too.
+  }, [orderedItems.length, useCards, section.more?.hasMore]);
+
+  // "Show more" (GEO-3920). The rail puts its scroll position back after an append: a phone's tile is
+  // a snap target, and a browser re-snapping to it would carry the rail past the new cards. Declared
+  // before the focus hook, so the position is restored before focus scrolls a new card into view.
+  const more = section.more;
+  const showMoreRef = React.useRef<HTMLButtonElement | null>(null);
+  const railScrollBeforeMore = React.useRef<{ count: number; left: number } | null>(null);
+  const listRef = React.useRef<HTMLDivElement | null>(null);
+  React.useLayoutEffect(() => {
+    const saved = railScrollBeforeMore.current;
+    const scroller = railRef.current;
+    if (!saved || !scroller || visibleItems.length <= saved.count) return;
+    railScrollBeforeMore.current = null;
+    if (scroller.scrollLeft !== saved.left) scroller.scrollLeft = saved.left;
+  }, [visibleItems.length]);
+  const focusRow = React.useCallback(
+    (index: number) => {
+      if (useCards) {
+        const cards = railRef.current?.querySelectorAll('[data-masonry-col] > article');
+        return firstFocusableIn(cards?.[index]);
+      }
+      return firstFocusableIn(listRef.current?.querySelectorAll('[data-related-row]')[index]);
+    },
+    [useCards]
+  );
+  const markFocusPending = useFocusFirstAppended({
+    count: visibleItems.length,
+    controlRef: showMoreRef,
+    focusRow,
+  });
+  const beforeShowMore = React.useCallback(() => {
+    const scroller = railRef.current;
+    railScrollBeforeMore.current = scroller ? { count: visibleItems.length, left: scroller.scrollLeft } : null;
+    markFocusPending();
+  }, [markFocusPending, visibleItems.length]);
 
   const scrollRailByColumn = React.useCallback((direction: -1 | 1) => {
     const scroller = railRef.current;
@@ -281,9 +321,23 @@ export function RelatedListSection({ section, className }: RelatedListSectionPro
           <TemplateEmptyState>{emptyText}</TemplateEmptyState>
         )
       ) : useCards ? (
-        <HorizontalMasonryRail items={visibleItems} scrollerRef={railRef} />
+        <HorizontalMasonryRail
+          items={visibleItems}
+          scrollerRef={railRef}
+          more={more}
+          tile={
+            more ? (
+              <ShowMoreTile
+                ref={showMoreRef}
+                more={more}
+                section={section.id === 'coverage' ? 'sources' : section.id}
+                onBeforeShowMore={beforeShowMore}
+              />
+            ) : null
+          }
+        />
       ) : (
-        <div className={cx('divide-y divide-divider overflow-hidden', TEMPLATE_CARD_SURFACE)}>
+        <div ref={listRef} className={cx('divide-y divide-divider overflow-hidden', TEMPLATE_CARD_SURFACE)}>
           {visibleItems.map(item => (
             <RelatedListRow key={item.id} item={item} showKindBadge={isMixedList && !item.avatarPair} />
           ))}
@@ -299,6 +353,14 @@ export function RelatedListSection({ section, className }: RelatedListSectionPro
             </div>
           )}
         </div>
+      )}
+      {!useCards && more && allItems.length > 0 && (
+        <ShowMoreButton
+          ref={showMoreRef}
+          more={more}
+          section={section.id === 'coverage' ? 'sources' : section.id}
+          onBeforeShowMore={beforeShowMore}
+        />
       )}
     </section>
   );
@@ -324,21 +386,44 @@ function estimateCardWeight(item: EntityLinkRowModel): number {
 const RAIL_COLUMN_WIDTH_CLASS = 'w-[84cqw] @[540px]:w-[calc((100cqw-1rem)/2)] @[1000px]:w-[calc((100cqw-2rem)/3)]';
 
 /**
+ * Cards two to a column, in order: column i holds cards 2i and 2i + 1. Appending never moves a card
+ * — it fills the bottom of a one-card last column, then adds columns — and every column keeps its
+ * first card, so its key, too. Used by a rail that pages ("Show more"), where the balanced packing
+ * below would reshuffle every card on each append. 1–3 cards keep one card per column.
+ *
+ * Exported for tests.
+ */
+export function pairColumnsInOrder<T>(items: readonly T[]): T[][] {
+  if (items.length <= 3) return items.map(item => [item]);
+  const cols: T[][] = [];
+  for (let i = 0; i < items.length; i += 2) cols.push(items.slice(i, i + 2));
+  return cols;
+}
+
+/**
  * Horizontally scrollable masonry rail:
  * - For 1–3 cards (e.g. News story Sources), renders a single horizontal snap-scroll row with
  *   one card per column (widths from `RAIL_COLUMN_WIDTH_CLASS`).
  * - For 4+ cards (e.g. Topic `Evidence`), packs cards into balanced 2-card vertical
  *   masonry columns inside a horizontal snap-scroll strip so tall media cards never leave awkward
  *   vertical whitespace AND users can smoothly swipe or click `←` `→` horizontally through all cards.
+ * - A rail that pages (`more`) pairs cards in order instead (`pairColumnsInOrder`), and ends with the
+ *   "Show more" `tile`.
  */
 function HorizontalMasonryRail({
   items,
   scrollerRef,
+  more,
+  tile,
 }: {
   items: readonly EntityLinkRowModel[];
   scrollerRef: React.RefObject<HTMLDivElement | null>;
+  more?: SectionMoreModel;
+  tile?: React.ReactNode;
 }) {
+  const pairInOrder = Boolean(more);
   const columns = React.useMemo<EntityLinkRowModel[][]>(() => {
+    if (pairInOrder) return pairColumnsInOrder(items);
     if (items.length <= 3) {
       return items.map(item => [item]);
     }
@@ -362,7 +447,7 @@ function HorizontalMasonryRail({
     }
 
     return cols.filter(col => col.length > 0);
-  }, [items]);
+  }, [items, pairInOrder]);
 
   return (
     <div className="@container relative">
@@ -381,6 +466,7 @@ function HorizontalMasonryRail({
             ))}
           </div>
         ))}
+        {tile}
       </div>
     </div>
   );
@@ -735,7 +821,7 @@ function RelatedListRow({ item, showKindBadge }: { item: EntityLinkRowModel; sho
   );
 
   return (
-    <div className={rowClasses}>
+    <div className={rowClasses} data-related-row>
       {!item.plain && item.href ? (
         <Link
           href={item.href}

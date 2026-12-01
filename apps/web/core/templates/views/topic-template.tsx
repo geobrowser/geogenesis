@@ -33,6 +33,7 @@ import {
   TemplateShell,
   TemplateTitleRow,
 } from '../primitives';
+import { ShowMoreButton, firstFocusableIn, useFocusFirstAppended } from '../primitives/show-more';
 import { PUBLISHING_LABEL, usePendingAdds } from '../primitives/use-pending-adds';
 
 /**
@@ -83,6 +84,18 @@ export function TopicTemplate({
   const [subtopicsOpen, setSubtopicsOpen] = React.useState(false);
   const subtopicsNavId = React.useId();
   const timelineHighlights = [...addedTimelineTurns.rows, ...(model.timelineHighlights ?? [])];
+  // Timeline "Show more" (GEO-3920): focus follows the reader to the first new event.
+  const timelineListRef = React.useRef<HTMLOListElement | null>(null);
+  const timelineMoreRef = React.useRef<HTMLButtonElement | null>(null);
+  const focusTimelineRow = React.useCallback(
+    (index: number) => firstFocusableIn(timelineListRef.current?.children[index]),
+    []
+  );
+  const markTimelineFocusPending = useFocusFirstAppended({
+    count: timelineHighlights.length,
+    controlRef: timelineMoreRef,
+    focusRow: focusTimelineRow,
+  });
   const subtopics = model.subtopics ?? [];
   const visibleSubtopics = subtopicsExpanded ? subtopics : subtopics.slice(0, 10);
   const hiddenSubtopicsCount = Math.max(0, subtopics.length - 10);
@@ -304,7 +317,7 @@ export function TopicTemplate({
                   />
                 </div>
               </div>
-              <ol className="m-0 flex list-none flex-col p-0">
+              <ol ref={timelineListRef} className="m-0 flex list-none flex-col p-0">
                 {timelineHighlights.map((turn, idx) => (
                   <TimelineHighlightRow
                     key={turn.id}
@@ -315,6 +328,14 @@ export function TopicTemplate({
                   />
                 ))}
               </ol>
+              {model.timelineMore && (
+                <ShowMoreButton
+                  ref={timelineMoreRef}
+                  more={model.timelineMore}
+                  section="timeline"
+                  onBeforeShowMore={markTimelineFocusPending}
+                />
+              )}
             </section>
           )}
 

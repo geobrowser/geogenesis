@@ -1,5 +1,5 @@
 import type { TypedDocumentNode } from '@graphql-typed-document-node/core';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 
 import { Effect } from 'effect';
 import { parse } from 'graphql';
@@ -14,6 +14,7 @@ import {
 import { exploreCardNodeFields, exploreCardPropertyFragment } from '~/core/explore/explore-card-selection';
 import { ID } from '~/core/id';
 import { graphql } from '~/core/io/graphql-client';
+import { PAGED_TAIL_QUERY_KEY_MARKER } from '~/core/templates/adapters/topic-section-pages';
 import { TEMPLATE_ONTOLOGY } from '~/core/templates/ontology';
 import { normId } from '~/core/utils/norm-id';
 import { validateSpaceId } from '~/core/utils/utils';
@@ -28,8 +29,9 @@ const DATE_PROPERTY_IDS = [TEMPLATE_ONTOLOGY.PUBLISH_DATE_PROPERTY_ID, TEMPLATE_
 /**
  * Coverage of a topic: everything published elsewhere that names it.
  *
- * Asked of `relationsConnection` rather than of entities, which is what makes this one request
- * instead of three problems. The relation is the thing being counted, so the connection can filter
+ * The unscoped read is asked of `relationsConnection` rather than of entities, which is what makes
+ * this one request instead of three problems. (The scoped read, which the Topic template uses, asks
+ * `entitiesConnection` so it can sort newest first: see `scopedTopicCoverageSource`.) The relation is the thing being counted, so the connection can filter
  * on both ends at once — `typeId` for the `Topics` relation, `fromEntity.typeIds` for the kind of
  * thing pointing — and hand back the rows and a cursor together.
  *
@@ -60,18 +62,11 @@ const DATE_PROPERTY_IDS = [TEMPLATE_ONTOLOGY.PUBLISH_DATE_PROPERTY_ID, TEMPLATE_
  * applies; the decoder scopes each row to its own display space afterwards.
  */
 function topicCoverageSource(scopeRelation: boolean) {
-  // Scoped, the Topics relation must also be published in one of `$spaceIds`, not only the source.
-  const relationSpace = scopeRelation ? 'spaceId: { in: $spaceIds }' : '';
-  // Only the template's cards, which read the scoped document, show when a source was published.
-  const publishDates = scopeRelation
-    ? `publishDates: valuesList(filter: { propertyId: { in: [${DATE_PROPERTY_IDS.map(id => `"${id}"`).join(', ')}] } }) {
-            propertyId
-            spaceId
-            datetime
-            date
-            text
-          }`
-    : '';
+  return scopeRelation ? scopedTopicCoverageSource() : unscopedTopicCoverageSource();
+}
+
+/** The unscoped read, by relation. Its only caller is `topic-coverage.tsx`, which nothing renders. */
+function unscopedTopicCoverageSource() {
   return /* GraphQL */ `
   ${exploreCardPropertyFragment(FRAGMENT)}
 
@@ -89,7 +84,6 @@ function topicCoverageSource(scopeRelation: boolean) {
       filter: {
         typeId: { is: $topicsPropertyId }
         toEntityId: { is: $topicId }
-        ${relationSpace}
         fromEntity: { typeIds: { overlaps: $typeIds }, spaceIds: { overlaps: $spaceIds } }
       }
     ) {
@@ -100,7 +94,66 @@ function topicCoverageSource(scopeRelation: boolean) {
       nodes {
         fromEntity {
           ${exploreCardNodeFields(FRAGMENT, { scopeListsToSpaces: false })}
-          ${publishDates}
+        }
+      }
+    }
+  }
+`;
+}
+
+/**
+ * The Topic template's read: newest first (GEO-3920).
+ *
+ * Asked of `entitiesConnection`, not `relationsConnection`, because a relation has no date to sort
+ * by. In relation order a topic's sources came back by the link's id, which is no order at all: a
+ * source tagged last week could be row 82 of 82 and never load. Entities sort by `createdAt`, which
+ * is when the source was added to Geo — not the article's own publish date, and not when it was
+ * tagged with this topic. The cursor is keyset (`createdAt`, `id`), so a source added after the first
+ * page was read can't push a later page's rows along, and every row is read exactly once.
+ *
+ * The relation clauses move into `relations.some`, which keeps each of them on the one `Topics`
+ * relation: its type, its target and the space it was published in. Without `typeId` the filter
+ * matches any relation aimed at the topic (a parent's `Subtopics` link included); without the
+ * relation's own `spaceId` a source tagged with this topic only in another space is listed as this
+ * space's. The entity's types and spaces sit in `filter` too: the top-level `typeIds` argument is a
+ * `UUIDFilter`, which has no `overlaps`.
+ */
+function scopedTopicCoverageSource() {
+  return /* GraphQL */ `
+  ${exploreCardPropertyFragment(FRAGMENT)}
+
+  query TopicCoverage(
+    $topicsPropertyId: UUID!
+    $topicId: UUID!
+    $typeIds: [UUID!]
+    $spaceIds: [UUID!]
+    $first: Int
+    $after: Cursor
+  ) {
+    entitiesConnection(
+      first: $first
+      after: $after
+      orderBy: [CREATED_AT_DESC]
+      filter: {
+        typeIds: { overlaps: $typeIds }
+        spaceIds: { overlaps: $spaceIds }
+        relations: {
+          some: { typeId: { is: $topicsPropertyId }, toEntityId: { is: $topicId }, spaceId: { in: $spaceIds } }
+        }
+      }
+    ) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      nodes {
+        ${exploreCardNodeFields(FRAGMENT, { scopeListsToSpaces: false })}
+        publishDates: valuesList(filter: { propertyId: { in: [${DATE_PROPERTY_IDS.map(id => `"${id}"`).join(', ')}] } }) {
+          propertyId
+          spaceId
+          datetime
+          date
+          text
         }
       }
     }
@@ -111,7 +164,7 @@ function topicCoverageSource(scopeRelation: boolean) {
 /** Exported for the test that holds it to the same per-entity selection the explore feed uses. */
 export const topicCoverageDocument = parse(topicCoverageSource(false)) as TypedDocumentNode<any, any>;
 
-/** The same query with the Topics relation's own space filtered to `$spaceIds`. */
+/** Newest first, with the Topics relation's own space filtered to `$spaceIds`. */
 export const relationScopedTopicCoverageDocument = parse(topicCoverageSource(true)) as TypedDocumentNode<any, any>;
 
 /** `publishedAt` is read by the relation-scoped query only. */
@@ -126,11 +179,15 @@ export type TopicCoveragePage = {
 
 const EMPTY_PAGE: TopicCoveragePage = { rows: [], endCursor: null, hasNextPage: false };
 
+type CoverageConnection = {
+  pageInfo?: { hasNextPage?: boolean | null; endCursor?: string | null } | null;
+  nodes?: (Record<string, unknown> | null)[] | null;
+} | null;
+
+/** The unscoped read lists relations (`fromEntity` per node); the scoped one lists the entities. */
 type CoverageResponse = {
-  relationsConnection?: {
-    pageInfo?: { hasNextPage?: boolean | null; endCursor?: string | null } | null;
-    nodes?: ({ fromEntity?: unknown } | null)[] | null;
-  } | null;
+  relationsConnection?: CoverageConnection;
+  entitiesConnection?: CoverageConnection;
 };
 
 type DateValue = {
@@ -156,15 +213,17 @@ function publishedAtOf(values: readonly DateValue[], spaceId: string): string | 
 
 /** Exported for tests. */
 export function decodeCoverage(response: CoverageResponse): TopicCoveragePage {
-  const connection = response.relationsConnection;
+  const byEntity = response.entitiesConnection !== undefined;
+  const connection = byEntity ? response.entitiesConnection : response.relationsConnection;
 
   const entities: ExploreCardEntity[] = [];
   const datesById = new Map<string, readonly DateValue[]>();
   for (const node of connection?.nodes ?? []) {
-    const decoded = decodeExploreCardEntity(node?.fromEntity);
+    const raw = byEntity ? node : node?.fromEntity;
+    const decoded = decodeExploreCardEntity(raw);
     if (!decoded) continue;
     entities.push(decoded);
-    datesById.set(decoded.id, (node?.fromEntity as { publishDates?: DateValue[] | null }).publishDates ?? []);
+    datesById.set(decoded.id, (raw as { publishDates?: DateValue[] | null }).publishDates ?? []);
   }
 
   // The spaces these rows themselves named, which is the only space list this query can have. It
@@ -184,7 +243,7 @@ export function decodeCoverage(response: CoverageResponse): TopicCoveragePage {
   };
 }
 
-type TopicCoverageArgs = {
+export type TopicCoverageArgs = {
   topicId: string;
   first: number;
   after?: string;
@@ -259,4 +318,42 @@ export function useTopicCoverage({
   });
 
   return { page: data ?? EMPTY_PAGE, isLoading, isPlaceholderData };
+}
+
+/**
+ * The pages after the first, read only once a reader asks (GEO-3920). Keyed under the first page's
+ * own key and the cursor it ended on, so the tail starts exactly where the page on screen stops, and
+ * a different first page (another topic, or a refetch that moved the anchor) is a different tail.
+ */
+export function topicCoverageMoreQueryKey(args: TopicCoverageArgs, anchorCursor: string | null) {
+  return [...topicCoverageQueryKey(args), PAGED_TAIL_QUERY_KEY_MARKER, anchorCursor] as const;
+}
+
+/**
+ * Sources' "Show more": one `useInfiniteQuery`, the same load-more shape as a podcast show's episodes
+ * (`use-live-podcast-show-template.ts`), seeded from the first page's `endCursor`.
+ *
+ * A loaded page is never re-read under the reader (`staleTime: Infinity`, no focus refetch): the
+ * cursor is keyset, so no source added later can land in a page already read, and a re-read could
+ * only cost time. New sources belong on the first page, which keeps its own refresh.
+ */
+export function useTopicCoverageMore({
+  args,
+  anchorCursor,
+  enabled,
+}: {
+  /** The first page's arguments, unchanged. */
+  args: TopicCoverageArgs;
+  anchorCursor: string | null;
+  enabled: boolean;
+}) {
+  return useInfiniteQuery({
+    queryKey: topicCoverageMoreQueryKey(args, anchorCursor),
+    enabled: enabled && anchorCursor !== null,
+    initialPageParam: anchorCursor,
+    queryFn: ({ pageParam, signal }) => fetchTopicCoverage({ ...args, after: pageParam ?? undefined }, signal),
+    getNextPageParam: (page: TopicCoveragePage) => (page.hasNextPage ? (page.endCursor ?? undefined) : undefined),
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+  });
 }

@@ -358,7 +358,7 @@ export function useQueryEntities({
    * To prevent flicker when adding new items to collections, callers should explicitly
    * pass keepPreviousData when they want to maintain the previous data during refetches.
    */
-  const { isFetched, isLoading, isPlaceholderData, data, error, refetch } = useQuery({
+  const { isFetched, isFetching, isLoading, isPlaceholderData, data, error, refetch } = useQuery({
     enabled,
     placeholderData,
     queryKey: [...GeoStore.queryKeys(where, first, after, offset), sort ?? null, orderBy ?? null],
@@ -498,6 +498,13 @@ export function useQueryEntities({
     error,
     /** Retry after `error` — a failed fetch otherwise reads as "fetched, zero results" forever. */
     refetch,
+    /** A read (first, retry or refresh) is in flight. */
+    isFetching,
+    /**
+     * The server answered this key (or `keepPreviousData` is serving the last one). False after a
+     * failed first read, when `entities` falls back to whatever the local store happens to hold.
+     */
+    hasData: data !== undefined,
     endCursor: data?.endCursor ?? null,
     hasNextPage: data?.hasNextPage ?? false,
   };
