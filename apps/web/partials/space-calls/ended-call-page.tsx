@@ -13,13 +13,14 @@ import { LobbyPersonName } from '~/core/debates/lobbies/lobby-people';
 import { type LobbyPageView, isMemberView } from '~/core/debates/lobbies/lobby-view';
 import { HubPillButton } from '~/core/debates/matchmaking/hub-pill-button';
 import { CallEntityLink } from '~/core/space-calls/call-entity-link';
+import { useFlaggedCallRecording } from '~/core/space-calls/recording/call-recording-room';
 import {
   EndedRecordingBody,
   PublishToggle,
   canPublishEndedRecording,
   useEndedCallRecording,
 } from '~/core/space-calls/recording/ended-call-recording';
-import { pastCallDateLabel, pastCallDurationLabel } from '~/core/space-calls/recording/past-call-card';
+import { pastCallDateLabel, pastCallLengthLabel } from '~/core/space-calls/recording/past-call-card';
 import { spaceCallsTabPath } from '~/core/space-calls/routes';
 import { callTimeLabel } from '~/core/space-calls/series/format';
 import { renderMarkdownDocument } from '~/core/state/editor/markdown-render';
@@ -106,12 +107,15 @@ function EndedCallHeader({ lobby, past }: { lobby: LobbyPageView; past: DebateCa
   const { copied, copy } = useCopyLink(lobby.lobby_id);
   const hosts = lobby.hosts?.length ? lobby.hosts : past.attendees.filter(person => person.role === 'host');
   const hosted = hostsLabel(hosts);
+  const recording = useFlaggedCallRecording(lobby);
+  // As on the past-call card, for everyone: an unpublished recording's length is never read.
+  const published = recording?.published && recording.status === 'ready' ? recording : null;
   const series = call.series?.name && call.series.name !== lobby.name ? call.series.name : null;
   const meta = [
     ENDED_CALL_COPY.ended,
     pastCallDateLabel(past.started_at),
     callTimeLabel(past.started_at, past.ended_at),
-    pastCallDurationLabel(past.duration_seconds),
+    pastCallLengthLabel({ recording: published, duration_seconds: past.duration_seconds }),
     hosted ? `Hosted by ${hosted}` : null,
   ].filter(Boolean);
 

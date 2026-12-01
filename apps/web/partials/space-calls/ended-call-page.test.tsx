@@ -101,6 +101,16 @@ describe('EndedCallPage', () => {
     expect(screen.getByText('Intros')).toBeInTheDocument();
   });
 
+  it.each([
+    ['published and ready', { published: true }, '1h 7m'],
+    ['unpublished', { published: false }, '1h 11m'],
+    ['published, still processing', { published: true, status: 'processing' as const }, '1h 11m'],
+    ['published, of unknown length', { published: true, duration_seconds: null }, '1h 11m'],
+  ])('is as long as its past-call card says, to an editor too: %s', (_name, over, length) => {
+    render(<EndedCallPage lobby={lobby({ editor: true, recording: { ...READY, ...over } })} past={past} />);
+    expect(screen.getByTestId('ended-call-meta')).toHaveTextContent(length);
+  });
+
   it('counts guests among who came, and lists people eight at a time', () => {
     render(<EndedCallPage lobby={lobby()} past={past} />);
     expect(screen.getByTestId('ended-call-stats')).toHaveTextContent('Came14');
