@@ -190,4 +190,55 @@ describe('SpaceChannels', () => {
     expect(mocks.replace).toHaveBeenCalledWith(`/space/${SPACE}/chat/prices`);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
+
+  describe('opening and closing a thread', () => {
+    const MESSAGE = '01950000000070008000000000000010';
+    const openThread = () => mocks.panel.mock.lastCall![0].onOpenThread as (id: string | null) => void;
+    let pushState: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => {
+      mocks.push.mockReset();
+      mocks.search = '';
+      window.history.replaceState(null, '', `/space/${SPACE}/chat`);
+      pushState = vi.spyOn(window.history, 'pushState');
+    });
+    afterEach(() => {
+      pushState.mockRestore();
+      mocks.search = '';
+      window.history.replaceState(null, '', '/');
+    });
+
+    it('changes the URL without the router, one history entry each', () => {
+      render(<SpaceChannels spaceId={SPACE} />);
+      openThread()(MESSAGE);
+      expect(window.location.pathname + window.location.search).toBe(`/space/${SPACE}/chat?message=${MESSAGE}`);
+      openThread()(null);
+      expect(window.location.pathname + window.location.search).toBe(`/space/${SPACE}/chat`);
+      expect(pushState).toHaveBeenCalledTimes(2);
+      expect(mocks.push).not.toHaveBeenCalled();
+      expect(mocks.replace).not.toHaveBeenCalled();
+    });
+
+    it('stays in the open channel', () => {
+      mocks.channel = 'markets';
+      window.history.replaceState(null, '', `/space/${SPACE}/chat/markets`);
+      render(<SpaceChannels spaceId={SPACE} />);
+      openThread()(MESSAGE);
+      expect(window.location.pathname).toBe(`/space/${SPACE}/chat/markets`);
+    });
+
+    it('adds no entry for the thread already open', () => {
+      window.history.replaceState(null, '', `/space/${SPACE}/chat?message=${MESSAGE}`);
+      render(<SpaceChannels spaceId={SPACE} />);
+      openThread()(MESSAGE);
+      expect(pushState).not.toHaveBeenCalled();
+    });
+
+    it('leaves a message in another channel to the router', () => {
+      mocks.search = `message=${MESSAGE}`;
+      render(<SpaceChannels spaceId={SPACE} />);
+      (mocks.panel.mock.lastCall![0].onThreadRoom as (id: string) => void)(MARKETS.id);
+      expect(mocks.replace).toHaveBeenCalledWith(`/space/${SPACE}/chat/markets?message=${MESSAGE}`);
+      expect(pushState).not.toHaveBeenCalled();
+    });
+  });
 });

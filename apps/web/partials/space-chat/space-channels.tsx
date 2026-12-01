@@ -131,12 +131,13 @@ export function SpaceChannels({ spaceId }: { spaceId: string }) {
     router.replace(spaceChannelPath(spaceId, GENERAL_CHANNEL));
   }, [lost, router, spaceId, wanted]);
 
+  // Same page, and the messages are in the client: the history API spares the server round trip.
   const openThread = React.useCallback(
-    (messageId: string | null) =>
-      router.push(messageId ? spaceChatMessagePath(spaceId, wanted, messageId) : spaceChannelPath(spaceId, wanted), {
-        scroll: false,
-      }),
-    [router, spaceId, wanted]
+    (messageId: string | null) => {
+      const href = messageId ? spaceChatMessagePath(spaceId, wanted, messageId) : spaceChannelPath(spaceId, wanted);
+      if (href !== window.location.pathname + window.location.search) window.history.pushState(null, '', href);
+    },
+    [spaceId, wanted]
   );
   // A link that names the wrong channel moves to the message's own.
   const followThreadRoom = React.useCallback(
