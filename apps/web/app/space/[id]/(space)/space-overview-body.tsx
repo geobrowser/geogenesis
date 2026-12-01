@@ -14,6 +14,10 @@ import { EntityPageSidebarLayout } from '~/partials/entity-page/entity-page-side
 import { ToggleEntityPage } from '~/partials/entity-page/toggle-entity-page';
 import { RootExploreSidePanelContainer } from '~/partials/explore/root-explore-side-panel-container';
 import { SpaceDebateActivitySection } from '~/partials/space-page/space-debate-activity-section';
+import {
+  SpaceFeaturedTopicsContainer,
+  loadSpaceFeaturedTopics,
+} from '~/partials/space-page/space-featured-topics-container';
 import { SpaceOverviewSidePanelContainer } from '~/partials/space-page/space-overview-side-panel-container';
 
 import { cachedFetchEntityPage } from '../../(entity)/[id]/[entityId]/cached-fetch-entity';
@@ -105,8 +109,17 @@ export async function SpaceOverviewBody({
  * beside the authored page — the header's width is seeded from this URL either way.
  */
 export function SpaceTopicExploreBody({ spaceId, spaceTopicId }: { spaceId: string; spaceTopicId: string }) {
+  // Started here, before anything renders, rather than when the container below first awaits it:
+  // the section reserves no space, so every millisecond it arrives earlier is less of the page it
+  // can push down. The container awaits this same `cache()`d request.
+  void loadSpaceFeaturedTopics(spaceId, spaceTopicId);
+
   return (
     <EntityPageSidebarLayout sidebar={<SpaceOverviewSidebar spaceId={spaceId} isRootSpace={spaceId === ROOT_SPACE} />}>
+      {/* Above everything else on the homepage, subtopic chips included (GEO-3909). */}
+      <React.Suspense fallback={null}>
+        <SpaceFeaturedTopicsContainer spaceId={spaceId} spaceTopicId={spaceTopicId} />
+      </React.Suspense>
       <SpaceTopicExploreContent spaceId={spaceId} spaceTopicId={spaceTopicId} />
     </EntityPageSidebarLayout>
   );
