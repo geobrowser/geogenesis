@@ -4,7 +4,8 @@ import { SpaceChatPanel } from './space-chat-panel';
 
 /**
  * A call's chat, live and ended (GEO-3885): the thread of the call's message in #general. `roomId`
- * is #general when the call names it, which starts the read early.
+ * is #general when the call names it, which starts the read early. Does not
+ * check the `spaceChat` flag: whoever mounts it does.
  */
 export function CallChatPanel({
   callId,
