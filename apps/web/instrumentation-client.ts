@@ -56,6 +56,40 @@ function isBlockedAnalyticsTransport(value: SentryExceptionValue): boolean {
   );
 }
 
+/**
+ * Third-party scripts that something other than us injected into the page.
+ *
+ * Proxies and scraping browsers re-serve other sites' scripts under our own origin (seen
+ * 2026-11-28 to 12-01: `/files/sites/kbb-com/live/sdk.js`, `/base/pw.js`, `/zi-tag.js`, all
+ * 404 on www.geobrowser.io). Because the URL is same-origin, `allowUrls` lets their errors
+ * through. Every such event so far came from the same Asia/Shanghai-timezone bot traffic the
+ * analytics filters exclude.
+ *
+ * Everything we ship as script is under `/_next/` or `/_vercel/`, or a single root-level file
+ * from `public/` (the analytics and GTM bundles). A same-origin script in any other directory
+ * is therefore not ours. Root-level files are deliberately not matched, so a new `public/`
+ * script never has its errors silently dropped; `zi-tag.js` (ZoomInfo) is named explicitly.
+ */
+const INJECTED_ROOT_SCRIPTS = ['/zi-tag.js'];
+
+function isInjectedSameOriginScript(filename: string | undefined): boolean {
+  if (!filename || typeof window === 'undefined') return false;
+
+  let url: URL;
+  try {
+    url = new URL(filename);
+  } catch {
+    return false;
+  }
+  if (url.origin !== window.location.origin) return false;
+
+  const path = url.pathname;
+  if (!/\.m?js$/i.test(path)) return false;
+  if (INJECTED_ROOT_SCRIPTS.includes(path)) return true;
+  if (path.startsWith('/_next/') || path.startsWith('/_vercel/')) return false;
+  return path.indexOf('/', 1) !== -1;
+}
+
 if (isTelemetryEnabled) {
   Sentry.init({
     dsn: telemetryDsn,
@@ -91,10 +125,21 @@ if (isTelemetryEnabled) {
         if (isBlockedAnalyticsTransport(value)) {
           return null;
         }
+        if ((value.stacktrace?.frames ?? []).some(frame => isInjectedSameOriginScript(frame.filename))) {
+          return null;
+        }
       }
 
       return event;
     },
+
+    // Injected-script errors that carry no stack, so the frame check above cannot see them.
+    // We register no service worker and define no `onHtmlSuccess`; both come from other sites'
+    // scripts loaded into the page by the same bot traffic.
+    ignoreErrors: [
+      /Failed to register a ServiceWorker: The origin of the provided scriptURL/,
+      /onHtmlSuccess is not defined/,
+    ],
 
     // Keep only errors with stack frames from first-party origins.
     allowUrls: [
