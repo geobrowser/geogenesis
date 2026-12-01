@@ -25,6 +25,8 @@ export function deleteCallErrorMessage(error: unknown): string {
         return 'This call is already open. Join it and end it instead.';
       case 'call_ended':
         return 'This call has already ended, so it can’t be deleted.';
+      case 'call_schedule_unreadable':
+        return 'The call wasn’t deleted because its series’ schedule can’t be read. Fix the schedule, then delete the call.';
       case 'call_editor_required':
         return 'Only editors of this space can delete its calls.';
       case 'call_not_found':

@@ -76,6 +76,7 @@ describe('useDeleteSpaceCall', () => {
   it.each([
     [409, 'call_already_open', true],
     [409, 'call_ended', true],
+    [409, 'call_schedule_unreadable', true],
     [404, 'call_not_found', true],
     [403, 'call_editor_required', false],
     [405, null, false],
@@ -94,6 +95,7 @@ describe('deleteCallErrorMessage', () => {
   it.each([
     [409, 'call_already_open', /already open.*end it instead/],
     [409, 'call_ended', /already ended/],
+    [409, 'call_schedule_unreadable', /wasn’t deleted.*Fix the schedule, then delete/],
     [403, 'call_editor_required', /Only editors/],
     [404, 'call_not_found', /no longer exists/],
     [404, null, /isn’t available yet/],

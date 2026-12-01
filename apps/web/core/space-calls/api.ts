@@ -100,7 +100,7 @@ export async function startSpaceCall(
 
 /**
  * Editors only (GEO-3885), before the call opens; answers its cancelled view. `409 call_already_open`,
- * `409 call_ended`. A geo-chat without the route answers 404 or 405 with no code.
+ * `409 call_ended`, `409 call_schedule_unreadable`. A geo-chat without the route answers 404 or 405 with no code.
  */
 export async function deleteSpaceCall(
   callId: string,
