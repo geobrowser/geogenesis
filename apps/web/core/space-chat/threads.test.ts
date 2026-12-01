@@ -2,17 +2,21 @@ import { describe, expect, it } from 'vitest';
 
 import type { SpaceChatMessage, SpaceChatThread } from './api';
 import {
+  MAX_MISSED_PAGES,
   REMEMBERED_DELETES,
   type SpaceChatRoomEvent,
   type SpaceChatState,
   UNREAD_CHAT_STATE,
   callRootId,
+  chatReadThrough,
   listedMessages,
   parseSpaceChatRoomEvent,
   threadOf,
+  threadReadThrough,
   threadReplies,
   withChatMessage,
   withChatPage,
+  withMissedPages,
   withOlderChatPage,
   withPendingMessage,
   withRoomEvent,
@@ -618,10 +622,11 @@ describe('space chat threads', () => {
 
   it.each(Array.from({ length: 300 }, (_, seed) => seed + 1))(
     'ends equal to the server after events, pages and gaps in any order (seed %i)',
-    seed => {
+    async seed => {
       let value = seed;
       const random = (below: number) => (value = (value * 48271) % 2147483647) % below;
       const LIMIT = 4;
+      const FILL_LIMIT = 8;
       const server: SpaceChatMessage[] = [];
       const totals = new Map<number, SpaceChatThread>();
       let next = 1;
@@ -630,27 +635,33 @@ describe('space chat threads', () => {
       let online = true;
 
       const total = (root: number) => totals.get(root) ?? null;
-      const serve = (list: SpaceChatMessage[], before: string | null) => {
-        const rest = list.filter(item => before === null || item.id < before).sort((a, b) => (a.id < b.id ? 1 : -1));
-        const page = rest.slice(0, LIMIT).map(item => ({ ...item, thread: total(n(item)) }));
+      const serve = (list: SpaceChatMessage[], before: string | null, after = '', limit = LIMIT) => {
+        const rest = list
+          .filter(item => (before === null || item.id < before) && item.id > after)
+          .sort((a, b) => (a.id < b.id ? 1 : -1));
+        const page = rest.slice(0, limit).map(item => ({ ...item, thread: total(n(item)) }));
         return {
           messages: page,
-          next_before: rest.length > LIMIT ? { before_message_id: page.at(-1)!.id } : null,
+          next_before: rest.length >= limit ? { before_message_id: page.at(-1)!.id } : null,
         };
       };
-      const serveList = (before: string | null = null) => ({
+      const serveList = (before: string | null = null, after?: string, limit?: number) => ({
         ...serve(
           server.filter(item => !item.thread_root_id),
-          before
+          before,
+          after,
+          limit
         ),
         threads: true,
       });
-      const serveThread = (before: string | null = null) => ({
+      const serveThread = (before: string | null = null, after?: string, limit?: number) => ({
         room_id: 'room',
         root: { ...server.find(item => n(item) === 1)!, thread: total(1) },
         ...serve(
           server.filter(item => item.thread_root_id === id(1)),
-          before
+          before,
+          after,
+          limit
         ),
       });
       const emit = (event: SpaceChatRoomEvent) => {
@@ -684,15 +695,40 @@ describe('space chat threads', () => {
           if (random(3) > 0) queue.splice(at, 1);
         }
       };
-      // Reads answer late: events land between the server's answer and its arrival.
-      const reconcile = () => {
-        const list = serveList();
-        const opened = serveThread();
+      const between = () => {
         if (random(2)) create(random(2) ? 1 : null);
-        deliver(4);
+        deliver(3);
+      };
+      const burst = () => {
+        for (let left = 60 + random(40); left > 0; left -= 1) {
+          create(random(2) ? 1 : null);
+          if (random(2)) deliver(3);
+        }
+      };
+      // Reads answer late: events land between the server's answer and its arrival.
+      const missedFits = (through: string | undefined, inThread: boolean) =>
+        through !== undefined &&
+        server.filter(item => Boolean(item.thread_root_id) === inThread && item.id > through).length <
+          LIMIT + MAX_MISSED_PAGES * FILL_LIMIT;
+      const reconcile = async () => {
+        const listFits = missedFits(chatReadThrough(state), false);
+        const list = await withMissedPages(serveList(), chatReadThrough(state), async before => {
+          between();
+          return serveList(before, chatReadThrough(state), FILL_LIMIT);
+        });
+        between();
+        const drawn = listedMessages(state).map(n);
         state = withChatPage(state, list);
-        deliver(2);
+        if (listFits) expect(listedMessages(state).map(n)).toEqual(expect.arrayContaining(drawn));
+        const threadFits = missedFits(threadReadThrough(state, id(1)), true);
+        const opened = await withMissedPages(serveThread(), threadReadThrough(state, id(1)), async before => {
+          between();
+          return serveThread(before, threadReadThrough(state, id(1)), FILL_LIMIT);
+        });
+        between();
+        const drawnReplies = threadReplies(state, id(1)).map(n);
         state = withThreadPage(state, opened);
+        if (threadFits) expect(threadReplies(state, id(1)).map(n)).toEqual(expect.arrayContaining(drawnReplies));
       };
       const loadOlder = () => {
         if (!state.partial && state.nextBefore) state = withOlderChatPage(state, serveList(state.nextBefore));
@@ -702,6 +738,8 @@ describe('space chat threads', () => {
 
       create(null);
       for (let step = 0; step < 80; step += 1) {
+        if (step === 30) burst();
+        if (step === 30 || step === 45) await reconcile();
         const what = random(12);
         if (what < 5) create(random(2) ? 1 : null);
         else if (what === 5) create(1 + random(next - 1) === 1 ? 1 : null);
@@ -711,13 +749,13 @@ describe('space chat threads', () => {
         else if (what === 10) loadOlder();
         else {
           online = true;
-          reconcile();
+          await reconcile();
         }
       }
       online = true;
-      reconcile();
+      await reconcile();
       while (queue.length > 0) state = withRoomEvent(state, queue.pop()!, null);
-      reconcile();
+      await reconcile();
       while (queue.length > 0) state = withRoomEvent(state, queue.pop()!, null);
       for (let guard = 0; guard < 100 && (state.nextBefore || state.threads?.[id(1)]?.nextBefore); guard += 1) {
         loadOlder();

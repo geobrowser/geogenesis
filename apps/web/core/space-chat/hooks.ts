@@ -31,11 +31,14 @@ import {
   type SpaceChatState,
   UNREAD_CHAT_STATE,
   callRootId,
+  chatReadThrough,
   parseReactionCounts,
   spaceChatQueryKeys,
+  threadReadThrough,
   withCallReply,
   withChatMessage,
   withChatPage,
+  withMissedPages,
   withOlderChatPage,
   withOwnReactionResult,
   withPendingMessage,
@@ -51,6 +54,7 @@ const FIRST_PAGE_LIMIT = 50;
 const MISSING_ROUTE_RETRY_MS = 30_000;
 /** A poll asks only for messages after the newest held. */
 const POLL_PAGE_LIMIT = 20;
+const MISSED_PAGE_LIMIT = 100;
 /** Polls see new messages only; edits, deletes and reactions come with a full first-page read this often. */
 const POLL_FULL_READ_MS = 30_000;
 /** Signed out, or signed in while the gateway is down: the same cadence as lobby guest chat. */
@@ -198,14 +202,18 @@ export function useSpaceChatRoom(
     queryFn: async ({ signal }) => {
       seedRoom(queryClient, queryKey);
       const current = queryClient.getQueryData<SpaceChatState>(queryKey);
-      const readThrough = current?.partial ? undefined : current?.readThrough;
+      const readThrough = chatReadThrough(current);
       // Live events cover changes while the gateway is up, so its reconciles always read in full.
       const poll = !live && Boolean(readThrough) && isRecentRead(lastFullRead.current, queryKey);
-      const page = await getSpaceChatMessages(roomId!, {
+      const newest = await getSpaceChatMessages(roomId!, {
         auth,
         ...(poll ? { after: readThrough, limit: POLL_PAGE_LIMIT } : { limit: FIRST_PAGE_LIMIT }),
         signal,
       });
+      const through = chatReadThrough(queryClient.getQueryData<SpaceChatState>(queryKey));
+      const readBefore = (before: string) =>
+        getSpaceChatMessages(roomId!, { auth, before, after: through || undefined, limit: MISSED_PAGE_LIMIT, signal });
+      const page = await withMissedPages(newest, through, readBefore, signal);
       if (!poll) lastFullRead.current = { queryKey, at: Date.now() };
       // Read once the response is in, so an event that landed meanwhile is kept.
       return withChatPage(queryClient.getQueryData<SpaceChatState>(queryKey), page);
@@ -373,16 +381,27 @@ function useThreadQuery(
     queryKey,
     queryFn: async ({ signal }): Promise<{ rootId: string | null; roomId: string }> => {
       seedRoom(queryClient, roomKey);
-      const held = queryClient.getQueryData<{ rootId: string | null }>(queryKey);
+      const known = queryClient.getQueryData<{ rootId: string | null }>(queryKey);
       const before = queryClient.getQueryData<SpaceChatState>(roomKey);
-      const root = held?.rootId ?? (target!.kind === 'call' ? callRootId(before, target!.callId) : null);
-      const readThrough = root ? before?.threads?.[root]?.readThrough : undefined;
+      const root = known?.rootId ?? (target!.kind === 'call' ? callRootId(before, target!.callId) : null);
+      const readThrough = threadReadThrough(before, root);
       const poll = !live && Boolean(readThrough) && isRecentRead(lastFullRead.current, queryKey);
-      const page = await getSpaceChatThread(target!, {
+      const newest = await getSpaceChatThread(target!, {
         auth,
         ...(poll ? { after: readThrough, limit: POLL_PAGE_LIMIT } : { limit: FIRST_PAGE_LIMIT }),
         signal,
       });
+      const held = queryClient.getQueryData<SpaceChatState>(roomKey);
+      const through = threadReadThrough(held, newest.root?.id ?? null);
+      const readBefore = (cursor: string) =>
+        getSpaceChatThread(target!, {
+          auth,
+          before: cursor,
+          after: through || undefined,
+          limit: MISSED_PAGE_LIMIT,
+          signal,
+        });
+      const page = await withMissedPages(newest, through, readBefore, signal);
       if (!poll) lastFullRead.current = { queryKey, at: Date.now() };
       // A message's thread may be in another room (a link under the wrong channel): not this state's.
       if (dashlessId(page.room_id) === dashlessId(roomId!)) {

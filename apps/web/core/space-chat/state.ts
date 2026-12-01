@@ -306,6 +306,46 @@ function withReadPage(
   };
 }
 
+/** Further reads for what a newest page left out; past these the list starts over from what they read. */
+export const MAX_MISSED_PAGES = 5;
+
+/**
+ * A newest page with the messages between it and `readThrough`, read in pages before `next_before`.
+ * Undefined: nothing was read yet. A failed read, or one from a replica without threads, adds nothing.
+ */
+export async function withMissedPages<Page extends SpaceChatPage | SpaceChatThreadPage>(
+  page: Page,
+  readThrough: string | undefined,
+  readBefore: (cursor: string) => Promise<Page>,
+  signal?: AbortSignal
+): Promise<Page> {
+  const threads = 'threads' in page && page.threads;
+  let full = page;
+  for (let reads = 0; readThrough !== undefined && reads < MAX_MISSED_PAGES; reads += 1) {
+    const oldest = full.messages.at(-1);
+    if (!full.next_before || !oldest || dashlessId(oldest.id) <= readThrough) break;
+    try {
+      const older = await readBefore(full.next_before.before_message_id);
+      if (('threads' in older && older.threads) !== threads) break;
+      full = { ...full, messages: [...full.messages, ...older.messages], next_before: older.next_before };
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      break;
+    }
+  }
+  return full;
+}
+
+/** What a list or thread was read through: `''` when read empty, undefined when not read. */
+export function chatReadThrough(state: SpaceChatState | undefined): string | undefined {
+  return state && !state.partial ? (state.readThrough ?? '') : undefined;
+}
+
+export function threadReadThrough(state: SpaceChatState | undefined, rootId: string | null): string | undefined {
+  const thread = rootId ? state?.threads?.[dashlessId(rootId)] : undefined;
+  return thread && (thread.readThrough ?? '');
+}
+
 /** A `created` or page behind its delete lands within seconds, so the latest deletes are enough. */
 export const REMEMBERED_DELETES = 200;
 
