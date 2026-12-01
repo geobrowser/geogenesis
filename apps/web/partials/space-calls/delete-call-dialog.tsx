@@ -22,7 +22,7 @@ export const DELETE_CALL_COPY = {
   deleteSeries: 'Delete the series',
   callTitle: (name: string) => `Delete ${name}?`,
   callBody: (when: string) => `Only the call on ${when} is deleted. Nobody can join it, and no reminder is sent.`,
-  callKept: 'The rest of the series is kept. This can’t be undone.',
+  callKept: 'The rest of the series is kept.',
   oneOffDelete: 'Delete this call',
   oneOffDeleteBody: 'Delete this call: its schedule is removed too. Past calls and recordings stay.',
   oneOffCancel: 'Cancel it, keep the schedule',

@@ -60,7 +60,7 @@ describe('DeleteCallDialog', () => {
     mocks.call.mockResolvedValue({});
     const { onClose, onDeleted } = open('call');
     expect(mocks.call).not.toHaveBeenCalled();
-    expect(screen.getByText(COPY.callKept)).toBeInTheDocument();
+    expect(screen.getByText('The rest of the series is kept.')).toBeInTheDocument();
     await press(COPY.confirmCall);
     expect(mocks.call).toHaveBeenCalledWith('call1');
     expect(mocks.series).not.toHaveBeenCalled();
