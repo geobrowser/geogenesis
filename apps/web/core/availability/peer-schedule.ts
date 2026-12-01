@@ -257,8 +257,9 @@ export function fitLength(
  * endpoint sends slot-sized entries, where this is a no-op; the free-people list sends merged
  * windows (geo-chat#204), where it is what splits them back into bookable times.
  *
- * A trailing part-slot still counts — a debate runs six to eight minutes, so the last 30 minutes
- * of a block is as usable as the first. There is deliberately no "unbookable" state here.
+ * A trailing part-slot still counts — a debate runs about ten minutes since GEO-3911 (up to 25
+ * for a capped Open rounds debate), so the last 30 minutes of a block is as usable as the first.
+ * There is deliberately no "unbookable" state here.
  *
  * `after` skips to the first start later than it, on the window's own grid. Filtering afterwards
  * would not do: a window that began more than a day ago fills the ceiling with past starts first.

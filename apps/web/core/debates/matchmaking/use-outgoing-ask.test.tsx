@@ -36,7 +36,7 @@ const { askIsForClaim, askIsForPerson, claimPausedReason, ENDED_ASK_TTL_MS, useO
 const { HubAskProvider, useHubAskState } = await import('./hub-ask-context');
 const { ASK_WITHDRAWALS_CHANNEL, ASK_WITHDRAWN_TTL_MS, askWasWithdrawn, markAskWithdrawn, unmarkAskWithdrawn } =
   await import('./ask-withdrawals');
-const { formatCountdownClock } = await import('./use-request-countdown');
+const { formatRequestCountdownClock } = await import('./use-request-countdown');
 
 const inAMinute = () => new Date(Date.now() + 60_000).toISOString();
 
@@ -86,12 +86,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('formatCountdownClock', () => {
+describe('formatRequestCountdownClock', () => {
   it('reads m:ss, rounding up so an open ask never says 0:00', () => {
-    expect(formatCountdownClock(90_000)).toBe('1:30');
-    expect(formatCountdownClock(72_400)).toBe('1:13');
-    expect(formatCountdownClock(500)).toBe('0:01');
-    expect(formatCountdownClock(0)).toBe('0:00');
+    expect(formatRequestCountdownClock(90_000)).toBe('1:30');
+    expect(formatRequestCountdownClock(72_400)).toBe('1:13');
+    expect(formatRequestCountdownClock(500)).toBe('0:01');
+    expect(formatRequestCountdownClock(0)).toBe('0:00');
   });
 });
 
