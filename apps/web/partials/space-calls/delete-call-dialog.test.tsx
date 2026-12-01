@@ -23,6 +23,7 @@ vi.mock('~/core/space-calls/series/delete-call', () => ({
   useDeleteSpaceCall: () => ({ mutateAsync: mocks.call, reset: vi.fn(), ...mocks.callState }),
 }));
 vi.mock('~/core/space-calls/series/delete-series', () => ({
+  isSeriesOfAnotherSpace: (error: unknown) => error === 'elsewhere',
   useDeleteCallSeries: () => ({ mutateAsync: mocks.series, reset: vi.fn(), ...mocks.seriesState }),
 }));
 
@@ -107,10 +108,23 @@ describe('DeleteCallDialog', () => {
     mocks.series.mockResolvedValue('executed');
     mocks.call.mockResolvedValue({});
     open('call', { oneOff: true });
-    await press(COPY.oneOffEverywhere);
+    expect(screen.getByText(COPY.oneOffDeleteBody)).toBeInTheDocument();
+    expect(screen.getByText(COPY.oneOffCancelBody)).toBeInTheDocument();
+    await press(COPY.oneOffDelete);
     expect(mocks.series).toHaveBeenCalledWith({ seriesId: 'series1', name: 'Weekly' });
-    await press(COPY.oneOffHere);
+    await press(COPY.oneOffCancel);
     expect(mocks.call).toHaveBeenCalledWith('call1');
+  });
+
+  it('says a deleted series may still list its calls, with nothing to try again', () => {
+    mocks.seriesState = { isError: true, error: 'elsewhere' };
+    open('series');
+    expect(screen.getByText(COPY.elsewhere)).toBeInTheDocument();
+    expect(screen.getAllByRole('button').map(button => button.textContent)).toEqual([COPY.close]);
+    cleanup();
+    mocks.seriesState = { isError: true, error: 'other' };
+    open('series');
+    expect(screen.getByRole('alert')).toHaveTextContent(COPY.seriesFailed);
   });
 
   it('cannot be confirmed twice while deleting', () => {

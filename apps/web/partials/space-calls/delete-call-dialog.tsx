@@ -8,7 +8,7 @@ import { LobbyDialogFrame } from '~/core/debates/lobbies/open-lobby-dialog';
 import { HUB_ICON_BUTTON_CLASS_NAME } from '~/core/debates/matchmaking/hub-pill-button';
 import { useSetToast } from '~/core/hooks/use-toast';
 import { deleteCallErrorMessage, useDeleteSpaceCall } from '~/core/space-calls/series/delete-call';
-import { useDeleteCallSeries } from '~/core/space-calls/series/delete-series';
+import { isSeriesOfAnotherSpace, useDeleteCallSeries } from '~/core/space-calls/series/delete-series';
 import { callDateLabel, callTimeLabel } from '~/core/space-calls/series/format';
 
 import { DIALOG_ACTION_BUTTON_CLASS_NAME, DIALOG_SECONDARY_ACTION_BUTTON_CLASS_NAME } from '~/design-system/button';
@@ -23,10 +23,10 @@ export const DELETE_CALL_COPY = {
   callTitle: (name: string) => `Delete ${name}?`,
   callBody: (when: string) => `Only the call on ${when} is deleted. Nobody can join it, and no reminder is sent.`,
   callKept: 'The rest of the series is kept. This can’t be undone.',
-  oneOffBody:
-    'This call doesn’t repeat. Delete it everywhere, or only cancel it here and keep its page on the graph to reschedule.',
-  oneOffEverywhere: 'Delete everywhere',
-  oneOffHere: 'Only cancel this call',
+  oneOffDelete: 'Delete this call',
+  oneOffDeleteBody: 'Delete this call: its schedule is removed too. Past calls and recordings stay.',
+  oneOffCancel: 'Cancel it, keep the schedule',
+  oneOffCancelBody: 'Cancel it, keep the schedule: its page and schedule stay, and you can move it to another date.',
   seriesTitle: (name: string) => `Delete the ${name} series?`,
   seriesBody: 'Every upcoming call in this series is deleted. A call that is live now goes on.',
   seriesKept: 'Past calls and their recordings are kept.',
@@ -37,6 +37,9 @@ export const DELETE_CALL_COPY = {
   callDeleted: 'Call deleted.',
   seriesDeleted: 'Series deleted. Past calls and recordings are kept.',
   seriesFailed: 'Could not delete it. Try again.',
+  elsewhereTitle: 'Series deleted',
+  elsewhere:
+    'The series was deleted, but its calls couldn’t be updated here. They may take a few minutes to disappear.',
   pendingTitle: 'Deletion proposed',
   pending: 'Nothing has changed yet. The calls go on until the proposal passes.',
   unknownTitle: 'Deletion submitted',
@@ -166,6 +169,18 @@ export function DeleteCallDialog({
     );
   }
 
+  // The deletion has executed: there is nothing to try again.
+  if (deleteSeries.isError && isSeriesOfAnotherSpace(deleteSeries.error)) {
+    return (
+      <LobbyDialogFrame titleId={titleId} onClose={onClose}>
+        <DialogText titleId={titleId} title={DELETE_CALL_COPY.elsewhereTitle} lines={[DELETE_CALL_COPY.elsewhere]} />
+        <button type="button" onClick={onClose} className={DIALOG_ACTION_BUTTON_CLASS_NAME}>
+          {DELETE_CALL_COPY.close}
+        </button>
+      </LobbyDialogFrame>
+    );
+  }
+
   const error = deleteCall.isError
     ? deleteCallErrorMessage(deleteCall.error)
     : deleteSeries.isError
@@ -186,7 +201,7 @@ export function DeleteCallDialog({
           title={DELETE_CALL_COPY.callTitle(call.name)}
           lines={
             oneOffSeriesId
-              ? [DELETE_CALL_COPY.oneOffBody]
+              ? [DELETE_CALL_COPY.oneOffDeleteBody, DELETE_CALL_COPY.oneOffCancelBody]
               : [DELETE_CALL_COPY.callBody(when), DELETE_CALL_COPY.callKept]
           }
         />
@@ -206,7 +221,7 @@ export function DeleteCallDialog({
         ) : oneOffSeriesId ? (
           <>
             <ConfirmButton pending={deleteSeries.isPending} disabled={busy} onClick={() => runSeries(oneOffSeriesId)}>
-              {DELETE_CALL_COPY.oneOffEverywhere}
+              {DELETE_CALL_COPY.oneOffDelete}
             </ConfirmButton>
             <button
               type="button"
@@ -214,7 +229,7 @@ export function DeleteCallDialog({
               onClick={runCall}
               className={DIALOG_SECONDARY_ACTION_BUTTON_CLASS_NAME}
             >
-              {deleteCall.isPending ? DELETE_CALL_COPY.deleting : DELETE_CALL_COPY.oneOffHere}
+              {deleteCall.isPending ? DELETE_CALL_COPY.deleting : DELETE_CALL_COPY.oneOffCancel}
             </button>
           </>
         ) : (
