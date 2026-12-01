@@ -36,7 +36,11 @@ export type SpaceCallSummary = {
 };
 
 /** A series on the space's list (GEO-3420). */
-export type SpaceCallSeriesSummary = Omit<DebateCallSeries, 'description'> & { description: string | null };
+export type SpaceCallSeriesSummary = Omit<DebateCallSeries, 'description'> & {
+  description: string | null;
+  /** How many upcoming calls are listed, `null` for the default; absent from older geo-chat. */
+  publish_ahead?: number | null;
+};
 
 /** The viewer's reminders among the listed calls and series. */
 export type SpaceCallsViewer = { reminded_call_ids: string[]; reminded_series_ids: string[] };
@@ -88,6 +92,23 @@ export async function startSpaceCall(
   return geoChatRequest<DebateLobbyView>(`/spaces/${dashlessId(spaceId)}/calls`, {
     method: 'POST',
     body,
+    auth: true,
+    getPrivyIdentityToken,
+    accountKey,
+  });
+}
+
+/**
+ * Editors only (GEO-3885), before the call opens; answers its cancelled view. `409 call_already_open`,
+ * `409 call_ended`. A geo-chat without the route answers 404 or 405 with no code.
+ */
+export async function deleteSpaceCall(
+  callId: string,
+  getPrivyIdentityToken: GetPrivyIdentityToken,
+  accountKey: string | null
+) {
+  return geoChatRequest<DebateLobbyView>(`/calls/${dashlessId(callId)}`, {
+    method: 'DELETE',
     auth: true,
     getPrivyIdentityToken,
     accountKey,
@@ -153,11 +174,11 @@ export type CallSeriesRefreshResponse = {
 
 /**
  * Editors, after a series publish: geo-chat re-reads the space. `pending` means the graph is behind
- * what `series_id` and `schedule` say was written. GEO-3420.
+ * what the body says was written; `auto_publish_ahead: 0` is unset. GEO-3420.
  */
 export async function refreshCallSeries(
   spaceId: string,
-  body: { series_id?: string; schedule?: string; removed?: boolean },
+  body: { series_id?: string; schedule?: string; removed?: boolean; auto_publish_ahead?: number },
   getPrivyIdentityToken: GetPrivyIdentityToken,
   accountKey: string | null
 ) {

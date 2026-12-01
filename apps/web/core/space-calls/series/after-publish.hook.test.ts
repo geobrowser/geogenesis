@@ -19,13 +19,21 @@ afterEach(() => {
   mocks.refresh.mockReset();
 });
 
-const publish = { seriesId: 'series1', proposalId: 'p1', schedule: 'DTSTART:20261103T170000Z' };
+const publish = { seriesId: 'series1', proposalId: 'p1', schedule: 'DTSTART:20261103T170000Z', autoPublishAhead: 3 };
 
 describe('useAfterSeriesPublish', () => {
   it('opens the Calls tab with the note after a refresh', async () => {
     mocks.refresh.mockResolvedValue({ pending: false, series: [] });
     const { result } = renderHook(() => useAfterSeriesPublish('space1'));
-    expect(await result.current(publish)).toMatch(/^\/space\/space1\/calls\?scheduled=series1&outcome=executed/);
+    expect(await result.current(publish)).toMatch(
+      /^\/space\/space1\/calls\?scheduled=series1&outcome=executed.*&ahead=3$/
+    );
+    expect(mocks.refresh).toHaveBeenCalledWith(
+      'space1',
+      { series_id: 'series1', schedule: publish.schedule, auto_publish_ahead: 3 },
+      expect.anything(),
+      'user-a'
+    );
   });
 
   it('keeps the note when a refresh fails for another reason', async () => {
