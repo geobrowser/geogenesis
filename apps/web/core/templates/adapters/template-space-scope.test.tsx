@@ -1243,5 +1243,34 @@ describe('Topic template paging (GEO-3920)', () => {
       act(() => result.current.data!.timelineMore!.onRetry());
       expect(refetchEvents).toHaveBeenCalledTimes(1);
     });
+
+    it('draws another topic unpaged, without the last one’s pages, and gives them back on return', async () => {
+      // The side panel swaps topics under one mounted page, so paging state outlives a topic switch.
+      const OTHER_TOPIC = '9a1f2c3d4e5f40718293a4b5c6d7e8f9';
+      pagedSources();
+      state.corpus = twenty();
+      const { result, rerender } = renderHook(
+        ({ entityId }: { entityId: string }) => useLiveTopicTemplate({ entityId, spaceId: SPACE }),
+        { initialProps: { entityId: PAGE } }
+      );
+      await waitFor(() => expect(result.current.data?.timelineHighlights).toBeDefined());
+
+      act(() => sourcesMore(result).onShowMore());
+      state.coverageTail = { data: { pages: [tailPage([coverageRow('r3', 'Third')], false)] } };
+      act(() => result.current.data!.timelineMore!.onShowMore());
+      rerender({ entityId: PAGE });
+      expect(sources(result)).toContain('Third');
+      expect(state.eventsReadFirsts.at(-1)).toBe(16);
+
+      rerender({ entityId: OTHER_TOPIC });
+      expect(sources(result)).not.toContain('Third');
+      expect(state.coverageTailCalls.at(-1)).toMatchObject({ enabled: false });
+      expect(state.eventsReadFirsts.at(-1)).toBe(8);
+      expect(sourcesMore(result)).toMatchObject({ hasMore: true, isLoading: false, isError: false });
+
+      rerender({ entityId: PAGE });
+      expect(sources(result)).toEqual(['Newest', 'Second newest', 'Curated story', 'Third']);
+      expect(state.eventsReadFirsts.at(-1)).toBe(16);
+    });
   });
 });

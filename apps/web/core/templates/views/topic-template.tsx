@@ -91,8 +91,9 @@ export function TopicTemplate({
     (index: number) => firstFocusableIn(timelineListRef.current?.children[index]),
     []
   );
+  const timelineIds = timelineHighlights.map(turn => turn.id);
   const markTimelineFocusPending = useFocusFirstAppended({
-    count: timelineHighlights.length,
+    ids: timelineIds,
     controlRef: timelineMoreRef,
     focusRow: focusTimelineRow,
   });

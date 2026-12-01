@@ -112,38 +112,61 @@ export function firstFocusableIn(element: Element | null | undefined): HTMLEleme
   );
 }
 
+/** Where a list stood at a "Show more" press: its length and the id of its last row. */
+export type ShowMoreMark = { count: number; lastId: string | null };
+
+export function markShowMore(ids: readonly string[]): ShowMoreMark {
+  return { count: ids.length, lastId: ids.at(-1) ?? null };
+}
+
+/**
+ * What became of the list since `mark`: still `waiting` for the read, `appended` to (the rows from
+ * `mark.count` on are new), or `stale`. Stale means a row was put in above the press point (a "+" add)
+ * or the list is another topic's (the side panel swaps topics without a remount). Either way, the
+ * press is no longer what changed the list.
+ */
+export function showMoreOutcome(mark: ShowMoreMark, ids: readonly string[]): 'waiting' | 'appended' | 'stale' {
+  const lastId = mark.count > 0 ? (ids[mark.count - 1] ?? null) : null;
+  if (lastId !== mark.lastId) return 'stale';
+  return ids.length > mark.count ? 'appended' : 'waiting';
+}
+
 /**
  * Moves focus to the first appended row once a "Show more" read lands, when the control still had
  * focus (or was removed with it, because that was the last page). A reader who clicked elsewhere
- * keeps their focus.
+ * keeps their focus. A press whose list changed some other way first (see `showMoreOutcome`) is
+ * forgotten, so a failed read can't move focus later.
  *
  * Call `markPending()` from `onBeforeShowMore`; `focusRow(index)` returns the element to focus for
- * the row at `index` in the section's current order.
+ * the row at `index` in the section's current order, which `ids` lists.
  */
 export function useFocusFirstAppended({
-  count,
+  ids,
   controlRef,
   focusRow,
 }: {
-  count: number;
+  ids: readonly string[];
   controlRef: React.RefObject<HTMLElement | null>;
   focusRow: (index: number) => HTMLElement | null;
 }) {
-  const pendingFrom = React.useRef<number | null>(null);
+  const pending = React.useRef<ShowMoreMark | null>(null);
   const markPending = React.useCallback(() => {
-    pendingFrom.current = count;
-  }, [count]);
+    pending.current = markShowMore(ids);
+  }, [ids]);
 
   React.useLayoutEffect(() => {
-    const from = pendingFrom.current;
-    if (from === null || count <= from) return;
-    pendingFrom.current = null;
+    const mark = pending.current;
+    if (mark === null) return;
+    const outcome = showMoreOutcome(mark, ids);
+    if (outcome === 'waiting') return;
+    pending.current = null;
+    if (outcome === 'stale') return;
     const active = typeof document === 'undefined' ? null : document.activeElement;
     const controlHadFocus =
       active === null || active === document.body || (controlRef.current !== null && active === controlRef.current);
     if (!controlHadFocus) return;
-    focusRow(from)?.focus();
-  }, [controlRef, count, focusRow]);
+    focusRow(mark.count)?.focus();
+  }, [controlRef, ids, focusRow]);
 
   return markPending;
 }

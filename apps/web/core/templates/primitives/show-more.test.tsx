@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { EntityLinkRowModel, EntityListSectionModel, SectionMoreModel } from '../models';
 import { RelatedListSection, pairColumnsInOrder } from './related-list-section';
-import { ShowMoreButton } from './show-more';
+import { ShowMoreButton, markShowMore, showMoreOutcome } from './show-more';
 
 // Ranking ships off (GEO-3835), as in the other template primitive tests.
 vi.mock('~/core/state/feature-flags', async importOriginal => {
@@ -167,6 +167,39 @@ describe('a card rail with Show more', () => {
       </>
     );
     expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it('forgets a press when the list turns into another topic’s before the page lands', () => {
+    // The side panel swaps topics without remounting: topic B's longer first page is not A's next page.
+    const otherTopic = (count: number) =>
+      Array.from({ length: count }, (_, i) => card(i, { id: `b-${i}`, title: `Other ${i}`, href: `/space/s/b-${i}` }));
+    const { rerender } = render(<RelatedListSection section={section(cards(4), { more: more() })} />);
+    const tile = screen.getByRole('button', { name: 'Show more' });
+    tile.focus();
+    fireEvent.click(tile);
+
+    rerender(<RelatedListSection section={section(otherTopic(6), { more: more() })} />);
+    expect(document.activeElement).toBe(tile);
+    // Nor does a later page of B's, which the reader never asked for from this press.
+    rerender(<RelatedListSection section={section(otherTopic(8), { more: more() })} />);
+    expect(document.activeElement).toBe(tile);
+  });
+});
+
+describe('showMoreOutcome', () => {
+  const ids = (...list: string[]) => list;
+
+  it('waits while the list is as it was, and sees rows added after the press point', () => {
+    const mark = markShowMore(ids('a', 'b'));
+    expect(showMoreOutcome(mark, ids('a', 'b'))).toBe('waiting');
+    expect(showMoreOutcome(mark, ids('a', 'b', 'c'))).toBe('appended');
+  });
+
+  it('calls a list stale once a row went in above the press point, or it is another list', () => {
+    const mark = markShowMore(ids('a', 'b'));
+    expect(showMoreOutcome(mark, ids('new', 'a', 'b'))).toBe('stale');
+    expect(showMoreOutcome(mark, ids('x', 'y', 'z'))).toBe('stale');
+    expect(showMoreOutcome(mark, ids('a'))).toBe('stale');
   });
 });
 

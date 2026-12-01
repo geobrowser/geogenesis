@@ -33,7 +33,14 @@ import {
   TweetIcon,
 } from './icons';
 import { ListRankingHeaderControl, ListRankingWorkspace, type RankableListItem, useListRanking } from './list-ranking';
-import { ShowMoreButton, ShowMoreTile, firstFocusableIn, useFocusFirstAppended } from './show-more';
+import {
+  type ShowMoreMark,
+  ShowMoreTile,
+  firstFocusableIn,
+  markShowMore,
+  showMoreOutcome,
+  useFocusFirstAppended,
+} from './show-more';
 import { AddSourcePopover, SourceAddRows, useSourceAdds } from './source-add';
 import {
   TEMPLATE_CARD_SURFACE,
@@ -193,35 +200,34 @@ export function RelatedListSection({ section, className }: RelatedListSectionPro
   // before the focus hook, so the position is restored before focus scrolls a new card into view.
   const more = section.more;
   const showMoreRef = React.useRef<HTMLButtonElement | null>(null);
-  const railScrollBeforeMore = React.useRef<{ count: number; left: number } | null>(null);
-  const listRef = React.useRef<HTMLDivElement | null>(null);
+  const visibleIds = React.useMemo(() => visibleItems.map(item => item.id), [visibleItems]);
+  const railScrollBeforeMore = React.useRef<{ mark: ShowMoreMark; left: number } | null>(null);
   React.useLayoutEffect(() => {
     const saved = railScrollBeforeMore.current;
     const scroller = railRef.current;
-    if (!saved || !scroller || visibleItems.length <= saved.count) return;
+    if (!saved || !scroller) return;
+    const outcome = showMoreOutcome(saved.mark, visibleIds);
+    if (outcome === 'waiting') return;
     railScrollBeforeMore.current = null;
-    if (scroller.scrollLeft !== saved.left) scroller.scrollLeft = saved.left;
-  }, [visibleItems.length]);
+    // A list that changed some other way first (another topic, a "+" add) keeps its own position.
+    if (outcome === 'appended' && scroller.scrollLeft !== saved.left) scroller.scrollLeft = saved.left;
+  }, [visibleIds]);
+  // Only a card rail pages (Topic Sources is `layout: 'cards'`): the list layout's numbered pager
+  // would put appended rows on a page the reader isn't on.
   const focusRow = React.useCallback(
-    (index: number) => {
-      if (useCards) {
-        const cards = railRef.current?.querySelectorAll('[data-masonry-col] > article');
-        return firstFocusableIn(cards?.[index]);
-      }
-      return firstFocusableIn(listRef.current?.querySelectorAll('[data-related-row]')[index]);
-    },
-    [useCards]
+    (index: number) => firstFocusableIn(railRef.current?.querySelectorAll('[data-masonry-col] > article')[index]),
+    []
   );
   const markFocusPending = useFocusFirstAppended({
-    count: visibleItems.length,
+    ids: visibleIds,
     controlRef: showMoreRef,
     focusRow,
   });
   const beforeShowMore = React.useCallback(() => {
     const scroller = railRef.current;
-    railScrollBeforeMore.current = scroller ? { count: visibleItems.length, left: scroller.scrollLeft } : null;
+    railScrollBeforeMore.current = scroller ? { mark: markShowMore(visibleIds), left: scroller.scrollLeft } : null;
     markFocusPending();
-  }, [markFocusPending, visibleItems.length]);
+  }, [markFocusPending, visibleIds]);
 
   const scrollRailByColumn = React.useCallback((direction: -1 | 1) => {
     const scroller = railRef.current;
@@ -337,7 +343,7 @@ export function RelatedListSection({ section, className }: RelatedListSectionPro
           }
         />
       ) : (
-        <div ref={listRef} className={cx('divide-y divide-divider overflow-hidden', TEMPLATE_CARD_SURFACE)}>
+        <div className={cx('divide-y divide-divider overflow-hidden', TEMPLATE_CARD_SURFACE)}>
           {visibleItems.map(item => (
             <RelatedListRow key={item.id} item={item} showKindBadge={isMixedList && !item.avatarPair} />
           ))}
@@ -353,14 +359,6 @@ export function RelatedListSection({ section, className }: RelatedListSectionPro
             </div>
           )}
         </div>
-      )}
-      {!useCards && more && allItems.length > 0 && (
-        <ShowMoreButton
-          ref={showMoreRef}
-          more={more}
-          section={section.id === 'coverage' ? 'sources' : section.id}
-          onBeforeShowMore={beforeShowMore}
-        />
       )}
     </section>
   );
@@ -821,7 +819,7 @@ function RelatedListRow({ item, showKindBadge }: { item: EntityLinkRowModel; sho
   );
 
   return (
-    <div className={rowClasses} data-related-row>
+    <div className={rowClasses}>
       {!item.plain && item.href ? (
         <Link
           href={item.href}
