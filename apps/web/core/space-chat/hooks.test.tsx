@@ -791,6 +791,36 @@ describe('useSpaceChatRoom call chat (GEO-3885)', () => {
       await waitFor(() => expect(replies(result.current)).toEqual(range(221, 270)));
     });
 
+    it('a thread’s poll that lands after the thread started over leaves where it starts', async () => {
+      mocks.authenticated = false;
+      mocks.gateway = 'idle';
+      const publicKey = spaceChatQueryKeys.public(ROOM.id);
+      const { result } = renderHook(() => useSpaceChatRoom(ROOM, true, { thread: THREAD }), { wrapper });
+      await waitFor(() => expect(result.current.thread?.status).toBe('ready'));
+      let answer = () => {};
+      stored = range(2, 212);
+      mocks.getSpaceChatThread.mockImplementationOnce(
+        (_target: unknown, args: Args) =>
+          new Promise(resolve => {
+            const read = { ...page({ ...message(1) }), ...serve(reply, args) };
+            answer = () => resolve(read);
+          })
+      );
+      await act(() => vi.advanceTimersByTimeAsync(5_100));
+      expect(mocks.getSpaceChatThread.mock.calls.at(-1)![1].after).toBe(message(200).id);
+      act(() => {
+        queryClient.setQueryData<SpaceChatState>(publicKey, state =>
+          withThreadPage(state, {
+            ...page(message(1), [reply(212), reply(211), reply(210)]),
+            next_before: { before_message_id: message(210).id },
+          } as never)
+        );
+      });
+      await act(async () => answer());
+      const span = queryClient.getQueryData<SpaceChatState>(publicKey)!.threads![message(1).id]!;
+      expect(span.nextBefore).toBe(message(210).id);
+    });
+
     it('polls from what was read, restarting only when more came than fits', async () => {
       mocks.authenticated = false;
       mocks.gateway = 'idle';

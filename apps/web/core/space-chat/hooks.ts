@@ -398,6 +398,8 @@ function useThreadQuery(
       if (dashlessId(page.room_id) === dashlessId(roomId!)) {
         const clean = unbroken();
         queryClient.setQueryData<SpaceChatState>(roomKey, current => {
+          // A poll's page ends where the span was when it was sent.
+          if (poll && current?.threads?.[root!]?.nextBefore !== before?.threads?.[root!]?.nextBefore) return current;
           const callId = target!.kind === 'call' ? target!.callId : null;
           const read = withThreadPage(current, page, { callId, unbroken: clean });
           // The room went live while this was on its way: nothing else reads the thread again.

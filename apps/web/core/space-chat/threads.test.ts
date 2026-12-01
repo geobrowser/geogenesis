@@ -619,6 +619,49 @@ describe('space chat threads', () => {
     });
   });
 
+  describe('two reads of one thread in flight', () => {
+    const page = (from: number, to: number, before: number | null = from) =>
+      threadPage(
+        message(1),
+        range(from, to).map(at => reply(at, 1)),
+        before
+      );
+    const startedOver = () => withThreadPage(withStreamBreak(withThreadPage(undefined, page(12, 15))), page(36, 40));
+    const nextBefore = (state: SpaceChatState) => state.threads![id(1)]!.nextBefore;
+
+    it('an older one landing after the thread started over changes nothing shown', () => {
+      const state = withThreadPage(startedOver(), page(16, 21));
+      expect([replies(state, 1), nextBefore(state)]).toEqual([range(36, 40), id(36)]);
+      const older = withThreadPage(state, page(22, 35), { older: true });
+      expect(replies(older, 1)).toEqual(range(22, 40));
+    });
+
+    it('one that overlaps where it started over extends it', () => {
+      const state = withThreadPage(startedOver(), page(33, 37));
+      expect([replies(state, 1), nextBefore(state)]).toEqual([range(33, 40), id(33)]);
+    });
+
+    it('a late event below where it started over waits for its page', () => {
+      let state = withRoomEvent(startedOver(), created(reply(20, 1)), null);
+      expect(replies(state, 1)).toEqual(range(36, 40));
+      state = withThreadPage(state, page(16, 35), { older: true });
+      expect(replies(state, 1)).toEqual(range(16, 40));
+    });
+
+    it('no order of the two leaves a hole', () => {
+      const all = range(2, 40);
+      for (const a of all.filter(at => at <= 36)) {
+        for (const b of all.filter(at => at <= 36)) {
+          let state = withThreadPage(undefined, page(2, 6, null));
+          state = withThreadPage(withStreamBreak(state), page(a, a + 4));
+          state = withThreadPage(state, page(b, b + 4));
+          const shown = replies(state, 1);
+          expect(shown).toEqual(range(shown.at(-1)!, shown[0]!));
+        }
+      }
+    });
+  });
+
   describe('when the events break off', () => {
     const page = (from: number, to: number) =>
       roots(

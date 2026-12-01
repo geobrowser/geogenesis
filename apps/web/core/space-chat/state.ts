@@ -298,6 +298,8 @@ function withReadPage(
   unbroken: boolean
 ): { span: ReadSpan; floor: string | null } {
   const newest = messages[0] ? dashlessId(messages[0].id) : '';
+  // Another read started over past this page: what lies between is not held.
+  if (read?.nextBefore && newest && newest < dashlessId(read.nextBefore)) return { span: read, floor: null };
   const last = messages.at(-1);
   const oldest = last ? dashlessId(last.id) : null;
   const through = read ? (read.mark ?? (held ? dashlessId(held.id) : '')) : '';
@@ -394,12 +396,16 @@ export function listedMessages(state: SpaceChatState | undefined): HeldSpaceChat
   return state.messages.filter(message => !isReply(message) && (oldest === null || dashlessId(message.id) >= oldest));
 }
 
-/** A thread's held replies, newest first. */
+/** A thread's held replies, newest first, and none older than was read. */
 export function threadReplies(state: SpaceChatState | undefined, rootId: string | null): HeldSpaceChatMessage[] {
   if (!state || !rootId) return [];
   const root = dashlessId(rootId);
   const byId = indexById(state.messages);
-  return state.messages.filter(message => isReply(message) && threadIdOf(message, byId) === root);
+  const nextBefore = state.threads?.[root]?.nextBefore;
+  const oldest = nextBefore ? dashlessId(nextBefore) : '';
+  return state.messages.filter(
+    message => isReply(message) && dashlessId(message.id) >= oldest && threadIdOf(message, byId) === root
+  );
 }
 
 export function threadOf(state: SpaceChatState, message: SpaceChatMessage): SpaceChatThread | null {
