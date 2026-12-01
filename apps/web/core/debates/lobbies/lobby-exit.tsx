@@ -5,6 +5,7 @@ import * as React from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
 import { useSetToast } from '~/core/hooks/use-toast';
+import { useFeatureFlag } from '~/core/state/feature-flags';
 import { NavUtils } from '~/core/utils/utils';
 
 import { lastPageOutsideDebates, rememberLastPageOutsideDebates } from '../debate-return-navigation';
@@ -114,6 +115,8 @@ function exitNotice(reason: LobbyExitReason, name: string) {
 export function useExitLobbyWhenOut(input: LobbyExitInput & { name: string | null; exitHref: string }) {
   const router = useRouter();
   const setToast = useSetToast();
+  const { space } = useRoomCapabilities();
+  const spaceCalls = useFeatureFlag('spaceCalls');
   const { lobbyId, access, presence, guestStatus, fresh, name, exitHref } = input;
 
   const [seen, setSeen] = React.useState<LobbyExitSeen>({ inside: false, open: false });
@@ -123,7 +126,9 @@ export function useExitLobbyWhenOut(input: LobbyExitInput & { name: string | nul
 
   // Latched: once leaving, a later render cannot bring the lobby back before the route changes.
   const [reason, setReason] = React.useState<LobbyExitReason | null>(null);
-  const next = reason ?? lobbyExitReason({ access, presence, guestStatus }, { inside, open });
+  // A call cancelled while its page is open shows its cancelled card; only an unopened call can be.
+  const cancelled = spaceCalls && space !== null && access?.status === 'closed' && access.reason === 'cancelled';
+  const next = reason ?? (cancelled ? null : lobbyExitReason({ access, presence, guestStatus }, { inside, open }));
   if (next !== reason) setReason(next);
 
   const exitedRef = React.useRef(false);

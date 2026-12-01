@@ -1,5 +1,7 @@
 import { cleanup, render, renderHook, waitFor } from '@testing-library/react';
 
+import * as React from 'react';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { lastPageOutsideDebates, rememberLastPageOutsideDebates } from '../debate-return-navigation';
@@ -7,8 +9,11 @@ import type { LobbyPresenceState } from './hooks';
 import { LastPageOutsideDebatesTracker, useExitLobbyWhenOut, useLobbyExitHref } from './lobby-exit';
 import type { GuestSessionState } from './lobby-guest-session';
 import type { LobbyPageView } from './lobby-view';
+import { RoomCapabilitiesProvider } from './room-capabilities';
 
-const mocks = vi.hoisted(() => ({ replace: vi.fn(), toast: vi.fn(), lobbyLeft: vi.fn() }));
+const mocks = vi.hoisted(() => ({ replace: vi.fn(), toast: vi.fn(), lobbyLeft: vi.fn(), spaceCalls: true }));
+
+vi.mock('~/core/state/feature-flags', () => ({ useFeatureFlag: () => mocks.spaceCalls }));
 
 vi.mock('./lobby-analytics', () => ({ lobbyLeft: mocks.lobbyLeft }));
 
@@ -156,6 +161,65 @@ describe('useExitLobbyWhenOut', () => {
     rerender({ ...joined, presence: { status: 'idle' } });
     expect(result.current).toBe(true);
     expect(mocks.replace).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a space call closing while its page is open', () => {
+  const CALL = { purpose: 'call' as const, spaceId: 's1', exitHref: '/space/s1' };
+  const CANCELLED: LobbyPageView['access'] = { status: 'closed', reason: 'cancelled' };
+  const waiting: Props = {
+    access: { status: 'not_yet_open', opens_at: '2026-12-02T15:00:00Z' } as LobbyPageView['access'],
+    presence: { status: 'idle' },
+    guestStatus: 'idle',
+    fresh: true,
+  };
+  const inCall = (initial: Props) =>
+    renderHook(
+      (props: Props) => useExitLobbyWhenOut({ ...props, lobbyId: 'call-exit', name: 'Weekly', exitHref: '/space/s1' }),
+      {
+        initialProps: initial,
+        wrapper: ({ children }: { children: React.ReactNode }) => (
+          <RoomCapabilitiesProvider purpose={CALL}>{children}</RoomCapabilitiesProvider>
+        ),
+      }
+    );
+  afterEach(() => {
+    mocks.spaceCalls = true;
+  });
+
+  // A delete and a schedule edit both close the unopened room as cancelled.
+  it.each(['a delete', 'a schedule edit'])('keeps the page for its cancelled card after %s', () => {
+    const { result, rerender } = inCall(waiting);
+    rerender({ ...waiting, access: CANCELLED });
+    expect(result.current).toBe(false);
+    expect(mocks.replace).not.toHaveBeenCalled();
+    expect(mocks.toast).not.toHaveBeenCalled();
+  });
+
+  it('goes back as before with the flag off', () => {
+    mocks.spaceCalls = false;
+    const { rerender } = inCall(waiting);
+    rerender({ ...waiting, access: CANCELLED });
+    expect(mocks.replace).toHaveBeenCalledWith('/space/s1');
+  });
+
+  it('goes back when a call ends or closes with someone in it', () => {
+    const first = inCall(joined);
+    first.rerender({ ...joined, access: ENDED });
+    expect(mocks.replace).toHaveBeenCalledTimes(1);
+    first.unmount();
+    const second = inCall(joined);
+    second.rerender({ ...joined, access: { status: 'closed', reason: 'empty_idle' } as LobbyPageView['access'] });
+    expect(mocks.replace).toHaveBeenCalledTimes(2);
+  });
+
+  it('goes back from a lobby closed or cancelled before it opened', () => {
+    for (const reason of ['empty_idle', 'cancelled']) {
+      const { rerender, unmount } = renderExit(waiting);
+      rerender({ ...waiting, access: { status: 'closed', reason } as LobbyPageView['access'] });
+      unmount();
+    }
+    expect(mocks.replace).toHaveBeenCalledTimes(2);
   });
 });
 
