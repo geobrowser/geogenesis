@@ -5,7 +5,7 @@ import * as React from 'react';
 import Link from 'next/link';
 
 import { HubPillButton } from '~/core/debates/matchmaking/hub-pill-button';
-import { pastCallDurationLabel } from '~/core/space-calls/recording/past-call-card';
+import { pastCallLengthLabel } from '~/core/space-calls/recording/past-call-card';
 import { spaceCallPath } from '~/core/space-calls/routes';
 import { callDateLabel, callTimeLabel } from '~/core/space-calls/series/format';
 import { useSpacePastCalls } from '~/core/space-calls/series/past-calls';
@@ -47,7 +47,7 @@ export function PastCallsSection({ spaceId }: { spaceId: string }) {
       >
         {calls.map(call => {
           const when = [callDateLabel(call.starts_at), callTimeLabel(call.starts_at, null)].filter(Boolean).join(' · ');
-          const length = pastCallDurationLabel(call.duration_seconds);
+          const length = pastCallLengthLabel(call);
           // As on upcoming rows: the series, when it names the call differently.
           const series = call.series?.name && call.series.name !== call.name ? call.series.name : null;
           return (
