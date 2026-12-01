@@ -211,7 +211,8 @@ export function SpaceChatPanel({
     return root ? (draw([root], () => false, null)[0] ?? null) : null;
   }, [draw, state, threadRootId]);
   const recentAuthors = React.useMemo(() => recentPeople(drawn, people), [drawn, people]);
-  useArrivals(drawn, viewer, onArrival);
+  const drawnLoaded = callMode ? thread?.status === 'ready' : chat.status === 'ready';
+  useArrivals(drawn, drawnLoaded, JSON.stringify([room?.id, callMode ? callId : null]), viewer, onArrival);
 
   const threadRoomId = callId ? null : (thread?.roomId ?? null);
   const roomId = room?.id ?? null;
@@ -434,22 +435,28 @@ export function SpaceChatAlsoPostsTo({ spaceId, rootId = null }: { spaceId: stri
 }
 
 /**
- * Reports each change of newest stored message written by someone else. The first load, older
- * pages and the viewer's own sends are not arrivals.
+ * Reports a newer stored message written by someone else. What a chat (`chatKey`) holds when it has
+ * loaded, older pages and the viewer's own sends are not arrivals.
  */
-function useArrivals(shown: SpaceChatMessage[], viewer: ChatViewer | null, onArrival?: () => void) {
-  const newest = shown[0];
-  const newestId = newest ? normId(newest.id) : null;
-  const previous = React.useRef<string | null>(null);
+function useArrivals(
+  drawn: SpaceChatMessage[],
+  loaded: boolean,
+  chatKey: string,
+  viewer: ChatViewer | null,
+  onArrival?: () => void
+) {
+  const newest = drawn[0];
+  const newestId = newest ? normId(newest.id) : '';
+  const previous = React.useRef<{ chatKey: string; newestId: string } | null>(null);
   const callback = React.useRef(onArrival);
   callback.current = onArrival;
   React.useEffect(() => {
-    const before = previous.current;
-    previous.current = newestId;
-    if (before === null || newestId === null || before === newestId || !newest) return;
-    if (isViewerId(viewer, newest.author_id)) return;
+    if (!loaded) return;
+    const before = previous.current?.chatKey === chatKey ? previous.current.newestId : null;
+    previous.current = { chatKey, newestId };
+    if (before === null || newestId <= before || !newest || isViewerId(viewer, newest.author_id)) return;
     callback.current?.();
-  }, [newest, newestId, viewer]);
+  }, [chatKey, loaded, newest, newestId, viewer]);
 }
 
 /** Distinct authors of the loaded messages, newest first. */

@@ -677,4 +677,66 @@ describe('SpaceChatPanel threads and calls (GEO-3885)', () => {
       expect(showing()).toBe(false);
     });
   });
+
+  describe('arrivals in a call’s chat, which starts empty', () => {
+    const onArrival = vi.fn();
+    const call = (props: Record<string, unknown> = {}) => (
+      <SpaceChatPanel spaceId={SPACE} callId="c" onArrival={onArrival} {...props} />
+    );
+    const show = (status: string, messages: unknown[] = [], rootId: string | null = null) => {
+      mocks.thread = { ...ready, status, rootId };
+      mocks.messages = messages;
+    };
+    const mine = (id: string) => ({ ...reply(id), author_id: 'viewer' });
+    beforeEach(() => onArrival.mockReset());
+
+    it('reports the first message, from someone else, after an empty load', () => {
+      show('ready');
+      const { rerender } = render(call());
+      show('ready', [reply('a2'), wire('a1')], 'a1');
+      rerender(call());
+      expect(onArrival).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not report the viewer’s own first message', () => {
+      show('ready');
+      const { rerender } = render(call());
+      show('ready', [mine('a2'), wire('a1')], 'a1');
+      rerender(call());
+      expect(onArrival).not.toHaveBeenCalled();
+    });
+
+    it.each(['loading', 'error', 'gone'])('takes what is there when a %s chat loads as its first load', status => {
+      show(status);
+      const { rerender } = render(call());
+      show(status, [reply('a2'), wire('a1')], 'a1');
+      rerender(call());
+      show('ready', [reply('a2'), wire('a1')], 'a1');
+      rerender(call());
+      expect(onArrival).not.toHaveBeenCalled();
+      show('ready', [reply('a3'), reply('a2'), wire('a1')], 'a1');
+      rerender(call());
+      expect(onArrival).toHaveBeenCalledTimes(1);
+    });
+
+    it('starts over for another call, and when the server has no call chat', () => {
+      show('ready', [reply('a2'), wire('a1')], 'a1');
+      const { rerender } = render(call());
+      show('ready', [reply('a9'), wire('a1')], 'a1');
+      rerender(call({ callId: 'd' }));
+      expect(onArrival).not.toHaveBeenCalled();
+      mocks.threaded = undefined;
+      show('unsupported', [wire('b1'), reply('a9')]);
+      rerender(call({ callId: 'd' }));
+      expect(onArrival).not.toHaveBeenCalled();
+    });
+
+    it('does not report an older message left newest', () => {
+      show('ready', [reply('a3'), reply('a2'), wire('a1')], 'a1');
+      const { rerender } = render(call());
+      show('ready', [reply('a2'), wire('a1')], 'a1');
+      rerender(call());
+      expect(onArrival).not.toHaveBeenCalled();
+    });
+  });
 });
