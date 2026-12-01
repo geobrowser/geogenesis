@@ -207,10 +207,18 @@ describe('a space call closing while its page is open', () => {
     const first = inCall(joined);
     first.rerender({ ...joined, access: ENDED });
     expect(mocks.replace).toHaveBeenCalledTimes(1);
+    expect(mocks.toast.mock.calls[0][0].props.children).toBe('This call has ended');
     first.unmount();
     const second = inCall(joined);
     second.rerender({ ...joined, access: { status: 'closed', reason: 'empty_idle' } as LobbyPageView['access'] });
     expect(mocks.replace).toHaveBeenCalledTimes(2);
+  });
+
+  it('words an ended call as before with the flag off', () => {
+    mocks.spaceCalls = false;
+    const { rerender } = inCall(joined);
+    rerender({ ...joined, access: ENDED });
+    expect(mocks.toast.mock.calls[0][0].props.children).toBe('This lobby has ended');
   });
 
   it('goes back from a lobby closed or cancelled before it opened', () => {

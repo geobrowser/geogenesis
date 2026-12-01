@@ -12,7 +12,7 @@ import { lastPageOutsideDebates, rememberLastPageOutsideDebates } from '../debat
 import type { LobbyPresenceState } from './hooks';
 import { type LobbyExit, lobbyLeft } from './lobby-analytics';
 import type { GuestSessionState } from './lobby-guest-session';
-import { LOBBY_STATE_COPY } from './lobby-state-cards';
+import { CALL_STATE_COPY, LOBBY_STATE_COPY } from './lobby-state-cards';
 import type { LobbyPageView } from './lobby-view';
 import { useRoomCapabilities } from './room-capabilities';
 
@@ -93,14 +93,15 @@ function lobbyExitReason(
   return null;
 }
 
-function exitNotice(reason: LobbyExitReason, name: string) {
+function exitNotice(reason: LobbyExitReason, name: string, call: boolean) {
   switch (reason) {
     case 'left':
       return null;
     case 'ended':
     case 'closed':
+      return (call ? CALL_STATE_COPY : LOBBY_STATE_COPY)[reason];
     case 'removed':
-      return LOBBY_STATE_COPY[reason];
+      return LOBBY_STATE_COPY.removed;
     case 'banned':
       return LOBBY_STATE_COPY.bannedFrom(name);
   }
@@ -127,7 +128,8 @@ export function useExitLobbyWhenOut(input: LobbyExitInput & { name: string | nul
   // Latched: once leaving, a later render cannot bring the lobby back before the route changes.
   const [reason, setReason] = React.useState<LobbyExitReason | null>(null);
   // A call cancelled while its page is open shows its cancelled card; only an unopened call can be.
-  const cancelled = spaceCalls && space !== null && access?.status === 'closed' && access.reason === 'cancelled';
+  const call = spaceCalls && space !== null;
+  const cancelled = call && access?.status === 'closed' && access.reason === 'cancelled';
   const next = reason ?? (cancelled ? null : lobbyExitReason({ access, presence, guestStatus }, { inside, open }));
   if (next !== reason) setReason(next);
 
@@ -137,10 +139,10 @@ export function useExitLobbyWhenOut(input: LobbyExitInput & { name: string | nul
     exitedRef.current = true;
     // Before the route change unmounts the page, whose unmount would otherwise end the visit as left.
     lobbyLeft(lobbyId, ANALYTICS_EXIT[reason]);
-    const notice = exitNotice(reason, name ?? 'this lobby');
+    const notice = exitNotice(reason, name ?? (call ? 'this call' : 'this lobby'), call);
     if (notice) setToast(<span>{notice}</span>);
     router.replace(exitHref);
-  }, [exitHref, lobbyId, name, reason, router, setToast]);
+  }, [call, exitHref, lobbyId, name, reason, router, setToast]);
 
   return next !== null;
 }
