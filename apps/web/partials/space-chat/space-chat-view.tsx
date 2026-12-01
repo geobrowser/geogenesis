@@ -205,9 +205,9 @@ export function SpaceChatView({
         onDelete={onDelete && deletable ? onDelete : undefined}
         onReact={onReact}
         onReply={
-          onOpenThread
+          onOpenThread && canReply
             ? () => onOpenThread(message.id)
-            : posting && canReply && message.id !== root?.id
+            : !onOpenThread && posting && canReply && message.id !== root?.id
               ? () => setReplyTo(message)
               : undefined
         }

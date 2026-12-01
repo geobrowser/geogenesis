@@ -566,6 +566,14 @@ describe('SpaceChatPanel threads and calls (GEO-3885)', () => {
     expect(screen.queryByRole('button', { name: SPACE_CHAT_VIEW_COPY.closeThread })).not.toBeInTheDocument();
   });
 
+  it('lets a signed-out reader open a thread, without offering Reply', () => {
+    mocks.authenticated = false;
+    panel();
+    expect(screen.queryByRole('button', { name: 'Reply to message' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('2 replies'));
+    expect(onOpenThread).toHaveBeenCalledWith('a1');
+  });
+
   it('moves a link that names the wrong channel', () => {
     const onThreadRoom = vi.fn();
     mocks.thread = { ...ready, roomId: 'other' };
