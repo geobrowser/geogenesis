@@ -7,6 +7,8 @@ import * as React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ROOT_SPACE } from '~/core/constants';
+import { PRIVY_ACCESS_TOKEN_KEY } from '~/core/wallet/privy-session';
+import { REMEMBERED_IDENTITY_KEY } from '~/core/wallet/remembered-identity';
 
 import { NavbarActions } from './navbar-actions';
 
@@ -37,6 +39,8 @@ const mocks = vi.hoisted(() => ({
   isSmartAccountLoading: false,
   hasSmartAccount: true,
   authenticated: true,
+  privyReady: true,
+  isProfileLoading: false,
   walletStall: { stalled: false, reconnecting: false, reconnect: vi.fn() },
   stallArgs: null as { address: string | null | undefined } | null,
   dialogMounts: 0,
@@ -57,7 +61,7 @@ vi.mock('~/core/debates/calendar-hooks', () => ({
 
 vi.mock('~/core/wallet/auth-hooks', () => ({
   useLogout: () => ({ logout: mocks.logout }),
-  usePrivy: () => ({ ready: true, authenticated: mocks.authenticated, user: mocks.privyUser }),
+  usePrivy: () => ({ ready: mocks.privyReady, authenticated: mocks.authenticated, user: mocks.privyUser }),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -88,7 +92,7 @@ vi.mock('~/core/wallet/use-wallet-stall', () => ({
   },
 }));
 vi.mock('~/core/hooks/use-geo-profile', () => ({
-  useGeoProfile: () => ({ profile: mocks.profile, isLoading: false }),
+  useGeoProfile: () => ({ profile: mocks.profile, isLoading: mocks.isProfileLoading }),
 }));
 vi.mock('~/core/hooks/use-personal-space-id', () => ({
   usePersonalSpaceId: () => ({ personalSpaceId: mocks.personalSpaceId }),
@@ -215,6 +219,9 @@ describe('NavbarActions profile menu', () => {
     mocks.isSmartAccountLoading = false;
     mocks.hasSmartAccount = true;
     mocks.authenticated = true;
+    mocks.privyReady = true;
+    mocks.isProfileLoading = false;
+    localStorage.clear();
     mocks.walletStall = { stalled: false, reconnecting: false, reconnect: vi.fn() };
     mocks.dialogMounts = 0;
     mocks.shortcutCallback = null;
@@ -507,6 +514,92 @@ describe('NavbarActions profile menu', () => {
 
       expect(screen.getByRole('button', { name: 'Reconnect' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Open profile menu' })).toBeInTheDocument();
+    });
+  });
+
+  // Privy takes 4–5s to start for many readers. Until it does, whoever this browser last showed stands in.
+  describe('remembered from the last load', () => {
+    const remembered = { address, name: 'Max', avatarUrl: 'ipfs://remembered' };
+    const other = '0x00000000000000000000000000000000000000aa';
+
+    beforeEach(() => {
+      localStorage.setItem(PRIVY_ACCESS_TOKEN_KEY, JSON.stringify('access-token'));
+      localStorage.setItem(REMEMBERED_IDENTITY_KEY, JSON.stringify(remembered));
+      mocks.privyReady = false;
+      mocks.authenticated = false;
+      mocks.hasSmartAccount = false;
+      mocks.profile = null;
+      mocks.privyUser = null;
+    });
+
+    const rememberedAvatar = () => document.querySelector('img[src="ipfs://remembered"]');
+
+    it('shows them before Privy is ready, not the skeleton', () => {
+      render(<NavbarActions />);
+
+      expect(screen.getByRole('button', { name: 'Open profile menu' })).toBeInTheDocument();
+      expect(rememberedAvatar()).not.toBeNull();
+      expect(screen.queryByRole('button', { name: 'Connect' })).not.toBeInTheDocument();
+    });
+
+    it('shows nothing remembered once the browser holds no Privy session', () => {
+      localStorage.removeItem(PRIVY_ACCESS_TOKEN_KEY);
+      render(<NavbarActions />);
+
+      expect(screen.queryByRole('button', { name: 'Open profile menu' })).not.toBeInTheDocument();
+    });
+
+    it('keeps them through the profile load once Privy names the same person', () => {
+      const view = render(<NavbarActions />);
+      mocks.privyReady = true;
+      mocks.authenticated = true;
+      mocks.isProfileLoading = true;
+      mocks.privyUser = {
+        id: 'user-a',
+        linkedAccounts: [{ type: 'wallet', walletClientType: 'privy', chainType: 'ethereum', address }],
+      };
+      view.rerender(<NavbarActions />);
+
+      expect(rememberedAvatar()).not.toBeNull();
+    });
+
+    it('never shows them for someone else', () => {
+      const view = render(<NavbarActions />);
+      mocks.privyReady = true;
+      mocks.authenticated = true;
+      mocks.isProfileLoading = true;
+      mocks.privyUser = {
+        id: 'user-b',
+        linkedAccounts: [{ type: 'wallet', walletClientType: 'privy', chainType: 'ethereum', address: other }],
+      };
+      view.rerender(<NavbarActions />);
+
+      expect(rememberedAvatar()).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Open profile menu' })).not.toBeInTheDocument();
+    });
+
+    it('forgets them when Privy finds no session', () => {
+      const view = render(<NavbarActions />);
+      mocks.privyReady = true;
+      view.rerender(<NavbarActions />);
+
+      expect(screen.getByRole('button', { name: 'Connect' })).toBeInTheDocument();
+      expect(localStorage.getItem(REMEMBERED_IDENTITY_KEY)).toBeNull();
+    });
+
+    it('remembers who the navbar resolved, for the next load', () => {
+      localStorage.removeItem(REMEMBERED_IDENTITY_KEY);
+      mocks.privyReady = true;
+      mocks.authenticated = true;
+      mocks.hasSmartAccount = true;
+      mocks.profile = { name: 'Max', avatarUrl: 'ipfs://avatar' };
+      render(<NavbarActions />);
+
+      expect(JSON.parse(localStorage.getItem(REMEMBERED_IDENTITY_KEY) ?? 'null')).toEqual({
+        address,
+        name: 'Max',
+        avatarUrl: 'ipfs://avatar',
+      });
     });
   });
 
