@@ -123,6 +123,15 @@ describe('FacetFilterPills', () => {
     expect(within(row()).getByRole('button', { name: 'More filters (10)' })).toBeInTheDocument();
   });
 
+  it('fits with the 8px gap the row draws', () => {
+    // Three 100px pills and two 8px gaps are 316px, past a 315px line, so two to a line: All, two
+    // pills and "More". A 6px gap would fit three to a line and draw four pills.
+    layOut({ pill: 100, row: 315 });
+    renderPills({ options: topics(10) });
+
+    expect(within(row()).getAllByRole('button', { name: /^Topic/ })).toHaveLength(2);
+  });
+
   it('opens every option from "More", and picks from there', () => {
     // The menu's popover measures itself, and jsdom has no ResizeObserver to do it with.
     vi.stubGlobal('ResizeObserver', ResizeObserverStub);

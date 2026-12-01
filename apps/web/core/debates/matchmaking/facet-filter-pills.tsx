@@ -163,6 +163,7 @@ export function FacetFilterPills({
           trailing: widthOf(trailing),
           available,
           lines,
+          gap: PILL_GAP_PX,
           // Past the measuring limit the "More" is drawn whatever fits, so it needs its room too.
           moreBeyond: options.length > candidates.length,
         })
