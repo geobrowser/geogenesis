@@ -298,8 +298,6 @@ function withReadPage(
   unbroken: boolean
 ): { span: ReadSpan; floor: string | null } {
   const newest = messages[0] ? dashlessId(messages[0].id) : '';
-  // Another read started over past this page: what lies between is not held.
-  if (read?.nextBefore && newest && newest < dashlessId(read.nextBefore)) return { span: read, floor: null };
   const last = messages.at(-1);
   const oldest = last ? dashlessId(last.id) : null;
   const through = read ? (read.mark ?? (held ? dashlessId(held.id) : '')) : '';
@@ -479,7 +477,7 @@ export function withChatPage(
   // Replies that came before the list was known to thread are kept as any other event's are.
   const known = threaded ? keptInThreads(held, held.messages) : held.messages;
   const { span, floor } = withReadPage(
-    base.partial ? undefined : base,
+    base.partial ? undefined : { nextBefore: base.nextBefore, mark: base.mark },
     heldList({ ...held, messages: known })[0],
     page.messages,
     nextBefore,
@@ -553,10 +551,15 @@ export function withThreadPage(
   const held = opened ? threadReplies(state, rootId) : [];
   // An event for a reply newer than this first read came while it loaded, and was not kept.
   const missed = !opened && (state.threadTotals?.[rootId]?.version ?? 0) > (page.root.thread?.version ?? 0);
+  // Another read started over past this page: what lies between is not held.
+  const stale =
+    opened?.nextBefore && page.messages[0] && dashlessId(page.messages[0].id) < dashlessId(opened.nextBefore);
   const { span, floor } =
     older && opened
       ? { span: { ...opened, nextBefore }, floor: null }
-      : withReadPage(opened, held[0], page.messages, nextBefore, unbroken && !missed);
+      : opened && stale
+        ? { span: opened, floor: null }
+        : withReadPage(opened, held[0], page.messages, nextBefore, unbroken && !missed);
   const dropped = new Set(floor === null ? [] : held.filter(message => dashlessId(message.id) < floor));
   const kept = state.messages.filter(message => !dropped.has(message));
   const messages = upsertAll(kept, currentCopies(state, threadedCopies([page.root, ...page.messages])));

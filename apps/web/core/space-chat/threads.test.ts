@@ -619,6 +619,44 @@ describe('space chat threads', () => {
     });
   });
 
+  describe('a list read from replicas with and without threads', () => {
+    const threadedPage = (from: number, before: number | null) =>
+      roots(
+        range(from, 50).map(at => message(at)),
+        before
+      );
+    const flatPage = {
+      messages: range(51, 100).map(at => ({ ...reply(at, 1), thread_root_id: undefined })),
+      next_before: { before_message_id: id(51) },
+    };
+
+    describe.each([true, false])('with reads unbroken: %s', unbroken => {
+      const read = (state: SpaceChatState | undefined, ...pages: Parameters<typeof withChatPage>[1][]) =>
+        pages.reduce<SpaceChatState | undefined>((next, page) => withChatPage(next, page, unbroken), state)!;
+
+      it.each([
+        ['the whole list', 1, null],
+        ['a full page', 11, 11],
+      ])('flat, then threaded (%s), ends threaded', (_name, from, before) => {
+        const state = read(undefined, flatPage, threadedPage(from, before));
+        expect([state.threaded, listed(state), state.nextBefore]).toEqual([
+          true,
+          range(from, 50),
+          before === null ? null : id(before),
+        ]);
+      });
+
+      it.each([
+        ['the whole list', 1, null],
+        ['a full page', 11, 11],
+      ])('threaded, flat, then threaded (%s), shows the list again', (_name, from, before) => {
+        const page = threadedPage(from, before);
+        const state = read(undefined, page, flatPage, page);
+        expect([listed(state), state.nextBefore]).toEqual([range(from, 50), before === null ? null : id(before)]);
+      });
+    });
+  });
+
   describe('two reads of one thread in flight', () => {
     const page = (from: number, to: number, before: number | null = from) =>
       threadPage(
