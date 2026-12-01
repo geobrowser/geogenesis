@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -23,6 +23,14 @@ vi.mock('./geo-publisher-notice', () => ({
   GeoPublisherNotice: ({ viewerIsEditor }: { viewerIsEditor: boolean }) => (
     <div data-testid="geo-publisher-notice" data-editor={String(viewerIsEditor)} />
   ),
+}));
+vi.mock('./delete-call-dialog', () => ({
+  CallManageMenu: ({ call, onPick }: { call: { oneOff: boolean }; onPick: (target: object) => void }) => (
+    <button type="button" data-one-off={String(call.oneOff)} onClick={() => onPick({ call, what: 'call' })}>
+      Manage
+    </button>
+  ),
+  DeleteCallDialog: () => <div role="dialog" />,
 }));
 vi.mock('./call-remind', () => ({ CallRemind: () => <button type="button">Remind me</button> }));
 
@@ -129,5 +137,34 @@ describe('SpaceCallsTab', () => {
     mocks.calls = { space_id: 'space1', supported: false, viewer_can_start: null, calls: [] };
     render(<SpaceCallsTab spaceId="space1" />);
     expect(screen.getByText('This space does not have calls.')).toBeInTheDocument();
+  });
+
+  it('gives editors only a delete menu, on upcoming rows only, whose dialog outlives its row', () => {
+    const row = {
+      ...live,
+      call_id: 'next',
+      status: 'scheduled' as const,
+      as_of: null,
+      series: { series_id: 'one', name: 'Once' },
+    };
+    const list: SpaceCallsResponse = {
+      space_id: 'space1',
+      supported: true,
+      viewer_can_start: null,
+      calls: [live, row],
+      series: [{ series_id: 'one', name: 'Once', description: null, schedule: '', one_off: true }],
+    };
+    mocks.calls = list;
+    const { rerender } = render(<SpaceCallsTab spaceId="space1" />);
+    expect(screen.queryByRole('button', { name: 'Manage' })).not.toBeInTheDocument();
+
+    mocks.calls = { ...list, viewer_can_start: true };
+    rerender(<SpaceCallsTab spaceId="space1" key="editor" />);
+    const manage = screen.getByRole('button', { name: 'Manage' });
+    expect(manage).toHaveAttribute('data-one-off', 'true');
+    fireEvent.click(manage);
+    mocks.calls = { ...list, viewer_can_start: true, calls: [] };
+    rerender(<SpaceCallsTab spaceId="space1" key="editor" />);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 });

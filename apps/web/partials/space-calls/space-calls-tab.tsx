@@ -10,12 +10,14 @@ import { useSpaceCalls } from '~/core/space-calls/hooks';
 import { spaceCallScheduleNewPath } from '~/core/space-calls/routes';
 import { parseScheduledParams, seriesSynced } from '~/core/space-calls/series/after-publish';
 import { rowReminders, splitCallList } from '~/core/space-calls/series/call-list';
+import { isSeriesRemoved, useRemovedCallSeries } from '~/core/space-calls/series/removed-series';
 import { useFeatureFlag } from '~/core/state/feature-flags';
 
 import { Text } from '~/design-system/text';
 
 import { CallRemind } from './call-remind';
 import { CallRow, CallsSection } from './calls-list';
+import { CallManageMenu, DeleteCallDialog, type DeleteTarget } from './delete-call-dialog';
 import { GeoPublisherNotice } from './geo-publisher-notice';
 import { PastCallsSection } from './past-calls-section';
 import { ScheduledNotice } from './scheduled-notice';
@@ -52,7 +54,10 @@ function SpaceCallsTabInner({ spaceId }: { spaceId: string }) {
 
   const { live, upcoming } = splitCallList(data);
   // Until geo-chat lists the published schedule; a governance proposal's note stays until it passes.
-  const showScheduled = scheduled !== null && !seriesSynced(data, scheduled);
+  const removed = useRemovedCallSeries();
+  const [deleting, setDeleting] = React.useState<DeleteTarget | null>(null);
+  const showScheduled =
+    scheduled !== null && !isSeriesRemoved(removed, scheduled.seriesId, Date.now()) && !seriesSynced(data, scheduled);
 
   if (data?.supported === false) {
     return (
@@ -110,14 +115,30 @@ function SpaceCallsTabInner({ spaceId }: { spaceId: string }) {
                   spaceId={spaceId}
                   call={call}
                   action={
-                    <CallRemind
-                      spaceId={spaceId}
-                      callId={call.callId}
-                      seriesId={call.remindSeriesId}
-                      call={reminded.call}
-                      series={reminded.series}
-                      analyticsLabel="Calls tab remind"
-                    />
+                    <div className="flex shrink-0 items-center gap-1">
+                      <CallRemind
+                        spaceId={spaceId}
+                        callId={call.callId}
+                        seriesId={call.remindSeriesId}
+                        call={reminded.call}
+                        series={reminded.series}
+                        analyticsLabel="Calls tab remind"
+                      />
+                      {data.viewer_can_start ? (
+                        <CallManageMenu
+                          call={{
+                            spaceId,
+                            callId: call.callId,
+                            name: call.name,
+                            startsAt: call.startsAt,
+                            seriesId: call.seriesId,
+                            seriesName: call.seriesName,
+                            oneOff: call.seriesId !== null && call.remindSeriesId === null,
+                          }}
+                          onPick={setDeleting}
+                        />
+                      ) : null}
+                    </div>
                   }
                 />
               );
@@ -126,6 +147,7 @@ function SpaceCallsTabInner({ spaceId }: { spaceId: string }) {
           <PastCallsSection spaceId={spaceId} />
         </>
       ) : null}
+      {deleting ? <DeleteCallDialog target={deleting} onClose={() => setDeleting(null)} /> : null}
     </div>
   );
 }

@@ -1,0 +1,148 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, renderHook } from '@testing-library/react';
+
+import * as React from 'react';
+
+import { Effect } from 'effect';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { CALL_SCHEMA } from '~/core/community-calls/constants';
+import { GeoChatRequestError } from '~/core/debates/api';
+
+import { spaceCallKeys } from '../query-keys';
+
+type Publish = {
+  values: { property: { id: string }; isDeleted?: boolean }[];
+  proposalId: string;
+  onSuccess: () => void;
+};
+const mocks = vi.hoisted(() => ({
+  outcome: 'executed',
+  refresh: vi.fn(),
+  publish: vi.fn(),
+  publishes: true,
+  relations: vi.fn(),
+}));
+
+vi.mock('~/core/debates/hooks', async importOriginal => ({
+  ...(await importOriginal<typeof import('~/core/debates/hooks')>()),
+  useGeoChatAuth: () => ({ accountKey: 'acct', getPrivyIdentityToken: vi.fn() }),
+}));
+vi.mock('~/core/hooks/use-publish', () => ({
+  usePublish: () => ({
+    makeProposal: async (options: Publish) => {
+      mocks.publish(options);
+      if (mocks.publishes) options.onSuccess();
+    },
+  }),
+}));
+vi.mock('~/core/io/queries', () => ({ getRelationsByFromEntityId: () => mocks.relations() }));
+vi.mock('./schedule-outcome', () => ({ readScheduleOutcome: async () => mocks.outcome }));
+vi.mock('../api', () => ({ refreshCallSeries: (...args: unknown[]) => mocks.refresh(...args) }));
+
+const { useDeleteCallSeries } = await import('./delete-series');
+const { useRemovedCallSeries, useForgetRemovedCallSeries } = await import('./removed-series');
+
+const key = spaceCallKeys.viewerList('space1', 'acct');
+const rows = { calls: [{ call_id: 'call1' }] };
+
+function setup() {
+  const client = new QueryClient();
+  client.setQueryData(key, rows);
+  const wrapper = ({ children }: { children: React.ReactNode }) =>
+    React.createElement(QueryClientProvider, { client }, children);
+  const hook = renderHook(
+    () => ({
+      remove: useDeleteCallSeries('space1'),
+      removed: useRemovedCallSeries(),
+      forget: useForgetRemovedCallSeries(),
+    }),
+    { wrapper }
+  );
+  return { client, hook };
+}
+
+type Hook = ReturnType<typeof setup>['hook'];
+const run = (hook: Hook) =>
+  act(() => hook.result.current.remove.mutateAsync({ seriesId: 'series1', name: 'Weekly' }).catch(() => 'failed'));
+
+beforeEach(() => {
+  mocks.relations.mockReturnValue(Effect.succeed([]));
+  mocks.refresh.mockResolvedValue({ pending: true, series: [] });
+});
+afterEach(() => {
+  mocks.outcome = 'executed';
+  mocks.publishes = true;
+  mocks.refresh.mockReset();
+  mocks.publish.mockReset();
+  mocks.relations.mockReset();
+  const { hook } = setup();
+  act(() => hook.result.current.forget('series1'));
+});
+
+describe('useDeleteCallSeries', () => {
+  it('unsets the series and its count, then hides it and tells geo-chat once executed', async () => {
+    const { client, hook } = setup();
+    expect(await run(hook)).toBe('executed');
+    const { values, proposalId } = mocks.publish.mock.calls[0][0] as Publish;
+    expect(proposalId).toMatch(/^[0-9a-f]{32}$/);
+    expect(values.every(value => value.isDeleted)).toBe(true);
+    const unset = values.map(value => value.property.id);
+    expect(unset).toContain(CALL_SCHEMA.MEETING_TIME_PROPERTY);
+    expect(unset).toContain(CALL_SCHEMA.AUTO_PUBLISH_AHEAD_PROPERTY);
+    expect(mocks.refresh).toHaveBeenCalledWith(
+      'space1',
+      { series_id: 'series1', removed: true },
+      expect.anything(),
+      'acct'
+    );
+    expect(hook.result.current.removed).toHaveProperty('series1');
+    expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+  });
+
+  it.each(['pending', 'unknown'])('changes nothing when the deletion is only %s', async outcome => {
+    mocks.outcome = outcome;
+    const { client, hook } = setup();
+    expect(await run(hook)).toBe(outcome);
+    expect(mocks.refresh).not.toHaveBeenCalled();
+    expect(hook.result.current.removed).not.toHaveProperty('series1');
+    expect(client.getQueryData(key)).toBe(rows);
+    expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+  });
+
+  it('fails, and changes nothing, when the publish was refused or rejected', async () => {
+    mocks.publishes = false;
+    const { hook } = setup();
+    expect(await run(hook)).toBe('failed');
+    expect(mocks.refresh).not.toHaveBeenCalled();
+    expect(hook.result.current.removed).not.toHaveProperty('series1');
+  });
+
+  it('does not publish without the series’ blocks, which it deletes too', async () => {
+    mocks.relations.mockReturnValue(Effect.fail(new Error('graph down')));
+    const { hook } = setup();
+    expect(await run(hook)).toBe('failed');
+    expect(mocks.publish).not.toHaveBeenCalled();
+  });
+
+  it('brings the series back and fails when only another space has it', async () => {
+    mocks.refresh.mockRejectedValue(new GeoChatRequestError('no', 'call_series_not_found', 404));
+    const { hook } = setup();
+    expect(await run(hook)).toBe('failed');
+    expect(hook.result.current.removed).not.toHaveProperty('series1');
+  });
+
+  it('keeps it hidden on an older geo-chat’s 404, which has no code', async () => {
+    mocks.refresh.mockRejectedValue(new GeoChatRequestError('no', null, 404));
+    const { hook } = setup();
+    expect(await run(hook)).toBe('executed');
+    expect(hook.result.current.removed).toHaveProperty('series1');
+  });
+
+  it('stays hidden when the refresh fails, as the sweep applies it', async () => {
+    mocks.refresh.mockRejectedValue(new Error('503'));
+    const { hook } = setup();
+    expect(await run(hook)).toBe('executed');
+    expect(hook.result.current.removed).toHaveProperty('series1');
+  });
+});

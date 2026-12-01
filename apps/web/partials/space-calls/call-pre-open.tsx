@@ -2,6 +2,8 @@
 
 import * as React from 'react';
 
+import { useRouter } from 'next/navigation';
+
 import { useDebateGatewayScope } from '~/core/debates/debate-gateway';
 import { useGeoChatAuth } from '~/core/debates/hooks';
 import { notYetOpenLabel } from '~/core/debates/lobbies/lobby-format';
@@ -16,6 +18,7 @@ import { NavUtils } from '~/core/utils/utils';
 
 import { CallAgenda } from './call-agenda';
 import { CallRemind } from './call-remind';
+import { CallManageMenu, DeleteCallDialog, type DeleteTarget, type ManagedCall } from './delete-call-dialog';
 import { PreCallView } from './pre-call-view';
 
 export const SERIES_DEFAULT_AGENDA_NOTE = 'From the series description.';
@@ -32,6 +35,8 @@ export function CallPreOpen({ lobby }: { lobby: LobbyPageView }) {
   const saveAgenda = useSaveCallAgenda(lobby.lobby_id);
   const { isEditor } = useAccessControl(call?.space_id ?? '');
   const { authenticated } = useGeoChatAuth();
+  const router = useRouter();
+  const [deleting, setDeleting] = React.useState<DeleteTarget | null>(null);
   // Its space's schedule events move or cancel it; signed out, the guest view polls instead.
   useDebateGatewayScope({ scope: 'space', space_id: call?.space_id ?? '' }, authenticated && Boolean(call));
   if (!call) return null;
@@ -40,38 +45,57 @@ export function CallPreOpen({ lobby }: { lobby: LobbyPageView }) {
   const agenda = call.agenda ?? null;
   const fallback = agenda === null && series?.description ? series.description : null;
   const viewer = call.viewer ?? null;
+  const managed: ManagedCall = {
+    spaceId: call.space_id,
+    callId: lobby.lobby_id,
+    name: lobby.name,
+    startsAt: lobby.starts_at,
+    seriesId: series?.series_id ?? null,
+    seriesName: series?.name ?? null,
+    oneOff: series?.one_off ?? false,
+  };
 
   return (
-    <PreCallView
-      name={lobby.name}
-      seriesName={series?.name ?? null}
-      startsAt={lobby.starts_at}
-      endsAt={call.ends_at ?? null}
-      spaceName={call.space_name}
-      exitHref={spaceCalls ? spaceCallsTabPath(call.space_id) : NavUtils.toSpace(call.space_id)}
-      opensLabel={call.held ? CALLS_PAUSED_LABEL : notYetOpenLabel(lobby, now)}
-      editHref={spaceCalls && isEditor && series ? spaceCallSeriesEditPath(call.space_id, series.series_id) : null}
-      remind={
-        <CallRemind
-          spaceId={call.space_id}
-          callId={lobby.lobby_id}
-          seriesId={series && !series.one_off ? series.series_id : null}
-          call={viewer?.reminded ?? lobby.viewer.reminded}
-          series={viewer?.series_reminded ?? false}
-          analyticsLabel="Pre-call remind"
+    <>
+      <PreCallView
+        name={lobby.name}
+        seriesName={series?.name ?? null}
+        startsAt={lobby.starts_at}
+        endsAt={call.ends_at ?? null}
+        spaceName={call.space_name}
+        exitHref={spaceCalls ? spaceCallsTabPath(call.space_id) : NavUtils.toSpace(call.space_id)}
+        opensLabel={call.held ? CALLS_PAUSED_LABEL : notYetOpenLabel(lobby, now)}
+        editHref={spaceCalls && isEditor && series ? spaceCallSeriesEditPath(call.space_id, series.series_id) : null}
+        remind={
+          <CallRemind
+            spaceId={call.space_id}
+            callId={lobby.lobby_id}
+            seriesId={series && !series.one_off ? series.series_id : null}
+            call={viewer?.reminded ?? lobby.viewer.reminded}
+            series={viewer?.series_reminded ?? false}
+            analyticsLabel="Pre-call remind"
+          />
+        }
+        agenda={
+          <CallAgenda
+            markdown={agenda?.body ?? fallback ?? ''}
+            updatedAt={agenda?.updated_at ?? null}
+            note={fallback ? SERIES_DEFAULT_AGENDA_NOTE : null}
+            canEdit={viewer?.can_edit_agenda ?? false}
+            onSave={(body, base) => saveAgenda.mutateAsync({ body, base_updated_at: base })}
+            errorMessage={agendaErrorMessage}
+            conflictBase={agendaConflictBase}
+          />
+        }
+        manage={spaceCalls && isEditor ? <CallManageMenu call={managed} onPick={setDeleting} /> : null}
+      />
+      {deleting ? (
+        <DeleteCallDialog
+          target={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={() => router.push(spaceCallsTabPath(call.space_id))}
         />
-      }
-      agenda={
-        <CallAgenda
-          markdown={agenda?.body ?? fallback ?? ''}
-          updatedAt={agenda?.updated_at ?? null}
-          note={fallback ? SERIES_DEFAULT_AGENDA_NOTE : null}
-          canEdit={viewer?.can_edit_agenda ?? false}
-          onSave={(body, base) => saveAgenda.mutateAsync({ body, base_updated_at: base })}
-          errorMessage={agendaErrorMessage}
-          conflictBase={agendaConflictBase}
-        />
-      }
-    />
+      ) : null}
+    </>
   );
 }

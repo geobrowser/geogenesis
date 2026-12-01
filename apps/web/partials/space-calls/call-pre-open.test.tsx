@@ -22,6 +22,11 @@ vi.mock('~/core/debates/hooks', async importOriginal => ({
 vi.mock('~/core/state/feature-flags', () => ({ useFeatureFlag: () => mocks.flag }));
 vi.mock('~/core/hooks/use-access-control', () => ({ useAccessControl: () => ({ isEditor: mocks.editor }) }));
 vi.mock('~/core/space-calls/series/hooks', () => ({ useSaveCallAgenda: () => ({ mutateAsync: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock('./delete-call-dialog', () => ({
+  CallManageMenu: ({ call }: { call: unknown }) => <div data-testid="manage">{JSON.stringify(call)}</div>,
+  DeleteCallDialog: () => null,
+}));
 vi.mock('./call-remind', () => ({
   CallRemind: (props: unknown) => {
     mocks.remind.push(props);
@@ -139,5 +144,21 @@ describe('CallPreOpen', () => {
     mocks.flag = false;
     rerender(<CallPreOpen lobby={lobby({ series, agenda: null })} />);
     expect(edit()).not.toBeInTheDocument();
+  });
+
+  it('gives editors only, and only with the flag on, the delete menu', () => {
+    const { rerender } = render(<CallPreOpen lobby={lobby({ series, agenda: null })} />);
+    expect(screen.queryByTestId('manage')).not.toBeInTheDocument();
+    mocks.editor = true;
+    rerender(<CallPreOpen lobby={lobby({ series: { ...series, one_off: true }, agenda: null })} />);
+    expect(JSON.parse(screen.getByTestId('manage').textContent!)).toMatchObject({
+      spaceId: 'space1',
+      callId: 'call1',
+      seriesId: 'series1',
+      oneOff: true,
+    });
+    mocks.flag = false;
+    rerender(<CallPreOpen lobby={lobby({ series, agenda: null })} />);
+    expect(screen.queryByTestId('manage')).not.toBeInTheDocument();
   });
 });

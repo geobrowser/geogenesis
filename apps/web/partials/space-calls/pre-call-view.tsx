@@ -23,6 +23,7 @@ export function PreCallView({
   remind,
   agenda,
   editHref,
+  manage,
 }: {
   name: string;
   seriesName: string | null;
@@ -36,6 +37,8 @@ export function PreCallView({
   agenda: React.ReactNode;
   /** The series' schedule form, for editors. */
   editHref?: string | null;
+  /** An editor's delete menu. */
+  manage?: React.ReactNode;
 }) {
   const date = callDateLabel(startsAt);
   const time = callTimeLabel(startsAt, endsAt);
@@ -57,7 +60,10 @@ export function PreCallView({
           <Text as="p" variant="body" data-testid="pre-call-when">
             {date ? <time dateTime={startsAt}>{[date, time].filter(Boolean).join(' · ')}</time> : null}
           </Text>
-          {remind}
+          <div className="flex items-center gap-2">
+            {remind}
+            {manage}
+          </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Text as="p" variant="footnote" color="grey-04">
