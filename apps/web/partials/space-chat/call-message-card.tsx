@@ -33,10 +33,8 @@ export const CALL_CARD_COPY = {
 export const CALL_LIST_RECHECK_JITTER_MS = 5_000;
 
 /**
- * The message's status, and the call's row in the space's list once it is live there. The list may
- * have been read before the call opened, so it ends a call the message has live only from a read
- * started after that message: without a live row the list is read again, and the message is trusted
- * meanwhile.
+ * The call's status, and its row in the space's list while live. A list read before the message may
+ * predate the call, so only a read started after it can end a call the message has live.
  */
 function useCallNow(spaceId: string, call: SpaceChatCall): { row: SpaceCallSummary | null; status: SpaceCallStatus } {
   const messageLive = call.status === 'live';
