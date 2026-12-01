@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { SpaceChatMessage, SpaceChatThread } from './api';
 import {
   type SpaceChatState,
+  UNREAD_CHAT_STATE,
+  callRootId,
   listedMessages,
   parseSpaceChatRoomEvent,
   threadOf,
@@ -235,5 +237,69 @@ describe('space chat threads', () => {
     let state = withChatPage(undefined, roots([message(1, { call })]));
     state = withThreadPage(state, threadPage(null, []), { callId: 'ca11' });
     expect(state.unplacedReplies).toBe(1);
+  });
+
+  describe('a call’s first message, as two events in either order', () => {
+    const call = { call_id: 'ca11', name: 'Call', status: 'live' as const, starts_at: '', ended_at: null };
+    const total = { ...thread(1, 1), call_id: 'ca11' };
+    const root = { type: 'created' as const, message: message(1, { call, thread_root_id: undefined }), thread: total };
+    const first = { type: 'created' as const, message: reply(2, 1), thread: total };
+    const orders = [
+      ['root first', [root, first]],
+      ['reply first', [first, root]],
+    ] as const;
+
+    it.each(orders)('%s: one card counting one in the main list, never the reply', (_name, events) => {
+      let state = withChatPage(undefined, roots([]));
+      for (const event of events) {
+        state = withRoomEvent(state, event, null);
+        expect(listed(state)).not.toContain(2);
+      }
+      expect(listed(state)).toEqual([1]);
+      expect(threadOf(state, listedMessages(state)[0]!)?.reply_count).toBe(1);
+      expect(state.unplacedReplies).toBeUndefined();
+    });
+
+    it.each(orders)('%s: the reply in the call’s chat, read while empty', (_name, events) => {
+      let state = withThreadPage(undefined, threadPage(null, []), { callId: 'ca11' });
+      for (const event of events) state = withRoomEvent(state, event, null);
+      expect(replies(state, 1)).toEqual([2]);
+      expect(state.callRoots).toEqual({ ca11: id(1) });
+      expect(state.unplacedReplies).toBeUndefined();
+      state = withChatPage(state, roots([]));
+      expect(listed(state)).toEqual([1]);
+    });
+
+    it('shows the reply in the call’s chat before its root has come', () => {
+      let state = withThreadPage(undefined, threadPage(null, []), { callId: 'ca11' });
+      state = withRoomEvent(state, first, null);
+      expect(callRootId(state, 'CA-11')).toBe(id(1));
+      expect(replies(state, 1)).toEqual([2]);
+    });
+
+    it.each(orders)('%s: kept while the main list’s first page loads', (_name, events) => {
+      let state: SpaceChatState = UNREAD_CHAT_STATE;
+      for (const event of events) state = withRoomEvent(state, event, null);
+      state = withChatPage(state, roots([]));
+      expect(listed(state)).toEqual([1]);
+      expect(threadOf(state, listedMessages(state)[0]!)?.reply_count).toBe(1);
+    });
+  });
+
+  it('keeps a count that came while the first page loaded, over the older one it carries', () => {
+    let state = withRoomEvent(UNREAD_CHAT_STATE, { type: 'created', message: reply(3, 1), thread: thread(1, 2) }, null);
+    state = withChatPage(state, roots([message(1, { thread: thread(1, 1) })]));
+    expect(listed(state)).toEqual([1]);
+    expect(threadOf(state, state.messages[0]!)?.reply_count).toBe(2);
+    expect(replies(state, 1)).toEqual([]);
+  });
+
+  it('asks once for a re-read when a reply beat its thread’s first read', () => {
+    let state = withChatPage(undefined, roots([message(1)]));
+    state = withRoomEvent(state, { type: 'created', message: reply(3, 1), thread: thread(1, 2) }, null);
+    const stale = threadPage(message(1, { thread: thread(1, 1) }), [reply(2, 1)]);
+    state = withThreadPage(state, stale);
+    expect(state.unplacedReplies).toBe(1);
+    expect(withThreadPage(state, stale).unplacedReplies).toBe(1);
   });
 });

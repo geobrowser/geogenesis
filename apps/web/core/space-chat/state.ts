@@ -55,9 +55,12 @@ export type SpaceChatState = {
   callRoots?: Record<string, string>;
   /** Calls read while nobody had chatted: their thread opens, empty, with its first message. */
   openCalls?: Record<string, true>;
-  /** Grows with each reply an older replica sent whose thread is not held: open threads re-read. */
+  /** Grows with each reply an open thread may have missed: it is read again. */
   unplacedReplies?: number;
 };
+
+/** A room before its first page: held while that page loads, so events meanwhile are kept. */
+export const UNREAD_CHAT_STATE: SpaceChatState = { messages: [], nextBefore: null, pending: [], partial: true };
 
 export const spaceChatQueryKeys = {
   /** A thread's read: under its room's key, so what refetches the room refetches it. */
@@ -383,7 +386,7 @@ export function withCallReply(current: SpaceChatState, callId: string, message: 
  */
 export function withChatPage(current: SpaceChatState | undefined, page: SpaceChatPage): SpaceChatState {
   const nextBefore = page.next_before?.before_message_id ?? null;
-  const base: SpaceChatState = current ?? { messages: [], nextBefore: null, pending: [], partial: true };
+  const base: SpaceChatState = current ?? UNREAD_CHAT_STATE;
   const threaded = page.threads === true || base.threaded === true;
   const held: SpaceChatState = { ...base, threaded: threaded || undefined };
   const read = page.threads === true ? threadedCopies(page.messages) : page.messages;
@@ -398,7 +401,9 @@ export function withChatPage(current: SpaceChatState | undefined, page: SpaceCha
     dashlessId(oldestRead.id) > dashlessId(newestCached.id);
   // A full page newer than everything listed leaves a gap: the list starts over from this page, and
   // opened threads keep their messages.
-  const kept = !gap ? held.messages : threaded ? threadMessages(held) : [];
+  // Replies that came before the list was known to thread are kept as any other event's are.
+  const known = threaded ? keptInThreads(held, held.messages) : held.messages;
+  const kept = !gap ? known : threaded ? threadMessages(held) : [];
   const messages = upsertAll(kept, incoming);
   const oldestCached = listed.at(-1);
   const olderLoaded =
@@ -445,7 +450,7 @@ export function withThreadPage(
   page: SpaceChatThreadPage,
   { older = false, callId = null }: { older?: boolean; callId?: string | null } = {}
 ): SpaceChatState {
-  const base: SpaceChatState = current ?? { messages: [], nextBefore: null, pending: [], partial: true };
+  const base: SpaceChatState = current ?? UNREAD_CHAT_STATE;
   const state: SpaceChatState = { ...base, threaded: true };
   if (!page.root) {
     if (!callId) return state;
@@ -484,6 +489,11 @@ export function withThreadPage(
       messages,
       threads: { ...state.threads, [rootId]: { nextBefore: olderLoaded ? opened.nextBefore : nextBefore } },
       pending: settlePending(state.pending, messages),
+      // An event for a reply newer than this first read came while it loaded, and was not kept.
+      unplacedReplies:
+        !opened && (state.threadTotals?.[rootId]?.version ?? 0) > (page.root.thread?.version ?? 0)
+          ? (state.unplacedReplies ?? 0) + 1
+          : state.unplacedReplies,
     },
     [page.root]
   );
@@ -500,10 +510,7 @@ export function withChatMessage(current: SpaceChatState, message: SpaceChatMessa
   const pending = settlePending(current.pending, [message]);
   const threaded = current.threaded === true;
   if (threaded && !known && keptInThreads(current, [incoming]).length === 0) {
-    const unplaced =
-      !message.thread_root_id && threadIdOf(message, indexById(current.messages)) === null
-        ? (current.unplacedReplies ?? 0) + 1
-        : current.unplacedReplies;
+    const unplaced = !message.thread_root_id ? (current.unplacedReplies ?? 0) + 1 : current.unplacedReplies;
     return pending === current.pending && unplaced === current.unplacedReplies
       ? current
       : { ...current, pending, unplacedReplies: unplaced };

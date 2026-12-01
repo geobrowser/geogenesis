@@ -5,6 +5,8 @@ import * as React from 'react';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { SpaceChatState } from './state';
+
 const mocks = vi.hoisted(() => ({
   gateway: 'idle' as string,
   getSpaceChatMessages: vi.fn(),
@@ -48,7 +50,7 @@ vi.mock('./api', () => ({
 
 const { useSpaceChatRoom, useSpaceChatRooms } = await import('./hooks');
 const { GeoChatRequestError } = await import('~/core/debates/api');
-const { listedMessages, threadReplies } = await import('./state');
+const { listedMessages, spaceChatQueryKeys, threadOf, threadReplies, withRoomEvent } = await import('./state');
 
 const ROOM = { id: 'room1', space_id: 'space1', kind: 'member' as const };
 const message = (n: number) => ({
@@ -383,5 +385,75 @@ describe('useSpaceChatRoom call chat (GEO-3885)', () => {
     expect(mocks.postSpaceChatMessage.mock.calls[0]![1].reply_to_message_id).toBe(message(1).id);
     await waitFor(() => expect(bodies(result.current)).toEqual(['m2']));
     expect(listedMessages(result.current.state).map(item => item.body)).toEqual(['m1']);
+  });
+
+  const roomKey = spaceChatQueryKeys.account('account', ROOM.id);
+  const total = {
+    root_message_id: message(1).id,
+    call_id: 'ca11',
+    reply_count: 1,
+    last_reply_at: null,
+    recent_replier_ids: [],
+    version: 1,
+  };
+  const rootEvent = { type: 'created' as const, message: { ...message(1), call } as never, thread: total };
+  const replyEvent = { type: 'created' as const, message: reply(2), thread: total };
+  /** As the gateway applies one: to a cached room only. */
+  const deliver = (event: Parameters<typeof withRoomEvent>[1]) =>
+    queryClient.setQueryData<SpaceChatState>(roomKey, state => (state ? withRoomEvent(state, event, null) : state));
+  const orders = [
+    ['root first', [rootEvent, replyEvent]],
+    ['reply first', [replyEvent, rootEvent]],
+  ] as const;
+
+  it.each(orders)('shows a call’s first reply, %s, without reading again', async (_name, events) => {
+    mocks.getSpaceChatThread.mockResolvedValue(page(null));
+    const { result } = renderHook(useCall, { wrapper });
+    await waitFor(() => expect(result.current.thread?.status).toBe('ready'));
+    act(() => void deliver(events[0]));
+    if (events[0] === replyEvent) await waitFor(() => expect(bodies(result.current)).toEqual(['m2']));
+    act(() => void deliver(events[1]));
+    await waitFor(() => expect(bodies(result.current)).toEqual(['m2']));
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(mocks.getSpaceChatThread).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(orders)('reads once more for events, %s, that beat the call’s empty first read', async (_name, events) => {
+    let answer = (_: unknown) => {};
+    mocks.getSpaceChatThread.mockImplementationOnce(() => new Promise(resolve => (answer = resolve)));
+    mocks.getSpaceChatThread.mockResolvedValue(page({ ...message(1), call, thread: total }, [reply(2)]));
+    const { result } = renderHook(useCall, { wrapper });
+    await waitFor(() => expect(mocks.getSpaceChatThread).toHaveBeenCalledTimes(1));
+    for (const event of events) act(() => void deliver(event));
+    await act(async () => answer(page(null)));
+    await waitFor(() => expect(bodies(result.current)).toEqual(['m2']));
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(mocks.getSpaceChatThread).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(orders)('keeps events, %s, that come while the list’s first page loads', async (_name, events) => {
+    let answer = (_: unknown) => {};
+    mocks.getSpaceChatMessages.mockImplementationOnce(() => new Promise(resolve => (answer = resolve)));
+    const { result } = renderHook(() => useSpaceChatRoom(ROOM), { wrapper });
+    await waitFor(() => expect(mocks.getSpaceChatMessages).toHaveBeenCalledTimes(1));
+    for (const event of events) act(() => void deliver(event));
+    expect(result.current.status).toBe('loading');
+    await act(async () => answer({ messages: [], next_before: null, threads: true }));
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(listedMessages(result.current.state).map(item => item.body)).toEqual(['m1']);
+    expect(threadOf(result.current.state!, listedMessages(result.current.state)[0]!)?.reply_count).toBe(1);
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(mocks.getSpaceChatMessages).toHaveBeenCalledTimes(1);
+  });
+
+  it('recovers from a failed first page though events arrived meanwhile', async () => {
+    mocks.getSpaceChatMessages.mockRejectedValueOnce(new Error('down'));
+    mocks.getSpaceChatMessages.mockResolvedValue({ messages: [message(5)], next_before: null, threads: true });
+    const { result } = renderHook(() => useSpaceChatRoom(ROOM), { wrapper });
+    await waitFor(() => expect(result.current.status).toBe('error'));
+    act(() => void deliver(replyEvent));
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(listedMessages(result.current.state).map(item => item.body)).toEqual(['m5']);
   });
 });

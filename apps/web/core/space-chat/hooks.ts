@@ -1,6 +1,6 @@
 'use client';
 
-import { type QueryKey, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, type QueryKey, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import * as React from 'react';
 
@@ -29,6 +29,7 @@ import {
 import {
   type SpaceChatRoomsData,
   type SpaceChatState,
+  UNREAD_CHAT_STATE,
   callRootId,
   listedMessages,
   parseReactionCounts,
@@ -196,6 +197,7 @@ export function useSpaceChatRoom(
   const query = useQuery({
     queryKey,
     queryFn: async ({ signal }) => {
+      seedRoom(queryClient, queryKey);
       const newest = listedMessages(queryClient.getQueryData<SpaceChatState>(queryKey))[0]?.id;
       // Live events cover changes while the gateway is up, so its reconciles always read in full.
       const poll = !live && newest !== undefined && Date.now() - lastFullReadAt.current < POLL_FULL_READ_MS;
@@ -211,7 +213,8 @@ export function useSpaceChatRoom(
     enabled: enabled && ready && roomId !== null && readsList,
     // A thread's read leaves the list unread however fresh the state is.
     staleTime: current => (live && !current.state.data?.partial ? SIGNED_IN_STALE_MS : 0),
-    refetchInterval: live ? false : POLL_VISIBLE_MS,
+    // Still partial after a read, the read failed.
+    refetchInterval: current => (live && !current.state.data?.partial ? false : POLL_VISIBLE_MS),
     refetchIntervalInBackground: false,
     // Covers a tab hidden long enough for the socket to drop.
     refetchOnWindowFocus: true,
@@ -341,6 +344,10 @@ export function useSpaceChatRoom(
   };
 }
 
+function seedRoom(queryClient: QueryClient, roomKey: QueryKey) {
+  queryClient.setQueryData<SpaceChatState>(roomKey, current => current ?? UNREAD_CHAT_STATE);
+}
+
 /** One thread's read. Its messages go into the room's state, where the room's events keep them current. */
 function useThreadQuery(
   roomId: string | null,
@@ -357,6 +364,7 @@ function useThreadQuery(
   return useQuery({
     queryKey,
     queryFn: async ({ signal }): Promise<{ rootId: string | null; roomId: string }> => {
+      seedRoom(queryClient, roomKey);
       const held = queryClient.getQueryData<{ rootId: string | null }>(queryKey);
       const before = queryClient.getQueryData<SpaceChatState>(roomKey);
       const root = held?.rootId ?? (target!.kind === 'call' ? callRootId(before, target!.callId) : null);
@@ -408,17 +416,17 @@ function useThreadView(
   auth: SpaceChatAuth | null
 ): SpaceChatThreadView | null {
   const queryClient = useQueryClient();
-  const { data, refetch } = query;
+  const { data, isFetching, refetch } = query;
   const rootId = (target?.kind === 'call' ? callRootId(room, target.callId) : null) ?? data?.rootId ?? null;
 
-  // An older replica's reply that could not be placed.
+  // A read already on its way may predate the reply that was missed.
   const unplaced = room?.unplacedReplies ?? 0;
   const seenUnplaced = React.useRef(unplaced);
   React.useEffect(() => {
-    if (seenUnplaced.current === unplaced) return;
+    if (seenUnplaced.current === unplaced || isFetching) return;
     seenUnplaced.current = unplaced;
     if (target) void refetch();
-  }, [refetch, target, unplaced]);
+  }, [isFetching, refetch, target, unplaced]);
 
   const nextBefore = rootId ? (room?.threads?.[rootId]?.nextBefore ?? null) : null;
   const [loadingOlder, setLoadingOlder] = React.useState(false);

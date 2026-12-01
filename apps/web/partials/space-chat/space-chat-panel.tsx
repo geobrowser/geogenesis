@@ -300,7 +300,7 @@ export function SpaceChatPanel({
   }
 
   const threaded = state?.threaded === true && onOpenThread !== undefined && !callId;
-  const threadOpen = threaded || (target !== null && state === undefined);
+  const threadOpen = threaded || (target !== null && (state === undefined || state.partial === true));
   const pane = !callId && target !== null && thread && thread.status !== 'unsupported' && threadOpen ? thread : null;
   const threadComposer: ChatViewComposer = archived
     ? { kind: 'closed', reason: SPACE_CHAT_COPY.archived }
