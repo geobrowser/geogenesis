@@ -34,6 +34,7 @@ vi.mock('~/core/debates/debate-gateway', () => ({
     mocks.scope(...args);
     return mocks.gateway === 'ready';
   },
+  isSpaceChatRoomLive: () => mocks.gateway === 'ready',
 }));
 vi.mock('~/core/debates/use-geo-chat-account-status', () => ({
   useGeoChatAccountStatus: (accountKey: string | null) => (accountKey ? mocks.accountStatus : { kind: 'unknown' }),
@@ -58,7 +59,7 @@ const {
   withChatPage,
   withRoomEvent,
   withThreadPage,
-  MAX_MISSED_PAGES,
+  withStreamBreak,
 } = await import('./state');
 
 const ROOM = { id: 'room1', space_id: 'space1', kind: 'member' as const };
@@ -575,7 +576,7 @@ describe('useSpaceChatRoom call chat (GEO-3885)', () => {
     expect(result.current.state!.threads![message(1).id]!.nextBefore).toBe(message(80).id);
   });
 
-  describe('a read that does not reach what was read', () => {
+  describe('a newest page over a long live stretch', () => {
     type Args = { before?: string; after?: string; limit?: number };
     const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, at) => to - at);
     let stored: number[] = [];
@@ -595,6 +596,18 @@ describe('useSpaceChatRoom call chat (GEO-3885)', () => {
         for (const n of numbers) deliver({ type: 'created', message: make(n) as never });
       });
     const THREAD = { kind: 'message' as const, messageId: message(1).id };
+    const drop = () =>
+      act(() => {
+        queryClient.setQueryData<SpaceChatState>(roomKey, state => withStreamBreak(state!));
+      });
+    /** What many events leave, at once. */
+    const hold = (numbers: number[]) =>
+      act(() => {
+        queryClient.setQueryData<SpaceChatState>(roomKey, state => ({
+          ...state!,
+          messages: [...numbers.map(n => message(n) as never), ...state!.messages],
+        }));
+      });
     const numbers = (items: { id: string }[]) => items.map(item => Number(item.id.slice(-4)));
     const listed = (view: { state: SpaceChatState | undefined }) => numbers(listedMessages(view.state));
     const replies = (view: { state: SpaceChatState | undefined }) => numbers(threadReplies(view.state, message(1).id));
@@ -673,12 +686,14 @@ describe('useSpaceChatRoom call chat (GEO-3885)', () => {
 
     it('loads what was missed while away, with events out of order around it', async () => {
       const result = await openList(1);
+      drop();
       stored = range(2, 280);
       live(message, 279, 230, 280, 205);
       await focus();
       live(message, 206, 279, 204);
-      expect(listed(result.current)).toEqual(range(101, 280));
-      expect(result.current.state!.nextBefore).toBe(message(101).id);
+      expect(listed(result.current)).toEqual(range(231, 280));
+      await act(async () => result.current.loadOlder!());
+      await waitFor(() => expect(listed(result.current)).toEqual(range(181, 280)));
     });
 
     it('keeps everything in a room read while empty', async () => {
@@ -691,55 +706,106 @@ describe('useSpaceChatRoom call chat (GEO-3885)', () => {
       expect(result.current.state!.nextBefore).toBeNull();
     });
 
-    it('asks for no more on a first read, or when the page reaches', async () => {
-      const result = await openList(0);
-      expect(mocks.getSpaceChatMessages).toHaveBeenCalledTimes(1);
-      stored = range(2, 230);
-      live(message, ...range(201, 230).reverse());
-      await focus();
-      expect(mocks.getSpaceChatMessages).toHaveBeenCalledTimes(2);
-      expect(listed(result.current)).toEqual(range(151, 230));
+    it.each([60, 300, 2_000])('sends one request of 50 and drops nothing for %i live, then a break', async count => {
+      const result = await openList(2);
+      for (const missed of [0, 1]) {
+        const from = 201 + missed * count;
+        stored = range(2, from + count - 1);
+        if (count > 300) hold(range(from, from + count - 1));
+        else live(message, ...range(from, from + count - 1).reverse());
+        if (missed) drop();
+        mocks.getSpaceChatMessages.mockClear();
+        await focus();
+        expect(mocks.getSpaceChatMessages.mock.calls.map(call => call[1])).toEqual([
+          expect.objectContaining({ limit: 50 }),
+        ]);
+        expect(listed(result.current)).toEqual(range(51, from + count - 1));
+        expect(result.current.state!.mark).toBeUndefined();
+      }
     });
 
-    it('starts over from all it read when too much was missed, the rest still loadable', async () => {
-      const result = await openList(0);
-      const top = 250 + MAX_MISSED_PAGES * 100 + 1;
-      stored = range(2, top);
-      await focus();
-      expect(mocks.getSpaceChatMessages).toHaveBeenCalledTimes(2 + MAX_MISSED_PAGES);
-      expect(listed(result.current)).toEqual(range(202, top));
-      await act(async () => result.current.loadOlder!());
-      await waitFor(() => expect(listed(result.current)).toEqual(range(152, top)));
-    });
-
-    it('starts over from the page when a further read fails', async () => {
+    it('starts over when 60 were missed, and loads them as older pages', async () => {
       const result = await openList(1);
-      stored = range(2, 260);
-      failFills = true;
+      drop();
+      stored = range(2, 261);
+      live(message, 261);
       await focus();
-      expect(listed(result.current)).toEqual(range(211, 260));
-      expect(result.current.state!.nextBefore).toBe(message(211).id);
+      expect(listed(result.current)).toEqual(range(212, 261));
+      await act(async () => result.current.loadOlder!());
+      await waitFor(() => expect(listed(result.current)).toEqual(range(162, 261)));
     });
 
-    it('does not join a flat page from an older replica to a threaded read', async () => {
-      const result = await openList(0);
-      stored = range(2, 260);
-      mocks.getSpaceChatMessages.mockImplementation(async (_room: string, args: Args) => ({
-        ...(args.before ? serve(reply, args) : serve(message, args)),
-        ...(args.before ? {} : { threads: true }),
-      }));
-      await focus();
-      expect(listed(result.current)).toEqual(range(211, 260));
+    it('a read on its way at the break does not clear it, and a thread’s is asked again', async () => {
+      mocks.gateway = 'idle';
+      let answer = () => {};
+      mocks.getSpaceChatThread.mockImplementationOnce(
+        (_target: unknown, args: Args) =>
+          new Promise(resolve => {
+            const read = { ...page({ ...message(1) }), ...serve(reply, args) };
+            answer = () => resolve(read);
+          })
+      );
+      const { result } = renderHook(() => useSpaceChatRoom(ROOM, true, { thread: THREAD }), { wrapper });
+      await waitFor(() => expect(mocks.getSpaceChatThread).toHaveBeenCalledTimes(1));
+      mocks.gateway = 'ready';
+      stored = range(2, 290);
+      await act(async () => answer());
+      await waitFor(() => expect(mocks.getSpaceChatThread).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(replies(result.current)).toEqual(range(241, 290)));
+      expect(result.current.state!.threads![message(1).id]!.mark).toBeUndefined();
     });
 
-    it('fills a signed-out poll that has more than fits', async () => {
+    it('a break during a read keeps the mark, however live the room is', async () => {
+      const result = await openList(1);
+      let answer = () => {};
+      mocks.getSpaceChatMessages.mockImplementationOnce(
+        (_room: string, args: Args) =>
+          new Promise(resolve => {
+            const read = { ...serve(message, args), threads: true };
+            answer = () => resolve(read);
+          })
+      );
+      act(() => result.current.refetch());
+      await waitFor(() => expect(mocks.getSpaceChatMessages).toHaveBeenCalledTimes(3));
+      drop();
+      stored = range(2, 270);
+      live(message, 270);
+      await act(async () => answer());
+      expect(queryClient.getQueryData<SpaceChatState>(roomKey)!.mark).toBe(message(200).id);
+      await focus();
+      expect(listed(result.current)).toEqual(range(221, 270));
+    });
+
+    it('a thread nobody shows is marked too', async () => {
+      const { result, rerender } = renderHook(({ thread }) => useSpaceChatRoom(ROOM, true, { thread }), {
+        wrapper,
+        initialProps: { thread: THREAD as typeof THREAD | null },
+      });
+      await waitFor(() => expect(result.current.thread?.status).toBe('ready'));
+      rerender({ thread: null });
+      drop();
+      stored = range(2, 270);
+      live(reply, 270);
+      await act(() => vi.advanceTimersByTimeAsync(31_000));
+      rerender({ thread: THREAD });
+      await waitFor(() => expect(replies(result.current)).toEqual(range(221, 270)));
+    });
+
+    it('polls from what was read, restarting only when more came than fits', async () => {
       mocks.authenticated = false;
       mocks.gateway = 'idle';
       const result = await openList(1);
-      stored = range(2, 245);
-      await act(() => vi.advanceTimersByTimeAsync(5_100));
-      await waitFor(() => expect(listed(result.current)).toEqual(range(101, 245)));
-      expect(result.current.state!.nextBefore).toBe(message(101).id);
+      const poll = () => act(() => vi.advanceTimersByTimeAsync(5_100));
+      stored = range(2, 215);
+      await poll();
+      expect(listed(result.current)).toEqual(range(101, 215));
+      stored = range(2, 230);
+      await poll();
+      expect(listed(result.current)).toEqual(range(101, 230));
+      expect(mocks.getSpaceChatMessages.mock.calls.at(-1)![1].after).toBe(message(215).id);
+      stored = range(2, 260);
+      await poll();
+      expect(listed(result.current)).toEqual(range(241, 260));
     });
   });
 });

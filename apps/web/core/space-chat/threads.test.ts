@@ -2,24 +2,22 @@ import { describe, expect, it } from 'vitest';
 
 import type { SpaceChatMessage, SpaceChatThread } from './api';
 import {
-  MAX_MISSED_PAGES,
   REMEMBERED_DELETES,
   type SpaceChatRoomEvent,
   type SpaceChatState,
   UNREAD_CHAT_STATE,
   callRootId,
-  chatReadThrough,
   listedMessages,
   parseSpaceChatRoomEvent,
   threadOf,
-  threadReadThrough,
   threadReplies,
+  withCallReply,
   withChatMessage,
   withChatPage,
-  withMissedPages,
   withOlderChatPage,
   withPendingMessage,
   withRoomEvent,
+  withStreamBreak,
   withThreadPage,
 } from './state';
 
@@ -67,6 +65,9 @@ const threadPage = (root: SpaceChatMessage | null, list: SpaceChatMessage[], bef
 });
 const listed = (state: SpaceChatState) => listedMessages(state).map(n);
 const replies = (state: SpaceChatState, root: number) => threadReplies(state, id(root)).map(n);
+
+const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, at) => to - at);
+const created = (item: SpaceChatMessage): SpaceChatRoomEvent => ({ type: 'created', message: item });
 
 describe('space chat threads', () => {
   it('lists roots and keeps an opened thread beside them', () => {
@@ -459,12 +460,10 @@ describe('space chat threads', () => {
   });
 
   describe('messages missed while away', () => {
-    const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, at) => to - at);
-    const created = (item: SpaceChatMessage): SpaceChatRoomEvent => ({ type: 'created', message: item });
     // 1 to 5 read, 6 to 65 missed, 66 arrives live, then the reconcile's page of 50 lands.
     const list = () => {
       let state = withChatPage(undefined, roots(range(1, 5).map(at => message(at))));
-      state = withRoomEvent(state, created(message(66)), null);
+      state = withRoomEvent(withStreamBreak(state), created(message(66)), null);
       return withChatPage(
         state,
         roots(
@@ -482,7 +481,7 @@ describe('space chat threads', () => {
           range(2, 5).map(at => reply(at, 1))
         )
       );
-      state = withRoomEvent(state, created(reply(66, 1)), null);
+      state = withRoomEvent(withStreamBreak(state), created(reply(66, 1)), null);
       return withThreadPage(
         state,
         threadPage(
@@ -520,19 +519,19 @@ describe('space chat threads', () => {
     it('keeps a message newer than the page, and what is optimistic', () => {
       let state = withChatPage(undefined, roots([message(1)]));
       state = withPendingMessage(state, { client_nonce: 'p', body: 'x', reply_to_message_id: null, created_at: '' });
-      state = withRoomEvent(state, created(message(9)), null);
+      state = withRoomEvent(withStreamBreak(state), created(message(9)), null);
       state = withChatPage(state, roots([message(8), message(7)], 7));
       expect(listed(state)).toEqual([9, 8, 7]);
       expect(state.pending).toHaveLength(1);
       state = withThreadPage(state, threadPage(message(1), [reply(2, 1)]));
-      state = withRoomEvent(state, created(reply(19, 1)), null);
+      state = withRoomEvent(withStreamBreak(state), created(reply(19, 1)), null);
       state = withThreadPage(state, threadPage(message(1), [reply(18, 1), reply(17, 1)], 17));
       expect(replies(state, 1)).toEqual([19, 18, 17]);
     });
 
     it('in a room or call read while empty', () => {
       let state = withChatPage(undefined, roots([]));
-      state = withRoomEvent(state, created(message(66)), null);
+      state = withRoomEvent(withStreamBreak(state), created(message(66)), null);
       state = withChatPage(
         state,
         roots(
@@ -544,7 +543,7 @@ describe('space chat threads', () => {
       const call = { call_id: 'ca11', name: 'Call', status: 'live' as const, starts_at: '', ended_at: null };
       state = withThreadPage(undefined, threadPage(null, []), { callId: 'ca11' });
       state = withRoomEvent(
-        state,
+        withStreamBreak(state),
         { ...created(reply(66, 1)), thread: { ...thread(1, 9), call_id: 'ca11' } } as SpaceChatRoomEvent,
         null
       );
@@ -595,7 +594,7 @@ describe('space chat threads', () => {
 
     it('keeps a newer edit of the oldest message of a page that starts the list over', () => {
       let state = withChatPage(undefined, roots([message(1)]));
-      state = withRoomEvent(state, created(message(7)), null);
+      state = withRoomEvent(withStreamBreak(state), created(message(7)), null);
       state = withRoomEvent(
         state,
         { type: 'edited', messageId: id(7), body: 'edited', editedAt: '2026-12-01T13:00:00Z' },
@@ -620,13 +619,94 @@ describe('space chat threads', () => {
     });
   });
 
+  describe('when the events break off', () => {
+    const page = (from: number, to: number) =>
+      roots(
+        range(from, to).map(at => message(at)),
+        from
+      );
+    const start = () => withOlderChatPage(withChatPage(undefined, page(6, 10)), page(1, 5));
+    const live = (state: SpaceChatState, ...numbers: number[]) =>
+      numbers.reduce((next, at) => withRoomEvent(next, created(message(at)), null), state);
+
+    it('marks nothing anew at a second break, so what the first may have missed is still found', () => {
+      let state = live(withStreamBreak(start()), 20);
+      state = withChatPage(withStreamBreak(state), page(16, 20));
+      expect(listed(state)).toEqual(range(16, 20));
+    });
+
+    it('keeps the mark through a read that was on its way, moved to what it reached', () => {
+      let state = withChatPage(live(withStreamBreak(start()), 20), page(9, 13), false);
+      expect([listed(state), state.mark]).toEqual([[20, ...range(1, 13)], id(13)]);
+      state = withChatPage(state, page(16, 20));
+      expect(listed(state)).toEqual(range(16, 20));
+    });
+
+    it('clears it with a read that ran unbroken, and then compares with what is held', () => {
+      let state = withChatPage(withStreamBreak(start()), page(9, 13));
+      state = withChatPage(live(state, ...range(14, 40).reverse()), page(36, 40));
+      expect([listed(state), state.mark]).toEqual([range(1, 40), undefined]);
+    });
+
+    it('keeps an older copy of the page from moving the mark back', () => {
+      const state = withChatPage(withStreamBreak(start()), page(4, 8), false);
+      expect(state.mark).toBe(id(10));
+    });
+
+    it('takes a first page from before a break as read through its own newest', () => {
+      let state = withRoomEvent(withStreamBreak(UNREAD_CHAT_STATE), created(message(30)), null);
+      state = withChatPage(state, page(6, 10), false);
+      state = withChatPage(state, page(26, 30));
+      expect(listed(state)).toEqual(range(26, 30));
+    });
+
+    it('marks an opened thread by its own replies, and an empty one with nothing', () => {
+      let state = withThreadPage(start(), threadPage(message(1), [reply(12, 1)]));
+      state = withThreadPage(state, threadPage(message(2), []));
+      state = withStreamBreak(state);
+      expect([state.mark, state.threads![id(1)]!.mark, state.threads![id(2)]!.mark]).toEqual([id(10), id(12), '']);
+      state = withRoomEvent(state, created(reply(40, 2)), null);
+      state = withThreadPage(state, threadPage(message(2), [reply(40, 2), reply(39, 2)], 39));
+      expect(state.threads![id(2)]).toMatchObject({ nextBefore: id(39), mark: undefined });
+      expect([state.mark, state.threads![id(1)]!.mark]).toEqual([id(10), id(12)]);
+    });
+
+    it('opens a call’s thread marked when it was read empty before the break', () => {
+      const call = { call_id: 'ca11', name: 'Call', status: 'live' as const, starts_at: '', ended_at: null };
+      let state = withStreamBreak(withThreadPage(undefined, threadPage(null, []), { callId: 'ca11' }));
+      state = withRoomEvent(state, created(message(1, { call })), null);
+      expect(state.threads![id(1)]!.mark).toBe('');
+    });
+
+    it('marks a thread whose first reply came while its first read was on its way', () => {
+      const call = { call_id: 'ca11', name: 'Call', status: 'live' as const, starts_at: '', ended_at: null };
+      const total = thread(1, 3);
+      let state = withRoomEvent(start(), { ...created(reply(12, 1)), thread: total } as SpaceChatRoomEvent, null);
+      state = withThreadPage(state, threadPage(message(1, { thread: thread(1, 1) }), [reply(11, 1)]));
+      expect(state.threads![id(1)]!.mark).toBe(id(11));
+      state = withRoomEvent(start(), created(message(30, { call })), null);
+      state = withThreadPage(state, threadPage(null, []), { callId: 'ca11' });
+      expect(state.threads![id(30)]!.mark).toBe('');
+    });
+
+    it('takes a call’s thread known only by the viewer’s own post as unread', () => {
+      const state = withCallReply(start(), 'ca11', reply(40, 30));
+      const read = withThreadPage(state, threadPage(message(30), [reply(40, 30), reply(39, 30)], 39));
+      expect(read.threads![id(30)]!.nextBefore).toBe(id(39));
+    });
+
+    it('a late event from before the break fills in, and moves no mark', () => {
+      const state = live(withStreamBreak(live(start(), 12, 13)), 11);
+      expect([listed(state), state.mark]).toEqual([range(1, 13), id(13)]);
+    });
+  });
+
   it.each(Array.from({ length: 300 }, (_, seed) => seed + 1))(
     'ends equal to the server after events, pages and gaps in any order (seed %i)',
-    async seed => {
+    seed => {
       let value = seed;
       const random = (below: number) => (value = (value * 48271) % 2147483647) % below;
       const LIMIT = 4;
-      const FILL_LIMIT = 8;
       const server: SpaceChatMessage[] = [];
       const totals = new Map<number, SpaceChatThread>();
       let next = 1;
@@ -695,6 +775,7 @@ describe('space chat threads', () => {
           if (random(3) > 0) queue.splice(at, 1);
         }
       };
+      let clean = { list: false, thread: false };
       const between = () => {
         if (random(2)) create(random(2) ? 1 : null);
         deliver(3);
@@ -706,29 +787,43 @@ describe('space chat threads', () => {
         }
       };
       // Reads answer late: events land between the server's answer and its arrival.
-      const missedFits = (through: string | undefined, inThread: boolean) =>
-        through !== undefined &&
-        server.filter(item => Boolean(item.thread_root_id) === inThread && item.id > through).length <
-          LIMIT + MAX_MISSED_PAGES * FILL_LIMIT;
-      const reconcile = async () => {
-        const listFits = missedFits(chatReadThrough(state), false);
-        const list = await withMissedPages(serveList(), chatReadThrough(state), async before => {
-          between();
-          return serveList(before, chatReadThrough(state), FILL_LIMIT);
-        });
+      const pause = () => {
+        online = false;
+        clean = { list: false, thread: false };
+        state = withStreamBreak(state);
+      };
+      // Not when events are slower than a page: it is then newer than all that is held.
+      const reaches = (drawn: readonly number[], page: SpaceChatMessage[]) =>
+        page.length === 0 || (drawn.length > 0 && n(page.at(-1)!) <= drawn[0]!);
+      const startRead = () => {
+        const breaks = state.breaks ?? 0;
+        const live = online;
+        const list = serveList();
+        const opened = serveThread();
+        const unbroken = () => live && breaks === (state.breaks ?? 0);
+        return () => {
+          const drawn = [listedMessages(state).map(n), threadReplies(state, id(1)).map(n)] as const;
+          const wasClean = clean;
+          state = withChatPage(state, list, unbroken());
+          if (wasClean.list && reaches(drawn[0], list.messages))
+            expect(listedMessages(state).map(n)).toEqual(expect.arrayContaining([...drawn[0]]));
+          state = withThreadPage(state, opened, { unbroken: unbroken() });
+          if (wasClean.thread && reaches(drawn[1], opened.messages)) {
+            expect(threadReplies(state, id(1)).map(n)).toEqual(expect.arrayContaining([...drawn[1]]));
+          }
+          clean = { list: state.mark === undefined, thread: state.threads![id(1)]!.mark === undefined };
+        };
+      };
+      let onItsWay: (() => void) | null = null;
+      const land = () => {
+        onItsWay?.();
+        onItsWay = null;
+      };
+      const reconcile = () => {
+        land();
+        const arrive = startRead();
         between();
-        const drawn = listedMessages(state).map(n);
-        state = withChatPage(state, list);
-        if (listFits) expect(listedMessages(state).map(n)).toEqual(expect.arrayContaining(drawn));
-        const threadFits = missedFits(threadReadThrough(state, id(1)), true);
-        const opened = await withMissedPages(serveThread(), threadReadThrough(state, id(1)), async before => {
-          between();
-          return serveThread(before, threadReadThrough(state, id(1)), FILL_LIMIT);
-        });
-        between();
-        const drawnReplies = threadReplies(state, id(1)).map(n);
-        state = withThreadPage(state, opened);
-        if (threadFits) expect(threadReplies(state, id(1)).map(n)).toEqual(expect.arrayContaining(drawnReplies));
+        arrive();
       };
       const loadOlder = () => {
         if (!state.partial && state.nextBefore) state = withOlderChatPage(state, serveList(state.nextBefore));
@@ -739,23 +834,36 @@ describe('space chat threads', () => {
       create(null);
       for (let step = 0; step < 80; step += 1) {
         if (step === 30) burst();
-        if (step === 30 || step === 45) await reconcile();
+        if (step === 30 || step === 45) reconcile();
+        if (step === 40) {
+          pause();
+          burst();
+          online = true;
+          burst();
+        }
         const what = random(12);
         if (what < 5) create(random(2) ? 1 : null);
         else if (what === 5) create(1 + random(next - 1) === 1 ? 1 : null);
         else if (what === 6) remove();
         else if (what < 9) deliver(5);
-        else if (what === 9) online = false;
-        else if (what === 10) loadOlder();
+        else if (what === 9) {
+          if (random(2)) pause();
+          else online = true;
+        } else if (what === 10) loadOlder();
         else {
-          online = true;
-          await reconcile();
+          if (random(2)) online = true;
+          if (random(2)) reconcile();
+          else {
+            land();
+            onItsWay = startRead();
+          }
         }
       }
+      land();
       online = true;
-      await reconcile();
+      reconcile();
       while (queue.length > 0) state = withRoomEvent(state, queue.pop()!, null);
-      await reconcile();
+      reconcile();
       while (queue.length > 0) state = withRoomEvent(state, queue.pop()!, null);
       for (let guard = 0; guard < 100 && (state.nextBefore || state.threads?.[id(1)]?.nextBefore); guard += 1) {
         loadOlder();
