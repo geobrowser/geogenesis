@@ -1,10 +1,10 @@
 'use client';
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryKey, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import * as React from 'react';
 
-import { GeoChatRequestError } from '~/core/debates/api';
+import { GeoChatRequestError, dashlessId, isDebateProfileLookupMissing as isRouteMissing } from '~/core/debates/api';
 import { useDebateVisibility } from '~/core/debates/debate-attention';
 import { useSpaceChatRoomScope } from '~/core/debates/debate-gateway';
 import { useGeoChatAuth } from '~/core/debates/hooks';
@@ -16,30 +16,40 @@ import {
   type SpaceChatAuth,
   type SpaceChatMessage,
   type SpaceChatRoom,
+  type SpaceChatThreadTarget,
   deleteSpaceChatMessage,
   editSpaceChatMessage,
   getSpaceChatMessages,
+  getSpaceChatThread,
   listSpaceChatRooms,
+  postCallChatMessage,
   postSpaceChatMessage,
   setSpaceChatReaction,
 } from './api';
 import {
   type SpaceChatRoomsData,
   type SpaceChatState,
+  callRootId,
+  listedMessages,
   parseReactionCounts,
   spaceChatQueryKeys,
+  threadReplies,
+  withCallReply,
   withChatMessage,
   withChatPage,
   withOlderChatPage,
   withOwnReactionResult,
   withPendingMessage,
   withPendingReaction,
+  withThreadPage,
   withoutPendingMessage,
   withoutPendingReaction,
 } from './state';
 import type { ChatViewer } from './viewer';
 
 const FIRST_PAGE_LIMIT = 50;
+/** A call chat's read a geo-chat without threads can't answer is tried again this often. */
+const MISSING_ROUTE_RETRY_MS = 30_000;
 /** A poll asks only for messages after the newest held. */
 const POLL_PAGE_LIMIT = 20;
 /** Polls see new messages only; edits, deletes and reactions come with a full first-page read this often. */
@@ -106,6 +116,24 @@ export function useSpaceChatRooms(spaceId: string, enabled: boolean, { pollSigne
   return { ...query, memberRoom };
 }
 
+/** Where a message goes: the room's list, a thread, or a call's chat. */
+export type SpaceChatSendTarget =
+  { kind: 'room' } | { kind: 'thread'; rootId: string } | { kind: 'call'; callId: string };
+
+export type SpaceChatThreadView = {
+  /** Dashless; `null` until read, and for a call nobody has chatted in. */
+  rootId: string | null;
+  roomId: string | null;
+  /**
+   * `unsupported`: a geo-chat without threads. `gone`: no such message or call. Neither replaces a
+   * thread already shown.
+   */
+  status: 'loading' | 'error' | 'unsupported' | 'gone' | 'ready';
+  refetch: () => void;
+  loadOlder?: () => void;
+  loadingOlder: boolean;
+};
+
 export type SpaceChatRoomView = {
   state: SpaceChatState | undefined;
   status: 'loading' | 'error' | 'ready';
@@ -114,7 +142,9 @@ export type SpaceChatRoomView = {
   loadOlder?: () => void;
   loadingOlder: boolean;
   /** Rejects with geo-chat's error; a refused post is not stored, so the same draft can be resent. */
-  send: (body: string, replyTo: string | null) => Promise<void>;
+  send: (body: string, replyTo: string | null, target?: SpaceChatSendTarget) => Promise<void>;
+  /** The thread asked for; `null` without one. */
+  thread: SpaceChatThreadView | null;
   edit: (id: string, body: string) => Promise<void>;
   remove: (id: string) => Promise<void>;
   react: (id: string, value: string, added: boolean) => Promise<void>;
@@ -127,7 +157,16 @@ export type SpaceChatRoomView = {
 export function useSpaceChatRoom(
   room: Pick<SpaceChatRoom, 'id' | 'space_id' | 'kind'> | null,
   enabled = true,
-  { onSent }: { onSent?: () => void } = {}
+  {
+    onSent,
+    thread: threadTarget = null,
+    listWanted = true,
+  }: {
+    onSent?: () => void;
+    thread?: SpaceChatThreadTarget | null;
+    /** A call's chat shows its thread only, and reads the list just to stand in for a missing one. */
+    listWanted?: boolean;
+  } = {}
 ): SpaceChatRoomView {
   const { ready, auth } = useSpaceChatAuth();
   const queryClient = useQueryClient();
@@ -151,11 +190,13 @@ export function useSpaceChatRoom(
     auth !== null
   );
   const lastFullReadAt = React.useRef(0);
+  const threadQuery = useThreadQuery(roomId, queryKey, threadTarget, { enabled: enabled && ready, auth, live });
+  const readsList = listWanted || threadStatus(threadQuery) === 'unsupported';
 
   const query = useQuery({
     queryKey,
     queryFn: async ({ signal }) => {
-      const newest = queryClient.getQueryData<SpaceChatState>(queryKey)?.messages[0]?.id;
+      const newest = listedMessages(queryClient.getQueryData<SpaceChatState>(queryKey))[0]?.id;
       // Live events cover changes while the gateway is up, so its reconciles always read in full.
       const poll = !live && newest !== undefined && Date.now() - lastFullReadAt.current < POLL_FULL_READ_MS;
       const page = await getSpaceChatMessages(roomId!, {
@@ -167,8 +208,9 @@ export function useSpaceChatRoom(
       // Read once the response is in, so an event that landed meanwhile is kept.
       return withChatPage(queryClient.getQueryData<SpaceChatState>(queryKey), page);
     },
-    enabled: enabled && ready && roomId !== null,
-    staleTime: live ? SIGNED_IN_STALE_MS : 0,
+    enabled: enabled && ready && roomId !== null && readsList,
+    // A thread's read leaves the list unread however fresh the state is.
+    staleTime: current => (live && !current.state.data?.partial ? SIGNED_IN_STALE_MS : 0),
     refetchInterval: live ? false : POLL_VISIBLE_MS,
     refetchIntervalInBackground: false,
     // Covers a tab hidden long enough for the socket to drop.
@@ -192,22 +234,35 @@ export function useSpaceChatRoom(
   const onSentRef = React.useRef(onSent);
   onSentRef.current = onSent;
   const send = React.useCallback(
-    async (body: string, replyTo: string | null) => {
+    async (body: string, replyTo: string | null, target: SpaceChatSendTarget = { kind: 'room' }) => {
       if (!auth || !roomId) throw new GeoChatRequestError('Sign in to chat', 'authentication_required', 401);
-      const key = JSON.stringify([normId(roomId), replyTo ? normId(replyTo) : null, body]);
+      const key = JSON.stringify([normId(roomId), replyTo ? normId(replyTo) : null, target, body]);
       const clientNonce = failedSends.current.get(key) ?? newClientNonce();
       update(state =>
         withPendingMessage(state, {
           client_nonce: clientNonce,
           body,
           reply_to_message_id: replyTo,
+          thread_root_id: target.kind === 'thread' ? target.rootId : null,
+          call_id: target.kind === 'call' ? target.callId : null,
           created_at: new Date().toISOString(),
         })
       );
       try {
-        applyWrite(
-          await postSpaceChatMessage(roomId, { client_nonce: clientNonce, body, reply_to_message_id: replyTo }, auth)
-        );
+        if (target.kind === 'call') {
+          const sent = await postCallChatMessage(
+            target.callId,
+            { client_nonce: clientNonce, body, reply_to_message_id: replyTo },
+            auth
+          );
+          update(state => withCallReply(state, target.callId, sent));
+        } else {
+          // A thread's own composer answers its root unless a reply was picked.
+          const reply_to_message_id = replyTo ?? (target.kind === 'thread' ? target.rootId : null);
+          applyWrite(
+            await postSpaceChatMessage(roomId, { client_nonce: clientNonce, body, reply_to_message_id }, auth)
+          );
+        }
         failedSends.current.delete(key);
         onSentRef.current?.();
       } catch (error) {
@@ -259,6 +314,7 @@ export function useSpaceChatRoom(
   );
 
   const state = query.data;
+  const thread = useThreadView(threadQuery, threadTarget, state, queryKey, auth);
   const nextBefore = state?.nextBefore ?? null;
   const [loadingOlder, setLoadingOlder] = React.useState(false);
   const loadOlder = React.useCallback(() => {
@@ -273,7 +329,8 @@ export function useSpaceChatRoom(
   const { refetch } = query;
   return {
     state,
-    status: state ? 'ready' : query.isError ? 'error' : 'loading',
+    thread,
+    status: state && !state.partial ? 'ready' : query.isError ? 'error' : 'loading',
     refetch: React.useCallback(() => void refetch(), [refetch]),
     loadOlder: nextBefore ? loadOlder : undefined,
     loadingOlder,
@@ -281,6 +338,111 @@ export function useSpaceChatRoom(
     edit,
     remove,
     react,
+  };
+}
+
+/** One thread's read. Its messages go into the room's state, where the room's events keep them current. */
+function useThreadQuery(
+  roomId: string | null,
+  roomKey: QueryKey,
+  target: SpaceChatThreadTarget | null,
+  { enabled, auth, live }: { enabled: boolean; auth: SpaceChatAuth | null; live: boolean }
+) {
+  const queryClient = useQueryClient();
+  const queryKey = React.useMemo(
+    () => (target && roomId ? spaceChatQueryKeys.thread(roomKey, target) : ['space-chat-thread-none']),
+    [roomId, roomKey, target]
+  );
+  const lastFullReadAt = React.useRef(0);
+  return useQuery({
+    queryKey,
+    queryFn: async ({ signal }): Promise<{ rootId: string | null; roomId: string }> => {
+      const held = queryClient.getQueryData<{ rootId: string | null }>(queryKey);
+      const before = queryClient.getQueryData<SpaceChatState>(roomKey);
+      const root = held?.rootId ?? (target!.kind === 'call' ? callRootId(before, target!.callId) : null);
+      const newest = threadReplies(before, root)[0]?.id;
+      const poll = !live && newest !== undefined && Date.now() - lastFullReadAt.current < POLL_FULL_READ_MS;
+      const page = await getSpaceChatThread(target!, {
+        auth,
+        ...(poll ? { after: newest, limit: POLL_PAGE_LIMIT } : { limit: FIRST_PAGE_LIMIT }),
+        signal,
+      });
+      if (!poll) lastFullReadAt.current = Date.now();
+      // A message's thread may be in another room (a link under the wrong channel): not this state's.
+      if (dashlessId(page.room_id) === dashlessId(roomId!)) {
+        queryClient.setQueryData<SpaceChatState>(roomKey, current =>
+          withThreadPage(current, page, { callId: target!.kind === 'call' ? target!.callId : null })
+        );
+      }
+      return { rootId: page.root ? dashlessId(page.root.id) : null, roomId: page.room_id };
+    },
+    enabled: enabled && target !== null && roomId !== null,
+    staleTime: live ? SIGNED_IN_STALE_MS : 0,
+    refetchInterval: current =>
+      current.state.data === undefined && isRouteMissing(current.state.error)
+        ? MISSING_ROUTE_RETRY_MS
+        : live
+          ? false
+          : POLL_VISIBLE_MS,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+    retry: false,
+  });
+}
+
+type ThreadQuery = ReturnType<typeof useThreadQuery>;
+
+/** Only the first read decides: a later 404 is a failed refresh of a thread already shown. */
+function threadStatus({ data, error }: ThreadQuery): SpaceChatThreadView['status'] {
+  if (data !== undefined) return 'ready';
+  if (!error) return 'loading';
+  if (isRouteMissing(error)) return 'unsupported';
+  return error instanceof GeoChatRequestError && error.status === 404 ? 'gone' : 'error';
+}
+
+function useThreadView(
+  query: ThreadQuery,
+  target: SpaceChatThreadTarget | null,
+  room: SpaceChatState | undefined,
+  roomKey: QueryKey,
+  auth: SpaceChatAuth | null
+): SpaceChatThreadView | null {
+  const queryClient = useQueryClient();
+  const { data, refetch } = query;
+  const rootId = (target?.kind === 'call' ? callRootId(room, target.callId) : null) ?? data?.rootId ?? null;
+
+  // An older replica's reply that could not be placed.
+  const unplaced = room?.unplacedReplies ?? 0;
+  const seenUnplaced = React.useRef(unplaced);
+  React.useEffect(() => {
+    if (seenUnplaced.current === unplaced) return;
+    seenUnplaced.current = unplaced;
+    if (target) void refetch();
+  }, [refetch, target, unplaced]);
+
+  const nextBefore = rootId ? (room?.threads?.[rootId]?.nextBefore ?? null) : null;
+  const [loadingOlder, setLoadingOlder] = React.useState(false);
+  const loadOlder = React.useCallback(() => {
+    if (!target || !nextBefore || loadingOlder) return;
+    setLoadingOlder(true);
+    getSpaceChatThread(target, { before: nextBefore, auth, limit: FIRST_PAGE_LIMIT })
+      .then(page =>
+        queryClient.setQueryData<SpaceChatState>(roomKey, current =>
+          current ? withThreadPage(current, page, { older: true }) : current
+        )
+      )
+      .catch(() => undefined)
+      .finally(() => setLoadingOlder(false));
+  }, [auth, loadingOlder, nextBefore, queryClient, roomKey, target]);
+
+  if (!target) return null;
+  return {
+    rootId,
+    roomId: data?.roomId ?? null,
+    status: threadStatus(query),
+    refetch: () => void refetch(),
+    loadOlder: nextBefore ? loadOlder : undefined,
+    loadingOlder,
   };
 }
 

@@ -10,6 +10,7 @@ import { SPACE_CHANNELS_COPY, SpaceChannels } from './space-channels';
 const SPACE = '0243bd171b651379954685365870e6a6';
 
 const mocks = vi.hoisted(() => ({
+  search: '',
   channel: undefined as string | undefined,
   replace: vi.fn(),
   push: vi.fn(),
@@ -25,6 +26,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({
   useParams: () => (mocks.channel ? { id: SPACE, channel: mocks.channel } : { id: SPACE }),
   useRouter: () => ({ replace: mocks.replace, push: mocks.push }),
+  useSearchParams: () => new URLSearchParams(mocks.search),
 }));
 vi.mock('~/core/debates/debate-gateway', () => ({
   useDebateGatewayScope: () => undefined,

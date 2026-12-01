@@ -18,26 +18,24 @@ vi.mock('~/core/debates/lobbies/lobby-roster', () => ({ LobbyPeople: () => null 
 vi.mock('~/core/debates/use-current-geo-chat-user-id', () => ({ useCurrentGeoChatUserId: () => 'u1' }));
 vi.mock('~/core/hooks/use-is-phone-layout', () => ({ useIsPhoneLayout: () => mocks.phone }));
 vi.mock('./call-screen-stage', () => ({ CallScreenStage: () => null }));
-vi.mock('~/partials/space-chat/space-chat-panel', () => ({
-  SpaceChatPanel: ({
+vi.mock('~/partials/space-chat/call-chat-panel', () => ({
+  CallChatPanel: ({
+    callId,
     spaceId,
     roomId,
-    subtitle,
     onArrival,
   }: {
+    callId: string;
     spaceId: string;
     roomId: string | null;
-    subtitle?: React.ReactNode;
     onArrival?: () => void;
   }) => (
-    <div data-testid="space-chat-panel" data-space={spaceId} data-room={roomId ?? ''}>
-      {subtitle}
+    <div data-testid="space-chat-panel" data-call={callId} data-space={spaceId} data-room={roomId ?? ''}>
       <button type="button" onClick={onArrival}>
         Arrive
       </button>
     </div>
   ),
-  SpaceChatAlsoPostsTo: ({ spaceId }: { spaceId: string }) => <span>Also posts to {spaceId}</span>,
 }));
 vi.mock('./recording/hooks', () => ({ useCallRecordingControl: () => ({ mutate: vi.fn(), isPending: false }) }));
 vi.mock('~/partials/community-calls/pre-join', () => ({
@@ -174,12 +172,11 @@ describe('CallRoom chat (GEO-3422)', () => {
     expect(screen.queryByTestId('space-chat-panel')).toBeNull();
   });
 
-  it('heads the in-call chat with where its messages also post', () => {
+  it('shows this call’s chat only (GEO-3885)', () => {
     mocks.flag = true;
-    render(
-      <RoomCapabilitiesProvider purpose={CALL_PURPOSE}>{room(withChatRoom(speaker(null)))}</RoomCapabilitiesProvider>
-    );
-    expect(screen.getByText('Also posts to space1')).toBeInTheDocument();
+    const lobby = withChatRoom(speaker(null));
+    render(<RoomCapabilitiesProvider purpose={CALL_PURPOSE}>{room(lobby)}</RoomCapabilitiesProvider>);
+    expect(screen.getByTestId('space-chat-panel')).toHaveAttribute('data-call', lobby.lobby_id);
   });
 
   it('dots a phone’s Chat tab for a message that arrives off it, until the tab opens', () => {

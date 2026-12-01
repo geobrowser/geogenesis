@@ -15,7 +15,7 @@ import { useIsPhoneLayout } from '~/core/hooks/use-is-phone-layout';
 import { useFeatureFlag } from '~/core/state/feature-flags';
 
 import { PreJoinDeviceCheck } from '~/partials/community-calls/pre-join';
-import { SpaceChatAlsoPostsTo, SpaceChatPanel } from '~/partials/space-chat/space-chat-panel';
+import { CallChatPanel } from '~/partials/space-chat/call-chat-panel';
 
 import { CallScreenStage } from './call-screen-stage';
 import { useChatUnreadMark } from './chat-unread';
@@ -85,10 +85,10 @@ export function CallRoom({
               label: 'Space chat',
               mark: chatUnread.mark,
               content: (
-                <SpaceChatPanel
+                <CallChatPanel
+                  callId={lobby.lobby_id}
                   spaceId={chatSpaceId}
                   roomId={lobby.call?.chat_room_id ?? null}
-                  subtitle={<SpaceChatAlsoPostsTo spaceId={chatSpaceId} />}
                   onArrival={chatUnread.onArrival}
                   className="max-md:h-[60dvh] min-h-0 flex-1"
                 />

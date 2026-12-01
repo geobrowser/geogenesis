@@ -2,7 +2,15 @@ import type { QueryKey } from '@tanstack/react-query';
 
 import { dashlessId } from '~/core/debates/api';
 
-import type { SpaceChatMessage, SpaceChatPage, SpaceChatReaction, SpaceChatRoom } from './api';
+import type {
+  SpaceChatMessage,
+  SpaceChatPage,
+  SpaceChatReaction,
+  SpaceChatRoom,
+  SpaceChatThread,
+  SpaceChatThreadPage,
+  SpaceChatThreadTarget,
+} from './api';
 import { type ChatViewer, isViewerId } from './viewer';
 
 /** A send not yet confirmed by geo-chat; matched to the stored message by `client_nonce`. */
@@ -10,6 +18,9 @@ export type PendingSpaceChatMessage = {
   client_nonce: string;
   body: string;
   reply_to_message_id: string | null;
+  /** Where it was sent: a thread's root id, or a call's chat. Neither: the main list. */
+  thread_root_id?: string | null;
+  call_id?: string | null;
   created_at: string;
 };
 
@@ -24,7 +35,7 @@ export type HeldSpaceChatMessage = SpaceChatMessage & {
   own_reacted_versions?: Record<string, number>;
 };
 
-/** One room as cached: every message loaded, newest first, by id. */
+/** One room as cached: every message loaded, newest first, by id, roots and opened threads' replies alike. */
 export type SpaceChatState = {
   messages: HeldSpaceChatMessage[];
   /** Where the next older page starts; `null` once the start is loaded. */
@@ -32,9 +43,30 @@ export type SpaceChatState = {
   pending: PendingSpaceChatMessage[];
   /** Absent on state cached before reactions were pending. */
   pendingReactions?: PendingSpaceChatReaction[];
+  /** A thread was read, the room's own list not yet. */
+  partial?: boolean;
+  /** geo-chat threads replies (GEO-3885); without it the list is flat. */
+  threaded?: boolean;
+  /** Opened threads by root id (dashless): where each one's next older page starts. */
+  threads?: Record<string, { nextBefore: string | null }>;
+  /** The newest thread state events carried, by root id (dashless). */
+  threadTotals?: Record<string, SpaceChatThread>;
+  /** A call's root by call id (dashless), once someone has chatted in it. */
+  callRoots?: Record<string, string>;
+  /** Calls read while nobody had chatted: their thread opens, empty, with its first message. */
+  openCalls?: Record<string, true>;
+  /** Grows with each reply an older replica sent whose thread is not held: open threads re-read. */
+  unplacedReplies?: number;
 };
 
 export const spaceChatQueryKeys = {
+  /** A thread's read: under its room's key, so what refetches the room refetches it. */
+  thread: (roomKey: QueryKey, target: SpaceChatThreadTarget): QueryKey => [
+    ...roomKey,
+    'thread',
+    target.kind,
+    dashlessId(target.kind === 'call' ? target.callId : target.messageId),
+  ],
   /** Signed in: under the account, so the gateway patches it and its broad reconcile refetches it. */
   account: (accountKey: string, roomId: string): QueryKey => [
     'debates',
@@ -184,6 +216,25 @@ function heldCopy(message: SpaceChatMessage): HeldSpaceChatMessage {
  * later edit. Reactions come from the higher `reaction_version`, the incoming copy on a tie.
  */
 function laterCopy(known: HeldSpaceChatMessage, message: SpaceChatMessage): HeldSpaceChatMessage {
+  const later = laterContent(known, message);
+  const thread = laterThread(known.thread, message.thread);
+  const call = message.call ?? known.call;
+  const rootId = message.thread_root_id ?? known.thread_root_id;
+  return later.thread === thread && later.call === call && later.thread_root_id === rootId
+    ? later
+    : { ...later, thread, call, thread_root_id: rootId };
+}
+
+/** Of two copies of a thread's state, the one with the higher `version`. */
+export function laterThread(
+  a: SpaceChatThread | null | undefined,
+  b: SpaceChatThread | null | undefined
+): SpaceChatThread | null | undefined {
+  if (!a || !b) return a ?? b;
+  return b.version > a.version ? b : a;
+}
+
+function laterContent(known: HeldSpaceChatMessage, message: SpaceChatMessage): HeldSpaceChatMessage {
   const incoming = heldCopy(message);
   if (known.deleted_at || incoming.deleted_at) return known.deleted_at ? known : incoming;
   const knownEditNewer =
@@ -223,54 +274,258 @@ function settlePending(pending: PendingSpaceChatMessage[], messages: SpaceChatMe
   return left.length === pending.length ? pending : left;
 }
 
+/** Whether a message is drawn under another, rather than in the room's list. */
+export function isReply(message: Pick<SpaceChatMessage, 'thread_root_id' | 'reply_to_message_id'>) {
+  return Boolean(message.thread_root_id === undefined ? message.reply_to_message_id : message.thread_root_id);
+}
+
+/** geo-chat leaves `thread_root_id` out on roots; from a read that threads, absent means a root. */
+function threadedCopies(messages: SpaceChatMessage[]): SpaceChatMessage[] {
+  return messages.map(message =>
+    message.thread_root_id === undefined ? { ...message, thread_root_id: null } : message
+  );
+}
+
+/**
+ * A reply's thread (dashless): as geo-chat names it, or found through held messages for one from a
+ * replica without threads. `null` for a root, and for a reply whose target is not held.
+ */
+function threadIdOf(message: SpaceChatMessage, byId: ReadonlyMap<string, SpaceChatMessage>): string | null {
+  if (message.thread_root_id) return dashlessId(message.thread_root_id);
+  let target = message.reply_to_message_id;
+  for (let hops = 0; target && hops < 100; hops += 1) {
+    const held = byId.get(dashlessId(target));
+    if (!held) return null;
+    if (held.thread_root_id) return dashlessId(held.thread_root_id);
+    if (!held.reply_to_message_id) return dashlessId(held.id);
+    target = held.reply_to_message_id;
+  }
+  return null;
+}
+
+function indexById(messages: readonly SpaceChatMessage[]) {
+  return new Map(messages.map(message => [dashlessId(message.id), message]));
+}
+
+/** The room's list, newest first: roots only once geo-chat threads, and none older than was read. */
+export function listedMessages(state: SpaceChatState | undefined): HeldSpaceChatMessage[] {
+  if (!state || state.partial) return [];
+  if (!state.threaded) return state.messages;
+  const oldest = state.nextBefore ? dashlessId(state.nextBefore) : null;
+  return state.messages.filter(message => !isReply(message) && (oldest === null || dashlessId(message.id) >= oldest));
+}
+
+/** A thread's held replies, newest first. */
+export function threadReplies(state: SpaceChatState | undefined, rootId: string | null): HeldSpaceChatMessage[] {
+  if (!state || !rootId) return [];
+  const root = dashlessId(rootId);
+  const byId = indexById(state.messages);
+  return state.messages.filter(message => isReply(message) && threadIdOf(message, byId) === root);
+}
+
+export function threadOf(state: SpaceChatState, message: SpaceChatMessage): SpaceChatThread | null {
+  return laterThread(message.thread, state.threadTotals?.[dashlessId(message.id)]) ?? null;
+}
+
+/** Held root and opened-thread messages; the replies of threads nobody opened are not kept. */
+function keptInThreads(current: SpaceChatState, messages: SpaceChatMessage[]) {
+  const byId = indexById([...current.messages, ...messages]);
+  return messages.filter(message => {
+    if (!isReply(message)) return true;
+    const thread = threadIdOf(message, byId);
+    return thread !== null && current.threads?.[thread] !== undefined;
+  });
+}
+
+function withCallRoots(current: SpaceChatState, messages: readonly SpaceChatMessage[]): SpaceChatState {
+  const found = messages.filter(
+    message => message.call && current.callRoots?.[dashlessId(message.call.call_id)] === undefined
+  );
+  if (found.length === 0) return current;
+  const callRoots = { ...current.callRoots };
+  for (const message of found) callRoots[dashlessId(message.call!.call_id)] = dashlessId(message.id);
+  return withOpenCallThreads({ ...current, callRoots });
+}
+
+/** Threads of the calls in `openCalls` whose root is now known, opened with nothing older to read. */
+function withOpenCallThreads(current: SpaceChatState): SpaceChatState {
+  let threads = current.threads;
+  for (const callId of Object.keys(current.openCalls ?? {})) {
+    const root = current.callRoots?.[callId];
+    if (root && threads?.[root] === undefined) threads = { ...threads, [root]: { nextBefore: null } };
+  }
+  return threads === current.threads ? current : { ...current, threads };
+}
+
+/** The root of the thread a page or a call's chat is for, once known. */
+export function callRootId(state: SpaceChatState | undefined, callId: string): string | null {
+  return state?.callRoots?.[dashlessId(callId)] ?? null;
+}
+
+/** The viewer's own post in a call: it may name the call's thread before any event does. */
+export function withCallReply(current: SpaceChatState, callId: string, message: SpaceChatMessage): SpaceChatState {
+  const id = dashlessId(callId);
+  const root = message.thread_root_id ? dashlessId(message.thread_root_id) : null;
+  const known = root
+    ? withOpenCallThreads({
+        ...current,
+        callRoots: { ...current.callRoots, [id]: root },
+        openCalls: { ...current.openCalls, [id]: true },
+      })
+    : current;
+  return withChatMessage(known, message);
+}
+
 /**
  * The newest page laid over what is cached: older pages already loaded stay, and `nextBefore`
  * stays the oldest loaded. A page's reactions carry the viewer's own `reacted`, so they win.
+ * A flat page over a threaded list, from a replica without threads, updates it without unfolding it.
  */
 export function withChatPage(current: SpaceChatState | undefined, page: SpaceChatPage): SpaceChatState {
   const nextBefore = page.next_before?.before_message_id ?? null;
-  if (!current) {
-    return { messages: page.messages.map(heldCopy).sort(byIdNewestFirst), nextBefore, pending: [] };
-  }
-  const newestCached = current.messages[0];
+  const base: SpaceChatState = current ?? { messages: [], nextBefore: null, pending: [], partial: true };
+  const threaded = page.threads === true || base.threaded === true;
+  const held: SpaceChatState = { ...base, threaded: threaded || undefined };
+  const read = page.threads === true ? threadedCopies(page.messages) : page.messages;
+  const incoming = threaded ? keptInThreads(held, read) : read;
+  const listed = listedMessages(held);
+  const newestCached = listed[0];
   const oldestRead = page.messages.at(-1);
-  if (
+  const gap =
     nextBefore !== null &&
     newestCached !== undefined &&
     oldestRead !== undefined &&
-    dashlessId(oldestRead.id) > dashlessId(newestCached.id)
-  ) {
-    // A full page newer than everything cached leaves a gap: start over from this page.
-    const messages = page.messages.map(heldCopy).sort(byIdNewestFirst);
-    return { ...current, messages, nextBefore, pending: settlePending(current.pending, messages) };
-  }
-  const messages = upsertAll(current.messages, page.messages);
-  const oldestCached = current.messages.at(-1);
+    dashlessId(oldestRead.id) > dashlessId(newestCached.id);
+  // A full page newer than everything listed leaves a gap: the list starts over from this page, and
+  // opened threads keep their messages.
+  const kept = !gap ? held.messages : threaded ? threadMessages(held) : [];
+  const messages = upsertAll(kept, incoming);
+  const oldestCached = listed.at(-1);
   const olderLoaded =
-    oldestCached !== undefined && (oldestRead === undefined || dashlessId(oldestCached.id) < dashlessId(oldestRead.id));
-  return {
-    ...current,
-    messages,
-    nextBefore: olderLoaded ? current.nextBefore : nextBefore,
-    pending: settlePending(current.pending, messages),
-  };
+    !gap &&
+    oldestCached !== undefined &&
+    (oldestRead === undefined || dashlessId(oldestCached.id) < dashlessId(oldestRead.id));
+  return withCallRoots(
+    {
+      ...held,
+      partial: undefined,
+      messages,
+      nextBefore: olderLoaded ? held.nextBefore : nextBefore,
+      pending: settlePending(held.pending, messages),
+    },
+    incoming
+  );
+}
+
+/** Opened threads' roots and replies. */
+function threadMessages(state: SpaceChatState) {
+  const byId = indexById(state.messages);
+  return state.messages.filter(message => {
+    const thread = isReply(message) ? threadIdOf(message, byId) : dashlessId(message.id);
+    return thread !== null && state.threads?.[thread] !== undefined;
+  });
 }
 
 export function withOlderChatPage(current: SpaceChatState, page: SpaceChatPage): SpaceChatState {
-  return {
-    ...current,
-    messages: upsertAll(current.messages, page.messages),
-    nextBefore: page.next_before?.before_message_id ?? null,
-  };
+  const read = page.threads === true ? threadedCopies(page.messages) : page.messages;
+  const incoming = current.threaded ? keptInThreads(current, read) : read;
+  return withCallRoots(
+    {
+      ...current,
+      messages: upsertAll(current.messages, incoming),
+      nextBefore: page.next_before?.before_message_id ?? null,
+    },
+    incoming
+  );
 }
 
-/** A write's own response, or `message.created`: added if new, else the later copy kept. */
+/** A thread's newest page, or an older one, laid into its room. Only a geo-chat with threads answers one. */
+export function withThreadPage(
+  current: SpaceChatState | undefined,
+  page: SpaceChatThreadPage,
+  { older = false, callId = null }: { older?: boolean; callId?: string | null } = {}
+): SpaceChatState {
+  const base: SpaceChatState = current ?? { messages: [], nextBefore: null, pending: [], partial: true };
+  const state: SpaceChatState = { ...base, threaded: true };
+  if (!page.root) {
+    if (!callId) return state;
+    const id = dashlessId(callId);
+    const opened: SpaceChatState = { ...state, openCalls: { ...state.openCalls, [id]: true } };
+    const root = state.callRoots?.[id];
+    if (!root || state.threads?.[root]) return opened;
+    // Its first message arrived while this empty page was on its way: that reply was not kept.
+    return withOpenCallThreads({ ...opened, unplacedReplies: (state.unplacedReplies ?? 0) + 1 });
+  }
+  const rootId = dashlessId(page.root.id);
+  const nextBefore = page.next_before?.before_message_id ?? null;
+  const opened = state.threads?.[rootId];
+  const held = opened ? threadReplies(state, rootId) : [];
+  const newestHeld = held[0];
+  const oldestHeld = held.at(-1);
+  const oldestRead = page.messages.at(-1);
+  const gap =
+    !older &&
+    nextBefore !== null &&
+    newestHeld !== undefined &&
+    oldestRead !== undefined &&
+    dashlessId(oldestRead.id) > dashlessId(newestHeld.id);
+  const dropped = gap ? new Set(held.map(message => message.id)) : null;
+  const kept = dropped ? state.messages.filter(message => !dropped.has(message.id)) : state.messages;
+  const messages = upsertAll(kept, threadedCopies([page.root, ...page.messages]));
+  const olderLoaded =
+    !older &&
+    !gap &&
+    opened !== undefined &&
+    oldestHeld !== undefined &&
+    (oldestRead === undefined || dashlessId(oldestHeld.id) < dashlessId(oldestRead.id));
+  return withCallRoots(
+    {
+      ...state,
+      messages,
+      threads: { ...state.threads, [rootId]: { nextBefore: olderLoaded ? opened.nextBefore : nextBefore } },
+      pending: settlePending(state.pending, messages),
+    },
+    [page.root]
+  );
+}
+
+/**
+ * A write's own response, or `message.created`: added if new, else the later copy kept. A reply is
+ * added only to an opened thread, or to a flat list.
+ */
 export function withChatMessage(current: SpaceChatState, message: SpaceChatMessage): SpaceChatState {
   // `message.created` and a POST answer carry `reactions: []`; an existing copy keeps its own.
   const known = current.messages.find(item => sameMessageId(item.id, message.id));
   const incoming = known && message.reactions?.length === 0 ? { ...message, reactions: known.reactions } : message;
-  const messages = upsertAll(current.messages, [incoming]);
-  return { ...current, messages, pending: settlePending(current.pending, [message]) };
+  const pending = settlePending(current.pending, [message]);
+  const threaded = current.threaded === true;
+  if (threaded && !known && keptInThreads(current, [incoming]).length === 0) {
+    const unplaced =
+      !message.thread_root_id && threadIdOf(message, indexById(current.messages)) === null
+        ? (current.unplacedReplies ?? 0) + 1
+        : current.unplacedReplies;
+    return pending === current.pending && unplaced === current.unplacedReplies
+      ? current
+      : { ...current, pending, unplacedReplies: unplaced };
+  }
+  return withCallRoots({ ...current, messages: upsertAll(current.messages, [incoming]), pending }, [incoming]);
+}
+
+/** A thread's state from an event or page, kept when its `version` is above the one held. */
+export function withThreadState(current: SpaceChatState, thread: SpaceChatThread): SpaceChatState {
+  const id = dashlessId(thread.root_message_id);
+  const held = current.threadTotals?.[id];
+  const callId = thread.call_id ? dashlessId(thread.call_id) : null;
+  const callRoots =
+    callId && current.callRoots?.[callId] === undefined ? { ...current.callRoots, [callId]: id } : current.callRoots;
+  if (held && held.version >= thread.version) {
+    return callRoots === current.callRoots ? current : withOpenCallThreads({ ...current, callRoots });
+  }
+  return withOpenCallThreads({
+    ...current,
+    callRoots,
+    threadTotals: { ...current.threadTotals, [id]: thread },
+  });
 }
 
 export function withPendingMessage(current: SpaceChatState, pending: PendingSpaceChatMessage): SpaceChatState {
@@ -298,9 +553,9 @@ function patchMessage(
 
 /** A room event, as `message.edited`, `message.deleted` and `message.reaction_changed` carry it. */
 export type SpaceChatRoomEvent =
-  | { type: 'created'; message: SpaceChatMessage }
+  | { type: 'created'; message: SpaceChatMessage; thread?: SpaceChatThread | null }
   | { type: 'edited'; messageId: string; body: string; editedAt: string }
-  | { type: 'deleted'; messageId: string; deletedAt: string }
+  | { type: 'deleted'; messageId: string; deletedAt: string; thread?: SpaceChatThread | null }
   | ({ type: 'reaction'; messageId: string; userId: string } & ReactionChange);
 
 /** A reaction count as a versioned payload lists it; `reacted` only in the viewer's own response. */
@@ -368,7 +623,7 @@ export function withRoomEvent(
 ): SpaceChatState {
   switch (event.type) {
     case 'created':
-      return withChatMessage(current, event.message);
+      return withChatMessage(event.thread ? withThreadState(current, event.thread) : current, event.message);
     case 'edited':
       return patchMessage(current, event.messageId, message =>
         message.deleted_at || (message.edited_at !== null && Date.parse(message.edited_at) > Date.parse(event.editedAt))
@@ -376,7 +631,9 @@ export function withRoomEvent(
           : { ...message, body: event.body, edited_at: event.editedAt }
       );
     case 'deleted':
-      return patchMessage(current, event.messageId, message => redacted(message, event.deletedAt));
+      return patchMessage(event.thread ? withThreadState(current, event.thread) : current, event.messageId, message =>
+        redacted(message, event.deletedAt)
+      );
     case 'reaction': {
       const own = isViewerId(viewer, event.userId);
       return patchMessage(current, event.messageId, message => withReactionChange(message, event, own));
@@ -453,7 +710,11 @@ export function parseSpaceChatRoomEvent(payload: unknown): SpaceChatRoomEvent | 
       const message = body.message;
       if (!isRecord(message) || typeof message.id !== 'string' || typeof message.created_at !== 'string') return null;
       if (typeof message.author_id !== 'string' || typeof message.body !== 'string') return null;
-      return { type: 'created', message: message as unknown as SpaceChatMessage };
+      return {
+        type: 'created',
+        message: message as unknown as SpaceChatMessage,
+        ...threadField(body.thread),
+      };
     }
     case 'message.edited':
       if (typeof body.message_id !== 'string' || typeof body.body !== 'string') return null;
@@ -461,7 +722,12 @@ export function parseSpaceChatRoomEvent(payload: unknown): SpaceChatRoomEvent | 
       return { type: 'edited', messageId: body.message_id, body: body.body, editedAt: body.edited_at };
     case 'message.deleted':
       if (typeof body.message_id !== 'string' || typeof body.deleted_at !== 'string') return null;
-      return { type: 'deleted', messageId: body.message_id, deletedAt: body.deleted_at };
+      return {
+        type: 'deleted',
+        messageId: body.message_id,
+        deletedAt: body.deleted_at,
+        ...threadField(body.thread),
+      };
     case 'message.reaction_changed': {
       if (typeof body.message_id !== 'string' || typeof body.user_id !== 'string') return null;
       if (typeof body.value !== 'string' || typeof body.added !== 'boolean') return null;
@@ -480,6 +746,25 @@ export function parseSpaceChatRoomEvent(payload: unknown): SpaceChatRoomEvent | 
     default:
       return null;
   }
+}
+
+function threadField(value: unknown) {
+  const thread = parseThread(value);
+  return thread ? { thread } : {};
+}
+
+/** An event's thread state; `null` when absent (a root's event, an older replica) or unreadable. */
+export function parseThread(value: unknown): SpaceChatThread | null {
+  if (!isRecord(value) || typeof value.root_message_id !== 'string' || typeof value.version !== 'number') return null;
+  if (typeof value.reply_count !== 'number' || !Array.isArray(value.recent_replier_ids)) return null;
+  return {
+    root_message_id: value.root_message_id,
+    call_id: typeof value.call_id === 'string' ? value.call_id : null,
+    reply_count: value.reply_count,
+    last_reply_at: typeof value.last_reply_at === 'string' ? value.last_reply_at : null,
+    recent_replier_ids: value.recent_replier_ids.filter((id): id is string => typeof id === 'string'),
+    version: value.version,
+  };
 }
 
 /** A full reaction list; `null` when absent or unreadable. */

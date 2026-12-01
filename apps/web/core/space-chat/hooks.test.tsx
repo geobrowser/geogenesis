@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query';
-import { cleanup, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 
 import * as React from 'react';
 
@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   gateway: 'idle' as string,
   getSpaceChatMessages: vi.fn(),
+  getSpaceChatThread: vi.fn(),
+  postCallChatMessage: vi.fn(),
   listSpaceChatRooms: vi.fn(),
   postSpaceChatMessage: vi.fn(),
   setSpaceChatReaction: vi.fn(),
@@ -37,12 +39,16 @@ vi.mock('~/core/debates/use-geo-chat-account-status', () => ({
 vi.mock('~/core/debates/debate-attention', () => ({ useDebateVisibility: () => mocks.visible }));
 vi.mock('./api', () => ({
   getSpaceChatMessages: mocks.getSpaceChatMessages,
+  getSpaceChatThread: mocks.getSpaceChatThread,
+  postCallChatMessage: mocks.postCallChatMessage,
   listSpaceChatRooms: mocks.listSpaceChatRooms,
   postSpaceChatMessage: mocks.postSpaceChatMessage,
   setSpaceChatReaction: mocks.setSpaceChatReaction,
 }));
 
 const { useSpaceChatRoom, useSpaceChatRooms } = await import('./hooks');
+const { GeoChatRequestError } = await import('~/core/debates/api');
+const { listedMessages, threadReplies } = await import('./state');
 
 const ROOM = { id: 'room1', space_id: 'space1', kind: 'member' as const };
 const message = (n: number) => ({
@@ -70,6 +76,8 @@ beforeEach(() => {
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   mocks.getSpaceChatMessages.mockReset();
   mocks.postSpaceChatMessage.mockReset();
+  mocks.getSpaceChatThread.mockReset();
+  mocks.postCallChatMessage.mockReset();
   mocks.getSpaceChatMessages.mockImplementation(async () => ({ messages: [], next_before: null }));
 });
 afterEach(() => {
@@ -281,5 +289,99 @@ describe('useSpaceChatRooms', () => {
     await waitFor(() => expect(result.current.memberRoom?.id).toBe('g'));
     expect(mocks.listSpaceChatRooms).toHaveBeenCalledTimes(1);
     expect(mocks.listSpaceChatRooms.mock.calls[0]![3]).toBe(true);
+  });
+});
+
+describe('useSpaceChatRoom call chat (GEO-3885)', () => {
+  const CALL = { kind: 'call' as const, callId: 'ca11' };
+  const call = { call_id: 'ca11', name: 'Call', status: 'live', starts_at: '', ended_at: null };
+  const reply = (n: number) => ({ ...message(n), reply_to_message_id: message(1).id, thread_root_id: message(1).id });
+  const page = (root: unknown, messages: unknown[] = []) => ({ room_id: 'room1', root, messages, next_before: null });
+  const oldServer = () => new GeoChatRequestError('Not found', null, 404);
+  const useCall = () => useSpaceChatRoom(ROOM, true, { thread: CALL, listWanted: false });
+  const bodies = (view: ReturnType<typeof useCall>) =>
+    threadReplies(view.state, view.thread?.rootId ?? null).map(item => item.body);
+
+  beforeEach(() => {
+    mocks.authenticated = true;
+    mocks.gateway = 'ready';
+  });
+
+  it('reads the call’s chat and not the room’s list', async () => {
+    mocks.getSpaceChatThread.mockResolvedValue(page({ ...message(1), call }, [reply(2)]));
+    const { result } = renderHook(useCall, { wrapper });
+    await waitFor(() => expect(result.current.thread?.status).toBe('ready'));
+    expect(bodies(result.current)).toEqual(['m2']);
+    expect(mocks.getSpaceChatMessages).not.toHaveBeenCalled();
+  });
+
+  it('sends the first message to the call, and shows it', async () => {
+    mocks.getSpaceChatThread.mockResolvedValue(page(null));
+    mocks.postCallChatMessage.mockImplementation(async (_call, body) => ({
+      ...reply(2),
+      client_nonce: body.client_nonce,
+    }));
+    const { result } = renderHook(useCall, { wrapper });
+    await waitFor(() => expect(result.current.thread?.status).toBe('ready'));
+    await act(() => result.current.send('hi', null, CALL));
+    await waitFor(() => expect(bodies(result.current)).toEqual(['m2']));
+    expect(result.current.state?.pending).toEqual([]);
+    expect(mocks.postSpaceChatMessage).not.toHaveBeenCalled();
+  });
+
+  it('never posts to the room when the call’s post is refused, and reuses the nonce', async () => {
+    mocks.getSpaceChatThread.mockResolvedValue(page(null));
+    mocks.postCallChatMessage.mockRejectedValue(oldServer());
+    const { result } = renderHook(useCall, { wrapper });
+    await waitFor(() => expect(result.current.thread?.status).toBe('ready'));
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await act(() => expect(result.current.send('hi', null, CALL)).rejects.toThrow());
+    }
+    const nonces = mocks.postCallChatMessage.mock.calls.map(args => args[1].client_nonce);
+    expect(nonces[0]).toBe(nonces[1]);
+    expect(mocks.postSpaceChatMessage).not.toHaveBeenCalled();
+    expect(result.current.state?.pending).toEqual([]);
+  });
+
+  it('reads the room’s list in place of a call chat the server lacks, and tries again', async () => {
+    mocks.getSpaceChatThread.mockRejectedValueOnce(oldServer());
+    mocks.getSpaceChatThread.mockResolvedValue(page(null));
+    const { result } = renderHook(useCall, { wrapper });
+    await waitFor(() => expect(result.current.thread?.status).toBe('unsupported'));
+    await waitFor(() => expect(mocks.getSpaceChatMessages).toHaveBeenCalled());
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    await waitFor(() => expect(result.current.thread?.status).toBe('ready'));
+  });
+
+  it('keeps a chat already read through a later 404', async () => {
+    mocks.getSpaceChatThread.mockResolvedValueOnce(page({ ...message(1), call }, [reply(2)]));
+    mocks.getSpaceChatThread.mockRejectedValue(oldServer());
+    const { result } = renderHook(useCall, { wrapper });
+    await waitFor(() => expect(result.current.thread?.status).toBe('ready'));
+    await act(async () => result.current.thread?.refetch());
+    await waitFor(() => expect(mocks.getSpaceChatThread).toHaveBeenCalledTimes(2));
+    expect(result.current.thread?.status).toBe('ready');
+    expect(bodies(result.current)).toEqual(['m2']);
+  });
+
+  it('tells an unknown call from an old server', async () => {
+    mocks.getSpaceChatThread.mockRejectedValue(new GeoChatRequestError('x', 'call_not_found', 404));
+    const { result } = renderHook(useCall, { wrapper });
+    await waitFor(() => expect(result.current.thread?.status).toBe('gone'));
+    expect(mocks.getSpaceChatMessages).not.toHaveBeenCalled();
+  });
+
+  it('answers a thread’s root from the thread’s own composer', async () => {
+    const THREAD = { kind: 'message' as const, messageId: message(1).id };
+    mocks.getSpaceChatMessages.mockResolvedValue({ messages: [message(1)], next_before: null, threads: true });
+    mocks.getSpaceChatThread.mockResolvedValue(page(message(1)));
+    mocks.postSpaceChatMessage.mockImplementation(async () => reply(2));
+    const { result } = renderHook(() => useSpaceChatRoom(ROOM, true, { thread: THREAD }), { wrapper });
+    await waitFor(() => expect(result.current.thread?.rootId).toBe(message(1).id));
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    await act(() => result.current.send('hi', null, { kind: 'thread', rootId: message(1).id }));
+    expect(mocks.postSpaceChatMessage.mock.calls[0]![1].reply_to_message_id).toBe(message(1).id);
+    await waitFor(() => expect(bodies(result.current)).toEqual(['m2']));
+    expect(listedMessages(result.current.state).map(item => item.body)).toEqual(['m1']);
   });
 });
