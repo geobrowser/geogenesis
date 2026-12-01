@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   publish: vi.fn(),
   publishes: true,
   relations: vi.fn(),
+  entity: vi.fn(),
 }));
 
 vi.mock('~/core/debates/hooks', async importOriginal => ({
@@ -36,7 +37,10 @@ vi.mock('~/core/hooks/use-publish', () => ({
     },
   }),
 }));
-vi.mock('~/core/io/queries', () => ({ getRelationsByFromEntityId: () => mocks.relations() }));
+vi.mock('~/core/io/queries', () => ({
+  getRelationsByFromEntityId: () => mocks.relations(),
+  getEntity: () => mocks.entity(),
+}));
 vi.mock('./schedule-outcome', () => ({ readScheduleOutcome: async () => mocks.outcome }));
 vi.mock('../api', () => ({ refreshCallSeries: (...args: unknown[]) => mocks.refresh(...args) }));
 
@@ -66,7 +70,11 @@ type Hook = ReturnType<typeof setup>['hook'];
 const run = (hook: Hook) =>
   act(() => hook.result.current.remove.mutateAsync({ seriesId: 'series1', name: 'Weekly' }).catch(() => 'failed'));
 
+const scheduled = (value: string, spaceId = 'space1') =>
+  Effect.succeed({ values: [{ property: { id: CALL_SCHEMA.MEETING_TIME_PROPERTY }, spaceId, value }] });
+
 beforeEach(() => {
+  mocks.entity.mockReturnValue(scheduled('DTSTART:20261203T160000Z'));
   mocks.relations.mockReturnValue(Effect.succeed([]));
   mocks.refresh.mockResolvedValue({ pending: true, series: [] });
 });
@@ -76,6 +84,7 @@ afterEach(() => {
   mocks.refresh.mockReset();
   mocks.publish.mockReset();
   mocks.relations.mockReset();
+  mocks.entity.mockReset();
   const { hook } = setup();
   act(() => hook.result.current.forget('series1'));
 });
@@ -130,6 +139,56 @@ describe('useDeleteCallSeries', () => {
     const { hook } = setup();
     expect(await run(hook)).toBe('failed');
     expect(hook.result.current.removed).not.toHaveProperty('series1');
+  });
+
+  it('retries without a second proposal while the index still has the deleted schedule', async () => {
+    mocks.refresh.mockRejectedValue(new GeoChatRequestError('no', 'call_series_not_found', 404));
+    const { hook } = setup();
+    await run(hook);
+    await run(hook);
+    expect(mocks.publish).toHaveBeenCalledTimes(1);
+    expect(mocks.refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it('publishes again once the series has been scheduled again', async () => {
+    const { hook } = setup();
+    await run(hook);
+    mocks.entity.mockReturnValue(scheduled('DTSTART:20261210T160000Z'));
+    await run(hook);
+    expect(mocks.publish).toHaveBeenCalledTimes(2);
+    act(() => hook.result.current.forget('series1'));
+    await run(hook);
+    expect(mocks.publish).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    ['unset', () => Effect.succeed({ values: [] })],
+    ['only in another space', () => scheduled('DTSTART:20261203T160000Z', 'space2')],
+  ])('publishes nothing for a schedule %s, and still tells geo-chat', async (_name, entity) => {
+    mocks.entity.mockReturnValue(entity());
+    const { hook } = setup();
+    expect(await run(hook)).toBe('executed');
+    expect(mocks.publish).not.toHaveBeenCalled();
+    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('publishes when the graph’s index has no such entity yet, and not when it cannot be read', async () => {
+    mocks.entity.mockReturnValue(Effect.succeed(null));
+    const { hook } = setup();
+    expect(await run(hook)).toBe('executed');
+    expect(mocks.publish).toHaveBeenCalledTimes(1);
+    mocks.entity.mockReturnValue(Effect.fail(new Error('graph down')));
+    expect(await run(hook)).toBe('failed');
+    expect(mocks.publish).toHaveBeenCalledTimes(1);
+  });
+
+  it('can be deleted again after an unexecuted deletion', async () => {
+    mocks.outcome = 'pending';
+    const { hook } = setup();
+    await run(hook);
+    mocks.outcome = 'executed';
+    expect(await run(hook)).toBe('executed');
+    expect(mocks.publish).toHaveBeenCalledTimes(2);
   });
 
   it('keeps it hidden on an older geo-chat’s 404, which has no code', async () => {

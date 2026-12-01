@@ -6,21 +6,33 @@ import { type Query, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Effect } from 'effect';
 
 import { buildDeleteCallOps } from '~/core/community-calls/call-ops';
+import { CALL_SCHEMA } from '~/core/community-calls/constants';
 import { type DebateLobbyView, GeoChatRequestError, dashlessId } from '~/core/debates/api';
 import { debateQueryKeys, useGeoChatAuth } from '~/core/debates/hooks';
+import { sameId } from '~/core/debates/rooms/room-presence';
 import { usePublish } from '~/core/hooks/use-publish';
 import { ID } from '~/core/id';
-import { getRelationsByFromEntityId } from '~/core/io/queries';
+import { getEntity, getRelationsByFromEntityId } from '~/core/io/queries';
 
 import { refreshCallSeries } from '../api';
 import { spaceCallKeys } from '../query-keys';
 import { isPreOpenCallView } from '../space-calls-patch';
-import { useForgetRemovedCallSeries, useHideRemovedCallSeries } from './removed-series';
+import { useDeletedCallSchedules, useHideRemovedCallSeries, useShowRemovedCallSeries } from './removed-series';
 import { type ScheduleOutcome, readScheduleOutcome } from './schedule-outcome';
 
 /** geo-chat's refusal of a removal for a series only another space has; a missing route has no code. */
 export function isSeriesOfAnotherSpace(error: unknown) {
   return error instanceof GeoChatRequestError && error.code === 'call_series_not_found';
+}
+
+/** The series' schedule in this space, `''` when unset there, `null` when the graph has no such entity. */
+async function readSchedule(seriesId: string, spaceId: string) {
+  const entity = await Effect.runPromise(getEntity(seriesId, spaceId));
+  if (!entity) return null;
+  const value = entity.values.find(
+    v => v.property.id === CALL_SCHEMA.MEETING_TIME_PROPERTY && sameId(v.spaceId, spaceId)
+  );
+  return value?.value.trim() ?? '';
 }
 
 /**
@@ -32,10 +44,14 @@ export function useDeleteCallSeries(spaceId: string) {
   const queryClient = useQueryClient();
   const { makeProposal } = usePublish();
   const hideSeries = useHideRemovedCallSeries();
-  const showSeries = useForgetRemovedCallSeries();
+  const showSeries = useShowRemovedCallSeries();
+  const { isDeleted, record } = useDeletedCallSchedules();
 
   return useMutation({
     mutationFn: async ({ seriesId, name }: { seriesId: string; name: string }): Promise<ScheduleOutcome> => {
+      const schedule = await readSchedule(seriesId, spaceId);
+      // Nothing left to delete in this space: another proposal would only repeat the unsets.
+      if (schedule === '' || (schedule && isDeleted(seriesId, schedule))) return 'executed';
       const existingBlockRelations = await Effect.runPromise(
         getRelationsByFromEntityId(seriesId, SystemIds.BLOCKS, spaceId)
       );
@@ -55,7 +71,9 @@ export function useDeleteCallSeries(spaceId: string) {
         },
       });
       if (!published) throw new Error('The series deletion was not published');
-      return readScheduleOutcome({ spaceId, proposalId });
+      const outcome = await readScheduleOutcome({ spaceId, proposalId });
+      if (outcome === 'executed' && schedule) record(seriesId, schedule);
+      return outcome;
     },
     onSuccess: async (outcome, { seriesId }) => {
       if (outcome !== 'executed') return;
@@ -68,7 +86,7 @@ export function useDeleteCallSeries(spaceId: string) {
         accountKey
       ).catch(error => {
         if (!isSeriesOfAnotherSpace(error)) return;
-        // Deleting it here cannot end another space's series: it is still scheduled.
+        // Deleting it here cannot end another space's series, so geo-chat still lists it.
         showSeries(seriesId);
         throw error;
       });
