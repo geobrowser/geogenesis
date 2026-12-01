@@ -184,6 +184,45 @@ describe('a card rail with Show more', () => {
     rerender(<RelatedListSection section={section(otherTopic(8), { more: more() })} />);
     expect(document.activeElement).toBe(tile);
   });
+
+  /** The rail's scroller, with a `scrollLeft` that holds what is set (jsdom's is always 0). */
+  function railScroller(): { el: HTMLElement; left: number } {
+    const el = document.querySelector('[data-masonry-col]')!.parentElement!;
+    const state = { el, left: 0 };
+    Object.defineProperty(el, 'scrollLeft', {
+      configurable: true,
+      get: () => state.left,
+      set: (value: number) => {
+        state.left = value;
+      },
+    });
+    return state;
+  }
+
+  it('puts the rail back where the reader pressed once the page lands, past a browser re-snap', () => {
+    const { rerender } = render(<RelatedListSection section={section(cards(4), { more: more() })} />);
+    const scroller = railScroller();
+    scroller.left = 300;
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    // The browser re-snaps to the tile as the new columns go in before it.
+    scroller.left = 900;
+
+    rerender(<RelatedListSection section={section(cards(6), { more: more() })} />);
+    expect(scroller.left).toBe(300);
+  });
+
+  it('leaves the rail where it is when the list turned into another topic’s first', () => {
+    const otherTopic = (count: number) =>
+      Array.from({ length: count }, (_, i) => card(i, { id: `b-${i}`, title: `Other ${i}`, href: `/space/s/b-${i}` }));
+    const { rerender } = render(<RelatedListSection section={section(cards(4), { more: more() })} />);
+    const scroller = railScroller();
+    scroller.left = 300;
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    scroller.left = 900;
+
+    rerender(<RelatedListSection section={section(otherTopic(6), { more: more() })} />);
+    expect(scroller.left).toBe(900);
+  });
 });
 
 describe('showMoreOutcome', () => {
