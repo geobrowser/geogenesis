@@ -1459,7 +1459,42 @@ describe('FittedChipRow (GEO-3910)', () => {
 
     expect(within(nav()).getAllByRole('link')).toHaveLength(20);
     expect(within(nav()).queryByRole('button')).toBeNull();
-    expect(nav()).toHaveClass('max-h-[62px]', 'overflow-hidden');
+    expect(nav()).toHaveClass('overflow-hidden');
+    // Two 28px lines and the 6px gap between them.
+    expect(nav()).toHaveStyle({ maxHeight: '62px' });
+  });
+
+  it('holds an unmeasured row to the lines it was given, not always two', () => {
+    render(<FittedChipRow items={chips(20)} label="Subtopics" noun="subtopics" lines={1} />);
+
+    expect(nav()).toHaveStyle({ maxHeight: '28px' });
+  });
+
+  it('fills its container, so the fit is to the space and not to the chips drawn', () => {
+    const { container } = renderRow(chips(3));
+
+    expect(container.firstElementChild).toHaveClass('w-full', 'min-w-0');
+  });
+
+  it('fits again once the web fonts have loaded, even if no observer fires', async () => {
+    let loaded!: () => void;
+    const ready = new Promise<void>(resolve => (loaded = resolve));
+    Object.defineProperty(document, 'fonts', { configurable: true, value: { ready } });
+    try {
+      const setLayout = layOut({ row: 320, chipWidth: () => 100 });
+      renderRow(chips(10));
+      expect(within(nav()).getAllByRole('link')).toHaveLength(5);
+
+      // Two 150px chips to a line: three chips and the control fill two.
+      setLayout({ chipWidth: () => 150 });
+      await act(async () => {
+        loaded();
+        await ready;
+      });
+      expect(within(nav()).getAllByRole('link')).toHaveLength(3);
+    } finally {
+      delete (document as { fonts?: unknown }).fonts;
+    }
   });
 
   it('fits two lines with "Show more", opens to all with "Show less", and closes again', () => {

@@ -6,7 +6,7 @@ import cx from 'classnames';
 import Link from 'next/link';
 
 import { TemplateBadge } from './template-shell';
-import { CHIP_ROW_LINES, useChipRowFit } from './use-chip-row-fit';
+import { CHIP_ROW_GAP_PX, CHIP_ROW_LINES, useChipRowFit } from './use-chip-row-fit';
 
 /** One chip: a link, a button, or (with neither) a plain badge. */
 export type ChipRowItem = {
@@ -30,8 +30,13 @@ const CHIP_CLASS =
 const TOGGLE_CLASS =
   'inline-flex h-7 shrink-0 cursor-pointer items-center rounded-md border border-divider bg-grey-01 px-2.5 text-[13px] font-medium text-grey-04 transition-colors hover:border-text hover:text-text';
 
-/** Two lines of `h-7` chips and the `gap-1.5` between them. */
-const TWO_LINE_MAX_HEIGHT_CLASS = 'max-h-[62px]';
+/** A chip's `h-7`. */
+const CHIP_HEIGHT_PX = 28;
+
+/** `lines` lines of chips and the gaps between them: the row's height before it is measured. */
+function linesHeight(lines: number) {
+  return lines * CHIP_HEIGHT_PX + (lines - 1) * CHIP_ROW_GAP_PX;
+}
 
 /**
  * One chip of a template chip row. With `measuring`, the same chip drawn as a plain `span` with the
@@ -95,10 +100,10 @@ export interface FittedChipRowProps {
 }
 
 /**
- * A wrapping row of chips held to two lines, measured, with "Show more" at the end when some don't
+ * A wrapping row of chips held to `lines` lines (two by default), measured, with "Show more" at the end when some don't
  * fit and "Show less" once it is open. When everything fits there is no control at all.
  *
- * Before the first measurement (the server's HTML) every chip is drawn, held to two lines' height,
+ * Before the first measurement (the server's HTML) every chip is drawn, held to that many lines' height,
  * so the row never flashes tall and then snaps shut. The height cap is dropped once measured, so it
  * never clips a chip's focus ring or hover border.
  */
@@ -124,14 +129,14 @@ export function FittedChipRow({
   const analytics = toggleAnalytics ? (expanded ? toggleAnalytics.less : toggleAnalytics.more) : undefined;
 
   return (
-    <div ref={rowRef} className={cx('relative', className)}>
+    // `w-full min-w-0`: the fit reads this element's width, so it must be the space the chips may
+    // fill, not the chips' own width (a shrink-wrapping parent would walk the fit down).
+    <div ref={rowRef} className={cx('relative w-full min-w-0', className)}>
       <nav
         id={rowId}
         aria-label={label}
-        className={cx(
-          'flex flex-wrap items-center gap-1.5',
-          fitted === null && [TWO_LINE_MAX_HEIGHT_CLASS, 'overflow-hidden']
-        )}
+        className={cx('flex flex-wrap items-center gap-1.5', fitted === null && 'overflow-hidden')}
+        style={fitted === null ? { maxHeight: linesHeight(lines) } : undefined}
       >
         {shown.map(item => (
           <TemplateChip key={item.id} item={item} analytics={chipAnalytics} />
@@ -154,7 +159,7 @@ export function FittedChipRow({
         )}
       </nav>
       {/* Every chip at its natural width, then the control, out of sight, so the row can be fitted to
-          two lines before it paints. Inert and hidden from assistive tech: a ruler, not a control. */}
+          its lines before it paints. Inert and hidden from assistive tech: a ruler, not a control. */}
       <div
         ref={measureRef}
         aria-hidden
