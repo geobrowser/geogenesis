@@ -35,6 +35,7 @@ import {
   TemplateTitleRow,
 } from '../primitives';
 import { ChipSection } from '../primitives/chip-section';
+import { ShowMoreButton, firstFocusableIn, useFocusFirstAppended } from '../primitives/show-more';
 import { PUBLISHING_LABEL, usePendingAdds } from '../primitives/use-pending-adds';
 
 /**
@@ -86,6 +87,19 @@ export function TopicTemplate({
   );
   const addedTimelineTurns = usePendingAdds<TopicTimelineHighlightModel>(listedTimelineIds);
   const timelineHighlights = [...addedTimelineTurns.rows, ...(model.timelineHighlights ?? [])];
+  // Timeline "Show more" (GEO-3920): focus follows the reader to the first new event.
+  const timelineListRef = React.useRef<HTMLOListElement | null>(null);
+  const timelineMoreRef = React.useRef<HTMLButtonElement | null>(null);
+  const focusTimelineRow = React.useCallback(
+    (index: number) => firstFocusableIn(timelineListRef.current?.children[index]),
+    []
+  );
+  const timelineIds = timelineHighlights.map(turn => turn.id);
+  const markTimelineFocusPending = useFocusFirstAppended({
+    ids: timelineIds,
+    controlRef: timelineMoreRef,
+    focusRow: focusTimelineRow,
+  });
   const subtopics = model.subtopics ?? [];
   const hasContextOrLive = (model.graphConnections && model.graphConnections.length > 0) || Boolean(actionCallbacks);
   const hasFlagsOrLive = Boolean(model.contextByEntityId?.[model.id]?.flags?.length) || Boolean(actionCallbacks);
@@ -255,7 +269,7 @@ export function TopicTemplate({
                   />
                 </div>
               </div>
-              <ol className="m-0 flex list-none flex-col p-0">
+              <ol ref={timelineListRef} className="m-0 flex list-none flex-col p-0">
                 {timelineHighlights.map((turn, idx) => (
                   <TimelineHighlightRow
                     key={turn.id}
@@ -266,6 +280,14 @@ export function TopicTemplate({
                   />
                 ))}
               </ol>
+              {model.timelineMore && (
+                <ShowMoreButton
+                  ref={timelineMoreRef}
+                  more={model.timelineMore}
+                  section="timeline"
+                  onBeforeShowMore={markTimelineFocusPending}
+                />
+              )}
             </section>
           )}
 
