@@ -411,6 +411,38 @@ describe('moment files (GEO-3925)', () => {
     expect(mocks.download).not.toHaveBeenCalled();
   });
 
+  it('forgets a chosen moment file the server drops, so its return needs a new tap', () => {
+    const dialog = () => (
+      <DebateShareDialog
+        open
+        onOpenChange={vi.fn()}
+        debate={debate}
+        spaceId="space"
+        openerRef={React.createRef<HTMLButtonElement>()}
+      />
+    );
+    ready();
+    mocks.status = 'preparing';
+    const view = render(dialog());
+    openStep();
+    fireEvent.click(row('9:16 video'));
+    // The reel changed: the fresh response drops the stale file and says it is being made.
+    mocks.artifacts = MOMENT_ARTIFACTS.filter(artifact => !artifact.kind.startsWith('moments_'));
+    mocks.momentExport = { status: 'preparing', moment_count: 5, reduced_clips: 0 };
+    view.rerender(dialog());
+    expect(row('9:16 video').textContent).toBe('9:16 videoBeing made. Check back in a few minutes.');
+    // Minutes later the new cut is listed, and its fetch would finish at once.
+    ready();
+    mocks.status = 'ready';
+    mocks.prepared.mockClear();
+    view.rerender(dialog());
+    expect(mocks.prepared).not.toHaveBeenCalledWith(
+      expect.objectContaining({ enabled: true, variant: 'moments_9x16' })
+    );
+    expect(mocks.download).not.toHaveBeenCalled();
+    expect(row('9:16 video').textContent).toBe('9:16 video');
+  });
+
   it('downloads the cover image where the device cannot share it', () => {
     ready();
     mocks.canShareVideo = false;

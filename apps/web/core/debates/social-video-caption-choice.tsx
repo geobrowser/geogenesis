@@ -93,6 +93,15 @@ export function useSocialVideoCaptionChoice({
     setRequested(new Set());
     setPending(null);
   }, [debateId]);
+  // A chosen file the server drops (a moment file replaced by a newer cut) is forgotten, so when
+  // the new one is listed it waits for a tap instead of fetching and downloading on its own.
+  const dropped = [...requested].filter(variant => !available(variant)).join(',');
+  React.useEffect(() => {
+    if (!dropped) return;
+    const gone = new Set(dropped.split(','));
+    setRequested(current => new Set([...current].filter(variant => !gone.has(variant))));
+    setPending(current => (current && gone.has(current) ? null : current));
+  }, [dropped]);
 
   // Reads the latest file and callbacks without re-running on every render: the prepared videos
   // are new objects each render, and only a status change can make a waiting choice ready.
