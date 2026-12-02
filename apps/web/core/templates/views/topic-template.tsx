@@ -34,6 +34,7 @@ import {
   TemplateShell,
   TemplateTitleRow,
 } from '../primitives';
+import { ChipSection } from '../primitives/chip-section';
 import { PUBLISHING_LABEL, usePendingAdds } from '../primitives/use-pending-adds';
 
 /**
@@ -116,7 +117,13 @@ export function TopicTemplate({
     >
       {/* Hero header (omitted when embedded inside a Topic Space shell that renders the space header) */}
       {embedded ? (
-        subtopicsNav
+        // On a space homepage the chips sit under "Featured topics", so they get the same kind of
+        // heading; the standalone page keeps them bare under the title.
+        subtopicsNav && (
+          <ChipSection headingId="space-subtopics-heading" title="Subtopics">
+            {subtopicsNav}
+          </ChipSection>
+        )
       ) : (
         <header className="flex flex-col gap-3.5">
           <TemplateTitleRow
