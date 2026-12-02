@@ -68,10 +68,13 @@ export function useSocialVideoCaptionChoice({
     variant === 'captioned' ||
     ((!isMomentVariant(variant) || momentExport !== null) &&
       hasMediaArtifact(media, SOCIAL_VIDEO_VARIANTS[variant].kind));
-  const [requested, setRequested] = React.useState<ReadonlySet<SocialVideoVariant>>(() => new Set());
+  // Each chosen file, with the version of its artifact it was chosen against.
+  const [requested, setRequested] = React.useState<ReadonlyMap<SocialVideoVariant, string>>(() => new Map());
+  const chosen = (variant: SocialVideoVariant) =>
+    available(variant) && requested.get(variant) === artifactVersion(media, variant);
   const [pending, setPending] = React.useState<SocialVideoVariant | null>(null);
   const onDemand = (variant: SocialVideoVariant) => ({
-    enabled: enabled && available(variant) && requested.has(variant),
+    enabled: enabled && chosen(variant),
     includePreview: false,
     variant,
   });
@@ -85,21 +88,22 @@ export function useSocialVideoCaptionChoice({
 
   React.useEffect(() => {
     if (!enabled) {
-      setRequested(new Set());
+      setRequested(new Map());
       setPending(null);
     }
   }, [enabled]);
   React.useEffect(() => {
-    setRequested(new Set());
+    setRequested(new Map());
     setPending(null);
   }, [debateId]);
-  // A chosen file the server drops (a moment file replaced by a newer cut) is forgotten, so when
-  // the new one is listed it waits for a tap instead of fetching and downloading on its own.
-  const dropped = [...requested].filter(variant => !available(variant)).join(',');
+  // A chosen file the server drops or replaces (a moment file re-made for a newer cut keeps its
+  // kind and artifact id) is forgotten, so the file fetched for the old one is never handed off,
+  // and the new one waits for a tap instead of fetching and downloading on its own.
+  const dropped = [...requested.keys()].filter(variant => !chosen(variant)).join(',');
   React.useEffect(() => {
     if (!dropped) return;
     const gone = new Set(dropped.split(','));
-    setRequested(current => new Set([...current].filter(variant => !gone.has(variant))));
+    setRequested(current => new Map([...current].filter(([variant]) => !gone.has(variant))));
     setPending(current => (current && gone.has(current) ? null : current));
   }, [dropped]);
 
@@ -128,8 +132,8 @@ export function useSocialVideoCaptionChoice({
   const choose = (variant: SocialVideoVariant) => {
     if (!available(variant)) return;
     const video = videos[variant];
-    if (variant !== 'captioned' && !requested.has(variant)) {
-      setRequested(current => new Set(current).add(variant));
+    if (variant !== 'captioned' && !chosen(variant)) {
+      setRequested(current => new Map(current).set(variant, artifactVersion(media, variant)));
       setPending(variant);
       return;
     }
@@ -152,7 +156,7 @@ export function useSocialVideoCaptionChoice({
         ? 'idle'
         : video.status === 'ready'
           ? 'awaiting_tap'
-          : variant !== 'captioned' && !requested.has(variant)
+          : variant !== 'captioned' && !chosen(variant)
             ? 'preparing'
             : video.status;
     return { variant, status, progressPercent: video.progressPercent, error: video.error };
@@ -172,6 +176,15 @@ export function useSocialVideoCaptionChoice({
     choose,
     cancel: () => setPending(null),
   };
+}
+
+/**
+ * Which file a variant's artifact is. A re-render upserts the row by kind, keeping its id, so the
+ * size and the moment files' `reel_key` are what change.
+ */
+function artifactVersion(media: DebateMediaResponse | undefined, variant: SocialVideoVariant): string {
+  const artifact = media?.artifacts.find(candidate => candidate.kind === SOCIAL_VIDEO_VARIANTS[variant].kind);
+  return artifact ? JSON.stringify([artifact.id, artifact.byte_size, artifact.metadata?.reel_key ?? null]) : '';
 }
 
 export type SocialVideoCaptionOption = {
