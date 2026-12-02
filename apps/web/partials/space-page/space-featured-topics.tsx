@@ -1,4 +1,5 @@
 import type { SpaceFeaturedTopic } from '~/core/io/subgraph/fetch-space-featured-topics';
+import { ChipSection } from '~/core/templates/primitives/chip-section';
 import { FittedChipRow } from '~/core/templates/primitives/fitted-chip-row';
 import { NavUtils } from '~/core/utils/utils';
 
@@ -25,10 +26,7 @@ export function SpaceFeaturedTopics({ spaceId, topics }: { spaceId: string; topi
   }));
 
   return (
-    <section aria-labelledby="space-featured-topics-heading" className="flex flex-col gap-2.5 pt-1 pb-6">
-      <h2 id="space-featured-topics-heading" className="m-0 text-smallTitle font-semibold text-text">
-        Featured topics
-      </h2>
+    <ChipSection headingId="space-featured-topics-heading" title="Featured topics" className="pt-1 pb-6">
       <FittedChipRow
         items={items}
         label="Featured topics"
@@ -36,6 +34,6 @@ export function SpaceFeaturedTopics({ spaceId, topics }: { spaceId: string; topi
         chipAnalytics={FEATURED_TOPIC_CHIP_ANALYTICS}
         toggleAnalytics={FEATURED_TOPICS_TOGGLE_ANALYTICS}
       />
-    </section>
+    </ChipSection>
   );
 }

@@ -1062,6 +1062,40 @@ describe('GEO-3837 phone tidy-ups', () => {
     expect(screen.queryByRole('button', { name: /subtopics/i })).toBeNull();
   });
 
+  describe('"Subtopics" heading on a space homepage (GEO-3909)', () => {
+    const model = {
+      id: 'topic-gaza',
+      title: 'Gaza',
+      lede: 'The war in Gaza',
+      subtopics: [{ id: 'sub-1', label: 'Ceasefire', href: '/space/s/sub-1' }],
+    };
+
+    it('titles the subtopic chips "Subtopics" when embedded on a space homepage', () => {
+      render(<TopicTemplate model={model} embedded />);
+
+      const section = screen.getByRole('region', { name: 'Subtopics' });
+      const heading = within(section).getByRole('heading', { name: 'Subtopics' });
+      expect(heading.tagName).toBe('H2');
+      expect(heading).toHaveClass('text-smallTitle', 'font-semibold', 'text-text');
+      expect(within(section).getByRole('navigation', { name: 'Subtopics' })).toBeInTheDocument();
+    });
+
+    it('keeps the standalone topic page without the heading', () => {
+      render(<TopicTemplate model={model} />);
+
+      expect(screen.getByRole('navigation', { name: 'Subtopics' })).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Subtopics' })).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Subtopics' })).toBeNull();
+    });
+
+    it('draws no heading on a space homepage when the topic has no subtopics', () => {
+      render(<TopicTemplate model={{ ...model, subtopics: [] }} embedded />);
+
+      expect(screen.queryByRole('heading', { name: 'Subtopics' })).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Subtopics' })).toBeNull();
+    });
+  });
+
   describe('subtopics held to two lines (GEO-3910)', () => {
     const subtopics = Array.from({ length: 20 }, (_, i) => ({
       id: `sub-${i}`,
