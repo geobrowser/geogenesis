@@ -37,7 +37,7 @@ export interface SourceSeed {
   spaceId?: string | null;
 }
 
-interface TweetAuthorMetadata {
+export interface TweetAuthorMetadata {
   name?: string;
   handle?: string;
   avatarUrl?: string | null;

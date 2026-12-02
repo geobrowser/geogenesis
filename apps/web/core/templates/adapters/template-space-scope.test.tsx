@@ -43,6 +43,26 @@ const state = vi.hoisted(() => ({
     publishedAt?: string;
   }[],
   tweetAuthors: undefined as Map<string, { name?: string; handle?: string; avatarUrl?: string | null }> | undefined,
+  /** Author lookups for "Show more" pages, by the ids key the adapter asks with (GEO-3920). */
+  tailTweetAuthors: new Map<string, Map<string, { name?: string; handle?: string }>>(),
+  /** The first coverage page's cursor state, and whether it is the previous topic's placeholder. */
+  coverageHasNextPage: false,
+  coveragePlaceholder: false,
+  /** What the Sources tail (`useTopicCoverageMore`) returns, and the calls it got. */
+  coverageTail: {} as {
+    data?: { pages: { rows: unknown[]; endCursor: string | null; hasNextPage: boolean }[] };
+    hasNextPage?: boolean;
+    isFetching?: boolean;
+    isError?: boolean;
+  },
+  coverageTailCalls: [] as { anchorCursor: string | null; enabled: boolean }[],
+  fetchNextTailPage: (() => {}) as () => void,
+  refetchTail: (() => {}) as () => void,
+  removedQueries: [] as unknown[],
+  /** Timeline reads past this `first` fail (no data, an error), like a grown read that timed out. */
+  failEventsReadsAbove: null as number | null,
+  eventsReadFirsts: [] as number[],
+  refetchEvents: (() => {}) as () => void,
   entityReads: [] as { id?: string; spaceId?: string }[],
   infiniteQueries: [] as { queryKey: unknown[]; queryFn: (ctx: { pageParam: string | null }) => Promise<unknown> }[],
   graphqlVariables: [] as Record<string, unknown>[],
@@ -90,6 +110,22 @@ vi.mock('~/core/sync/use-store', () => ({
     sort?: { propertyId: string; direction: 'asc' | 'desc' };
   }) => {
     if (!enabled) return { entities: [], isLoading: false };
+    const isEventsRead = JSON.stringify(where).includes(TEMPLATE_ONTOLOGY.NEWS_EVENT_TYPE_ID);
+    if (isEventsRead && first) state.eventsReadFirsts.push(first);
+    if (isEventsRead && first && state.failEventsReadsAbove !== null && first > state.failEventsReadsAbove) {
+      // What `useQueryEntities` hands back after a failed first read: the store's own rows, in its
+      // own (last updated) order, no data and an error.
+      return {
+        entities: [...new EntityQuery(state.corpus).where(where).execute()].reverse(),
+        isLoading: false,
+        hasData: false,
+        isPlaceholderData: false,
+        error: new Error('timeout'),
+        isFetching: false,
+        refetch: () => state.refetchEvents(),
+        hasNextPage: false,
+      };
+    }
     let matched = new EntityQuery(state.corpus).where(where).execute();
     // Stands in for the server's property order: newest value first, entities without one after.
     if (sort) {
@@ -102,7 +138,16 @@ vi.mock('~/core/sync/use-store', () => ({
         return sort.direction === 'desc' ? right.localeCompare(left) : left.localeCompare(right);
       });
     }
-    return { entities: first ? matched.slice(0, first) : matched, isLoading: false };
+    return {
+      entities: first ? matched.slice(0, first) : matched,
+      isLoading: false,
+      hasData: true,
+      isPlaceholderData: false,
+      error: null,
+      isFetching: false,
+      refetch: vi.fn(),
+      hasNextPage: first ? matched.length > first : false,
+    };
   },
 }));
 
@@ -127,7 +172,20 @@ vi.mock('@tanstack/react-query', async importOriginal => ({
                     : undefined,
     isLoading: queryKey[0] === 'recent-agenda-claims' && state.agendaLoading,
   }),
-  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+  useQueryClient: () => ({
+    invalidateQueries: vi.fn(),
+    removeQueries: (filters: { queryKey: unknown[] }) => state.removedQueries.push(filters.queryKey),
+  }),
+  useQueries: ({
+    queries,
+    combine,
+  }: {
+    queries: { queryKey: unknown[] }[];
+    combine?: (results: { data: unknown }[]) => unknown;
+  }) => {
+    const results = queries.map(query => ({ data: state.tailTweetAuthors.get(String(query.queryKey[2])) }));
+    return combine ? combine(results) : results;
+  },
   useInfiniteQuery: (options: (typeof state.infiniteQueries)[number]) => {
     state.infiniteQueries.push(options);
     return { data: undefined, isLoading: false, hasNextPage: false, fetchNextPage: vi.fn() };
@@ -198,7 +256,22 @@ vi.mock('~/core/topics/browse/use-topic-ancestors', () => ({ useTopicAncestors: 
 vi.mock('~/core/topics/browse/use-topic-connection-counts', () => ({
   useTopicConnectionCounts: mocks.useTopicConnectionCounts,
 }));
-vi.mock('~/core/topics/browse/use-topic-coverage', () => ({ useTopicCoverage: mocks.useTopicCoverage }));
+vi.mock('~/core/topics/browse/use-topic-coverage', () => ({
+  useTopicCoverage: mocks.useTopicCoverage,
+  topicCoverageMoreQueryKey: (_args: unknown, anchorCursor: string | null) => ['tail', anchorCursor],
+  useTopicCoverageMore: ({ anchorCursor, enabled }: { anchorCursor: string | null; enabled: boolean }) => {
+    state.coverageTailCalls.push({ anchorCursor, enabled });
+    const tail = enabled ? state.coverageTail : {};
+    return {
+      data: tail.data,
+      hasNextPage: tail.hasNextPage ?? false,
+      isFetching: tail.isFetching ?? false,
+      isError: tail.isError ?? false,
+      fetchNextPage: () => state.fetchNextTailPage(),
+      refetch: () => state.refetchTail(),
+    };
+  },
+}));
 
 function relation(typeId: string, toId: string, spaceId: string, toName = toId): Relation {
   return {
@@ -260,6 +333,17 @@ beforeEach(() => {
   state.agendaClaims = undefined;
   state.agendaLoading = false;
   state.tweetAuthors = undefined;
+  state.tailTweetAuthors = new Map();
+  state.coverageHasNextPage = false;
+  state.coveragePlaceholder = false;
+  state.coverageTail = {};
+  state.coverageTailCalls = [];
+  state.fetchNextTailPage = () => {};
+  state.refetchTail = () => {};
+  state.removedQueries = [];
+  state.failEventsReadsAbove = null;
+  state.eventsReadFirsts = [];
+  state.refetchEvents = () => {};
   state.feedClaims = undefined;
   state.bestClaims = undefined;
   state.bestDebates = undefined;
@@ -295,10 +379,11 @@ beforeEach(() => {
               description: null,
               imageUrl: null,
             })),
-          endCursor: null,
-          hasNextPage: false,
+          endCursor: state.coverageHasNextPage ? 'cursor-page-1' : null,
+          hasNextPage: state.coverageHasNextPage,
         },
         isLoading: false,
+        isPlaceholderData: state.coveragePlaceholder,
       })
     );
 });
@@ -782,6 +867,8 @@ describe('Topic template', () => {
       'November 15',
       'November 13',
       'November 11',
+      // GEO-3920: the viewer's event no longer pushes the space's eighth out; "Show more" reads on.
+      'November 9',
     ]);
     expect(result.current.data!.timelineHighlights![0]!.when).toBe('Nov 23, 2026');
   });
@@ -841,9 +928,10 @@ describe('Topic template', () => {
     const { result } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
 
     await waitFor(() => expect(result.current.data?.sections).toBeDefined());
+    // Pinned first (GEO-3920): only this viewer sees them, and they just added them.
     expect(result.current.data!.sections?.[0]?.items.map(item => item.title)).toEqual([
-      'Source here',
       'Source the viewer added',
+      'Source here',
     ]);
   });
 
@@ -906,5 +994,283 @@ describe('Topic template', () => {
     const [named, unnamed] = result.current.data!.sections![0]!.items;
     expect(named).toMatchObject({ publisher: 'Shashank Joshi', authorHandle: '@shashj' });
     expect(unnamed).toMatchObject({ publisher: 'Tweet', authorHandle: undefined });
+  });
+});
+
+describe('Topic template paging (GEO-3920)', () => {
+  const coverageRow = (entityId: string, title: string, extra: Record<string, unknown> = {}) => ({
+    entityId,
+    spaceId: SPACE,
+    title,
+    types: [],
+    createdAtSec: 1_796_048_456,
+    description: null,
+    imageUrl: null,
+    ...extra,
+  });
+  const tailPage = (rows: ReturnType<typeof coverageRow>[], hasNextPage: boolean) => ({
+    rows,
+    endCursor: hasNextPage ? `after-${rows.at(-1)?.entityId}` : null,
+    hasNextPage,
+  });
+  const sources = (result: { current: ReturnType<typeof useLiveTopicTemplate> }) =>
+    result.current.data!.sections![0]!.items.map(item => item.title);
+  const sourcesMore = (result: { current: ReturnType<typeof useLiveTopicTemplate> }) =>
+    result.current.data!.sections![0]!.more!;
+
+  function pagedSources() {
+    state.page = pageEntity(TEMPLATE_ONTOLOGY.TOPIC_TYPE_ID, [
+      relation(TEMPLATE_ONTOLOGY.STORIES_PROPERTY_ID, 'story1', SPACE, 'Curated story'),
+    ]);
+    state.corpus = [];
+    state.coverage = [
+      { entityId: 'r1', spaceId: SPACE, title: 'Newest' },
+      { entityId: 'r2', spaceId: SPACE, title: 'Second newest' },
+    ];
+    state.coverageHasNextPage = true;
+  }
+
+  it('reads nothing past the first page until Show more, then starts at its cursor and appends after Stories', async () => {
+    pagedSources();
+    const { result, rerender } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
+    await waitFor(() => expect(result.current.data?.sections).toBeDefined());
+
+    expect(sources(result)).toEqual(['Newest', 'Second newest', 'Curated story']);
+    expect(sourcesMore(result)).toMatchObject({ hasMore: true, isLoading: false, isError: false });
+    expect(state.coverageTailCalls.every(call => !call.enabled)).toBe(true);
+
+    act(() => sourcesMore(result).onShowMore());
+    expect(state.coverageTailCalls.at(-1)).toEqual({ anchorCursor: 'cursor-page-1', enabled: true });
+    // A tail cached from an earlier visit is dropped, so the first press reads one page, not all.
+    expect(state.removedQueries).toEqual([['tail', 'cursor-page-1']]);
+
+    // Pending: the tile reads "Loading…" and stays.
+    state.coverageTail = { isFetching: true };
+    rerender();
+    expect(sourcesMore(result)).toMatchObject({ hasMore: true, isLoading: true });
+
+    // Page 2 lands; the Story it repeats keeps its place right after page 1.
+    state.coverageTail = {
+      data: { pages: [tailPage([coverageRow('story1', 'Curated story'), coverageRow('r3', 'Third')], true)] },
+      hasNextPage: true,
+    };
+    rerender();
+    expect(sources(result)).toEqual(['Newest', 'Second newest', 'Curated story', 'Third']);
+
+    // A second press reads the next page through the same query.
+    const fetchNextTailPage = vi.fn();
+    state.fetchNextTailPage = fetchNextTailPage;
+    act(() => sourcesMore(result).onShowMore());
+    expect(fetchNextTailPage).toHaveBeenCalledTimes(1);
+
+    // The last page: nothing is left, so the control goes, but the section still pages its layout.
+    state.coverageTail = {
+      data: {
+        pages: [tailPage([coverageRow('r3', 'Third')], true), tailPage([coverageRow('r4', 'Oldest')], false)],
+      },
+      hasNextPage: false,
+    };
+    rerender();
+    expect(sources(result)).toEqual(['Newest', 'Second newest', 'Curated story', 'Third', 'Oldest']);
+    expect(sourcesMore(result).hasMore).toBe(false);
+  });
+
+  it('does nothing on a press while the first page is still the previous topic’s', async () => {
+    // The side panel swaps topics without remounting, and keeps the last topic's first page on screen
+    // while the next one loads. Its cursor belongs to that topic: anchoring here would draw its rows.
+    pagedSources();
+    state.coveragePlaceholder = true;
+    const { result } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
+    await waitFor(() => expect(result.current.data?.sections).toBeDefined());
+
+    expect(sourcesMore(result)).toMatchObject({ hasMore: true, isLoading: true });
+    act(() => sourcesMore(result).onShowMore());
+    expect(state.coverageTailCalls.every(call => !call.enabled)).toBe(true);
+    expect(state.removedQueries).toEqual([]);
+  });
+
+  it('holds the rows above the pages once a reader has paged, except the viewer’s own', async () => {
+    pagedSources();
+    state.viewerSpaceId = VIEWER;
+    const { result, rerender } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
+    await waitFor(() => expect(result.current.data?.sections).toBeDefined());
+    act(() => sourcesMore(result).onShowMore());
+    state.coverageTail = { data: { pages: [tailPage([coverageRow('r3', 'Third')], false)] } };
+    rerender();
+    expect(sources(result)).toEqual(['Newest', 'Second newest', 'Curated story', 'Third']);
+
+    // A refetch brings a newer source onto page 1, a new Story, and the viewer publishes one of theirs.
+    state.coverage = [
+      { entityId: 'r0', spaceId: SPACE, title: 'Tagged a moment ago' },
+      { entityId: 'r1', spaceId: SPACE, title: 'Newest, renamed' },
+      { entityId: 'r2', spaceId: SPACE, title: 'Second newest' },
+      { entityId: 'v1', spaceId: VIEWER, title: 'The viewer’s own' },
+    ];
+    state.page = pageEntity(TEMPLATE_ONTOLOGY.TOPIC_TYPE_ID, [
+      relation(TEMPLATE_ONTOLOGY.STORIES_PROPERTY_ID, 'story0', SPACE, 'A newer story'),
+      relation(TEMPLATE_ONTOLOGY.STORIES_PROPERTY_ID, 'story1', SPACE, 'Curated story'),
+    ]);
+    rerender();
+
+    // Nothing the reader has passed moves: the arrivals wait for a reload, a held row takes fresh data.
+    expect(sources(result)).toEqual(['The viewer’s own', 'Newest, renamed', 'Second newest', 'Curated story', 'Third']);
+  });
+
+  it('names Tweet authors on later pages from one lookup per page, leaving the first page’s alone', async () => {
+    pagedSources();
+    const tweet = { types: [{ id: TEMPLATE_ONTOLOGY.TWEET_TYPE_ID, name: 'Tweet' }] };
+    state.coverage = [{ entityId: 'a1b2c3d4e5f60718293a4b5c6d7e8f90', spaceId: SPACE, title: 'First tweet', ...tweet }];
+    state.tweetAuthors = new Map([['a1b2c3d4e5f60718293a4b5c6d7e8f90', { name: 'First author' }]]);
+    const { result, rerender } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
+    await waitFor(() => expect(result.current.data?.sections).toBeDefined());
+    act(() => sourcesMore(result).onShowMore());
+
+    state.coverageTail = {
+      data: { pages: [tailPage([coverageRow('c1c2c3d4e5f60718293a4b5c6d7e8f90', 'Later tweet', tweet)], false)] },
+    };
+    state.tailTweetAuthors = new Map([
+      ['c1c2c3d4e5f60718293a4b5c6d7e8f90', new Map([['c1c2c3d4e5f60718293a4b5c6d7e8f90', { name: 'Later author' }]])],
+    ]);
+    rerender();
+
+    const items = result.current.data!.sections![0]!.items;
+    expect(items.map(item => item.publisher)).toEqual(['First author', 'News story', 'Later author']);
+  });
+
+  it('shows a failed page as an error to retry: the first tail page by refetch, a later one by fetching it again', async () => {
+    pagedSources();
+    const { result, rerender } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
+    await waitFor(() => expect(result.current.data?.sections).toBeDefined());
+    act(() => sourcesMore(result).onShowMore());
+
+    const refetchTail = vi.fn();
+    const fetchNextTailPage = vi.fn();
+    state.refetchTail = refetchTail;
+    state.fetchNextTailPage = fetchNextTailPage;
+
+    state.coverageTail = { isError: true };
+    rerender();
+    expect(sourcesMore(result)).toMatchObject({ hasMore: true, isLoading: false, isError: true });
+    act(() => sourcesMore(result).onRetry());
+    expect(refetchTail).toHaveBeenCalledTimes(1);
+
+    state.coverageTail = {
+      data: { pages: [tailPage([coverageRow('r3', 'Third')], true)] },
+      hasNextPage: true,
+      isError: true,
+    };
+    rerender();
+    act(() => sourcesMore(result).onRetry());
+    expect(fetchNextTailPage).toHaveBeenCalledTimes(1);
+    // The rows already loaded stay.
+    expect(sources(result)).toEqual(['Newest', 'Second newest', 'Curated story', 'Third']);
+  });
+
+  describe('Timeline', () => {
+    const dated = (id: string, name: string, date: string | null, spaceId = SPACE): Entity => ({
+      ...linked(id, name, spaceId, [TEMPLATE_ONTOLOGY.NEWS_EVENT_TYPE_ID], TOPICS_PROPERTY_ID),
+      values: date ? [eventDate(id, spaceId, date)] : [],
+    });
+    /** Twenty events, November 30 back to November 11. */
+    const twenty = () =>
+      Array.from({ length: 20 }, (_, i) =>
+        dated(`n${i}`, `November ${30 - i}`, `2026-11-${String(30 - i).padStart(2, '0')}T00:00:00Z`)
+      );
+    const timeline = (result: { current: ReturnType<typeof useLiveTopicTemplate> }) =>
+      result.current.data!.timelineHighlights!.map(item => item.title);
+
+    it('grows the one read by doubling, keeps the rows shown in place, and holds a newer event back', async () => {
+      state.page = pageEntity(TEMPLATE_ONTOLOGY.TOPIC_TYPE_ID);
+      state.corpus = [...twenty(), dated('mine', 'Viewer event, November 12', '2026-11-12T00:00:00Z', VIEWER)];
+      state.viewerSpaceId = VIEWER;
+      const { result, rerender } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
+      await waitFor(() => expect(result.current.data?.timelineHighlights).toBeDefined());
+
+      const firstEight = Array.from({ length: 8 }, (_, i) => `November ${30 - i}`);
+      // The viewer's November 12 is older than the oldest loaded row: it waits for paging to reach it.
+      expect(timeline(result)).toEqual(firstEight);
+      expect(result.current.data!.timelineMore).toMatchObject({ hasMore: true, isLoading: false, isError: false });
+
+      // A newer event arrives in the store before the press: the bigger read would put it on top.
+      state.corpus = [...state.corpus, dated('late', 'December 1', '2026-12-01T00:00:00Z')];
+      act(() => result.current.data!.timelineMore!.onShowMore());
+      rerender();
+
+      expect(state.eventsReadFirsts).toContain(16);
+      expect(timeline(result)).toEqual([
+        ...firstEight,
+        'November 22',
+        'November 21',
+        'November 20',
+        'November 19',
+        'November 18',
+        'November 17',
+        'November 16',
+        // November 15 is the read's sixteenth row no longer: December 1 took a slot, and is held.
+      ]);
+
+      act(() => result.current.data!.timelineMore!.onShowMore());
+      rerender();
+      expect(state.eventsReadFirsts).toContain(32);
+      const all = timeline(result);
+      // Everything, the viewer's own sorted in once in range, and the late arrival still held.
+      expect(all.slice(-5)).toEqual([
+        'November 14',
+        'November 13',
+        'November 12',
+        'Viewer event, November 12',
+        'November 11',
+      ]);
+      expect(all).not.toContain('December 1');
+      expect(result.current.data!.timelineMore!.hasMore).toBe(false);
+    });
+
+    it('keeps the rows the reader had, in order, when the bigger read fails, and retries it', async () => {
+      state.page = pageEntity(TEMPLATE_ONTOLOGY.TOPIC_TYPE_ID);
+      state.corpus = twenty();
+      state.failEventsReadsAbove = 8;
+      const { result, rerender } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
+      await waitFor(() => expect(result.current.data?.timelineHighlights).toBeDefined());
+      const firstEight = timeline(result);
+
+      act(() => result.current.data!.timelineMore!.onShowMore());
+      rerender();
+
+      expect(timeline(result)).toEqual(firstEight);
+      expect(result.current.data!.timelineMore).toMatchObject({ hasMore: true, isLoading: false, isError: true });
+      const refetchEvents = vi.fn();
+      state.refetchEvents = refetchEvents;
+      act(() => result.current.data!.timelineMore!.onRetry());
+      expect(refetchEvents).toHaveBeenCalledTimes(1);
+    });
+
+    it('draws another topic unpaged, without the last one’s pages, and gives them back on return', async () => {
+      // The side panel swaps topics under one mounted page, so paging state outlives a topic switch.
+      const OTHER_TOPIC = '9a1f2c3d4e5f40718293a4b5c6d7e8f9';
+      pagedSources();
+      state.corpus = twenty();
+      const { result, rerender } = renderHook(
+        ({ entityId }: { entityId: string }) => useLiveTopicTemplate({ entityId, spaceId: SPACE }),
+        { initialProps: { entityId: PAGE } }
+      );
+      await waitFor(() => expect(result.current.data?.timelineHighlights).toBeDefined());
+
+      act(() => sourcesMore(result).onShowMore());
+      state.coverageTail = { data: { pages: [tailPage([coverageRow('r3', 'Third')], false)] } };
+      act(() => result.current.data!.timelineMore!.onShowMore());
+      rerender({ entityId: PAGE });
+      expect(sources(result)).toContain('Third');
+      expect(state.eventsReadFirsts.at(-1)).toBe(16);
+
+      rerender({ entityId: OTHER_TOPIC });
+      expect(sources(result)).not.toContain('Third');
+      expect(state.coverageTailCalls.at(-1)).toMatchObject({ enabled: false });
+      expect(state.eventsReadFirsts.at(-1)).toBe(8);
+      expect(sourcesMore(result)).toMatchObject({ hasMore: true, isLoading: false, isError: false });
+
+      rerender({ entityId: PAGE });
+      expect(sources(result)).toEqual(['Newest', 'Second newest', 'Curated story', 'Third']);
+      expect(state.eventsReadFirsts.at(-1)).toBe(16);
+    });
   });
 });
