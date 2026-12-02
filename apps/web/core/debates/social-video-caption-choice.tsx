@@ -73,10 +73,25 @@ export function useSocialVideoCaptionChoice({
   const chosen = (variant: SocialVideoVariant) =>
     available(variant) && requested.get(variant) === artifactVersion(media, variant);
   const [pending, setPending] = React.useState<SocialVideoVariant | null>(null);
+  // Closing the surface or moving it to another debate forgets every choice. This runs during
+  // render (React's "adjust state when a prop changes"), not in an effect: an effect would run in
+  // the same commit as `forgetDropped` below, which still sees the old `pending` and would re-add
+  // it for the new debate's file, fetching it with no tap.
+  const [seen, setSeen] = React.useState({ debateId, enabled });
+  if (seen.debateId !== debateId || seen.enabled !== enabled) {
+    setSeen({ debateId, enabled });
+    if (seen.debateId !== debateId || !enabled) {
+      setRequested(new Map());
+      setPending(null);
+    }
+  }
+  // A moment file listed when the sheet loaded can be replaced by a newer cut before it is chosen;
+  // its URL then answers 404, and the fresh media response drops it and says it is being made.
   const onDemand = (variant: SocialVideoVariant) => ({
     enabled: enabled && chosen(variant),
     includePreview: false,
     variant,
+    onMissing: isMomentVariant(variant) ? () => refetchMedia?.() : undefined,
   });
   const videos: Record<SocialVideoVariant, PreparedSocialVideo> = {
     captioned: usePreparedSocialVideo(debateId, { enabled, includePreview }),
@@ -86,22 +101,15 @@ export function useSocialVideoCaptionChoice({
     moments_cover: usePreparedSocialVideo(debateId, onDemand('moments_cover')),
   };
 
-  React.useEffect(() => {
-    if (!enabled) {
-      setRequested(new Map());
-      setPending(null);
-    }
-  }, [enabled]);
-  React.useEffect(() => {
-    setRequested(new Map());
-    setPending(null);
-  }, [debateId]);
   // A chosen file the server drops or replaces (a moment file re-made for a newer cut keeps its
   // kind and artifact id) is forgotten, so the file fetched for the old one is never handed off,
   // and the new one waits for a tap instead of fetching and downloading on its own. The exception
   // is the row the person is waiting on: if its file is still offered, only newer (a listing older
   // than the file the tap fetched), the choice follows the new version. The render that saw the
   // change already let the old file go, so the new one is fetched.
+  // `follow` has to stay in this effect. It relies on that render committing with the row disabled,
+  // so the prepared-video hook's own effect drops the old file before the choice is re-keyed. Worked
+  // out during render, the hook would never be disabled, and would hand off the old file as the new.
   const dropped = [...requested.keys()].filter(variant => !chosen(variant)).join(',');
   const forgetDropped = React.useEffectEvent((gone: ReadonlySet<string>) => {
     const follow = pending !== null && gone.has(pending) && available(pending) ? pending : null;
@@ -130,14 +138,6 @@ export function useSocialVideoCaptionChoice({
     handOffWhenReady();
   }, [pending, pendingStatus]);
 
-  // A moment file listed when the sheet loaded can be replaced by a newer cut before it is chosen;
-  // its URL then answers 404. The fresh media response drops it and says it is being made.
-  const momentFileMissing = MOMENT_VARIANTS.some(variant => videos[variant].missing);
-  const refetchWhenMissing = React.useEffectEvent(() => refetchMedia?.());
-  React.useEffect(() => {
-    if (momentFileMissing) refetchWhenMissing();
-  }, [momentFileMissing]);
-
   const choose = (variant: SocialVideoVariant) => {
     if (!available(variant)) return;
     const video = videos[variant];
@@ -163,10 +163,11 @@ export function useSocialVideoCaptionChoice({
         : 'unavailable'
       : pending !== variant
         ? 'idle'
-        : video.status === 'ready'
-          ? 'awaiting_tap'
-          : variant !== 'captioned' && !chosen(variant)
-            ? 'preparing'
+        : // Checked before `ready`: the file the hook holds can be for a version the listing has moved past.
+          variant !== 'captioned' && !chosen(variant)
+          ? 'preparing'
+          : video.status === 'ready'
+            ? 'awaiting_tap'
             : video.status;
     return { variant, status, progressPercent: video.progressPercent, error: video.error };
   };

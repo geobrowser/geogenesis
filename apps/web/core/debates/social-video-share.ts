@@ -95,8 +95,6 @@ export type PreparedSocialVideo = {
   downloadUrl: string | null;
   progressPercent: number | null;
   error: string | null;
-  /** The server no longer has this file (`404`): a moment file replaced by a newer cut. */
-  missing: boolean;
   retry: () => void;
 };
 
@@ -116,7 +114,6 @@ const EMPTY_PREPARED_SOCIAL_VIDEO: Omit<PreparedSocialVideo, 'retry'> = {
   downloadUrl: null,
   progressPercent: null,
   error: null,
-  missing: false,
 };
 
 export function usePreparedSocialVideo(
@@ -125,13 +122,24 @@ export function usePreparedSocialVideo(
     enabled,
     includePreview,
     variant: variantName = 'captioned',
-  }: { enabled: boolean; includePreview: boolean; variant?: SocialVideoVariant }
+    onMissing,
+  }: {
+    enabled: boolean;
+    includePreview: boolean;
+    variant?: SocialVideoVariant;
+    /**
+     * Called once for each `404` on the file's URL: the server no longer has it (a moment file
+     * replaced by a newer cut). Read through a ref, so a new callback each render doesn't refetch.
+     */
+    onMissing?: () => void;
+  }
 ): PreparedSocialVideo {
   const previewArtifact = useDebateMediaArtifactUrl();
   const videoArtifact = useDebateMediaArtifactUrl();
   const previewMutateRef = React.useRef(previewArtifact.mutate);
   const videoMutateRef = React.useRef(videoArtifact.mutate);
   const playbackDebateIdRef = React.useRef<string | null>(null);
+  const onMissingRef = React.useRef(onMissing);
   const [retryCount, setRetryCount] = React.useState(0);
   const [state, setState] = React.useState<Omit<PreparedSocialVideo, 'retry'>>(EMPTY_PREPARED_SOCIAL_VIDEO);
 
@@ -142,6 +150,10 @@ export function usePreparedSocialVideo(
   React.useEffect(() => {
     videoMutateRef.current = videoArtifact.mutate;
   }, [videoArtifact.mutate]);
+
+  React.useEffect(() => {
+    onMissingRef.current = onMissing;
+  }, [onMissing]);
 
   React.useEffect(() => {
     if (!enabled) {
@@ -165,7 +177,6 @@ export function usePreparedSocialVideo(
       downloadUrl: null,
       progressPercent: null,
       error: null,
-      missing: false,
     }));
 
     if (includePreview) {
@@ -252,8 +263,8 @@ export function usePreparedSocialVideo(
             ...current,
             status: 'error',
             error: error instanceof Error ? error.message : 'Could not prepare the social video.',
-            missing: error instanceof GeoChatRequestError && error.status === 404,
           }));
+          if (error instanceof GeoChatRequestError && error.status === 404) onMissingRef.current?.();
         },
       }
     );

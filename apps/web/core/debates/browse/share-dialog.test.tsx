@@ -1,14 +1,15 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import * as React from 'react';
 
 import { parseTweet } from 'twitter-text';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { Debate } from '~/core/debates/api';
+import type { Debate, DebateMediaResponse } from '~/core/debates/api';
 import { parseShareLink } from '~/core/sharing/share-link';
 
+import { useSocialVideoCaptionChoice } from '../social-video-caption-choice';
 import { DebateShareDialog } from './share-dialog';
 
 const mocks = vi.hoisted(() => ({
@@ -20,6 +21,8 @@ const mocks = vi.hoisted(() => ({
   momentExport: undefined as { status: string; moment_count: number; reduced_clips: number } | null | undefined,
   mediaRefetch: vi.fn(),
   progressPercent: null as number | null,
+  /** Overrides `status` per call, to model the real hook letting a file go once it is disabled. */
+  statusFor: null as null | ((options: { enabled: boolean; variant?: string }) => string),
   prepared: vi.fn(),
   canShareVideo: false,
   coarsePointer: true,
@@ -47,11 +50,10 @@ vi.mock('../social-video-share', async importOriginal => ({
     const variant = options.variant ?? 'captioned';
     const png = variant === 'moments_cover';
     return {
-      status: mocks.status,
+      status: mocks.statusFor?.(options) ?? mocks.status,
       downloadUrl: `blob:${variant}`,
       file: new File([], `${variant}.${png ? 'png' : 'mp4'}`, { type: png ? 'image/png' : 'video/mp4' }),
       progressPercent: mocks.progressPercent,
-      missing: false,
       error: null,
       retry: mocks.retry,
     };
@@ -86,6 +88,7 @@ beforeEach(() => {
   mocks.artifacts = [{ kind: 'social_video' }];
   mocks.momentExport = undefined;
   mocks.progressPercent = null;
+  mocks.statusFor = null;
   mocks.mediaRefetch.mockReset();
   mocks.canShareVideo = false;
   mocks.handoff.mockReset().mockResolvedValue('native_share');
@@ -503,6 +506,131 @@ describe('moment files (GEO-3925)', () => {
     mocks.status = 'ready';
     view.rerender(dialog());
     expect(mocks.download).toHaveBeenCalledWith('blob:moments_9x16', 'moments_9x16.mp4');
+  });
+
+  const sheet = (data: Debate = debate) => (
+    <DebateShareDialog
+      open
+      onOpenChange={vi.fn()}
+      debate={data}
+      spaceId="space"
+      openerRef={React.createRef<HTMLButtonElement>()}
+    />
+  );
+  /** Each debate's moment files are their own artifacts, so their versions differ. */
+  const listedFor = (suffix: string) =>
+    MOMENT_ARTIFACTS.map(artifact => ({ ...artifact, id: `${artifact.kind}-${suffix}` }));
+
+  it('fetches nothing for another debate until its moment file is tapped', () => {
+    ready();
+    mocks.artifacts = listedFor('a');
+    mocks.status = 'preparing';
+    const view = render(sheet());
+    openStep();
+    fireEvent.click(row('9:16 video'));
+    // The surface moves to another debate whose media is already cached, with the row still waiting.
+    mocks.artifacts = listedFor('b');
+    mocks.prepared.mockClear();
+    view.rerender(sheet({ ...debate, id: 'other-debate' }));
+    expect(mocks.prepared).not.toHaveBeenCalledWith(
+      expect.objectContaining({ enabled: true, variant: 'moments_9x16' })
+    );
+    expect(row('9:16 video').textContent).toBe('9:16 video');
+    mocks.status = 'ready';
+    view.rerender(sheet({ ...debate, id: 'other-debate' }));
+    expect(mocks.download).not.toHaveBeenCalled();
+  });
+
+  it('asks the server again for every moment file that answers 404', () => {
+    ready();
+    mocks.status = 'preparing';
+    const view = render(sheet());
+    openStep();
+    expect(mocks.mediaRefetch).toHaveBeenCalledTimes(1);
+    const answer404 = (variant: string) =>
+      act(() => {
+        const latest = mocks.prepared.mock.calls.filter(([options]) => options.variant === variant).at(-1);
+        latest?.[0].onMissing?.();
+      });
+    fireEvent.click(row('9:16 video'));
+    answer404('moments_9x16');
+    view.rerender(sheet());
+    expect(mocks.mediaRefetch).toHaveBeenCalledTimes(2);
+    // The fresh listing still offers both files; the next one tapped is gone too.
+    fireEvent.click(row('4:5 video'));
+    answer404('moments_4x5');
+    view.rerender(sheet());
+    expect(mocks.mediaRefetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('hands off a followed moment file again on a second tap without fetching it again', () => {
+    ready();
+    mocks.status = 'preparing';
+    const view = render(sheet());
+    openStep();
+    fireEvent.click(row('9:16 video'));
+    mocks.artifacts = MOMENT_ARTIFACTS.map(artifact =>
+      artifact.kind.startsWith('moments_') ? { ...artifact, metadata: { reel_key: 'next' } } : artifact
+    );
+    view.rerender(sheet());
+    // From here on the file fetched for the new cut is kept: the hook is never disabled.
+    mocks.prepared.mockClear();
+    mocks.status = 'ready';
+    view.rerender(sheet());
+    expect(mocks.download).toHaveBeenCalledTimes(1);
+
+    openStep();
+    fireEvent.click(row('9:16 video'));
+    expect(mocks.download).toHaveBeenCalledTimes(2);
+    const vertical = mocks.prepared.mock.calls.filter(([options]) => options.variant === 'moments_9x16');
+    expect(vertical.every(([options]) => options.enabled)).toBe(true);
+  });
+
+  it('never offers a phone a ready file for a cut the listing has moved past', () => {
+    ready();
+    mocks.canShareVideo = true;
+    mocks.status = 'preparing';
+    const statuses: (string | undefined)[] = [];
+    const Probe = ({ media }: { media: DebateMediaResponse }) => {
+      const choice = useSocialVideoCaptionChoice({
+        debateId: 'debate',
+        media,
+        enabled: true,
+        includePreview: false,
+        handoff: mocks.handoff,
+        canHandoffWithoutGesture: () => false,
+      });
+      statuses.push(choice.moments?.options[0].status);
+      return <button onClick={() => choice.choose('moments_9x16')}>choose</button>;
+    };
+    const listing = (reel_key: string) =>
+      ({
+        artifacts: MOMENT_ARTIFACTS.map(artifact => ({ ...artifact, metadata: { reel_key } })),
+        moment_export: mocks.momentExport,
+      }) as unknown as DebateMediaResponse;
+    const view = render(<Probe media={listing('first')} />);
+    fireEvent.click(screen.getByRole('button', { name: 'choose' }));
+    mocks.status = 'ready';
+    view.rerender(<Probe media={listing('first')} />);
+    expect(statuses.at(-1)).toBe('awaiting_tap');
+
+    // The real hook still holds the old file in the render that sees the new cut, and lets it go
+    // once it is disabled.
+    let letGo = false;
+    mocks.statusFor = options => {
+      if (options.variant !== 'moments_9x16') return 'ready';
+      const status = letGo ? 'preparing' : 'ready';
+      if (!options.enabled) letGo = true;
+      return status;
+    };
+    statuses.length = 0;
+    view.rerender(<Probe media={listing('next')} />);
+    expect(statuses).not.toContain('awaiting_tap');
+    expect(statuses.at(-1)).toBe('preparing');
+    mocks.statusFor = null;
+    view.rerender(<Probe media={listing('next')} />);
+    expect(statuses.at(-1)).toBe('awaiting_tap');
+    expect(mocks.handoff).not.toHaveBeenCalled();
   });
 
   it('downloads the cover image where the device cannot share it', () => {
