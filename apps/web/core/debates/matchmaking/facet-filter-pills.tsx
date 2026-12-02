@@ -5,6 +5,7 @@ import * as React from 'react';
 import cx from 'classnames';
 
 import { normId } from '~/core/utils/norm-id';
+import { fitPills, pack } from '~/core/utils/pack-lines';
 
 import { FacetPill } from './facet-pill';
 import { type DebateAnalyticsSurface, debateSurfaceAnalyticsAttributes } from './hub-analytics';
@@ -62,27 +63,6 @@ type Props = {
 };
 
 /**
- * Lays `widths` out as flex-wrap would across lines of `available` pixels. Returns how many lines
- * that takes, and how far along the last one it ends.
- *
- * An item that does not fit on the current line starts the next, and an item wider than a whole
- * line still takes a line of its own.
- */
-function pack(widths: number[], available: number, gap: number) {
-  let lines = 1;
-  let x = 0;
-  for (const width of widths) {
-    if (x > 0 && x + gap + width > available) {
-      lines += 1;
-      x = width;
-    } else {
-      x += (x > 0 ? gap : 0) + width;
-    }
-  }
-  return { lines, x };
-}
-
-/**
  * How many lines the row gets: {@link FACET_PILL_LINES}, plus one for every time the picked pills
  * alone (after the leading All) reach past half a line short of what it has. Two lines, until the
  * picks run past a line and a half; then three, until they run past two and a half; and so on.
@@ -107,46 +87,6 @@ export function rowLines({
   let allowed = base;
   while (extent > allowed - PICKED_SLACK_LINES) allowed += 1;
   return allowed;
-}
-
-/**
- * How many of the unpicked items fit on `lines` lines of `available` pixels, after a leading item
- * and with a trailing one reserved whenever anything is left over — dropped here, or never measured
- * (`moreBeyond`).
- *
- * Picked items are always kept wherever they sit, so what gives way is the unpicked ones, from the
- * end. The answer is how many unpicked items, counted from the start, stay.
- */
-export function fitPills({
-  leading,
-  items,
-  trailing,
-  available,
-  lines,
-  gap = PILL_GAP_PX,
-  moreBeyond = false,
-}: {
-  leading: number;
-  items: { width: number; picked: boolean }[];
-  trailing: number;
-  available: number;
-  lines: number;
-  gap?: number;
-  /** Options exist past `items` that were never measured, so the trailing control is always drawn. */
-  moreBeyond?: boolean;
-}): number {
-  const unpicked = items.filter(item => !item.picked).length;
-  for (let kept = unpicked; kept > 0; kept--) {
-    let seen = 0;
-    const widths = [leading];
-    for (const item of items) {
-      if (item.picked) widths.push(item.width);
-      else if (seen++ < kept) widths.push(item.width);
-    }
-    if (kept < unpicked || moreBeyond) widths.push(trailing);
-    if (pack(widths, available, gap).lines <= lines) return kept;
-  }
-  return 0;
 }
 
 /**
@@ -223,6 +163,7 @@ export function FacetFilterPills({
           trailing: widthOf(trailing),
           available,
           lines,
+          gap: PILL_GAP_PX,
           // Past the measuring limit the "More" is drawn whatever fits, so it needs its room too.
           moreBeyond: options.length > candidates.length,
         })

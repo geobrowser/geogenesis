@@ -5,6 +5,8 @@ import * as React from 'react';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ResizeObserverStub } from '~/core/debates/resize-observer-fixtures';
+
 import { type GazaFixtureRoute, useGazaFixtureTemplates } from '../adapters/gaza-fixture';
 import type { TopicTemplateModel } from '../models';
 import { ContextPeekDrawer } from '../primitives';
@@ -848,7 +850,6 @@ describe('GEO-3819 layout fixes', () => {
 });
 
 describe('EventTemplate Sources section (GEO-3819)', () => {
-
   it('shows "No sources" with an add button when the event has none', () => {
     render(
       <EventTemplate
@@ -869,7 +870,6 @@ describe('EventTemplate Sources section (GEO-3819)', () => {
 });
 
 describe('PostTemplate Sources section (GEO-3819)', () => {
-
   it('shows "No sources" with an add button when the post has none', () => {
     render(
       <PostTemplate
@@ -1037,7 +1037,7 @@ describe('GEO-3837 phone tidy-ups', () => {
     totalVotes,
   });
 
-  it('puts the subtopics behind "Show subtopics" at every width', () => {
+  it('always shows the subtopics, with no Show subtopics toggle (GEO-3910)', () => {
     render(
       <TopicTemplate
         model={{
@@ -1049,28 +1049,102 @@ describe('GEO-3837 phone tidy-ups', () => {
       />
     );
 
-    const nav = screen.getByRole('navigation', { name: 'Subtopics', hidden: true });
-    const toggle = screen.getByRole('button', { name: 'Show subtopics' });
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(toggle).toHaveAttribute('aria-controls', nav.id);
-    expect(toggle).not.toHaveClass('@[760px]:hidden');
-    // jsdom applies no Tailwind: collapsed, the nav is hidden with no desktop override.
-    expect(nav).toHaveClass('hidden');
-    expect(nav).not.toHaveClass('@[760px]:flex');
-
-    fireEvent.click(toggle);
-    expect(screen.getByRole('button', { name: 'Hide subtopics' })).toHaveAttribute('aria-expanded', 'true');
-    expect(nav).toHaveClass('flex');
+    const nav = screen.getByRole('navigation', { name: 'Subtopics' });
     expect(nav).not.toHaveClass('hidden');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Hide subtopics' }));
-    expect(screen.getByRole('button', { name: 'Show subtopics' })).toBeInTheDocument();
+    expect(within(nav).getByRole('link', { name: 'Ceasefire' })).toHaveAttribute('href', '/space/s/sub-1');
+    expect(screen.queryByRole('button', { name: /subtopics/i })).toBeNull();
   });
 
-  it('draws no subtopics button when there are no subtopics', () => {
+  it('draws no subtopics row or control when there are no subtopics', () => {
     render(<TopicTemplate model={{ id: 'topic-quiet', title: 'Quiet', lede: 'Nothing under it' }} />);
 
-    expect(screen.queryByRole('button', { name: 'Show subtopics' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Subtopics' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /subtopics/i })).toBeNull();
+  });
+
+  describe('"Subtopics" heading on a space homepage (GEO-3909)', () => {
+    const model = {
+      id: 'topic-gaza',
+      title: 'Gaza',
+      lede: 'The war in Gaza',
+      subtopics: [{ id: 'sub-1', label: 'Ceasefire', href: '/space/s/sub-1' }],
+    };
+
+    it('titles the subtopic chips "Subtopics" when embedded on a space homepage', () => {
+      render(<TopicTemplate model={model} embedded />);
+
+      const section = screen.getByRole('region', { name: 'Subtopics' });
+      const heading = within(section).getByRole('heading', { name: 'Subtopics' });
+      expect(heading.tagName).toBe('H2');
+      expect(heading).toHaveClass('text-smallTitle', 'font-semibold', 'text-text');
+      expect(within(section).getByRole('navigation', { name: 'Subtopics' })).toBeInTheDocument();
+    });
+
+    it('keeps the standalone topic page without the heading', () => {
+      render(<TopicTemplate model={model} />);
+
+      expect(screen.getByRole('navigation', { name: 'Subtopics' })).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Subtopics' })).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Subtopics' })).toBeNull();
+    });
+
+    it('draws no heading on a space homepage when the topic has no subtopics', () => {
+      render(<TopicTemplate model={{ ...model, subtopics: [] }} embedded />);
+
+      expect(screen.queryByRole('heading', { name: 'Subtopics' })).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Subtopics' })).toBeNull();
+    });
+  });
+
+  describe('subtopics held to two lines (GEO-3910)', () => {
+    const subtopics = Array.from({ length: 20 }, (_, i) => ({
+      id: `sub-${i}`,
+      label: `Subtopic ${i}`,
+      href: `/space/s/sub-${i}`,
+    }));
+
+    beforeEach(() => {
+      ResizeObserverStub.instances = [];
+      vi.stubGlobal('ResizeObserver', ResizeObserverStub);
+      // jsdom lays nothing out: 100px chips in a 320px column, three to a line.
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+        width: 100,
+        height: 28,
+        top: 0,
+        left: 0,
+        right: 100,
+        bottom: 28,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      } as DOMRect);
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(320);
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
+
+    it.each([
+      ['on the topic page', false],
+      ['embedded on a topic space homepage', true],
+    ])('shows two lines and "Show more", then every subtopic and "Show less", %s', (_, embedded) => {
+      render(
+        <TopicTemplate
+          model={{ id: 'topic-gaza', title: 'Gaza', lede: 'The war in Gaza', subtopics }}
+          embedded={embedded}
+        />
+      );
+
+      const nav = screen.getByRole('navigation', { name: 'Subtopics' });
+      expect(within(nav).getAllByRole('link')).toHaveLength(5);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Show more subtopics' }));
+      expect(within(nav).getAllByRole('link')).toHaveLength(20);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Show less subtopics' }));
+      expect(within(nav).getAllByRole('link')).toHaveLength(5);
+    });
   });
 
   it('keeps the timeline arrow to desktop, and puts the desktop circle in the phone margin', () => {
