@@ -125,10 +125,13 @@ export function useSocialVideoCaptionChoice({
   }, [dropped]);
 
   // Reads the latest file and callbacks without re-running on every render: the prepared videos
-  // are new objects each render, and only a status change can make a waiting choice ready.
+  // are new objects each render, and only a status change can make a waiting choice ready. A file
+  // for a version the listing has moved past waits too: in the commit that sees the move, the
+  // prepared-video hook has not let the old file go yet.
   const handOffWhenReady = React.useEffectEvent(() => {
     const video = pending ? videos[pending] : null;
     if (!pending || !video || video.status !== 'ready') return;
+    if (pending !== 'captioned' && !chosen(pending)) return;
     if (!canHandoffWithoutGesture(video)) return;
     setPending(null);
     handoff(video, pending);

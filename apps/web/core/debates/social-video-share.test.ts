@@ -1,15 +1,25 @@
+import { act, renderHook } from '@testing-library/react';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { SOCIAL_VIDEO_VARIANTS, downloadSocialVideo, handoffPreparedSocialVideo } from './social-video-share';
+import { GeoChatRequestError } from './api';
+import {
+  SOCIAL_VIDEO_VARIANTS,
+  downloadSocialVideo,
+  handoffPreparedSocialVideo,
+  usePreparedSocialVideo,
+} from './social-video-share';
 
 const mocks = vi.hoisted(() => ({
   capture: vi.fn(),
   share: vi.fn(),
   canShare: vi.fn(),
   downloadClick: vi.fn(),
+  mutateUrl: vi.fn(),
 }));
 
 vi.mock('~/core/analytics', () => ({ capture: mocks.capture }));
+vi.mock('./hooks', () => ({ useDebateMediaArtifactUrl: () => ({ mutate: mocks.mutateUrl }) }));
 
 const preparedFile = new File([new Uint8Array([1, 2, 3])], 'debate-debate-1-social.mp4', {
   type: 'video/mp4',
@@ -439,5 +449,61 @@ describe('downloadSocialVideo', () => {
 
     await vi.advanceTimersByTimeAsync(1_000);
     await rejection;
+  });
+});
+
+describe('usePreparedSocialVideo when the file is gone (GEO-3925)', () => {
+  const answer = (call: number, error: Error) =>
+    act(() => {
+      mocks.mutateUrl.mock.calls[call][1].onError(error);
+    });
+  const gone = () => new GeoChatRequestError('Not found', 'media_artifact_not_found', 404);
+
+  it('calls the latest onMissing once for each 404 on the file URL, and for nothing else', () => {
+    const first = vi.fn();
+    const latest = vi.fn();
+    const { result, rerender } = renderHook(
+      ({ onMissing }) =>
+        usePreparedSocialVideo('debate-1', {
+          enabled: true,
+          includePreview: false,
+          variant: 'moments_9x16',
+          onMissing,
+        }),
+      { initialProps: { onMissing: first } }
+    );
+    // A new callback each render neither asks for the URL again nor is missed.
+    rerender({ onMissing: latest });
+    expect(mocks.mutateUrl).toHaveBeenCalledTimes(1);
+    expect(mocks.mutateUrl.mock.calls[0][0]).toEqual({
+      debateId: 'debate-1',
+      request: { kind: 'moments_video_vertical' },
+    });
+
+    answer(0, gone());
+    expect(result.current.status).toBe('error');
+    expect(latest).toHaveBeenCalledTimes(1);
+    expect(first).not.toHaveBeenCalled();
+
+    act(() => result.current.retry());
+    answer(1, new GeoChatRequestError('Server error', 'internal', 500));
+    expect(result.current.status).toBe('error');
+    expect(latest).toHaveBeenCalledTimes(1);
+
+    act(() => result.current.retry());
+    answer(2, gone());
+    expect(latest).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores a 404 for a request it has already let go', () => {
+    const onMissing = vi.fn();
+    const { rerender } = renderHook(
+      ({ enabled }) =>
+        usePreparedSocialVideo('debate-1', { enabled, includePreview: false, variant: 'moments_cover', onMissing }),
+      { initialProps: { enabled: true } }
+    );
+    rerender({ enabled: false });
+    answer(0, gone());
+    expect(onMissing).not.toHaveBeenCalled();
   });
 });

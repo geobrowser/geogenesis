@@ -633,6 +633,48 @@ describe('moment files (GEO-3925)', () => {
     expect(mocks.handoff).not.toHaveBeenCalled();
   });
 
+  it('never downloads the old cut when it finishes in the render that sees a newer one', () => {
+    ready();
+    mocks.status = 'preparing';
+    const Probe = ({ media }: { media: DebateMediaResponse }) => {
+      const choice = useSocialVideoCaptionChoice({
+        debateId: 'debate',
+        media,
+        enabled: true,
+        includePreview: false,
+        handoff: mocks.handoff,
+        canHandoffWithoutGesture: () => true,
+      });
+      return <button onClick={() => choice.choose('moments_9x16')}>choose</button>;
+    };
+    const listing = (reel_key: string) =>
+      ({
+        artifacts: MOMENT_ARTIFACTS.map(artifact => ({ ...artifact, metadata: { reel_key } })),
+        moment_export: mocks.momentExport,
+      }) as unknown as DebateMediaResponse;
+    const view = render(<Probe media={listing('first')} />);
+    fireEvent.click(screen.getByRole('button', { name: 'choose' }));
+
+    // The old cut's last chunk and the listing of the new cut land in one render. The real hook
+    // still holds the old file there, and lets it go once it is disabled.
+    let letGo = false;
+    mocks.statusFor = options => {
+      if (options.variant !== 'moments_9x16') return 'ready';
+      if (!options.enabled) letGo = true;
+      return letGo && options.enabled ? 'preparing' : 'ready';
+    };
+    view.rerender(<Probe media={listing('next')} />);
+    expect(letGo).toBe(true);
+    expect(mocks.handoff).not.toHaveBeenCalled();
+
+    // The file fetched for the new cut is the one handed off.
+    mocks.statusFor = null;
+    mocks.status = 'ready';
+    view.rerender(<Probe media={listing('next')} />);
+    expect(mocks.handoff).toHaveBeenCalledTimes(1);
+    expect(mocks.handoff).toHaveBeenCalledWith(expect.anything(), 'moments_9x16');
+  });
+
   it('downloads the cover image where the device cannot share it', () => {
     ready();
     mocks.canShareVideo = false;
