@@ -1,9 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import '@testing-library/jest-dom/vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import * as React from 'react';
 
 import { parseTweet } from 'twitter-text';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Debate } from '~/core/debates/api';
 import { parseShareLink } from '~/core/sharing/share-link';
@@ -16,6 +17,9 @@ const mocks = vi.hoisted(() => ({
   retry: vi.fn(),
   status: 'ready',
   artifacts: [{ kind: 'social_video' }] as { kind: string }[],
+  momentExport: undefined as { status: string; moment_count: number; reduced_clips: number } | null | undefined,
+  mediaRefetch: vi.fn(),
+  progressPercent: null as number | null,
   prepared: vi.fn(),
   canShareVideo: false,
   coarsePointer: true,
@@ -25,21 +29,29 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('~/core/analytics', () => ({ capture: mocks.capture, analyticsContextRevision: () => 0 }));
 vi.mock('~/core/debates/hooks', () => ({
-  useDebateMedia: () => ({ data: { artifacts: mocks.artifacts } }),
+  useDebateMedia: () => ({
+    data:
+      mocks.momentExport === undefined
+        ? { artifacts: mocks.artifacts }
+        : { artifacts: mocks.artifacts, moment_export: mocks.momentExport },
+    refetch: mocks.mediaRefetch,
+  }),
 }));
 vi.mock('~/core/hooks/use-toast', () => ({ useToast: () => [null, mocks.toast] }));
 vi.mock('../social-video-share', async importOriginal => ({
   ...(await importOriginal<typeof import('../social-video-share')>()),
   downloadPreparedVideo: mocks.download,
   handoffPreparedSocialVideo: mocks.handoff,
-  usePreparedSocialVideo: (_debateId: string, options: { enabled: boolean; captions?: string }) => {
+  usePreparedSocialVideo: (_debateId: string, options: { enabled: boolean; variant?: string }) => {
     mocks.prepared(options);
-    const captions = options.captions ?? 'captioned';
+    const variant = options.variant ?? 'captioned';
+    const png = variant === 'moments_cover';
     return {
       status: mocks.status,
-      downloadUrl: `blob:${captions}`,
-      file: { name: `${captions}.mp4` },
-      progressPercent: null,
+      downloadUrl: `blob:${variant}`,
+      file: new File([], `${variant}.${png ? 'png' : 'mp4'}`, { type: png ? 'image/png' : 'video/mp4' }),
+      progressPercent: mocks.progressPercent,
+      missing: false,
       error: null,
       retry: mocks.retry,
     };
@@ -72,6 +84,9 @@ function mount(data = debate, spaceId = 'space') {
 beforeEach(() => {
   mocks.status = 'ready';
   mocks.artifacts = [{ kind: 'social_video' }];
+  mocks.momentExport = undefined;
+  mocks.progressPercent = null;
+  mocks.mediaRefetch.mockReset();
   mocks.canShareVideo = false;
   mocks.handoff.mockReset().mockResolvedValue('native_share');
   vi.stubGlobal('open', mocks.windowOpen);
@@ -193,12 +208,12 @@ it('fetches the clean video only once chosen and downloads it when ready', () =>
   mocks.artifacts = [{ kind: 'social_video' }, { kind: 'social_video_uncaptioned' }];
   mount();
   // Opening the sheet prepares only the captioned file.
-  expect(mocks.prepared).toHaveBeenCalledWith(expect.objectContaining({ captions: 'uncaptioned', enabled: false }));
-  expect(mocks.prepared).not.toHaveBeenCalledWith(expect.objectContaining({ captions: 'uncaptioned', enabled: true }));
+  expect(mocks.prepared).toHaveBeenCalledWith(expect.objectContaining({ variant: 'uncaptioned', enabled: false }));
+  expect(mocks.prepared).not.toHaveBeenCalledWith(expect.objectContaining({ variant: 'uncaptioned', enabled: true }));
 
   fireEvent.click(screen.getByRole('button', { name: 'Download debate video' }));
   fireEvent.click(screen.getByRole('button', { name: 'Without captions' }));
-  expect(mocks.prepared).toHaveBeenCalledWith(expect.objectContaining({ captions: 'uncaptioned', enabled: true }));
+  expect(mocks.prepared).toHaveBeenCalledWith(expect.objectContaining({ variant: 'uncaptioned', enabled: true }));
   expect(mocks.download).toHaveBeenCalledWith('blob:uncaptioned', 'uncaptioned.mp4');
   expect(mocks.capture).toHaveBeenCalledWith('debate_share_action', expect.objectContaining({ captions: false }));
 });
@@ -210,8 +225,201 @@ it('marks the clean video unavailable for a debate rendered before it existed', 
   expect(clean.disabled).toBe(true);
   expect(screen.getByText('Not available for this debate')).toBeTruthy();
   fireEvent.click(clean);
-  expect(mocks.prepared).not.toHaveBeenCalledWith(expect.objectContaining({ captions: 'uncaptioned', enabled: true }));
+  expect(mocks.prepared).not.toHaveBeenCalledWith(expect.objectContaining({ variant: 'uncaptioned', enabled: true }));
   expect(mocks.download).not.toHaveBeenCalled();
+});
+
+describe('moment files (GEO-3925)', () => {
+  const MOMENT_ARTIFACTS = [
+    { kind: 'social_video' },
+    { kind: 'social_video_uncaptioned' },
+    { kind: 'moments_video_vertical' },
+    { kind: 'moments_video_portrait' },
+    { kind: 'moments_cover' },
+  ];
+  const ready = (reduced_clips = 0) => {
+    mocks.artifacts = MOMENT_ARTIFACTS;
+    mocks.momentExport = { status: 'ready', moment_count: 5, reduced_clips };
+  };
+  const openStep = () => fireEvent.click(screen.getByRole('button', { name: /debate video/ }));
+  const row = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name: new RegExp(`^${name}`) });
+
+  it.each([
+    ['an older server', undefined],
+    ['a debate without moment files', null],
+  ] as const)('looks exactly as before GEO-3925 for %s', (_case, momentExport) => {
+    mocks.artifacts = MOMENT_ARTIFACTS;
+    mocks.momentExport = momentExport;
+    mount();
+    openStep();
+    expect(screen.getByRole('heading', { name: 'Download video' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Captions' })).toBeTruthy();
+    expect(screen.queryByText('Full debate')).toBeNull();
+    expect(screen.queryByText('Moments')).toBeNull();
+    for (const name of ['9:16 video', '4:5 video', 'Cover image']) {
+      expect(screen.queryByRole('button', { name: new RegExp(name) })).toBeNull();
+    }
+    expect(mocks.prepared).not.toHaveBeenCalledWith(
+      expect.objectContaining({ enabled: true, variant: 'moments_9x16' })
+    );
+  });
+
+  it('groups the full debate and the moment files under their headings', () => {
+    ready();
+    mount();
+    openStep();
+    const full = screen.getByRole('group', { name: 'Full debate' });
+    const moments = screen.getByRole('group', { name: 'Moments' });
+    expect(within(full).getByText('Full debate')).toBeTruthy();
+    expect(
+      within(full)
+        .getAllByRole('button')
+        .map(button => button.textContent)
+    ).toEqual(['With captions', 'Without captions']);
+    expect(
+      within(moments)
+        .getAllByRole('button')
+        .map(button => button.textContent)
+    ).toEqual(['9:16 video', '4:5 video', 'Cover image']);
+    expect(row('9:16 video')).toHaveAttribute('data-geo-analytics-label', 'Debate download Moments 9:16 video');
+    expect(row('9:16 video')).toHaveAttribute('data-geo-analytics-intent', 'debate_share_action');
+    expect(screen.queryByText('Some clips are lower quality.')).toBeNull();
+    // Opening the step asks the server again, so a reel edited since the sheet loaded is seen.
+    expect(mocks.mediaRefetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('says the moment files are not available for a debate that has none yet', () => {
+    mocks.momentExport = { status: 'unavailable', moment_count: 5, reduced_clips: 0 };
+    mount();
+    openStep();
+    for (const name of ['9:16 video', '4:5 video', 'Cover image']) {
+      expect(row(name).disabled).toBe(true);
+      expect(row(name).textContent).toBe(`${name}Not available for this debate`);
+    }
+    fireEvent.click(row('Cover image'));
+    expect(mocks.prepared).not.toHaveBeenCalledWith(
+      expect.objectContaining({ enabled: true, variant: 'moments_cover' })
+    );
+  });
+
+  it('says the moment files are being made while the server makes them', () => {
+    // A stale cut is left out of `artifacts` until the new one is ready.
+    mocks.momentExport = { status: 'preparing', moment_count: 5, reduced_clips: 0 };
+    mount();
+    openStep();
+    for (const name of ['9:16 video', '4:5 video', 'Cover image']) {
+      expect(row(name).disabled).toBe(true);
+      expect(row(name).textContent).toBe(`${name}Being made. Check back in a few minutes.`);
+    }
+    expect(row('Without captions').textContent).toBe('Without captionsNot available for this debate');
+  });
+
+  it('notes lower-quality clips only when some were reduced', () => {
+    ready(2);
+    mount();
+    openStep();
+    const moments = screen.getByRole('group', { name: 'Moments' });
+    expect(within(moments).getByText('Some clips are lower quality.')).toBeTruthy();
+    expect(within(screen.getByRole('group', { name: 'Full debate' })).queryByText(/lower quality/)).toBeNull();
+  });
+
+  it.each([
+    ['9:16 video', 'moments_9x16', 'mp4'],
+    ['4:5 video', 'moments_4x5', 'mp4'],
+    ['Cover image', 'moments_cover', 'png'],
+  ] as const)('fetches the %s only once chosen and downloads it counted by file', (name, variant, extension) => {
+    ready();
+    mount();
+    expect(mocks.prepared).not.toHaveBeenCalledWith(expect.objectContaining({ enabled: true, variant }));
+    openStep();
+    fireEvent.click(row(name));
+    expect(mocks.prepared).toHaveBeenCalledWith(expect.objectContaining({ enabled: true, variant }));
+    expect(mocks.download).toHaveBeenCalledWith(`blob:${variant}`, `${variant}.${extension}`);
+    const [, properties] = mocks.capture.mock.calls.find(([event]) => event === 'debate_share_action')!;
+    expect(properties).toMatchObject({ method: 'download', file: variant });
+    expect(properties).not.toHaveProperty('captions');
+  });
+
+  it('shows the download progress while a moment file is fetched', () => {
+    ready();
+    mocks.status = 'preparing';
+    mocks.progressPercent = 42;
+    mount();
+    openStep();
+    fireEvent.click(row('4:5 video'));
+    expect(row('4:5 video').textContent).toBe('4:5 videoPreparing… 42%');
+    expect(row('4:5 video')).toHaveAttribute('aria-busy', 'true');
+    expect(mocks.download).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['9:16 video', 'Could not prepare the video. Tap to retry.'],
+    ['Cover image', 'Could not prepare the image. Tap to retry.'],
+  ])('offers a retry when the %s could not be prepared', (name, hint) => {
+    ready();
+    mocks.status = 'error';
+    mount();
+    openStep();
+    fireEvent.click(row(name));
+    expect(row(name).textContent).toBe(`${name}${hint}`);
+    fireEvent.click(row(name));
+    expect(mocks.retry).toHaveBeenCalledTimes(1);
+    expect(mocks.download).not.toHaveBeenCalled();
+  });
+
+  it('asks for another tap on a phone once the moment file is ready', () => {
+    ready();
+    mocks.canShareVideo = true;
+    mocks.status = 'preparing';
+    const view = mount();
+    fireEvent.click(screen.getByRole('button', { name: 'Share debate video' }));
+    expect(screen.getByRole('heading', { name: 'Share video' })).toBeTruthy();
+    fireEvent.click(row('9:16 video'));
+
+    mocks.status = 'ready';
+    view.rerender(
+      <DebateShareDialog
+        open
+        onOpenChange={vi.fn()}
+        debate={debate}
+        spaceId="space"
+        openerRef={React.createRef<HTMLButtonElement>()}
+      />
+    );
+    expect(row('9:16 video').textContent).toBe('9:16 videoReady. Tap to share.');
+    expect(mocks.handoff).not.toHaveBeenCalled();
+  });
+
+  it('hands the cover image to the share sheet as a PNG and counts it by file', async () => {
+    ready();
+    mocks.canShareVideo = true;
+    mount(realDebate);
+    fireEvent.click(screen.getByRole('button', { name: 'Share debate video' }));
+    fireEvent.click(row('Cover image'));
+    // The file is fetched on the first tap; the share sheet needs a second one.
+    fireEvent.click(row('Cover image'));
+    await waitFor(() => expect(mocks.handoff).toHaveBeenCalledTimes(1));
+
+    const shared = mocks.handoff.mock.calls[0][0];
+    expect(shared).toMatchObject({ variant: 'moments_cover', file: { name: 'moments_cover.png', type: 'image/png' } });
+    await waitFor(() =>
+      expect(mocks.capture).toHaveBeenCalledWith(
+        'debate_share_action',
+        expect.objectContaining({ method: 'native_share', file: 'moments_cover' })
+      )
+    );
+    expect(mocks.download).not.toHaveBeenCalled();
+  });
+
+  it('downloads the cover image where the device cannot share it', () => {
+    ready();
+    mocks.canShareVideo = false;
+    mount();
+    openStep();
+    fireEvent.click(row('Cover image'));
+    expect(mocks.handoff).not.toHaveBeenCalled();
+    expect(mocks.download).toHaveBeenCalledWith('blob:moments_cover', 'moments_cover.png');
+  });
 });
 
 const realDebate = {
@@ -451,7 +659,7 @@ it('hands the chosen video to the share sheet with a link tagged as a native sha
   await waitFor(() => expect(handoffs()).toHaveLength(1));
 
   const shared = mocks.handoff.mock.calls[0][0];
-  expect(shared).toMatchObject({ debateId: realDebate.id, file: { name: 'captioned.mp4' }, captions: 'captioned' });
+  expect(shared).toMatchObject({ debateId: realDebate.id, file: { name: 'captioned.mp4' }, variant: 'captioned' });
   expect(shared).not.toHaveProperty('onUnshareable');
   expect(shared.text).toMatch(/^Private claim text\. Watch the debate on Geo! /);
   const destination = new URL(shared.text.split(' ').at(-1));

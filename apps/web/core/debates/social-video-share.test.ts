@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { downloadSocialVideo, handoffPreparedSocialVideo } from './social-video-share';
+import { SOCIAL_VIDEO_VARIANTS, downloadSocialVideo, handoffPreparedSocialVideo } from './social-video-share';
 
 const mocks = vi.hoisted(() => ({
   capture: vi.fn(),
@@ -242,6 +242,80 @@ describe('handoffPreparedSocialVideo', () => {
   });
 });
 
+describe('handoffPreparedSocialVideo with moment files (GEO-3925)', () => {
+  const cover = new File([new Uint8Array([137, 80, 78, 71])], 'debate-debate-1-moments-cover.png', {
+    type: 'image/png',
+  });
+
+  it('offers the cover image to the share sheet and counts it by file, not by captions', async () => {
+    mocks.canShare.mockReturnValue(true);
+    mocks.share.mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: mocks.canShare });
+    Object.defineProperty(navigator, 'share', { configurable: true, value: mocks.share });
+
+    await expect(
+      handoffPreparedSocialVideo({
+        debateId: 'debate-1',
+        title: 'Debates are useful',
+        file: cover,
+        downloadUrl: 'blob:https://geo.test/moments-cover',
+        variant: 'moments_cover',
+      })
+    ).resolves.toBe('native_share');
+
+    expect(mocks.canShare).toHaveBeenCalledWith({ title: 'Debates are useful', files: [cover] });
+    expect(mocks.capture).toHaveBeenCalledWith('debate_social_video_handoff_resolved', {
+      debate_id: 'debate-1',
+      method: 'native_share',
+      file: 'moments_cover',
+    });
+  });
+
+  it('downloads the cover image under its PNG name where images cannot be shared', async () => {
+    mocks.canShare.mockReturnValue(false);
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: mocks.canShare });
+    Object.defineProperty(navigator, 'share', { configurable: true, value: mocks.share });
+    Object.defineProperty(HTMLAnchorElement.prototype, 'click', {
+      configurable: true,
+      value: mocks.downloadClick,
+    });
+
+    await expect(
+      handoffPreparedSocialVideo({
+        debateId: 'debate-1',
+        title: 'Debates are useful',
+        file: cover,
+        downloadUrl: 'blob:https://geo.test/moments-cover',
+        variant: 'moments_cover',
+      })
+    ).resolves.toBe('download');
+
+    expect(mocks.downloadClick).toHaveBeenCalledTimes(1);
+    const downloadLink = mocks.downloadClick.mock.instances[0] as HTMLAnchorElement;
+    expect(downloadLink.href).toBe('blob:https://geo.test/moments-cover');
+    expect(downloadLink.download).toBe('debate-debate-1-moments-cover.png');
+    expect(mocks.share).not.toHaveBeenCalled();
+    expect(mocks.capture).toHaveBeenCalledWith('debate_social_video_handoff_resolved', {
+      debate_id: 'debate-1',
+      method: 'download',
+      file: 'moments_cover',
+    });
+  });
+
+  it('names each moment file after its format', () => {
+    expect(
+      (['moments_9x16', 'moments_4x5', 'moments_cover'] as const).map(variant => {
+        const { kind, fileSuffix, extension, contentType } = SOCIAL_VIDEO_VARIANTS[variant];
+        return [kind, `debate-1-${fileSuffix}.${extension}`, contentType];
+      })
+    ).toEqual([
+      ['moments_video_vertical', 'debate-1-moments-9x16.mp4', 'video/mp4'],
+      ['moments_video_portrait', 'debate-1-moments-4x5.mp4', 'video/mp4'],
+      ['moments_cover', 'debate-1-moments-cover.png', 'image/png'],
+    ]);
+  });
+});
+
 describe('downloadSocialVideo', () => {
   it('streams the MP4 and reports determinate byte progress when content length is present', async () => {
     const stream = new ReadableStream<Uint8Array>({
@@ -289,6 +363,30 @@ describe('downloadSocialVideo', () => {
 
     expect(blob.type).toBe('video/mp4');
     expect(progress.mock.calls.every(([value]) => value.totalBytes === null)).toBe(true);
+  });
+
+  // GEO-3925: the moments cover is a PNG, and must not be re-wrapped as an MP4 on its way to the share sheet.
+  it('keeps the moments cover typed as a PNG', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(new Uint8Array([137, 80, 78, 71]), {
+          status: 200,
+          headers: { 'content-length': '4', 'content-type': 'application/octet-stream' },
+        })
+      )
+    );
+
+    const blob = await downloadSocialVideo(
+      'https://video.test/moments-cover.png',
+      new AbortController().signal,
+      vi.fn(),
+      undefined,
+      SOCIAL_VIDEO_VARIANTS.moments_cover.contentType
+    );
+
+    expect(blob.type).toBe('image/png');
+    expect(blob.size).toBe(4);
   });
 
   it('surfaces failed downloads as retryable preparation errors', async () => {

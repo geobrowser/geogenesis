@@ -5,24 +5,86 @@ import * as React from 'react';
 import { type AnalyticsEventName, capture } from '~/core/analytics';
 import { errorName } from '~/core/utils/error-name';
 
-import type { DebateMediaArtifactKind } from './api';
+import { type DebateMediaArtifactKind, GeoChatRequestError } from './api';
 import { useDebateMediaArtifactUrl } from './hooks';
 
 type PreparationStatus = 'preparing' | 'ready' | 'error';
 
 export type SocialVideoHandoffMethod = 'native_share' | 'download';
 
-/** Whether the share video has its spoken-word captions burned in (GEO-3442). */
-export type SocialVideoCaptions = 'captioned' | 'uncaptioned';
+/**
+ * Every file the download step offers: the full debate with or without spoken-word captions
+ * (GEO-3442), and the moments reel as a 9:16 video, a 4:5 video and a cover image (GEO-3925).
+ */
+export type SocialVideoVariant = 'captioned' | 'uncaptioned' | 'moments_9x16' | 'moments_4x5' | 'moments_cover';
 
-/** Everything that differs between the two share videos: the artifact, the file and the analytics flag. */
+export type SocialVideoVariantSpec = {
+  kind: DebateMediaArtifactKind;
+  fileSuffix: string;
+  contentType: 'video/mp4' | 'image/png';
+  extension: 'mp4' | 'png';
+  /** What the copy calls the file: "Could not prepare the image." */
+  noun: 'video' | 'image';
+  /**
+   * Properties every share event for this file carries. The two full-debate files keep the
+   * `captions` flag they always sent; the moment files are told apart by `file`.
+   */
+  analytics: { captions: boolean } | { file: 'moments_9x16' | 'moments_4x5' | 'moments_cover' };
+};
+
+/** Everything that differs between the share files: the artifact, the file and the analytics properties. */
 export const SOCIAL_VIDEO_VARIANTS = {
-  captioned: { kind: 'social_video', fileSuffix: 'social', captions: true },
-  uncaptioned: { kind: 'social_video_uncaptioned', fileSuffix: 'social-no-captions', captions: false },
-} as const satisfies Record<
-  SocialVideoCaptions,
-  { kind: DebateMediaArtifactKind; fileSuffix: string; captions: boolean }
->;
+  captioned: {
+    kind: 'social_video',
+    fileSuffix: 'social',
+    contentType: 'video/mp4',
+    extension: 'mp4',
+    noun: 'video',
+    analytics: { captions: true },
+  },
+  uncaptioned: {
+    kind: 'social_video_uncaptioned',
+    fileSuffix: 'social-no-captions',
+    contentType: 'video/mp4',
+    extension: 'mp4',
+    noun: 'video',
+    analytics: { captions: false },
+  },
+  moments_9x16: {
+    kind: 'moments_video_vertical',
+    fileSuffix: 'moments-9x16',
+    contentType: 'video/mp4',
+    extension: 'mp4',
+    noun: 'video',
+    analytics: { file: 'moments_9x16' },
+  },
+  moments_4x5: {
+    kind: 'moments_video_portrait',
+    fileSuffix: 'moments-4x5',
+    contentType: 'video/mp4',
+    extension: 'mp4',
+    noun: 'video',
+    analytics: { file: 'moments_4x5' },
+  },
+  moments_cover: {
+    kind: 'moments_cover',
+    fileSuffix: 'moments-cover',
+    contentType: 'image/png',
+    extension: 'png',
+    noun: 'image',
+    analytics: { file: 'moments_cover' },
+  },
+} as const satisfies Record<SocialVideoVariant, SocialVideoVariantSpec>;
+
+export const MOMENT_VARIANTS = [
+  'moments_9x16',
+  'moments_4x5',
+  'moments_cover',
+] as const satisfies readonly SocialVideoVariant[];
+
+export function isMomentVariant(variant: SocialVideoVariant): variant is (typeof MOMENT_VARIANTS)[number] {
+  return (MOMENT_VARIANTS as readonly SocialVideoVariant[]).includes(variant);
+}
 
 export type PreparedSocialVideo = {
   status: PreparationStatus;
@@ -33,6 +95,8 @@ export type PreparedSocialVideo = {
   downloadUrl: string | null;
   progressPercent: number | null;
   error: string | null;
+  /** The server no longer has this file (`404`): a moment file replaced by a newer cut. */
+  missing: boolean;
   retry: () => void;
 };
 
@@ -52,6 +116,7 @@ const EMPTY_PREPARED_SOCIAL_VIDEO: Omit<PreparedSocialVideo, 'retry'> = {
   downloadUrl: null,
   progressPercent: null,
   error: null,
+  missing: false,
 };
 
 export function usePreparedSocialVideo(
@@ -59,8 +124,8 @@ export function usePreparedSocialVideo(
   {
     enabled,
     includePreview,
-    captions = 'captioned',
-  }: { enabled: boolean; includePreview: boolean; captions?: SocialVideoCaptions }
+    variant: variantName = 'captioned',
+  }: { enabled: boolean; includePreview: boolean; variant?: SocialVideoVariant }
 ): PreparedSocialVideo {
   const previewArtifact = useDebateMediaArtifactUrl();
   const videoArtifact = useDebateMediaArtifactUrl();
@@ -85,7 +150,7 @@ export function usePreparedSocialVideo(
       return;
     }
 
-    const variant = SOCIAL_VIDEO_VARIANTS[captions];
+    const variant: SocialVideoVariantSpec = SOCIAL_VIDEO_VARIANTS[variantName];
     let active = true;
     let downloadUrl: string | null = null;
     const controller = new AbortController();
@@ -100,6 +165,7 @@ export function usePreparedSocialVideo(
       downloadUrl: null,
       progressPercent: null,
       error: null,
+      missing: false,
     }));
 
     if (includePreview) {
@@ -114,7 +180,7 @@ export function usePreparedSocialVideo(
             captureSocialVideoEvent('debate_social_video_preparation_failed', {
               debate_id: debateId,
               stage: 'preview_url',
-              captions: variant.captions,
+              ...variant.analytics,
             });
             setState(current => ({ ...current, previewFailed: true }));
           },
@@ -128,19 +194,25 @@ export function usePreparedSocialVideo(
         onSuccess: response => {
           if (!active) return;
           setState(current => (current.playbackUrl ? current : { ...current, playbackUrl: response.upload.url }));
-          void downloadSocialVideo(response.upload.url, controller.signal, progress => {
-            if (!active) return;
-            const progressPercent = progress.totalBytes
-              ? Math.min(100, Math.round((progress.receivedBytes / progress.totalBytes) * 100))
-              : null;
-            setState(current =>
-              current.progressPercent === progressPercent ? current : { ...current, progressPercent }
-            );
-          })
+          void downloadSocialVideo(
+            response.upload.url,
+            controller.signal,
+            progress => {
+              if (!active) return;
+              const progressPercent = progress.totalBytes
+                ? Math.min(100, Math.round((progress.receivedBytes / progress.totalBytes) * 100))
+                : null;
+              setState(current =>
+                current.progressPercent === progressPercent ? current : { ...current, progressPercent }
+              );
+            },
+            undefined,
+            variant.contentType
+          )
             .then(blob => {
               if (!active) return;
-              const file = new File([blob], `debate-${debateId}-${variant.fileSuffix}.mp4`, {
-                type: 'video/mp4',
+              const file = new File([blob], `debate-${debateId}-${variant.fileSuffix}.${variant.extension}`, {
+                type: variant.contentType,
                 lastModified: Date.now(),
               });
               downloadUrl = URL.createObjectURL(file);
@@ -159,7 +231,7 @@ export function usePreparedSocialVideo(
                 debate_id: debateId,
                 stage: 'video_download',
                 error_name: errorName(error),
-                captions: variant.captions,
+                ...variant.analytics,
               });
               setState(current => ({
                 ...current,
@@ -174,12 +246,13 @@ export function usePreparedSocialVideo(
             debate_id: debateId,
             stage: 'video_url',
             error_name: errorName(error),
-            captions: variant.captions,
+            ...variant.analytics,
           });
           setState(current => ({
             ...current,
             status: 'error',
             error: error instanceof Error ? error.message : 'Could not prepare the social video.',
+            missing: error instanceof GeoChatRequestError && error.status === 404,
           }));
         },
       }
@@ -190,7 +263,7 @@ export function usePreparedSocialVideo(
       controller.abort();
       if (downloadUrl) URL.revokeObjectURL(downloadUrl);
     };
-  }, [captions, debateId, enabled, includePreview, retryCount]);
+  }, [variantName, debateId, enabled, includePreview, retryCount]);
 
   return {
     ...state,
@@ -204,16 +277,17 @@ export async function handoffPreparedSocialVideo({
   text,
   file,
   downloadUrl,
-  captions = 'captioned',
+  variant = 'captioned',
 }: {
   debateId: string;
   title: string;
   text?: string;
+  /** A video, or the moments cover PNG: the share sheet is offered whatever the browser accepts. */
   file: File;
   downloadUrl: string;
-  captions?: SocialVideoCaptions;
+  variant?: SocialVideoVariant;
 }): Promise<SocialVideoHandoffMethod> {
-  const { captions: captioned } = SOCIAL_VIDEO_VARIANTS[captions];
+  const { analytics }: SocialVideoVariantSpec = SOCIAL_VIDEO_VARIANTS[variant];
   const payload = socialVideoShareData({ title, text, file });
   const method = getPreparedSocialVideoHandoffMethod(payload);
 
@@ -248,7 +322,7 @@ export async function handoffPreparedSocialVideo({
           // So the rate of this is visible rather than inferred from an absence of share events.
           fell_back_from: 'native_share',
           error_name: errorName(error),
-          captions: captioned,
+          ...analytics,
         });
         return 'download';
       }
@@ -259,7 +333,7 @@ export async function handoffPreparedSocialVideo({
     captureSocialVideoEvent('debate_social_video_handoff_resolved', {
       debate_id: debateId,
       method,
-      captions: captioned,
+      ...analytics,
     });
     return method;
   } catch (error) {
@@ -268,7 +342,7 @@ export async function handoffPreparedSocialVideo({
         debate_id: debateId,
         method,
         error_name: errorName(error),
-        captions: captioned,
+        ...analytics,
       });
     }
     throw error;
@@ -294,7 +368,9 @@ export async function downloadSocialVideo(
   url: string,
   signal: AbortSignal,
   onProgress: (progress: DownloadProgress) => void,
-  stallTimeoutMs = SOCIAL_VIDEO_DOWNLOAD_STALL_TIMEOUT_MS
+  stallTimeoutMs = SOCIAL_VIDEO_DOWNLOAD_STALL_TIMEOUT_MS,
+  /** The file's type: the moments cover is a PNG, every other share file an MP4. */
+  contentType: SocialVideoVariantSpec['contentType'] = 'video/mp4'
 ): Promise<Blob> {
   const requestController = new AbortController();
   let stalled = false;
@@ -332,7 +408,7 @@ export async function downloadSocialVideo(
       const blob = await response.blob();
       assertCompleteVideoDownload(blob.size, totalBytes);
       onProgress({ receivedBytes: blob.size, totalBytes });
-      return blob.type === 'video/mp4' ? blob : new Blob([blob], { type: 'video/mp4' });
+      return blob.type === contentType ? blob : new Blob([blob], { type: contentType });
     }
 
     reader = response.body.getReader();
@@ -351,7 +427,7 @@ export async function downloadSocialVideo(
     }
 
     assertCompleteVideoDownload(receivedBytes, totalBytes);
-    return new Blob(chunks, { type: 'video/mp4' });
+    return new Blob(chunks, { type: contentType });
   } catch (error) {
     if (stalled) throw new Error('Video preparation stalled. Check your connection and try again.');
     if (error instanceof TypeError) {

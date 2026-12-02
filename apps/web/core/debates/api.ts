@@ -139,7 +139,14 @@ export type DebateMediaArtifactKind =
   | 'subtitle_srt'
   | 'subtitle_vtt'
   | 'subtitle_ass'
-  | 'render_metadata';
+  | 'render_metadata'
+  /**
+   * The moments reel as ready-to-post files (GEO-3925): 9:16 and 4:5 MP4s and a cover PNG. Listed
+   * only while they match the reel the feed serves; a stale cut is left out until it is re-made.
+   */
+  | 'moments_video_vertical'
+  | 'moments_video_portrait'
+  | 'moments_cover';
 
 export type DebateMediaRegion = {
   x: number;
@@ -274,6 +281,22 @@ export type DebateMediaResponse = {
   round_results?: DebateMediaRoundResult[];
   layout: DebateMediaRenderLayout;
   whisper_model_id: string;
+  /**
+   * The moments reel files (GEO-3925). Absent from older servers, and `null` while the feature is
+   * off for this caller or the debate has no reel: the download step then offers no moment files.
+   */
+  moment_export?: DebateMomentExport | null;
+};
+
+export type DebateMomentExport = {
+  /**
+   * `ready`: the three moment artifacts are listed. `preparing`: the files are being made for the
+   * current reel. `unavailable`: never made (an older debate awaiting backfill) or the render failed.
+   */
+  status: 'ready' | 'preparing' | 'unavailable';
+  moment_count: number;
+  /** Moments drawn from the feed's smaller clip because the recordings could not be re-cut. */
+  reduced_clips: number;
 };
 
 export type DebateMediaProcessRequest = {
