@@ -272,6 +272,21 @@ export interface EntityLinkRowModel {
   plain?: boolean;
 }
 
+/**
+ * A section's "Show more" (GEO-3920): one click reads the next rows and appends them. Present for as
+ * long as the section can page, even once nothing is left, so its layout doesn't change under the
+ * reader when the last page lands; the control itself shows only while `hasMore`.
+ */
+export interface SectionMoreModel {
+  hasMore: boolean;
+  /** A read is in flight (or the first page is still settling): the control reads "Loading…". */
+  isLoading: boolean;
+  /** The last read failed: the control reads "Couldn't load more. Try again" and retries on press. */
+  isError: boolean;
+  onShowMore: () => void;
+  onRetry: () => void;
+}
+
 export interface EntityListSectionModel {
   id: string;
   title: string;
@@ -290,6 +305,14 @@ export interface EntityListSectionModel {
    * pasted through the section's `+` becomes a source of that page (GEO-3819).
    */
   ingestionLink?: IngestionLink;
+  /**
+   * What a reader's saved "My ranking" of this section is filed under, when the section's own rows
+   * can't say: a Topic's Sources go newest first, so their first rows change whenever anyone tags a
+   * newer source. Defaults to the section and its first three rows.
+   */
+  rankingKey?: string;
+  /** Pages the section (GEO-3920). On a card rail, cards pair in order so appending never moves one. */
+  more?: SectionMoreModel;
 }
 
 export interface StrongestCaseModel {
@@ -609,6 +632,8 @@ export interface TopicTemplateModel {
   communityCases?: readonly TopicCommunityCaseModel[];
   trends?: TopicTrendsModel;
   timelineHighlights?: readonly TopicTimelineHighlightModel[];
+  /** Pages the Timeline (GEO-3920). */
+  timelineMore?: SectionMoreModel;
   entityGraph?: TopicEntityGraphModel;
   rankings?: readonly TopicRankingModel[];
   viralPosts?: readonly TopicViralPostPreviewModel[];
