@@ -3,13 +3,32 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { Provider, createStore } from 'jotai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { SpaceChromeGate, SpaceHeaderContentContainer, SpaceHeaderContentGate } from './space-chrome-gate';
+import {
+  SpaceChromeGate,
+  SpaceHeaderContentContainer,
+  SpaceHeaderContentGate,
+  isSidebarSeedRoute,
+} from './space-chrome-gate';
 import { spaceSidebarHasContentAtom } from '~/atoms';
 
 const navigation = vi.hoisted(() => ({
   pathname: '/space/test-space',
   search: '',
 }));
+
+// The flag defaults the gate reads, mutable so a case can flip the homepage rail's default. Filled
+// from the real definitions, and put back after every case, so every other case sees what ships.
+const { flagDefaults, shippedFlagDefaults } = vi.hoisted(() => ({
+  flagDefaults: {} as Record<string, boolean>,
+  shippedFlagDefaults: {} as Record<string, boolean>,
+}));
+
+vi.mock('~/core/state/feature-flags', async importOriginal => {
+  const actual = await importOriginal<typeof import('~/core/state/feature-flags')>();
+  Object.assign(shippedFlagDefaults, actual.defaultFeatureFlags);
+  Object.assign(flagDefaults, actual.defaultFeatureFlags);
+  return { ...actual, defaultFeatureFlags: flagDefaults };
+});
 
 vi.mock('next/navigation', () => ({
   usePathname: () => navigation.pathname,
@@ -167,8 +186,8 @@ describe('space chrome layout', () => {
     expect(screen.getByText('Header').dataset.entityPageContentVariant).toBe('with-sidebar');
   });
 
-  it('keeps a non-root server-seeded header width until a rail has reported', () => {
-    navigation.pathname = '/space/test-space';
+  function renderSeededHeader(pathname: string) {
+    navigation.pathname = pathname;
     const store = createStore();
     store.set(spaceSidebarHasContentAtom, null);
 
@@ -180,7 +199,48 @@ describe('space chrome layout', () => {
       </Provider>
     );
 
-    expect(screen.getByText('Header').dataset.entityPageContentVariant).toBe('with-sidebar');
+    return screen.getByText('Header').dataset.entityPageContentVariant;
+  }
+
+  // Community mounts the space rail itself, flag or no flag, so it keeps the wide seed.
+  it('keeps a non-root server-seeded header width on Community until a rail has reported', () => {
+    expect(renderSeededHeader('/space/test-space/community')).toBe('with-sidebar');
+  });
+
+  // GEO-3908: the homepage rail is behind `spaceHomepageSidePanel`, and the server can't read a
+  // browser's flags, so the homepage seeds at whatever width the flag's default gives the rail. Off
+  // (as shipped), that is content width, and the header never paints wider than the body beneath it.
+  it.each(['/space/test-space', '/space/test-space/', '/space/test-space/overview'])(
+    'seeds the homepage %s at the width the rail flag defaults to',
+    pathname => {
+      const railByDefault = shippedFlagDefaults.spaceHomepageSidePanel;
+
+      expect(renderSeededHeader(pathname)).toBe(railByDefault ? 'with-sidebar' : 'content');
+    }
+  );
+
+  // The seed follows the flag's default rather than a route list, so turning the rail on for
+  // everyone seeds the homepage wide again. A hard-coded route list would keep it narrow and
+  // every homepage with a rail would jump narrow -> wide on load.
+  describe('when the homepage rail is on by default', () => {
+    afterEach(() => {
+      Object.assign(flagDefaults, shippedFlagDefaults);
+    });
+
+    it.each(['/space/test-space', '/space/test-space/overview', '/space/test-space/community'])(
+      'seeds %s wide',
+      pathname => {
+        flagDefaults.spaceHomepageSidePanel = true;
+
+        expect(renderSeededHeader(pathname)).toBe('with-sidebar');
+      }
+    );
+
+    it('still never seeds an authored tab or a nested route wide', () => {
+      flagDefaults.spaceHomepageSidePanel = true;
+
+      expect(renderSeededHeader('/space/test-space/activity')).toBe('content');
+    });
   });
 
   it('widens any tab once its rail reports content, not just the overview routes', () => {
@@ -199,6 +259,23 @@ describe('space chrome layout', () => {
     );
 
     expect(screen.getByText('Header').dataset.entityPageContentVariant).toBe('with-sidebar');
+  });
+});
+
+describe('isSidebarSeedRoute', () => {
+  it.each([
+    ['/space/x/community', false, true],
+    ['/root/community', false, true],
+    ['/space/x', false, false],
+    ['/space/x/overview', false, false],
+    ['/root', false, false],
+    ['/space/x', true, true],
+    ['/space/x/overview', true, true],
+    ['/space/x/community-map', true, false],
+    ['/space/x/debates', true, false],
+    [null, true, false],
+  ] as const)('%s with the homepage rail %s seeds wide: %s', (pathname, homepageHasRail, expected) => {
+    expect(isSidebarSeedRoute(pathname, homepageHasRail)).toBe(expected);
   });
 });
 
