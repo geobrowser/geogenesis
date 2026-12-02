@@ -98,13 +98,22 @@ export function useSocialVideoCaptionChoice({
   }, [debateId]);
   // A chosen file the server drops or replaces (a moment file re-made for a newer cut keeps its
   // kind and artifact id) is forgotten, so the file fetched for the old one is never handed off,
-  // and the new one waits for a tap instead of fetching and downloading on its own.
+  // and the new one waits for a tap instead of fetching and downloading on its own. The exception
+  // is the row the person is waiting on: if its file is still offered, only newer (a listing older
+  // than the file the tap fetched), the choice follows the new version. The render that saw the
+  // change already let the old file go, so the new one is fetched.
   const dropped = [...requested.keys()].filter(variant => !chosen(variant)).join(',');
+  const forgetDropped = React.useEffectEvent((gone: ReadonlySet<string>) => {
+    const follow = pending !== null && gone.has(pending) && available(pending) ? pending : null;
+    setRequested(current => {
+      const kept = new Map([...current].filter(([variant]) => !gone.has(variant)));
+      if (follow) kept.set(follow, artifactVersion(media, follow));
+      return kept;
+    });
+    if (!follow) setPending(current => (current && gone.has(current) ? null : current));
+  });
   React.useEffect(() => {
-    if (!dropped) return;
-    const gone = new Set(dropped.split(','));
-    setRequested(current => new Map([...current].filter(([variant]) => !gone.has(variant))));
-    setPending(current => (current && gone.has(current) ? null : current));
+    if (dropped) forgetDropped(new Set(dropped.split(',')));
   }, [dropped]);
 
   // Reads the latest file and callbacks without re-running on every render: the prepared videos
