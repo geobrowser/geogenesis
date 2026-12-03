@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -15,12 +15,17 @@ const mocks = vi.hoisted(() => ({
   scope: vi.fn(),
   copy: vi.fn(),
   past: vi.fn(),
+  lobby: vi.fn(),
 }));
 
 vi.mock('~/core/debates/debate-gateway', () => ({ useDebateGatewayScope: mocks.scope }));
 vi.mock('~/core/debates/hooks', async importOriginal => ({
   ...(await importOriginal<typeof import('~/core/debates/hooks')>()),
-  useGeoChatAuth: () => ({ authenticated: mocks.authenticated }),
+  useGeoChatAuth: () => ({ authenticated: mocks.authenticated, accountKey: 'acct', getPrivyIdentityToken: vi.fn() }),
+}));
+vi.mock('~/core/debates/api', async importOriginal => ({
+  ...(await importOriginal<typeof import('~/core/debates/api')>()),
+  getDebateLobby: (...args: unknown[]) => mocks.lobby(...args),
 }));
 vi.mock('~/core/state/feature-flags', () => ({ useFeatureFlag: () => mocks.flag }));
 vi.mock('~/core/hooks/use-access-control', () => ({ useAccessControl: () => ({ isEditor: mocks.editor }) }));
@@ -119,6 +124,24 @@ describe('CallPreOpen', () => {
     mocks.past.mockReturnValue(pastPages(pastCall('prev', 'series1', true)));
     rerender(<CallPreOpen lobby={lobby({ series, agenda: null })} />);
     expect(screen.getByTestId('past-call-card')).toHaveTextContent('Call prev');
+  });
+
+  it('lets a host copy the agenda of the series’ last call', async () => {
+    mocks.past.mockReturnValue(pastPages(pastCall('prev', 'series1')));
+    mocks.lobby.mockResolvedValue({ call: { agenda: { body: 'Last week' } } });
+    render(
+      <CallPreOpen
+        lobby={lobby({
+          series,
+          agenda: null,
+          viewer: { can_edit_agenda: true, reminded: false, series_reminded: false },
+        })}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Edit agenda' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy from last call' }));
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('Last week'));
+    expect(mocks.lobby.mock.calls[0]?.slice(0, 1)).toEqual(['prev']);
   });
 
   it('reads no past calls for a one-off, and shows no Last time without one of its series', () => {

@@ -4,6 +4,7 @@ import * as React from 'react';
 
 import { useRouter } from 'next/navigation';
 
+import { getDebateLobby } from '~/core/debates/api';
 import { useDebateGatewayScope } from '~/core/debates/debate-gateway';
 import { useGeoChatAuth } from '~/core/debates/hooks';
 import { notYetOpenLabel } from '~/core/debates/lobbies/lobby-format';
@@ -45,7 +46,7 @@ export function CallPreOpen({ lobby }: { lobby: LobbyPageView }) {
   const now = useMinuteNow();
   const saveAgenda = useSaveCallAgenda(lobby.lobby_id);
   const { isEditor } = useAccessControl(call?.space_id ?? '');
-  const { authenticated } = useGeoChatAuth();
+  const { authenticated, accountKey, getPrivyIdentityToken } = useGeoChatAuth();
   const router = useRouter();
   const [deleting, setDeleting] = React.useState<DeleteTarget | null>(null);
   // Its space's schedule events move or cancel it; signed out, the guest view polls instead.
@@ -105,6 +106,12 @@ export function CallPreOpen({ lobby }: { lobby: LobbyPageView }) {
             onSave={(body, base) => saveAgenda.mutateAsync({ body, base_updated_at: base })}
             errorMessage={agendaErrorMessage}
             conflictBase={agendaConflictBase}
+            copyFromLast={
+              last
+                ? async () =>
+                    (await getDebateLobby(last.call_id, getPrivyIdentityToken, accountKey)).call?.agenda?.body ?? ''
+                : undefined
+            }
           />
         }
         manage={spaceCalls && isEditor ? <CallManageMenu call={managed} onPick={setDeleting} /> : null}
