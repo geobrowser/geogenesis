@@ -58,7 +58,8 @@ export function prepare(p: ChartProps): { data: Datum[]; keys: string[] } {
   const ys = p.y == null ? [] : Array.isArray(p.y) ? p.y : [p.y];
   let data: Datum[];
   let keys: string[];
-  if (p.aggregate || !ys.length || p.series) {
+  const grouped = !!(p.aggregate || !ys.length || p.series);
+  if (grouped) {
     data = groupRows(rows, {
       groupBy: p.x,
       y: ys,
@@ -74,7 +75,7 @@ export function prepare(p: ChartProps): { data: Datum[]; keys: string[] } {
   } else {
     data = rows.map(r => {
       const d: Datum = {
-        [p.x]: p.kind === 'scatter' ? toNumber(getField(r, p.x)) : toLabel(getField(r, p.x)) || r.name,
+        [p.x]: p.kind === 'scatter' ? toNumber(getField(r, p.x)) : toLabel(getField(r, p.x)),
         __name: r.name,
       };
       for (const y of ys) d[y] = toNumber(getField(r, y));
@@ -82,12 +83,17 @@ export function prepare(p: ChartProps): { data: Datum[]; keys: string[] } {
     });
     keys = ys;
   }
-  // x values that are all times (Q3 2024, 2025, Mar 2025, ISO dates) are a time axis: sorted by real date
-  const times = allTimes(data.map(d => d[p.x]));
+  // x values that are all times (Q3 2024, 2025, Mar 2025, ISO dates), ignoring rows with no x, are a
+  // time axis: rows with no x are dropped and the rest sorted by real date. Bucketed x is always a time axis.
+  const noX = (v: Datum[string]) => v == null || v === '' || (grouped && v === '(none)');
+  const present = data.filter(d => !noX(d[p.x]));
+  const times = allTimes(present.map(d => d[p.x]));
+  if (times || p.bucket) data = present;
   if (times) data.forEach((d, i) => (d.__t = times[i]));
+  else if (p.kind !== 'scatter' && !grouped) for (const d of data) if (noX(d[p.x])) d[p.x] = d.__name;
   const sort =
     p.sort ??
-    (times
+    (times || p.bucket
       ? 'x'
       : p.kind === 'line' || p.kind === 'area'
         ? 'x'
@@ -100,6 +106,7 @@ export function prepare(p: ChartProps): { data: Datum[]; keys: string[] } {
   const tot = (d: Datum) => keys.reduce((a, k) => a + (Number(d[k]) || 0), 0);
   if (sort === 'x') {
     if (times) data.sort((a, b) => Number(a.__t) - Number(b.__t));
+    else if (p.bucket) data.sort((a, b) => String(a[p.x]).localeCompare(String(b[p.x])));
     else data.sort((a, b) => String(a[p.x]).localeCompare(String(b[p.x]), undefined, { numeric: true }));
   }
   if (sort === 'y') data.sort((a, b) => (keys.length > 1 ? tot(a) - tot(b) : Number(a[k0]) - Number(b[k0])));

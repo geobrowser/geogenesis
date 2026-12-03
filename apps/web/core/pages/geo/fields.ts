@@ -68,9 +68,10 @@ export function toLabel(v: FieldValue): string {
 
 export type Bucket = 'year' | 'month' | 'day';
 
+/** A row with no value is its own '(none)' group, except when bucketing by date: then it has no group. */
 function bucketKey(v: FieldValue, bucket?: Bucket): string[] {
-  if (Array.isArray(v)) return v.length ? v.map(x => x.name ?? x.id) : ['(none)'];
-  if (v == null || v === '') return ['(none)'];
+  if (Array.isArray(v)) return v.length ? v.map(x => x.name ?? x.id) : bucket ? [] : ['(none)'];
+  if (v == null || v === '') return bucket ? [] : ['(none)'];
   const s = String(v);
   if (bucket && /^\d{4}/.test(s))
     return [bucket === 'year' ? s.slice(0, 4) : bucket === 'month' ? s.slice(0, 7) : s.slice(0, 10)];
