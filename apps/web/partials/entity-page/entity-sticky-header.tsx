@@ -9,10 +9,10 @@ import { createPortal } from 'react-dom';
 
 import { type ContentColumnBox, useMirroredContentColumn } from '~/core/hooks/use-mirrored-content-column';
 import { useScrolledPastElement } from '~/core/hooks/use-scrolled-past-element';
-import { ID } from '~/core/id';
-import { EXPLAINER_TYPE_ID } from '~/core/pages/ontology';
 import { useName } from '~/core/state/entity-page-store/entity-store';
+import { useFeatureFlag } from '~/core/state/feature-flags';
 import { useQueryEntity } from '~/core/sync/use-store';
+import { resolveEntityTemplateFromTypes } from '~/core/templates/registry';
 import { useEntityMedia } from '~/core/utils/use-entity-media';
 
 import { NativeGeoImage } from '~/design-system/geo-image';
@@ -59,6 +59,7 @@ export function EntityStickyHeader({ entityId, spaceId }: { entityId: string; sp
   // hydrated entity second, for a page whose name lives in some other space than the route's.
   const storedName = useName(entityId, spaceId);
   const { entity } = useQueryEntity({ id: entityId });
+  const enableV2Templates = useFeatureFlag('entityTemplatesV2');
   const name = storedName ?? entity?.name ?? null;
 
   /*
@@ -86,8 +87,9 @@ export function EntityStickyHeader({ entityId, spaceId }: { entityId: string; sp
   // page's width happens to be.
   const column = useMirroredContentColumn(title, host, ENTITY_PAGE_CONTENT_ATTRIBUTE);
 
-  // An Explainer draws its whole page, with no title to scroll past and no bar.
-  if (!host || entity?.types.some(t => ID.equals(t.id, EXPLAINER_TYPE_ID))) return null;
+  // A full-page template (an Explainer) has no title to scroll past and no bar.
+  const isFullPage = resolveEntityTemplateFromTypes(entity?.types ?? [], { includeV2: enableV2Templates })?.fullPage;
+  if (!host || isFullPage) return null;
 
   // Falls back to the generic page's width until there is a column to read — the same answer this
   // gave before it measured anything, and the right one for a view that has not tagged its own.

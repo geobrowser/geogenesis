@@ -39,7 +39,7 @@ export function customBrowseView({
   const template = resolveEntityTemplateFromTypes(entity.types, { includeV2: enableV2Templates });
   if (!template) return 'generic';
 
-  if (isEditing && !template.ownsEditMode) return 'generic';
+  if (isEditing && !template.fullPage) return 'generic';
 
   /*
    * A profile is the *space's* view of a person, not the type's.

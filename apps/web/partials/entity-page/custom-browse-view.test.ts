@@ -129,17 +129,17 @@ describe('customBrowseView', () => {
     expect(view({ isEditing: true })).toBe('generic');
   });
 
-  describe.each(ENTITY_TEMPLATE_REGISTRY.map(entry => [entry.id, entry.typeIds[0], entry.ownsEditMode] as const))(
+  describe.each(ENTITY_TEMPLATE_REGISTRY.map(entry => [entry.id, entry.typeIds[0], entry.fullPage] as const))(
     'the %s template',
-    (templateId, typeId, ownsEditMode) => {
+    (templateId, typeId, fullPage) => {
       const entity = { types: [{ id: typeId }] };
 
       it('renders the template when not editing', () => {
         expect(view({ entity, enableV2Templates: true, isEditing: false })).toBe(templateId);
       });
 
-      it(ownsEditMode ? 'keeps its own view while editing' : 'renders the generic editor while editing', () => {
-        expect(view({ entity, enableV2Templates: true, isEditing: true })).toBe(ownsEditMode ? templateId : 'generic');
+      it(fullPage ? 'keeps its own view while editing' : 'renders the generic editor while editing', () => {
+        expect(view({ entity, enableV2Templates: true, isEditing: true })).toBe(fullPage ? templateId : 'generic');
       });
     }
   );

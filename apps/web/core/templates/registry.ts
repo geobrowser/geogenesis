@@ -39,10 +39,10 @@ export interface EntityTemplateDefinition {
   /** Default max content width (px) for the template column. */
   readonly contentMaxWidth: number;
   /**
-   * Whether the template also draws edit mode. Every other template falls back to the generic
-   * editor while editing; an Explainer's editor is its own (source, preview, validation).
+   * The template is the whole page in both modes: it draws its own editor (others fall back to the
+   * generic one) and no entity chrome around it, the sticky header included.
    */
-  readonly ownsEditMode?: boolean;
+  readonly fullPage?: boolean;
 }
 
 /**
@@ -86,7 +86,7 @@ export const ENTITY_TEMPLATE_REGISTRY: readonly EntityTemplateDefinition[] = [
     requiresSpaceCheck: false,
     requiresV2Flag: false,
     contentMaxWidth: 1240,
-    ownsEditMode: true,
+    fullPage: true,
   },
   {
     id: 'event',

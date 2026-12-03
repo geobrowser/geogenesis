@@ -555,7 +555,7 @@ describe.each([
  * by the profile tests above.
  */
 describe.each(
-  ENTITY_TEMPLATE_REGISTRY.filter(entry => entry.id !== 'person' && !entry.ownsEditMode).map(
+  ENTITY_TEMPLATE_REGISTRY.filter(entry => entry.id !== 'person' && !entry.fullPage).map(
     entry => [entry.id, entry.typeIds[0]] as const
   )
 )('EntityPageBody %s template edit mode', (templateId, typeId) => {

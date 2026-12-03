@@ -103,7 +103,7 @@ describe('ENTITY_TEMPLATE_REGISTRY', () => {
     expect(isV2EntityTemplateId('episode')).toBe(true);
     expect(isV2EntityTemplateId('event')).toBe(true);
     expect(isV2EntityTemplateId('explainer')).toBe(false);
-    // Only the Explainer draws its own edit mode.
-    expect(ENTITY_TEMPLATE_REGISTRY.filter(entry => entry.ownsEditMode).map(entry => entry.id)).toEqual(['explainer']);
+    // Only the Explainer is a full page.
+    expect(ENTITY_TEMPLATE_REGISTRY.filter(entry => entry.fullPage).map(entry => entry.id)).toEqual(['explainer']);
   });
 });
