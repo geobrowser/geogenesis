@@ -11,6 +11,7 @@ import { useRouter } from 'next/navigation';
 import { formatNumber } from '~/core/pages/format';
 import { aggregate, getEntities, getField, normalizeId, runQuery, toNumber } from '~/core/pages/geo';
 import type { AggOp, EntityRef, Query, Row } from '~/core/pages/geo';
+import { citationNumbers } from '~/core/pages/runtime/citations';
 import { INTERP, evaluate } from '~/core/pages/runtime/expr';
 import { pageSpaceCounts } from '~/core/pages/runtime/provenance';
 import {
@@ -67,6 +68,9 @@ function computeValues(
 export function RenderPage({ doc, onReady }: { doc: PageDoc; onReady?: () => void }) {
   const staticCheck = useMemo(() => validateStatic(doc), [doc]);
   const refs = useMemo(() => collectRefs(doc), [doc]);
+  const refNumber = useMemo(() => citationNumbers(doc), [doc]);
+  // popovers portal into the page root, so kit styles and the page theme apply to them
+  const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const queryDefs = useMemo(() => {
     const q: Record<string, Record<string, unknown>> = { ...(doc.queries ?? {}) };
     walk(doc.tree, 'tree', (n, p) => {
@@ -167,8 +171,6 @@ export function RenderPage({ doc, onReady }: { doc: PageDoc; onReady?: () => voi
     });
     for (const v of Object.values(doc.values ?? {}))
       if (typeof v === 'object') pageRows.push(...(rows[v.query]?.rows ?? []));
-    const refNumber = new Map<string, number>();
-    refs.forEach((r, i) => refNumber.set(refKey(r), i + 1));
     // fixture rows are their own "resolved entities" (Sources list needs their urls)
     for (const r of pageRows)
       if (r.id.startsWith('fixture:') && !resolved.entities.has(r.id)) resolved.entities.set(r.id, r);
@@ -227,6 +229,7 @@ export function RenderPage({ doc, onReady }: { doc: PageDoc; onReady?: () => voi
       loading,
       refs,
       refNumber,
+      root,
       newEntities: new Map((doc.newEntities ?? []).map(e => [e.id, e])),
       values,
       setValue: (k, v) => setOverrides(o => ({ ...o, [k]: v })),
@@ -235,7 +238,7 @@ export function RenderPage({ doc, onReady }: { doc: PageDoc; onReady?: () => voi
       pageRows,
       pageSpaces: pageSpaceCounts(doc, resolved),
     };
-  }, [doc, resolved, loading, refs, values, rows]);
+  }, [doc, resolved, loading, refs, refNumber, root, values, rows]);
 
   const render = (node: PageNode, path: string): ReactNode => {
     const Comp = registry[node.type];
@@ -325,6 +328,7 @@ export function RenderPage({ doc, onReady }: { doc: PageDoc; onReady?: () => voi
 
   return (
     <div
+      ref={setRoot}
       className="geo-page"
       data-page-theme={pageTheme(doc.theme)}
       data-ready={ready ? '1' : undefined}

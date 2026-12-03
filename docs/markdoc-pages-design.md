@@ -2,6 +2,8 @@
 
 Goal: create, edit, view and publish an agent-style Markdoc page (GEO-3937 prototype) as a real Geo entity.
 
+Revision 6 (2026-12-03): numbered citations with popovers (section 3, Citations).
+
 Revision 5 (2026-12-03): page themes (section 3, Themes).
 
 Revision 4 (2026-12-03): short-term, pages publish with placeholder ontology that Bryan published in the Brooklyn test space. Canonical naming and ontology are in the spec on GEO-3937 (Article reuse proposal). Old reserved-id drafts stay local. Viewing needs no flag; the editor and publishing Explainer changes need `explainerPages`.
@@ -114,6 +116,8 @@ apps/web/partials/pages/
 - Fonts are the app's (Calibre) or system stacks (serif, monospace, rounded, condensed); no theme downloads a font. Newsroom is dark in both schemes.
 - `themes-contrast.test.ts` resolves every theme in light and dark from the CSS and requires 4.5:1 for body, muted, faint, link, pill, popover and button text on each surface they sit on, including cards on dark bands. Open item: the default theme's teal, orange and green big numbers on pale cards are below 3:1 (the gold-standard colors); the test pins them as the only exceptions.
 - The share card takes the theme's dark band, eyebrow, rule and stat colors (`THEME_CARDS`); its text stays in Calibre.
+
+**Citations.** Claims and facts are always numbered citations (inline links, claim-cards, fact-cards, stats with `fact=`); any other link becomes one with the label `^` (`[^](@source)`), which shows only the number. Plain entity links stay links with hover cards. Numbers follow first use in the page tree and a repeat keeps its number (`runtime/citations.ts`, computed from the doc, so they are stable across renders). The number opens a popover built like the relation chip popover (Radix, above the anchor, hover, focus or tap), portaled into the page root so kit styles and the page theme apply. The references block lists every citation once in a numbered list with its space and a link back to its first use, then publication sources from `{% sources %}`, then everything else linked, grouped by space.
 
 **Charts and graphs.** `registry.tsx` already `lazy()`-loads `Chart` (Recharts) and `Graph` (d3-force); kept.
 

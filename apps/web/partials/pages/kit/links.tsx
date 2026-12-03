@@ -2,10 +2,12 @@
 import { type ReactNode, useState } from 'react';
 
 import { formatValue } from '~/core/pages/format';
-import { entityUrl, normalizeId, spaceUrl, toLabel } from '~/core/pages/geo';
+import { entityUrl, normalizeId, spaceUrl } from '~/core/pages/geo';
 import type { EntityRef, SpaceInfo } from '~/core/pages/geo';
+import { CITE_LABEL } from '~/core/pages/runtime/citations';
 import { type Ref, refKey } from '~/core/pages/runtime/refs';
 
+import { Cite } from './cite';
 import { usePage, usePick } from './context';
 
 export { spaceUrl };
@@ -202,50 +204,26 @@ export function SpaceLink({ space, label }: { space: string; label?: string }) {
   );
 }
 
+/** A claim citation: the author's words (if any), linked to the claim, then its number. */
 export function ClaimCite({ claim, label }: { claim: string; label?: string }) {
-  const { resolved, loading, refNumber } = usePage();
+  const { resolved, loading } = usePage();
   const pick = usePick();
   const c = resolved.claims.get(n(claim));
-  const num = refNumber.get(`claim:${n(claim)}`);
   const cp = pick(c?.row);
   if (!c) return loading ? <span>{label}</span> : <Missing label={label} what="claim" id={claim} />;
-  const card = () => (
-    <>
-      <span className="hc-kind">Claim{c.isClaim ? '' : ' (untyped)'}</span>
-      <span className="hc-name" style={{ fontSize: 15 }}>
-        {c.statement}
-      </span>
-      {c.sources.length > 0 && (
-        <span className="hc-desc">
-          Sources:{' '}
-          {c.sources
-            .slice(0, 3)
-            .map(s => s.name)
-            .join('; ')}
-        </span>
-      )}
-      {(c.supporting.length > 0 || c.opposing.length > 0) && (
-        <span className="hc-desc">
-          {c.supporting.length} supporting · {c.opposing.length} opposing
-        </span>
-      )}
-      <Provenance spaceIds={[cp.primary, ...cp.others]} />
-    </>
-  );
   return (
-    <Hover card={card}>
+    <>
       {label ? (
         <a className="g-link" href={entityUrl(c.id, cp.primary)}>
           {label}
         </a>
       ) : null}
-      <a className="g-cite" href={`#ref-${num}`} aria-label={`Reference ${num}: ${c.statement}`}>
-        [{num}]
-      </a>
-    </Hover>
+      <Cite r={{ kind: 'claim', id: claim }} label={c.statement ?? 'claim'} />
+    </>
   );
 }
 
+/** A fact: the live value (or the author's words), then its citation number. */
 export function FactRef({
   entity,
   property,
@@ -259,9 +237,9 @@ export function FactRef({
   format?: string;
   label?: string;
 }) {
-  const { resolved, loading, refNumber } = usePage();
-  const key = refKey({ kind: 'fact', entity, property, space });
-  const f = resolved.facts.get(key);
+  const { resolved, loading } = usePage();
+  const r: Ref = { kind: 'fact', entity, property, space };
+  const f = resolved.facts.get(refKey(r));
   if (!f || !f.bySpace.length)
     return loading ? <span>{label || '…'}</span> : <Missing label={label} what="fact" id={`${entity}/${property}`} />;
   const shown =
@@ -269,41 +247,40 @@ export function FactRef({
     (f.kind === 'relation'
       ? (f.value as EntityRef[]).map(v => v.name).join(', ')
       : formatValue(f.value, format) + (f.unit ? ` ${f.unit}` : ''));
-  const num = refNumber.get(key);
-  const card = () => (
-    <>
-      <span className="hc-kind">Fact</span>
-      <span>
-        <b>{f.entity.name}</b> → {f.property.name}:{' '}
-        <b>{f.kind === 'relation' ? (f.value as EntityRef[]).map(v => v.name).join(', ') : toLabel(f.value)}</b>
-      </span>
-      {f.bySpace.length > 1 && (
-        <span className="hc-desc">
-          Also:{' '}
-          {f.bySpace
-            .filter(b => b.spaceId !== f.spaceId)
-            .map(b => `${toLabel(b.value)} (${resolved.spaces.get(b.spaceId)?.name ?? b.spaceId.slice(0, 6)})`)
-            .join('; ')}
-        </span>
-      )}
-      <Provenance spaceIds={[f.spaceId]} prefix="from" />
-    </>
-  );
   return (
-    <Hover card={card}>
-      <a
-        className="g-fact"
-        href={entityUrl(f.entity.id, f.spaceId ?? undefined)}
-        aria-describedby={num ? `ref-${num}` : undefined}
-      >
+    <>
+      <a className="g-fact" href={entityUrl(f.entity.id, f.spaceId ?? undefined)}>
         {shown}
       </a>
-    </Hover>
+      <Cite r={r} label={`${f.entity.name ?? ''} ${f.property.name ?? ''}`.trim()} />
+    </>
   );
+}
+
+/** `[^](@x)`: only the citation number, for any linked thing. */
+function BareCite({ r }: { r: Ref }) {
+  const { resolved, loading } = usePage();
+  const name =
+    r.kind === 'entity'
+      ? resolved.entities.get(n(r.id))?.name
+      : r.kind === 'space'
+        ? resolved.spaces.get(n(r.id))?.name
+        : r.kind === 'claim'
+          ? resolved.claims.get(n(r.id))?.statement
+          : r.kind === 'fact'
+            ? resolved.facts.get(refKey(r))?.entity.name
+            : undefined;
+  if (!name) {
+    if (loading) return null;
+    const id = r.kind === 'fact' ? `${r.entity}/${r.property}` : r.id;
+    return <Missing what="source" id={id} />;
+  }
+  return <Cite r={r} label={name} />;
 }
 
 /** Render any parsed ref (used by Markdown for geo: links). */
 export function RefLink({ r }: { r: Ref }) {
+  if (r.label === CITE_LABEL && r.kind !== 'new') return <BareCite r={r} />;
   switch (r.kind) {
     case 'entity':
       return <EntityLink entity={r.id} space={r.space} label={r.label} />;

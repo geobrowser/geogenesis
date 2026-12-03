@@ -590,15 +590,142 @@
     margin-right: 0.3em;
     opacity: 0.7;
   }
+  /* citation number: superscript, a 24px tap target without moving the line */
   .geo-page .g-cite {
-    font-size: 0.72em;
+    font-size: 0.7em;
     vertical-align: super;
     line-height: 0;
     margin-left: 1px;
+    padding: 0 1px;
+    border-radius: 4px;
     color: var(--link);
     text-decoration: none;
-    font-weight: 600;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    position: relative;
+  }
+  .geo-page .g-cite::before {
+    content: '';
+    position: absolute;
+    inset: -8px -4px;
+  }
+  /* neighbouring numbers read "1, 3" */
+  .geo-page .g-cite:has(+ .g-cite)::after {
+    content: ',';
+  }
+  .geo-page .g-cite + .g-cite {
+    margin-left: 0;
+  }
+  .geo-page .g-cite:hover,
+  .geo-page .g-cite[aria-expanded='true'] {
+    background: var(--link-bg);
+  }
+  .geo-page .g-cite:focus-visible {
+    outline: 2px solid var(--link);
+    outline-offset: 1px;
+  }
+  /* citation popover: the relation chip popover's shape (white surface, thin border, 7px radius,
+     above the anchor) on the page theme's popover colors */
+  .geo-page .g-cite-pop {
+    z-index: 100;
+    display: flex;
+    gap: 10px;
+    width: 320px;
+    max-width: calc(100vw - 24px);
+    padding: 12px 14px;
+    background: var(--pop-bg);
+    color: var(--pop-ink);
+    border: 1px solid var(--pop-line);
+    border-radius: 7px;
+    box-shadow: 0 10px 30px rgba(8, 19, 27, 0.14);
+    font: 400 14px/1.45 var(--font);
+    text-align: left;
+  }
+  .geo-page .g-cite-pop-n {
+    flex: none;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 99px;
+    background: var(--link-bg);
+    color: var(--link);
+    font: 700 12px/20px var(--font);
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .geo-page .g-cite-pop-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .geo-page .g-cite-kind {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--pop-mute);
+  }
+  .geo-page .g-cite-title {
+    font: 700 15px/1.35 var(--display);
+    color: var(--pop-ink);
+  }
+  .geo-page .g-cite-meta {
+    color: var(--pop-mute);
+    overflow-wrap: anywhere;
+  }
+  .geo-page .g-cite-meta a {
+    color: inherit;
+  }
+  .geo-page .g-cite-fact {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    align-items: baseline;
+  }
+  .geo-page .g-cite-fact .p {
+    color: var(--pop-mute);
+  }
+  .geo-page .g-cite-fact .v {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .geo-page .g-cite-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 12px;
+    margin-top: 4px;
+    padding-top: 8px;
+    border-top: 1px solid var(--pop-line);
+    font-size: 13px;
+  }
+  .geo-page .g-cite-space {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--pop-mute);
+  }
+  .geo-page .g-cite-space img {
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    object-fit: cover;
+  }
+  .geo-page .g-cite-open {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-left: auto;
+    color: var(--pop-ink);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .geo-page .g-cite-open:hover {
+    text-decoration: underline;
   }
   .geo-page .g-fact {
     font-weight: 600;
@@ -1021,6 +1148,58 @@
   }
   .geo-page .g-refs details[open] .toggle::after {
     content: 'Hide';
+  }
+  /* the numbered citation list, numbers matching the text */
+  .geo-page .g-refs .g-citations {
+    list-style: none;
+    padding: 0;
+    margin: 12px 0 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 14px;
+  }
+  .geo-page .g-refs .g-citations li {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin: 0;
+    scroll-margin-top: 80px;
+  }
+  .geo-page .g-refs .g-citations li:target {
+    background: var(--link-bg);
+    border-radius: 6px;
+  }
+  .geo-page .g-refs .g-citations .n {
+    min-width: 1.8em;
+    color: var(--link);
+    font-weight: 700;
+    text-align: right;
+  }
+  .geo-page .g-refs .g-citations .x {
+    flex: 1;
+  }
+  .geo-page .g-refs .g-citations .sp {
+    margin-left: 8px;
+    color: var(--faint);
+    font-size: 12.5px;
+  }
+  .geo-page .g-refs .g-citations .back {
+    flex: none;
+    color: var(--faint);
+    text-decoration: none;
+    padding: 0 4px;
+  }
+  .geo-page .g-refs .g-citations .back:hover,
+  .geo-page .g-refs .g-citations .back:focus-visible {
+    color: var(--link);
+  }
+  .geo-page .g-refs .g-refs-also {
+    margin: 18px 0 0;
+    font: 600 12px/1.4 var(--font);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--mute);
   }
   .geo-page .g-refs .groups {
     display: grid;

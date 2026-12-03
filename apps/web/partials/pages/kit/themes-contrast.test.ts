@@ -82,6 +82,7 @@ function measure(theme: string, scheme: Scheme) {
     check(`${t} on card`, t, card, 4.5);
   }
   check('--link on bg', '--link', bg, 4.5);
+  check('--link on link-bg (citation number)', '--link', over(parse(col('--link-bg')), bg), 4.5);
   check('--pill-ink on pill', '--pill-ink', over(parse(col('--pill-bg')), bg), 4.5);
   check('--pop-ink on popover', '--pop-ink', parse(col('--pop-bg')), 4.5);
   check('--pop-mute on popover', '--pop-mute', parse(col('--pop-bg')), 4.5);

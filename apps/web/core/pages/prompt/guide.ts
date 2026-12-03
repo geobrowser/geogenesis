@@ -33,10 +33,17 @@ links:
 |---|---|---|
 | Entity | \`[Elon Musk](@musk)\` | link + hover card + "in AI" |
 | Space | \`[AI](@ai)\` | space link |
-| Claim (citation) | \`[AI will make people lonelier](@motion)\` | the words + a numbered cite |
-| Fact (a value) | \`[](@webAI)\` | the value itself, with its source |
-| Fact with your words | \`[his site](@webAI)\` | your label, value on hover |
+| Claim (citation) | \`[AI will make people lonelier](@motion)\` | the words + a citation number |
+| Fact (a value) | \`[](@webAI)\` | the value itself + a citation number |
+| Fact with your words | \`[his site](@webAI)\` | your label + a citation number |
+| Cite a source | \`…as the report found.[^](@report)\` | only the citation number |
 | New entity (not in Geo) | \`[Acme Robotics](graph://new/acme-robotics)\` | marked as *new* |
+
+**Citations.** Claims and facts are always cited: each gets a superscript number, in order of first use (a repeat
+reuses its number), and a popover with what it points to. Claim-cards, fact-cards and stats with \`fact=\` are numbered
+too. To cite anything else (a paper, article, dataset or person as the source of a sentence), write \`[^](@name)\` right
+after the sentence. Plain entity links are not citations. \`{% references /%}\` lists every citation by number, then
+everything else linked.
 
 A \`graph://…\` link also works directly in the body. \`geo:ID@SPACE\`, \`geo:claim/ID\`, \`geo:fact/E/P@S\`,
 \`geo:space/ID\` and \`geo:new:slug\` are accepted as aliases. Block embeds take \`"@name"\`, a \`graph://\` link or a bare id:
@@ -46,7 +53,7 @@ A \`graph://…\` link also works directly in the body. \`geo:ID@SPACE\`, \`geo:
 {% claim-card "@c1" of="@motion" /%}        stance toward the motion is read from Geo
 {% space-card "@ai" /%}
 {% fact-card "@webAI" label="Website" %}optional note{% /fact-card %}
-{% references /%}                           everything linked, grouped by space. Put it last.
+{% references /%}                           numbered citations, then everything else linked. Put it last.
 \`\`\`
 
 A new entity gets a declaration anywhere in the file:
@@ -171,7 +178,8 @@ Colors are roles: \`primary\`, \`accent\`, \`highlight\`, \`secondary\`, \`posit
 - Then alternate \`light\` and \`muted\` bands, 3-6 in all; one \`section\` per idea, with a short \`intro\`.
 - KPIs: a \`stat-row\` of 3-4 \`stat variant="row"\`. Side by side: \`columns\` with \`---\`. Give every chart a \`title\`.
 - End with a \`muted\` band holding \`{% references /%}\`.
-- Prefer real Geo claims (\`claim-card\`, inline cites) and facts over paraphrase and typed numbers when Geo has them.`;
+- Prefer real Geo claims (\`claim-card\`, inline cites) and facts over paraphrase and typed numbers when Geo has them.
+- Back a sentence that rests on a source in Geo with \`[^](@source)\`, not with "according to" alone.`;
 
 export const GUIDE_ISSUES = `## The editor's checks
 

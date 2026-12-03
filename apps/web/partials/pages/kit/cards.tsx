@@ -4,10 +4,11 @@ import { type CSSProperties, type ReactNode, useEffect, useRef } from 'react';
 import { COLORS, color, focusPos, formatValue, isUrl } from '~/core/pages/format';
 import { entityUrl, getField, normalizeId } from '~/core/pages/geo';
 import type { EntityRef, Row } from '~/core/pages/geo';
-import { refKey } from '~/core/pages/runtime/refs';
+import { type Ref, refKey } from '~/core/pages/runtime/refs';
 import { claimStance } from '~/core/pages/runtime/stance';
 
 import { Markdown } from './Markdown';
+import { Cite, sourceFields } from './cite';
 import { usePage, usePick } from './context';
 import { EntityLink, Missing, Provenance, spaceUrl } from './links';
 import { UrlText, ValueText, useFit } from './text';
@@ -167,7 +168,7 @@ export function ClaimCard({
   stance?: string;
   max?: number;
 }) {
-  const { resolved, loading, refNumber } = usePage();
+  const { resolved, loading } = usePage();
   const pick = usePick();
   const c = resolved.claims.get(n(claim));
   const cp = pick(c?.row);
@@ -177,7 +178,6 @@ export function ClaimCard({
     ) : (
       <div className="g-block-error">Claim {claim} not found in Geo.</div>
     );
-  const num = refNumber.get(`claim:${n(claim)}`);
   // what Geo says about this claim's stance toward `of` (or other claims on the page)
   const targets = of ? [resolved.claims.get(n(of))] : [...resolved.claims.values()];
   const geo = claimStance(c, targets);
@@ -211,7 +211,7 @@ export function ClaimCard({
     <article className="g-claim" style={stance ? ({ '--stance': STANCE[stance] } as CSSProperties) : undefined}>
       <div className="kind">
         {stance === 'supports' ? 'Supporting claim' : stance === 'opposes' ? 'Opposing claim' : 'Claim'}
-        {num ? ` · [${num}]` : ''}
+        <Cite r={{ kind: 'claim', id: claim }} label={c.statement ?? 'claim'} />
       </div>
       <p className="statement">{c.statement}</p>
       {toward.length > 0 && (
@@ -298,6 +298,7 @@ export function FactCard({
       <span className="g-prov">
         <EntityLink entity={f.entity.id} space={f.spaceId ?? undefined} label={f.entity.name ?? undefined} soft /> ·{' '}
         {f.property.name}
+        <Cite r={{ kind: 'fact', entity, property, space }} label={`${f.entity.name ?? ''} ${f.property.name ?? ''}`} />
       </span>
       <Provenance spaceIds={[f.spaceId]} prefix="from" />
     </div>
@@ -309,19 +310,22 @@ type Group = {
   label: ReactNode;
   image?: string | null;
   order: number;
-  items: { key: string; num?: number; body: ReactNode }[];
+  items: { key: string; body: ReactNode }[];
 };
 
+/** One citation in the numbered list: what it is, a link to it, and the space it is from. */
+type Entry = { key: string; num: number; kind: string; body: ReactNode; space?: string | null; back: boolean };
+
 /**
- * Everything the page cites (numbered Geo links and publication sources), grouped by space. Only the
- * last References/Sources node on a page renders, and it carries all of them.
+ * The page's references: citations numbered as in the text, publication sources after them, then everything
+ * else linked, grouped by space. Only the last References/Sources node renders, carrying all of them.
  */
 export function RefBlock({ title, include, open = true }: { title?: string; include?: string[]; open?: boolean }) {
-  const { refs, resolved, refNumber, newEntities, refBlock, pageRows } = usePage();
+  const { refs, resolved, refNumber, newEntities, refBlock, pageRows, root } = usePage();
   const pick = usePick();
   const det = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
-    // a [n] citation or a #ref- link opens the block
+    // a citation number or a #ref- link opens the block
     const openIfRef = (h: string) => {
       if (h.startsWith('#ref-') && det.current) det.current.open = true;
     };
@@ -333,6 +337,114 @@ export function RefBlock({ title, include, open = true }: { title?: string; incl
     document.addEventListener('click', onClick, true);
     return () => document.removeEventListener('click', onClick, true);
   }, []);
+  const want = (k: string) => !include || include.includes(k);
+  const byKey = new Map(refs.map(r => [refKey(r), r]));
+
+  const entries: Entry[] = [];
+  for (const [key, num] of refNumber) {
+    const r = byKey.get(key);
+    if (!r) continue;
+    const entry = citationEntry(r, key, num);
+    if (entry) entries.push(entry);
+  }
+  function citationEntry(r: Ref, key: string, num: number): Entry | null {
+    const missing = (what: string, id: string) => ({
+      key,
+      num,
+      kind: what,
+      body: <Missing what={what} id={id} label={r.label === '^' ? undefined : r.label} />,
+      back: true,
+    });
+    if (r.kind === 'claim') {
+      if (!want('claims')) return null;
+      const c = resolved.claims.get(n(r.id));
+      if (!c) return missing('claim', r.id);
+      const sp = pick(c.row).primary;
+      return { key, num, kind: 'Claim', space: sp, back: true, body: <a href={entityUrl(c.id, sp)}>{c.statement}</a> };
+    }
+    if (r.kind === 'fact') {
+      if (!want('facts')) return null;
+      const f = resolved.facts.get(key);
+      if (!f || !f.bySpace.length) return missing('fact', `${r.entity}/${r.property}`);
+      const val =
+        f.kind === 'relation' ? (
+          (f.value as EntityRef[]).map(v => v.name).join(', ')
+        ) : isUrl(f.value) ? (
+          <UrlText url={f.value} />
+        ) : (
+          formatValue(f.value) + (f.unit ? ` ${f.unit}` : '')
+        );
+      return {
+        key,
+        num,
+        kind: 'Fact',
+        space: f.spaceId,
+        back: true,
+        body: (
+          <a href={entityUrl(f.entity.id, f.spaceId ?? undefined)}>
+            {f.entity.name} · {f.property.name}: {val}
+          </a>
+        ),
+      };
+    }
+    if (r.kind === 'space') {
+      const sp = resolved.spaces.get(n(r.id));
+      if (!sp) return missing('space', r.id);
+      return { key, num, kind: 'Space', back: true, body: <a href={spaceUrl(sp.id)}>{sp.name}</a> };
+    }
+    if (r.kind === 'entity') {
+      const e = resolved.entities.get(n(r.id));
+      if (!e) return missing('source', r.id);
+      const sp = e.id.startsWith('fixture:') ? null : pick(e, r.space).primary;
+      return { key, num, kind: e.types[0]?.name ?? 'Source', space: sp, back: true, body: sourceBody(e) };
+    }
+    return null;
+  }
+
+  // publication sources (only when the page has a Sources node), numbered after the citations
+  if (refBlock.from || refBlock.rows.length || refBlock.items.length) {
+    const seen = new Set(entries.map(e => e.key));
+    const addSource = (s: Row | EntityRef, spaceHint?: string | null) => {
+      const key = `entity:${n(s.id)}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      const row = 'values' in s ? s : (resolved.entities.get(s.id) ?? null);
+      const sp = s.id.startsWith('fixture:') ? null : row ? pick(row).primary : spaceHint;
+      entries.push({
+        key,
+        num: entries.length + 1,
+        kind: row?.types[0]?.name ?? 'Source',
+        space: sp,
+        back: false,
+        body: row ? sourceBody(row) : <a href={entityUrl(s.id)}>{s.name}</a>,
+      });
+    };
+    refBlock.rows.forEach(r => addSource(r));
+    if (refBlock.from && refBlock.from !== 'rows')
+      for (const c of resolved.claims.values()) c?.sources.forEach(s => addSource(s, c && pick(c.row).primary));
+    if (refBlock.from && refBlock.from !== 'claims')
+      for (const r of pageRows) {
+        const rel = getField(r, refBlock.relation);
+        if (Array.isArray(rel)) rel.forEach(s => addSource(pageRows.find(x => x.id === s.id) ?? s, r.primarySpace));
+      }
+    refBlock.items.forEach((it, i) =>
+      entries.push({
+        key: 'item:' + i,
+        num: entries.length + 1,
+        kind: 'Source',
+        back: false,
+        body: it.url ? (
+          <a href={it.url} target="_blank" rel="noreferrer">
+            {it.label}
+          </a>
+        ) : (
+          it.label
+        ),
+      })
+    );
+  }
+
+  // everything else the page links (entities, spaces, new entities), grouped by space, unnumbered
   const groups = new Map<string, Group>();
   const group = (spaceId: string | null | undefined, special?: string): Group => {
     const key = special ?? spaceId ?? '_none';
@@ -346,8 +458,6 @@ export function RefBlock({ title, include, open = true }: { title?: string; incl
           'Proposed, not in Geo yet'
         ) : special === '_missing' ? (
           'Not found in Geo'
-        ) : special === '_other' ? (
-          'Other sources'
         ) : sp ? (
           <a href={spaceUrl(sp.id)}>{sp.name}</a>
         ) : (
@@ -358,81 +468,49 @@ export function RefBlock({ title, include, open = true }: { title?: string; incl
     }
     return g;
   };
-  const want = (k: string) => !include || include.includes(k);
   for (const r of refs) {
     const key = refKey(r);
-    const num = refNumber.get(key);
+    if (refNumber.has(key)) continue;
     if (r.kind === 'claim') {
+      // a claim the page links without citing it, such as a claim-card's `of` motion
       if (!want('claims')) continue;
       const c = resolved.claims.get(n(r.id));
       if (!c) {
-        group(null, '_missing').items.push({ key, num, body: <Missing what="claim" id={r.id} label={r.label} /> });
+        group(null, '_missing').items.push({ key, body: <Missing what="claim" id={r.id} label={r.label} /> });
         continue;
       }
-      const cp = pick(c.row);
-      group(cp.primary).items.push({
+      const sp = pick(c.row).primary;
+      group(sp).items.push({
         key,
-        num,
         body: (
           <>
             <span className="kind">Claim</span>
-            <a href={entityUrl(c.id, cp.primary)}>{c.statement}</a>
+            <a href={entityUrl(c.id, sp)}>{c.statement}</a>
           </>
         ),
       });
     } else if (r.kind === 'fact') {
-      if (!want('facts')) continue;
-      const f = resolved.facts.get(key);
-      if (!f || !f.bySpace.length) {
-        group(null, '_missing').items.push({
-          key,
-          num,
-          body: <Missing what="fact" id={`${r.entity}/${r.property}`} label={r.label} />,
-        });
-        continue;
-      }
-      const val =
-        f.kind === 'relation' ? (
-          (f.value as EntityRef[]).map(v => v.name).join(', ')
-        ) : isUrl(f.value) ? (
-          <UrlText url={f.value} />
-        ) : (
-          formatValue(f.value)
-        );
-      group(f.spaceId).items.push({
-        key,
-        num,
-        body: (
-          <>
-            <span className="kind">Fact</span>
-            <a href={entityUrl(f.entity.id, f.spaceId ?? undefined)}>
-              {f.entity.name} · {f.property.name}: {val}
-            </a>
-          </>
-        ),
-      });
+      continue; // every fact on a page is a citation
     } else if (r.kind === 'space') {
       if (!want('spaces')) continue;
-      if (resolved.spaces.get(n(r.id)))
-        group(n(r.id)); // the space itself is the group heading
-      else group(null, '_missing').items.push({ key, num, body: <Missing what="space" id={r.id} label={r.label} /> });
+      if (resolved.spaces.get(n(r.id))) group(n(r.id));
+      else group(null, '_missing').items.push({ key, body: <Missing what="space" id={r.id} label={r.label} /> });
     } else if (r.kind === 'new') {
-      group(null, '_new').items.push({ key, num, body: <>{newEntities.get(r.id)?.name ?? r.id}</> });
+      group(null, '_new').items.push({ key, body: <>{newEntities.get(r.id)?.name ?? r.id}</> });
     } else {
       if (!want('entities')) continue;
       const e = resolved.entities.get(n(r.id));
       if (!e) {
-        group(null, '_missing').items.push({ key, num, body: <Missing what="entity" id={r.id} label={r.label} /> });
+        group(null, '_missing').items.push({ key, body: <Missing what="entity" id={r.id} label={r.label} /> });
         continue;
       }
       if (e.id.startsWith('fixture:')) {
-        group(null, '_fixture').items.push({ key, num, body: <>{e.name}</> });
+        group(null, '_fixture').items.push({ key, body: <>{e.name}</> });
         continue;
       }
       const ep = pick(e, r.space);
       group(ep.primary).items.push({
         key,
-        num,
         body: (
           <>
             <span className="kind">{e.types[0]?.name ?? 'Entity'}</span>
@@ -442,37 +520,26 @@ export function RefBlock({ title, include, open = true }: { title?: string; incl
       });
     }
   }
-  // publication sources (only when the page has a Sources node)
-  if (refBlock.from || refBlock.rows.length || refBlock.items.length) {
-    const seen = new Set<string>();
-    const addSource = (s: Row | EntityRef, spaceHint?: string | null) => {
-      if (seen.has(s.id)) return;
-      seen.add(s.id);
-      const row = 'values' in s ? s : (resolved.entities.get(s.id) ?? null);
-      const sp = s.id.startsWith('fixture:') ? null : row ? pick(row).primary : spaceHint;
-      group(sp, s.id.startsWith('fixture:') ? '_fixture' : undefined).items.push({
-        key: 'src:' + s.id,
-        body: sourceLine(row ?? s),
-      });
-    };
-    refBlock.rows.forEach(r => addSource(r));
-    if (refBlock.from && refBlock.from !== 'rows')
-      for (const c of resolved.claims.values()) c?.sources.forEach(s => addSource(s, c && pick(c.row).primary));
-    if (refBlock.from && refBlock.from !== 'claims')
-      for (const r of pageRows) {
-        const rel = getField(r, refBlock.relation);
-        if (Array.isArray(rel)) rel.forEach(s => addSource(pageRows.find(x => x.id === s.id) ?? s, r.primarySpace));
-      }
-    refBlock.items.forEach((it, i) =>
-      group(null, '_other').items.push({ key: 'item:' + i, body: it.url ? <a href={it.url}>{it.label}</a> : it.label })
-    );
-  }
   const list = [...groups.values()].sort((a, b) => a.order - b.order);
-  const total = list.reduce((a, g) => a + g.items.length, 0);
-  if (!list.length) return null;
-  const spaces = list.filter(g => !g.key.startsWith('_'));
-  const hasSources = refBlock.from || refBlock.rows.length || refBlock.items.length;
-  const heading = title ?? refBlock.title ?? (hasSources ? 'Sources and references' : 'Referenced in Geo');
+  if (!entries.length && !list.length) return null;
+  const spaceIds = new Set([
+    ...entries.map(e => e.space).filter((s): s is string => !!s && s !== 'fixture'),
+    ...list.filter(g => !g.key.startsWith('_')).map(g => g.key),
+  ]);
+  const spaces = [...spaceIds].map(id => resolved.spaces.get(id)).filter(Boolean) as {
+    id: string;
+    name: string | null;
+    image?: string | null;
+  }[];
+  const linked = list.reduce((a, g) => a + Math.max(1, g.items.length), 0);
+  const heading = title ?? refBlock.title ?? (entries.length ? 'Sources and references' : 'Referenced in Geo');
+  const backTo = (num: number) => (ev: React.MouseEvent) => {
+    const mark = root?.querySelector<HTMLElement>(`[data-cite="${num}"]`);
+    if (!mark) return;
+    ev.preventDefault();
+    mark.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    mark.focus({ preventScroll: true });
+  };
   return (
     <section className="g-refs" aria-label={heading}>
       <details ref={det} open={open}>
@@ -480,13 +547,18 @@ export function RefBlock({ title, include, open = true }: { title?: string; incl
           <span className="t">{heading}</span>
           <span className="meta">
             <span>
-              {total} {total === 1 ? 'item' : 'items'}
-              {spaces.length ? ` from ${spaces.length} ${spaces.length === 1 ? 'space' : 'spaces'}` : ''}
+              {[
+                entries.length ? `${entries.length} cited` : '',
+                linked ? `${linked} linked` : '',
+                spaces.length ? `from ${spaces.length} ${spaces.length === 1 ? 'space' : 'spaces'}` : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             </span>
-            {spaces.slice(0, 4).map(g => (
-              <span key={g.key} className="sp">
-                {g.image && <img src={g.image} alt="" />}
-                {typeof g.label === 'string' ? g.label : resolved.spaces.get(g.key)?.name}
+            {spaces.slice(0, 4).map(sp => (
+              <span key={sp.id} className="sp">
+                {sp.image && <img src={sp.image} alt="" />}
+                {sp.name}
               </span>
             ))}
             {spaces.length > 4 && <span>+{spaces.length - 4}</span>}
@@ -495,61 +567,82 @@ export function RefBlock({ title, include, open = true }: { title?: string; incl
           </span>
           <span className="toggle" aria-hidden="true" />
         </summary>
-        <div className="groups">
-          {list.map(g => (
-            <div key={g.key} className="group">
-              <h4>
-                {g.image && <img src={g.image} alt="" />}
-                {g.label}
-              </h4>
-              {g.items.length ? (
-                <ol>
-                  {g.items
-                    .sort((a, b) => (a.num ?? 1e9) - (b.num ?? 1e9))
-                    .map(it => (
-                      <li key={it.key} id={it.num ? `ref-${it.num}` : undefined}>
-                        <span className="n">{it.num ?? '·'}</span>
-                        <span className="x">{it.body}</span>
+        {entries.length > 0 && (
+          <ol className="g-citations">
+            {entries.map(e => {
+              const sp = e.space ? resolved.spaces.get(e.space) : null;
+              return (
+                <li key={e.key} id={`ref-${e.num}`}>
+                  <span className="n">{e.num}</span>
+                  <span className="x">
+                    <span className="kind">{e.kind}</span>
+                    {e.body}
+                    {sp && (
+                      <span className="sp">
+                        {sp.image && <img src={sp.image} alt="" />}
+                        {sp.name}
+                      </span>
+                    )}
+                  </span>
+                  {e.back && (
+                    <a
+                      className="back"
+                      href={`#cite-${e.num}`}
+                      onClick={backTo(e.num)}
+                      aria-label={`Back to citation ${e.num} in the text`}
+                    >
+                      ↩
+                    </a>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        )}
+        {list.length > 0 && (
+          <>
+            {entries.length > 0 && <h4 className="g-refs-also">Also linked</h4>}
+            <div className="groups">
+              {list.map(g => (
+                <div key={g.key} className="group">
+                  <h4>
+                    {g.image && <img src={g.image} alt="" />}
+                    {g.label}
+                  </h4>
+                  <ol>
+                    {g.items.length ? (
+                      g.items.map(it => (
+                        <li key={it.key}>
+                          <span className="x">{it.body}</span>
+                        </li>
+                      ))
+                    ) : (
+                      <li>
+                        <span className="x">linked as a space</span>
                       </li>
-                    ))}
-                </ol>
-              ) : (
-                <ol>
-                  <li>
-                    <span className="n">·</span>
-                    <span className="x">linked as a space</span>
-                  </li>
-                </ol>
-              )}
+                    )}
+                  </ol>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+          </>
+        )}
       </details>
     </section>
   );
 }
 
-function sourceLine(s: Row | EntityRef) {
-  const row = 'values' in s ? s : null;
-  const url = row ? (getField(row, 'Web URL') ?? getField(row, 'URL') ?? getField(row, 'Url')) : null;
-  const pub = row ? (getField(row, 'Publisher') as EntityRef[] | null) : null;
-  const date = row
-    ? (getField(row, 'Publish date') ?? getField(row, 'Published') ?? getField(row, 'Publish datetime'))
-    : null;
-  const href =
-    typeof url === 'string' && /^https?:/.test(url)
-      ? url
-      : 'id' in s && !s.id.startsWith('fixture:')
-        ? entityUrl(s.id)
-        : undefined;
+/** A source's line: its name (linked to its URL, else to Geo), publisher and date. */
+function sourceBody(e: Row) {
+  const { url, publisher, date } = sourceFields(e);
+  const href = url ?? (e.id.startsWith('fixture:') ? undefined : entityUrl(e.id));
   return (
     <>
-      <span className="kind">Source</span>
-      <a href={href} {...(href && /^https?:/.test(href) ? { target: '_blank', rel: 'noreferrer' } : {})}>
-        {s.name}
+      <a href={href} {...(url ? { target: '_blank', rel: 'noreferrer' } : {})}>
+        {e.name}
       </a>
-      {Array.isArray(pub) && pub.length ? <span className="pub"> · {pub.map(p => p.name).join(', ')}</span> : ''}
-      {date ? <span className="pub"> · {String(date).slice(0, 4)}</span> : ''}
+      {publisher ? <span className="pub"> · {publisher}</span> : ''}
+      {date ? <span className="pub"> · {date.slice(0, 4)}</span> : ''}
     </>
   );
 }

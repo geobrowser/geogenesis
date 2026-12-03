@@ -11,8 +11,10 @@ export type PageContextValue = {
   /** true while links are still resolving (render quiet skeletons, not errors) */
   loading: boolean;
   refs: Ref[];
-  /** ref key -> 1-based number in References */
+  /** citation ref key -> its number (runtime/citations.ts) */
   refNumber: Map<string, number>;
+  /** The page root, where popovers portal to. */
+  root: HTMLElement | null;
   newEntities: Map<string, NewEntity>;
   values: Record<string, number | null>;
   setValue: (name: string, v: number) => void;
@@ -41,6 +43,7 @@ export const PageContext = createContext<PageContextValue>({
   loading: false,
   refs: [],
   refNumber: new Map(),
+  root: null,
   newEntities: new Map(),
   values: {},
   setValue: () => {},

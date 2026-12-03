@@ -1,0 +1,241 @@
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type { ClaimInfo, FactInfo, Row, SpaceInfo } from '~/core/pages/geo';
+import { compile } from '~/core/pages/markdoc/compile';
+import { citationNumbers } from '~/core/pages/runtime/citations';
+
+import { RenderPage } from './render-page';
+
+const id = (c: string) => c.repeat(32);
+const S = id('5');
+const C1 = id('1');
+const C2 = id('2');
+const PAPER = id('3');
+const MUSK = id('4');
+const ENT = id('6');
+const PROP = id('7');
+
+const row = (rid: string, name: string, extra: Partial<Row> = {}): Row => ({
+  id: rid,
+  name,
+  spaceIds: [S],
+  types: [],
+  values: {},
+  valuesById: {},
+  relations: {},
+  relationsById: {},
+  fieldNames: {},
+  ...extra,
+});
+const claim = (cid: string, statement: string, n: [number, number]): ClaimInfo => ({
+  id: cid,
+  statement,
+  description: null,
+  spaceIds: [S],
+  isClaim: true,
+  topics: [],
+  sources: [{ id: PAPER, name: 'Water use report' }],
+  supporting: Array.from({ length: n[0] }, (_, i) => ({ id: id('a') + i, name: `for ${i}` })),
+  opposing: Array.from({ length: n[1] }, (_, i) => ({ id: id('b') + i, name: `against ${i}` })),
+  supports: [],
+  opposes: [],
+  row: row(cid, statement),
+});
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }) }));
+vi.mock('~/core/pages/geo', async importOriginal => ({
+  ...(await importOriginal<typeof import('~/core/pages/geo')>()),
+  runQuery: async () => [],
+  getClaim: async (cid: string) =>
+    cid === C1 ? claim(C1, 'Datacenters use little water', [3, 2]) : claim(C2, 'Cooling is the main draw', [0, 1]),
+  getFact: async (): Promise<FactInfo> => ({
+    entity: { id: ENT, name: 'Meta Hyperion' },
+    property: { id: PROP, name: 'Power capacity', dataType: 'NUMBER' },
+    spaceId: S,
+    kind: 'value',
+    value: 5000,
+    unit: 'MW',
+    bySpace: [{ spaceId: S, value: 5000 }],
+  }),
+  getEntities: async (ids: string[]) =>
+    new Map(
+      ids.map(e => [
+        e,
+        e === PAPER
+          ? row(PAPER, 'Water use report', {
+              types: [{ id: id('8'), name: 'Paper' }],
+              values: { 'Web URL': 'https://example.org/water.pdf', 'Publish date': '2024-06-01' },
+              relations: { Publisher: [{ id: id('9'), name: 'LBNL' }] },
+            })
+          : row(e, e === MUSK ? 'Elon Musk' : 'Meta Hyperion'),
+      ])
+    ),
+  getSpaces: async (ids: string[]) =>
+    new Map<string, SpaceInfo>(
+      ids.map(s => [s, { id: s, name: 'AI', type: 'COMMUNITY', description: null, pageId: null }])
+    ),
+}));
+
+afterEach(cleanup);
+
+const source = `---
+title: Water
+links:
+  c1: graph://claim/${C1}
+  c2: graph://claim/${C2}
+  power: graph://fact/${ENT}/${PROP}?s=${S}
+  paper: graph://${PAPER}?s=${S}
+  musk: graph://${MUSK}
+---
+
+{% band %}
+{% section "Start" %}
+First [claim one](@c1), then [](@power). Plain [Musk](@musk). A source.[^](@paper) Again [claim one](@c1) and [two](@c2).
+{% /section %}
+{% claim-card "@c2" /%}
+{% /band %}
+
+{% band %}
+{% references /%}
+{% /band %}
+`;
+
+describe('citation numbers', () => {
+  it('numbers claims, facts and [^] cites in order of first use; repeats keep their number', () => {
+    const numbers = citationNumbers(compile(source).doc);
+    expect([...numbers]).toEqual([
+      [`claim:${C1}`, 1],
+      [`fact:${ENT}/${PROP}@${S}`, 2],
+      [`entity:${PAPER}`, 3],
+      [`claim:${C2}`, 4],
+    ]);
+  });
+
+  it('leaves plain entity and space links unnumbered', () => {
+    const numbers = citationNumbers(compile(source).doc);
+    expect(numbers.has(`entity:${MUSK}`)).toBe(false);
+  });
+
+  it('is the same on every compile of the same source', () => {
+    expect([...citationNumbers(compile(source).doc)]).toEqual([...citationNumbers(compile(source).doc)]);
+  });
+
+  it('numbers stats and fact-cards, and a card cited first takes number 1', () => {
+    const doc = compile(`---
+links:
+  c1: graph://claim/${C1}
+  power: graph://fact/${ENT}/${PROP}?s=${S}
+---
+
+{% stat fact="@power" label="Power" /%}
+
+Later [claim](@c1).
+`).doc;
+    expect([...citationNumbers(doc).values()]).toEqual([1, 2]);
+    expect(citationNumbers(doc).get(`fact:${ENT}/${PROP}@${S}`)).toBe(1);
+  });
+});
+
+async function renderPage() {
+  const view = render(<RenderPage doc={compile(source).doc} />);
+  await screen.findByText('Datacenters use little water', { selector: '.g-citations a' });
+  return view;
+}
+
+describe('citations on the page', () => {
+  it('shows matching superscripts in the text and the card', async () => {
+    const { container } = await renderPage();
+    const marks = [...container.querySelectorAll('.g-cite')].map(a => [a.textContent, a.getAttribute('href')]);
+    expect(marks).toEqual([
+      ['1', '#ref-1'],
+      ['2', '#ref-2'],
+      ['3', '#ref-3'],
+      ['1', '#ref-1'],
+      ['4', '#ref-4'],
+      ['4', '#ref-4'],
+    ]);
+    expect(container.querySelector('.g-cite')?.getAttribute('aria-describedby')).toBe('ref-1');
+  });
+
+  it('lists every citation once, numbered to match, with the space and a link back', async () => {
+    const { container } = await renderPage();
+    const items = [...container.querySelectorAll('.g-citations > li')];
+    expect(items.map(li => li.id)).toEqual(['ref-1', 'ref-2', 'ref-3', 'ref-4']);
+    expect(items.map(li => li.querySelector('.kind')?.textContent)).toEqual(['Claim', 'Fact', 'Paper', 'Claim']);
+    expect(items[1].textContent).toContain('Meta Hyperion · Power capacity: 5,000 MW');
+    expect(items[2].textContent).toContain('LBNL');
+    expect(items.every(li => li.querySelector('.sp')?.textContent === 'AI')).toBe(true);
+    expect(items.every(li => li.querySelector('a.back'))).toBe(true);
+    // plain links stay in "Also linked", unnumbered
+    const also = container.querySelector('.g-refs .groups');
+    expect(also?.textContent).toContain('Elon Musk');
+    expect(also?.querySelector('.n')).toBeNull();
+  });
+
+  it("keeps a claim-card's motion, which is linked but not cited, in Also linked", async () => {
+    const page = source
+      .replace('{% claim-card "@c2" /%}', '{% claim-card "@c2" of="@motion" /%}')
+      .replace('  musk:', `  motion: graph://claim/${id('c')}\n  musk:`);
+    const { container } = render(<RenderPage doc={compile(page).doc} />);
+    await screen.findByText('Datacenters use little water', { selector: '.g-citations a' });
+    expect(container.querySelectorAll('.g-citations > li')).toHaveLength(4);
+    expect(container.querySelector('.g-refs .groups')?.textContent).toContain('Cooling is the main draw');
+  });
+
+  it('back link scrolls to the first use', async () => {
+    const { container } = await renderPage();
+    const first = container.querySelector<HTMLElement>('[data-cite="1"]')!;
+    const scroll = vi.fn();
+    first.scrollIntoView = scroll;
+    fireEvent.click(container.querySelector('#ref-1 a.back')!);
+    expect(scroll).toHaveBeenCalled();
+    expect(document.activeElement).toBe(first);
+  });
+
+  const openPopover = async (container: HTMLElement, num: number) => {
+    const mark = container.querySelector<HTMLElement>(`[data-cite="${num}"]`)!;
+    await act(async () => mark.focus());
+    return within(container.querySelector<HTMLElement>('.g-cite-pop')!);
+  };
+
+  it('claim popover: statement, for and against counts, space, open in Geo', async () => {
+    const { container } = await renderPage();
+    const pop = await openPopover(container, 1);
+    expect(pop.getByText('Claim')).toBeTruthy();
+    expect(pop.getByText('Datacenters use little water')).toBeTruthy();
+    expect(pop.getByText('3 for · 2 against · 1 source')).toBeTruthy();
+    expect(pop.getByText('AI')).toBeTruthy();
+    expect(pop.getByText('Open in Geo').closest('a')?.getAttribute('href')).toContain(C1);
+  });
+
+  it('fact popover: entity, property, value and space', async () => {
+    const { container } = await renderPage();
+    const pop = await openPopover(container, 2);
+    expect(pop.getByText('Fact')).toBeTruthy();
+    expect(pop.getByText('Meta Hyperion')).toBeTruthy();
+    expect(pop.getByText('Power capacity')).toBeTruthy();
+    expect(pop.getByText('5,000 MW')).toBeTruthy();
+    expect(pop.getByText('AI')).toBeTruthy();
+  });
+
+  it('source popover: title, publisher, date and URL', async () => {
+    const { container } = await renderPage();
+    const pop = await openPopover(container, 3);
+    expect(pop.getByText('Paper')).toBeTruthy();
+    expect(pop.getByText('Water use report')).toBeTruthy();
+    expect(pop.getByText('LBNL · 2024-06-01')).toBeTruthy();
+    expect(container.querySelector('.g-cite-pop a[href="https://example.org/water.pdf"]')).toBeTruthy();
+  });
+
+  it('opens inside the page root (theme and kit styles apply) and closes on Escape', async () => {
+    const { container } = await renderPage();
+    await openPopover(container, 1);
+    expect(container.querySelector('.geo-page .g-cite-pop')).toBeTruthy();
+    const mark = container.querySelector<HTMLElement>('[data-cite="1"]')!;
+    expect(mark.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.keyDown(mark, { key: 'Escape' });
+    expect(container.querySelector('.g-cite-pop')).toBeNull();
+  });
+});

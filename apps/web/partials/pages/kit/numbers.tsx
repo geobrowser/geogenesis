@@ -7,6 +7,7 @@ import { evaluate } from '~/core/pages/runtime/expr';
 import { refKey } from '~/core/pages/runtime/refs';
 
 import { Markdown } from './Markdown';
+import { Cite } from './cite';
 import { usePage } from './context';
 import { EntityLink, Provenance } from './links';
 import { UrlText, useFit } from './text';
@@ -87,6 +88,10 @@ export function Stat(p: StatProps) {
             soft
           />{' '}
           · <Provenance spaceIds={[factInfo.spaceId]} prefix="" />
+          <Cite
+            r={{ kind: 'fact', ...p.fact! }}
+            label={`${factInfo.entity.name ?? ''} ${factInfo.property.name ?? ''}`}
+          />
         </div>
       )}
     </div>
