@@ -165,9 +165,9 @@ function Bubbles({
     return at >= 0
       ? PALETTE_SOLID[at]
       : c.startsWith('var(--supports')
-        ? '#2bb3c0'
+        ? 'var(--solid-supports)'
         : c.startsWith('var(--opposes')
-          ? '#ff5a36'
+          ? 'var(--solid-opposes)'
           : c;
   };
   const ref = useRef<HTMLDivElement>(null);
@@ -230,11 +230,19 @@ function Bubbles({
           fontFamily={FONT}
           fontWeight={800}
           fontSize={short ? 18 : 24}
-          fill="#fff"
+          fill="var(--on-solid)"
         >
           {formatNumber(big.v, format)}
         </text>
-        <text x={cx} y={height / 2 + 16} textAnchor="middle" fontFamily={FONT} fontSize={13} fill="#ffffffcc">
+        <text
+          x={cx}
+          y={height / 2 + 16}
+          textAnchor="middle"
+          fontFamily={FONT}
+          fontSize={13}
+          fill="var(--on-solid)"
+          fillOpacity={0.85}
+        >
           {big.label}
         </text>
         {small.map((s, j) => {

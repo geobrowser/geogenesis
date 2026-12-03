@@ -161,19 +161,19 @@ export const COLORS: Record<string, string> = {
   navy: 'var(--num)', // deep blue in light mode, aqua in dark mode, white on dark bands
   teal: 'var(--aqua)',
   orange: 'var(--red)',
-  cyan: PALETTE_HEX.cyan,
-  green: PALETTE_HEX.green,
-  slate: PALETTE_HEX.slate,
-  // semantic roles
+  cyan: 'var(--c-secondary)',
+  green: 'var(--c-positive)',
+  slate: 'var(--c-muted)',
+  // semantic roles: each a CSS variable, so page themes restyle them
   primary: 'var(--num)',
   accent: 'var(--aqua)',
   highlight: 'var(--red)',
-  secondary: PALETTE_HEX.cyan,
-  positive: PALETTE_HEX.green,
-  muted: PALETTE_HEX.slate,
+  secondary: 'var(--c-secondary)',
+  positive: 'var(--c-positive)',
+  muted: 'var(--c-muted)',
   supports: 'var(--supports)',
   opposes: 'var(--opposes)',
-  neutral: PALETTE_HEX.slate,
+  neutral: 'var(--c-muted)',
 };
 export const COLOR_ROLES = [
   'primary',
@@ -197,18 +197,18 @@ export const PALETTE = [
   'var(--num)',
   'var(--aqua)',
   'var(--red)',
-  PALETTE_HEX.cyan,
-  PALETTE_HEX.green,
-  PALETTE_HEX.slate,
+  'var(--c-secondary)',
+  'var(--c-positive)',
+  'var(--c-muted)',
 ];
-/** Solid colors (no CSS vars) for SVG fills that must not turn white on dark bands. */
+/** Solid fills for SVG discs and nodes: theme variables that, unlike --num, keep their color on dark bands. */
 export const PALETTE_SOLID = [
-  '#1b6b94',
-  PALETTE_HEX.teal,
-  PALETTE_HEX.orange,
-  PALETTE_HEX.cyan,
-  PALETTE_HEX.green,
-  PALETTE_HEX.slate,
+  'var(--solid-primary)',
+  'var(--solid-accent)',
+  'var(--solid-highlight)',
+  'var(--c-secondary)',
+  'var(--c-positive)',
+  'var(--c-muted)',
 ];
 
 const LEGACY: Record<string, string> = {

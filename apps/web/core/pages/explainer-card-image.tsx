@@ -8,15 +8,13 @@ import { ogImageToJpeg } from '~/core/og-jpeg';
 
 import { GeoMark } from '~/design-system/icons/geo-mark';
 
-/** An Explainer's 1200×630 link preview, in the page kit's dark band: eyebrow, title, summary, optional stat and image. */
+import { THEME_CARDS, type ThemeName } from './themes';
+
+/** An Explainer's 1200×630 link preview, in its theme's dark band: eyebrow, title, summary, optional stat and image. */
 
 export const EXPLAINER_CARD_W = 1200;
 export const EXPLAINER_CARD_H = 630;
 
-const NAVY = '#0a4a6e';
-const NAVY_DEEP = '#06324b';
-const TEAL = '#2bb3c0';
-const ORANGE = '#ff5a36';
 const PAD = 72;
 const IMAGE_W = 430;
 // Calibre 500 runs a little wider than the 400 ratio the other cards use.
@@ -29,7 +27,17 @@ export type ExplainerCardData = {
   stat: { value: string; label?: string } | null;
   /** A data URI, already fetched from a Geo gateway; null for no image. */
   imageSrc: string | null;
+  /** Default when absent. */
+  theme?: ThemeName;
 };
+
+/** The color at zero alpha: Satori fades through `transparent` as black, which darkens a gradient. */
+function clear(color: string): string {
+  const rgba = /^rgba\((\d+),\s*(\d+),\s*(\d+),/.exec(color);
+  if (rgba) return `rgba(${rgba[1]},${rgba[2]},${rgba[3]},0)`;
+  const n = parseInt(color.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},0)`;
+}
 
 export function fitExplainerTitle(title: string, width: number, hasStat: boolean) {
   const maxLines = hasStat ? 2 : 3;
@@ -42,6 +50,8 @@ export function fitExplainerTitle(title: string, width: number, hasStat: boolean
 export function ExplainerCard({ data }: { data: ExplainerCardData }) {
   const textW = EXPLAINER_CARD_W - 2 * PAD - (data.imageSrc ? IMAGE_W : 0);
   const title = fitExplainerTitle(data.title, textW, !!data.stat);
+  const c = THEME_CARDS[data.theme ?? 'default'];
+  const [band, bandDeep] = c.band;
   return (
     <div
       style={{
@@ -50,9 +60,9 @@ export function ExplainerCard({ data }: { data: ExplainerCardData }) {
         width: EXPLAINER_CARD_W,
         height: EXPLAINER_CARD_H,
         fontFamily: 'Calibre',
-        color: '#fff',
-        backgroundColor: NAVY,
-        backgroundImage: `radial-gradient(circle at 85% 10%, rgba(43,179,192,0.35), rgba(43,179,192,0) 45%), linear-gradient(160deg, ${NAVY} 0%, ${NAVY_DEEP} 100%)`,
+        color: c.ink,
+        backgroundColor: band,
+        backgroundImage: `radial-gradient(circle at 85% 10%, ${c.glow}, ${clear(c.glow)} 45%), linear-gradient(160deg, ${band} 0%, ${bandDeep} 100%)`,
       }}
     >
       {data.imageSrc ? (
@@ -80,7 +90,7 @@ export function ExplainerCard({ data }: { data: ExplainerCardData }) {
               top: 0,
               width: 160,
               height: EXPLAINER_CARD_H,
-              backgroundImage: `linear-gradient(90deg, ${NAVY} 0%, rgba(10,74,110,0) 100%)`,
+              backgroundImage: `linear-gradient(90deg, ${band} 0%, ${clear(band)} 100%)`,
             }}
           />
         </div>
@@ -96,21 +106,21 @@ export function ExplainerCard({ data }: { data: ExplainerCardData }) {
           flexDirection: 'column',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, color: '#f2f2f2' }}>
-          <GeoMark size={40} color="#f2f2f2" />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, color: c.ink }}>
+          <GeoMark size={40} color={c.ink} />
           <span style={{ fontSize: 40, fontWeight: 400, lineHeight: 1, paddingTop: 6 }}>Geo</span>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, justifyContent: 'center', gap: 18 }}>
           {data.eyebrow ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-              <div style={{ width: 36, height: 4, backgroundColor: ORANGE }} />
+              <div style={{ width: 36, height: 4, backgroundColor: c.rule }} />
               <span
                 style={{
                   fontSize: 24,
                   fontWeight: 500,
                   letterSpacing: 2.4,
                   textTransform: 'uppercase',
-                  color: TEAL,
+                  color: c.eyebrow,
                   lineClamp: 1,
                 }}
               >
@@ -138,7 +148,7 @@ export function ExplainerCard({ data }: { data: ExplainerCardData }) {
                 fontSize: 28,
                 fontWeight: 400,
                 lineHeight: 1.3,
-                color: '#cfe3ec',
+                color: c.mute,
                 lineClamp: data.stat ? 2 : 3,
               }}
             >
@@ -148,9 +158,9 @@ export function ExplainerCard({ data }: { data: ExplainerCardData }) {
         </div>
         {data.stat ? (
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 18 }}>
-            <span style={{ fontSize: 72, fontWeight: 500, lineHeight: 1, color: ORANGE }}>{data.stat.value}</span>
+            <span style={{ fontSize: 72, fontWeight: 500, lineHeight: 1, color: c.stat }}>{data.stat.value}</span>
             {data.stat.label ? (
-              <span style={{ fontSize: 26, fontWeight: 400, color: '#cfe3ec', lineClamp: 1 }}>{data.stat.label}</span>
+              <span style={{ fontSize: 26, fontWeight: 400, color: c.mute, lineClamp: 1 }}>{data.stat.label}</span>
             ) : null}
           </div>
         ) : null}

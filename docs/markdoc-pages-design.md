@@ -2,6 +2,8 @@
 
 Goal: create, edit, view and publish an agent-style Markdoc page (GEO-3937 prototype) as a real Geo entity.
 
+Revision 5 (2026-12-03): page themes (section 3, Themes).
+
 Revision 4 (2026-12-03): short-term, pages publish with placeholder ontology that Bryan published in the Brooklyn test space. Canonical naming and ontology are in the spec on GEO-3937 (Article reuse proposal). Old reserved-id drafts stay local. Viewing needs no flag; the editor and publishing Explainer changes need `explainerPages`.
 
 Revision 3 (2026-12-03): no-cost rule for pages that do not use Explainers (section 8). Explainer GraphQL documents generate into their own codegen output; editor CSS and creation code load lazily.
@@ -104,7 +106,14 @@ apps/web/partials/pages/
 - All rules inside `@layer components`, every selector prefixed with `.geo-page` (the RenderPage root). This beats Tailwind's preflight (`@layer base`) and still lets Tailwind utilities override where the app needs to.
 - `:root` variables move onto `.geo-page`; `html, body` rules dropped; `*` becomes `.geo-page *`; the Google Fonts import is dropped and `--font` uses the app's font.
 - A unit test parses `page-kit.css` and fails on any selector not scoped under `.geo-page` (keyframes excepted).
-- Light mode only in v1.
+- Light mode only in v1 (the app has no dark mode). The build compiles `light-dark()` into `--lightningcss-light/dark` variables set where `color-scheme` is declared, so a future dark mode must declare `color-scheme` in a kit rule; an inline style or an ancestor's `color-scheme` alone does not flip the values.
+
+**Themes.** Front matter `theme:` picks `default`, `editorial`, `newsroom`, `mono` or `vivid` (`core/pages/themes.ts`, ported from the lab's examples branch). An unknown name is a compile error with a suggestion.
+
+- A theme is only a set of CSS variables on `.geo-page[data-page-theme=NAME]`, at the end of `page-kit.css`; `RenderPage` sets the attribute. No component checks the theme: charts, graph nodes, meters, callout tones, stance colors, the dark band, the hero pill and popovers all read variables.
+- Fonts are the app's (Calibre) or system stacks (serif, monospace, rounded, condensed); no theme downloads a font. Newsroom is dark in both schemes.
+- `themes-contrast.test.ts` resolves every theme in light and dark from the CSS and requires 4.5:1 for body, muted, faint, link, pill, popover and button text on each surface they sit on, including cards on dark bands. Open item: the default theme's teal, orange and green big numbers on pale cards are below 3:1 (the gold-standard colors); the test pins them as the only exceptions.
+- The share card takes the theme's dark band, eyebrow, rule and stat colors (`THEME_CARDS`); its text stays in Calibre.
 
 **Charts and graphs.** `registry.tsx` already `lazy()`-loads `Chart` (Recharts) and `Graph` (d3-force); kept.
 

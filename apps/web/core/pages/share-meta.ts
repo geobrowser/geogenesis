@@ -1,5 +1,7 @@
 import yaml from 'js-yaml';
 
+import { type ThemeName, isThemeName } from './themes';
+
 /**
  * An Explainer's link preview, read from its front matter only (the page is never compiled here), so
  * the server metadata path and the card route stay cheap. The validator reports the same fields.
@@ -11,7 +13,15 @@ export type ExplainerCard = {
   image?: string;
 };
 
-export type ExplainerShare = { title: string | null; description: string | null; card: ExplainerCard };
+export type ExplainerShare = {
+  title: string | null;
+  description: string | null;
+  card: ExplainerCard;
+  /** The page's theme; the card takes its colors. */
+  theme: ThemeName;
+};
+
+export const NO_SHARE: ExplainerShare = { title: null, description: null, card: {}, theme: 'default' };
 
 export const DESCRIPTION_MAX = 160;
 // Published source is untrusted and unbounded (the 64 KB cap is the editor's): every read below is
@@ -131,5 +141,6 @@ export function readExplainerShare(fullSource: string): ExplainerShare {
     title: text(fm.title) ?? null,
     description: described ? clip(plain(described)) : null,
     card: readCard(fm.card),
+    theme: isThemeName(fm.theme) ? fm.theme : 'default',
   };
 }

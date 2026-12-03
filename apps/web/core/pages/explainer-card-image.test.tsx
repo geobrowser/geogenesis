@@ -12,6 +12,7 @@ import {
   fitExplainerTitle,
   generateExplainerCardResponse,
 } from './explainer-card-image';
+import { THEME_CARDS, THEME_NAMES } from './themes';
 
 const text = (element: React.ReactElement) =>
   renderToStaticMarkup(element)
@@ -57,6 +58,17 @@ const SHAPES: Record<string, () => Promise<ExplainerCardData>> = {
   }),
 };
 
+const claude = async (theme: ExplainerCardData['theme']): Promise<ExplainerCardData> => ({
+  title: 'Claude, release by release (2023–2026)',
+  eyebrow: 'Timeline · 2023–2026',
+  description:
+    'From Claude Instant to Opus 5.5: every Claude release in Geo, its context window, and the debate over what Anthropic is worth.',
+  stat: { value: '10x', label: 'bigger context window since 2023' },
+  imageSrc: await testImage(),
+  theme,
+});
+for (const theme of THEME_NAMES) SHAPES[`theme-${theme}`] = () => claude(theme);
+
 describe('Explainer link preview', () => {
   it.each(Object.keys(SHAPES))('renders %s to a 1200×630 JPEG', async name => {
     const response = await generateExplainerCardResponse(await SHAPES[name]());
@@ -78,6 +90,17 @@ describe('Explainer link preview', () => {
     );
     for (const s of ['Geo', 'Climate', 'OpenAI vs Google', 'Summary.', '4.2 GW', 'capacity']) expect(full).toContain(s);
     expect(text(<ExplainerCard data={base} />).trim()).toBe('Geo OpenAI vs Google');
+  });
+
+  it('takes its band, eyebrow, rule and stat colors from the page theme', () => {
+    for (const theme of THEME_NAMES) {
+      const html = renderToStaticMarkup(
+        <ExplainerCard data={{ ...base, eyebrow: 'E', stat: { value: '1' }, theme }} />
+      ).toLowerCase();
+      const c = THEME_CARDS[theme];
+      for (const color of [c.band[0], c.eyebrow, c.rule, c.stat]) expect(html, theme).toContain(color);
+    }
+    expect(renderToStaticMarkup(<ExplainerCard data={base} />).toLowerCase()).toContain('#0a4a6e');
   });
 
   it('shrinks a long title and keeps it to its line limit', () => {

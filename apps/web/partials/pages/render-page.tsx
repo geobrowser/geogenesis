@@ -24,6 +24,7 @@ import {
 import type { PageDoc, PageNode, ValueDef } from '~/core/pages/runtime/schema';
 import { components } from '~/core/pages/runtime/schema';
 import { nodeQueryKey, validateStatic, walk } from '~/core/pages/runtime/validate';
+import { pageTheme } from '~/core/pages/themes';
 
 import { BlockError, ErrorBoundary } from './kit/ErrorBoundary';
 import { PageContext, type PageContextValue } from './kit/context';
@@ -323,7 +324,12 @@ export function RenderPage({ doc, onReady }: { doc: PageDoc; onReady?: () => voi
   };
 
   return (
-    <div className="geo-page" data-ready={ready ? '1' : undefined} onClick={onClick}>
+    <div
+      className="geo-page"
+      data-page-theme={pageTheme(doc.theme)}
+      data-ready={ready ? '1' : undefined}
+      onClick={onClick}
+    >
       <PageContext.Provider value={ctx}>
         {staticCheck.errors.length > 0 && (
           <div className="g-block-error" style={{ margin: 16 }}>

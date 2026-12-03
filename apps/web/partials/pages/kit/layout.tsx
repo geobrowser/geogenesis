@@ -150,11 +150,11 @@ export function Tabs({ children }: C) {
 export const Tab = ({ children }: C & { label?: string }) => <div className="g-stack">{children}</div>;
 
 const TONES: Record<string, string> = {
-  info: '#2bb3c0',
-  note: '#8297a3',
-  success: '#1f9d6b',
-  warning: '#e3a32b',
-  danger: '#ff5a36',
+  info: 'var(--tone-info)',
+  note: 'var(--tone-note)',
+  success: 'var(--tone-success)',
+  warning: 'var(--tone-warning)',
+  danger: 'var(--tone-danger)',
 };
 export function Callout({
   tone = 'info',

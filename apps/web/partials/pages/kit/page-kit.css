@@ -1,6 +1,6 @@
 /*
- * Explainer page kit styles, ported from geo-pages-lab. Every rule is under .geo-page in
- * @layer components (page-kit.test.ts enforces the scope). Light mode only.
+ * Explainer page kit styles, ported from geo-pages-lab, all under .geo-page in @layer components. Themes are
+ * variable sets at the end. Light only: light-dark() compiles to variables set by color-scheme rules here.
  */
 @layer components {
   /* Undo Tailwind's preflight inside the page (the kit assumes browser defaults); SVG internals keep Recharts' attributes. */
@@ -18,7 +18,7 @@
     --bg: light-dark(#ffffff, #08131b);
     --ink: light-dark(#0c1b24, #e7f1f5);
     --mute: light-dark(#4d626e, #9db3bf);
-    --faint: light-dark(#8297a3, #6f8794);
+    --faint: light-dark(#5d727e, #7891a0); /* was #8297a3: 2.8:1 on cards */
     --deep: #0a4a6e;
     --deep2: light-dark(#0a4a6e, #0d3a55);
     --aqua: #2bb3c0;
@@ -34,6 +34,52 @@
     --font: var(--font-calibre), system-ui, -apple-system, 'Segoe UI', sans-serif;
     --display: var(--font-calibre), system-ui, sans-serif;
     --radius: 14px;
+    /* Theme roles (see core/pages/themes.ts). Chart roles and solid fills (discs, nodes) that must not turn white on dark bands. */
+    --c-secondary: #7fd3dc;
+    --c-positive: #8fbf6a;
+    --c-muted: #64748b;
+    --solid-primary: #1b6b94;
+    --solid-accent: #2bb3c0;
+    --solid-highlight: #ff5a36;
+    --solid-supports: var(--solid-accent);
+    --solid-opposes: var(--solid-highlight);
+    --on-solid: #ffffff;
+    --node-primary: #0a4a6e;
+    --tone-info: #2bb3c0;
+    --tone-note: #8297a3;
+    --tone-success: #1f9d6b;
+    --tone-warning: #e3a32b;
+    --tone-danger: #ff5a36;
+    /* hero eyebrow pill, and popovers (hover cards, tooltips: never inherit a dark band) */
+    --pill-bg: rgba(43, 179, 192, 0.18);
+    --pill-ink: light-dark(#0a6b78, #9fe3ea);
+    --pill-radius: 99px;
+    --pop-bg: light-dark(#fff, #0e1f2b);
+    --pop-ink: light-dark(#0c1b24, #e7f1f5);
+    --pop-mute: light-dark(#4d626e, #9db3bf);
+    --pop-line: light-dark(#d9e3e8, #1f3443);
+    --seg-on: #062433;
+    /* the dark band's own set */
+    --dk-bg: var(--deep2);
+    --dk-ink: #eaf6fa;
+    --dk-mute: #aecfdc; /* was #9cc3d3: 4.3:1 on cards in dark bands */
+    --dk-faint: #aaccd9; /* was #7fa9bb: 3.7:1 on navy */
+    --dk-accent: var(--aqua);
+    --dk-highlight: var(--red);
+    --dk-num: #ffffff;
+    --dk-line: rgba(159, 227, 234, 0.22);
+    --dk-card: rgba(255, 255, 255, 0.06);
+    --dk-link: #9fe3ea;
+    --dk-link-bg: rgba(43, 179, 192, 0.18);
+    --dk-supports: #5fd4df;
+    --dk-opposes: #ff8a6b;
+    --dk-lede: #cfe9f1;
+    --dk-pill: #9fe3ea;
+    --h-weight: 800;
+    --h2-weight: 700;
+    --num-weight: 800;
+    --h-tracking: normal;
+    --h-transform: none;
   }
 
   .geo-page * {
@@ -70,7 +116,9 @@
     padding: clamp(28px, 4vw, 56px) max(5vw, 16px) 0;
   }
   .geo-page .g-page-header .g-wrap > h1 {
-    font: 800 clamp(34px, 5.2vw, 54px)/1.05 var(--display);
+    font: var(--h-weight) clamp(34px, 5.2vw, 54px)/1.05 var(--display);
+    letter-spacing: var(--h-tracking);
+    text-transform: var(--h-transform);
     margin: 0;
     text-wrap: balance;
   }
@@ -94,18 +142,20 @@
     background: var(--card);
   }
   .geo-page .g-band.dark {
-    background: var(--deep2);
-    color: #eaf6fa;
-    --ink: #eaf6fa;
-    --mute: #9cc3d3;
-    --faint: #7fa9bb;
-    --num: #ffffff;
-    --line: rgba(159, 227, 234, 0.22);
-    --card: rgba(255, 255, 255, 0.06);
-    --link: #9fe3ea;
-    --link-bg: rgba(43, 179, 192, 0.18);
-    --supports: #5fd4df;
-    --opposes: #ff8a6b;
+    background: var(--dk-bg);
+    color: var(--dk-ink);
+    --ink: var(--dk-ink);
+    --mute: var(--dk-mute);
+    --faint: var(--dk-faint);
+    --num: var(--dk-num);
+    --line: var(--dk-line);
+    --card: var(--dk-card);
+    --link: var(--dk-link);
+    --link-bg: var(--dk-link-bg);
+    --supports: var(--dk-supports);
+    --opposes: var(--dk-opposes);
+    --aqua: var(--dk-accent);
+    --red: var(--dk-highlight);
   }
   .geo-page .g-loose {
     padding: clamp(28px, 4vw, 64px) max(5vw, 16px);
@@ -145,11 +195,15 @@
   }
   .geo-page h1.g-h {
     font-size: clamp(34px, 5.2vw, 54px);
-    font-weight: 800;
+    font-weight: var(--h-weight);
+    letter-spacing: var(--h-tracking);
+    text-transform: var(--h-transform);
   }
   .geo-page h2.g-h {
     font-size: clamp(26px, 3.4vw, 38px);
-    font-weight: 700;
+    font-weight: var(--h2-weight);
+    letter-spacing: var(--h-tracking);
+    text-transform: var(--h-transform);
   }
   .geo-page h3.g-h {
     font-size: 19px;
@@ -340,16 +394,18 @@
     font-weight: 600;
     font-size: 14px;
     padding: 4px 12px;
-    border-radius: 99px;
-    background: rgba(43, 179, 192, 0.18);
-    color: light-dark(#0a6b78, #9fe3ea);
+    border-radius: var(--pill-radius);
+    background: var(--pill-bg);
+    color: var(--pill-ink);
     margin-bottom: 16px;
   }
   .geo-page .g-band.dark .g-pill {
-    color: #9fe3ea;
+    color: var(--dk-pill);
   }
   .geo-page .g-hero h1 {
-    font: 800 clamp(34px, 5.2vw, 54px)/1.05 var(--display);
+    font: var(--h-weight) clamp(34px, 5.2vw, 54px)/1.05 var(--display);
+    letter-spacing: var(--h-tracking);
+    text-transform: var(--h-transform);
     margin: 0;
     text-wrap: balance;
     overflow-wrap: break-word;
@@ -361,7 +417,7 @@
     margin-top: 18px;
   }
   .geo-page .g-band.dark .g-hero .lede {
-    color: #cfe9f1;
+    color: var(--dk-lede);
   }
   .geo-page .g-hero .lede b,
   .geo-page .g-hero .lede strong {
@@ -369,7 +425,7 @@
   }
   .geo-page .g-band.dark .g-hero .lede b,
   .geo-page .g-band.dark .g-hero .lede strong {
-    color: #fff;
+    color: var(--dk-num);
   }
   .geo-page .g-hero-visual {
     display: flex;
@@ -418,7 +474,7 @@
   }
   .geo-page .g-stat-value {
     display: block;
-    font: 800 clamp(30px, 3.6vw, 44px)/1 var(--display);
+    font: var(--num-weight) clamp(30px, 3.6vw, 44px)/1 var(--display);
     color: var(--c, var(--num));
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
@@ -626,9 +682,9 @@
     left: 0;
     top: calc(100% + 6px);
     width: 320px;
-    background: light-dark(#fff, #0e1f2b);
-    color: light-dark(#0c1b24, #e7f1f5);
-    border: 1px solid light-dark(#d9e3e8, #1f3443);
+    background: var(--pop-bg);
+    color: var(--pop-ink);
+    border: 1px solid var(--pop-line);
     border-radius: 12px;
     box-shadow: 0 10px 30px rgba(8, 19, 27, 0.16);
     padding: 14px;
@@ -659,7 +715,7 @@
     font-size: 16px;
   }
   .geo-page .g-hovercard .hc-desc {
-    color: light-dark(#4d626e, #9db3bf);
+    color: var(--pop-mute);
     display: -webkit-box;
     -webkit-line-clamp: 4;
     -webkit-box-orient: vertical;
@@ -669,7 +725,7 @@
     font-size: 11px;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    color: light-dark(#4d626e, #9db3bf);
+    color: var(--pop-mute);
     font-weight: 600;
   }
 
@@ -1140,7 +1196,7 @@
     margin: 0;
   }
   .geo-page .g-chart svg text {
-    font-family: Inter, system-ui, sans-serif;
+    font-family: var(--font);
   }
   .geo-page .g-legend {
     display: flex;
@@ -1159,9 +1215,9 @@
     margin-right: 6px;
   }
   .geo-page .g-tooltip {
-    background: light-dark(#fff, #0e1f2b);
-    color: light-dark(#0c1b24, #e7f1f5);
-    border: 1px solid light-dark(#d9e3e8, #1f3443);
+    background: var(--pop-bg);
+    color: var(--pop-ink);
+    border: 1px solid var(--pop-line);
     border-radius: 8px;
     padding: 8px 10px;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.1);
@@ -1205,7 +1261,7 @@
   .geo-page .g-seg button[aria-pressed='true'] {
     background: var(--aqua);
     border-color: var(--aqua);
-    color: #062433;
+    color: var(--seg-on);
   }
   .geo-page .g-seg button:focus-visible,
   .geo-page .g-input input:focus-visible {
@@ -1293,5 +1349,248 @@
     .geo-page .g-skeleton {
       animation: none;
     }
+  }
+
+  /* ---------- page themes (front matter `theme:`; names in core/pages/themes.ts)
+     Each theme only sets the variables above, on the page root's data-page-theme. Fonts are the app's
+     or system stacks; no theme downloads a font. Body and muted text keep >= 4.5:1 (themes.test.ts). */
+
+  /* Editorial: warm paper, serif type, ink red, square corners */
+  .geo-page[data-page-theme='editorial'] {
+    --bg: light-dark(#faf6ee, #17130f);
+    --ink: light-dark(#1f1a16, #efe7da);
+    --mute: light-dark(#5b5048, #b8ab9b);
+    --faint: light-dark(#6b5f55, #9a8d7f);
+    --deep2: light-dark(#2a1f1a, #261c16);
+    --num: light-dark(#8c1c13, #f0a08f);
+    --aqua: light-dark(#2f6b5e, #7cc2b0);
+    --red: light-dark(#a8611a, #e6a55a);
+    --line: light-dark(#e3d9c9, #3a2f27);
+    --card: light-dark(#f2ebdf, #211a15);
+    --link: light-dark(#8c1c13, #f0a08f);
+    --link-bg: light-dark(#f5e3dc, #3a201b);
+    --supports: light-dark(#2f6b5e, #7cc2b0);
+    --opposes: light-dark(#b3261e, #ff8a7a);
+    --font: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, 'Times New Roman', serif;
+    --display: ui-serif, 'New York', 'Iowan Old Style', Georgia, serif;
+    --radius: 3px;
+    --h-weight: 700;
+    --h2-weight: 700;
+    --num-weight: 700;
+    --c-secondary: #c9a96e;
+    --c-positive: #6b8f4e;
+    --c-muted: #8a7f73;
+    --solid-primary: #8c1c13;
+    --solid-accent: #2f6b5e;
+    --solid-highlight: #a8611a;
+    --solid-supports: #2f6b5e;
+    --solid-opposes: #b3261e;
+    --node-primary: light-dark(#8c1c13, #f0a08f);
+    --tone-info: #2f6b5e;
+    --tone-note: #8a7f73;
+    --tone-success: #4f7a3a;
+    --tone-warning: #c08a2b;
+    --tone-danger: #b3261e;
+    --pill-bg: rgba(140, 28, 19, 0.12);
+    --pill-ink: light-dark(#8c1c13, #f2b7a6);
+    --pill-radius: 2px;
+    --pop-bg: light-dark(#fffdf8, #211a15);
+    --pop-ink: light-dark(#1f1a16, #efe7da);
+    --pop-mute: light-dark(#5b5048, #b8ab9b);
+    --pop-line: light-dark(#e3d9c9, #3a2f27);
+    --seg-on: light-dark(#ffffff, #17130f);
+    --dk-ink: #f4ece0;
+    --dk-mute: #cdbcaa;
+    --dk-faint: #a8978a;
+    --dk-num: #ffffff;
+    --dk-line: rgba(244, 236, 224, 0.18);
+    --dk-card: rgba(255, 255, 255, 0.06);
+    --dk-accent: #8fd3c1;
+    --dk-highlight: #e6a55a;
+    --dk-link: #f2b7a6;
+    --dk-link-bg: rgba(242, 183, 166, 0.15);
+    --dk-supports: #8fd3c1;
+    --dk-opposes: #ff9b8a;
+    --dk-lede: #e6dccd;
+    --dk-pill: #f2b7a6;
+  }
+
+  /* Newsroom: near-black in both schemes, condensed uppercase headlines, signal yellow and red */
+  .geo-page[data-page-theme='newsroom'] {
+    color-scheme: dark;
+    --bg: #0e1013;
+    --ink: #f1f3f5;
+    --mute: #a9b1bb;
+    --faint: #828c97;
+    --deep2: #000000;
+    --num: #ffd23f;
+    --aqua: #3ec7ff;
+    --red: #ff4d4d;
+    --line: #2a2f36;
+    --card: #171a1f;
+    --link: #ffd23f;
+    --link-bg: rgba(255, 210, 63, 0.14);
+    --supports: #4cd08a;
+    --opposes: #ff5c5c;
+    --display: 'Avenir Next Condensed', 'Arial Narrow', 'Helvetica Neue', var(--font-geist-bold), sans-serif;
+    --radius: 4px;
+    --h-weight: 700;
+    --h2-weight: 700;
+    --num-weight: 700;
+    --h-transform: uppercase;
+    --h-tracking: 0.01em;
+    --c-secondary: #b18cff;
+    --c-positive: #4cd08a;
+    --c-muted: #7d8792;
+    --solid-primary: #ffd23f;
+    --solid-accent: #3ec7ff;
+    --solid-highlight: #ff4d4d;
+    --solid-supports: #4cd08a;
+    --solid-opposes: #ff5c5c;
+    --on-solid: #111111;
+    --node-primary: #ffd23f;
+    --tone-info: #3ec7ff;
+    --tone-danger: #ff4d4d;
+    --pill-bg: #d42a2a;
+    --pill-ink: #ffffff;
+    --pill-radius: 2px;
+    --pop-bg: #171a1f;
+    --pop-ink: #f1f3f5;
+    --pop-mute: #a9b1bb;
+    --pop-line: #2a2f36;
+    --seg-on: #0e1013;
+    --dk-ink: #f1f3f5;
+    --dk-mute: #b4bcc6;
+    --dk-faint: #828c97;
+    --dk-num: #ffd23f;
+    --dk-line: rgba(255, 255, 255, 0.14);
+    --dk-card: rgba(255, 255, 255, 0.06);
+    --dk-link: #ffd23f;
+    --dk-link-bg: rgba(255, 210, 63, 0.14);
+    --dk-supports: #4cd08a;
+    --dk-opposes: #ff5c5c;
+    --dk-lede: #d5dae0;
+    --dk-pill: #ffffff;
+  }
+
+  /* Mono: black and white with one electric accent, mono headings, no radius */
+  .geo-page[data-page-theme='mono'] {
+    --bg: light-dark(#ffffff, #0b0b0b);
+    --ink: light-dark(#0a0a0a, #f5f5f5);
+    --mute: light-dark(#525252, #a3a3a3);
+    --faint: light-dark(#6b6b6b, #8a8a8a);
+    --deep2: light-dark(#0a0a0a, #1a1a1a);
+    --num: light-dark(#0a0a0a, #f5f5f5);
+    --aqua: light-dark(#d63a00, #ff6a2b);
+    --red: light-dark(#d63a00, #ff6a2b);
+    --line: light-dark(#e5e5e5, #2a2a2a);
+    --card: light-dark(#f5f5f5, #151515);
+    --link: light-dark(#0a0a0a, #f5f5f5);
+    --link-bg: light-dark(#f0f0f0, #1f1f1f);
+    --supports: light-dark(#0a0a0a, #f5f5f5);
+    --opposes: light-dark(#d63a00, #ff6a2b);
+    --display: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    --radius: 0px;
+    --h-weight: 700;
+    --h2-weight: 600;
+    --num-weight: 600;
+    --h-tracking: -0.02em;
+    --c-secondary: light-dark(#a3a3a3, #737373);
+    --c-positive: light-dark(#525252, #a3a3a3);
+    --c-muted: light-dark(#8a8a8a, #737373);
+    --solid-primary: light-dark(#171717, #d4d4d4);
+    --solid-accent: light-dark(#d63a00, #ff6a2b);
+    --solid-highlight: light-dark(#d63a00, #ff6a2b);
+    --solid-supports: light-dark(#171717, #d4d4d4);
+    --solid-opposes: light-dark(#d63a00, #ff6a2b);
+    --on-solid: light-dark(#ffffff, #0a0a0a);
+    --node-primary: light-dark(#0a0a0a, #f5f5f5);
+    --tone-info: light-dark(#0a0a0a, #f5f5f5);
+    --tone-note: #a3a3a3;
+    --tone-success: light-dark(#0a0a0a, #f5f5f5);
+    --tone-warning: light-dark(#d63a00, #ff6a2b);
+    --tone-danger: light-dark(#d63a00, #ff6a2b);
+    --pill-bg: light-dark(#d63a00, #ff6a2b);
+    --pill-ink: light-dark(#ffffff, #0a0a0a);
+    --pill-radius: 0;
+    --pop-bg: light-dark(#ffffff, #151515);
+    --pop-ink: light-dark(#0a0a0a, #f5f5f5);
+    --pop-mute: light-dark(#525252, #a3a3a3);
+    --pop-line: light-dark(#0a0a0a, #404040);
+    --seg-on: light-dark(#ffffff, #0a0a0a);
+    --dk-ink: #fafafa;
+    --dk-mute: #b5b5b5;
+    --dk-faint: #9a9a9a;
+    --dk-num: #fafafa;
+    --dk-line: rgba(255, 255, 255, 0.16);
+    --dk-card: rgba(255, 255, 255, 0.06);
+    --dk-accent: #ff6a2b;
+    --dk-highlight: #ff6a2b;
+    --dk-link: #fafafa;
+    --dk-link-bg: rgba(255, 255, 255, 0.1);
+    --dk-supports: #fafafa;
+    --dk-opposes: #ff7a40;
+    --dk-lede: #d4d4d4;
+    --dk-pill: light-dark(#ffffff, #0a0a0a);
+  }
+
+  /* Vivid: violet, pink and amber, rounded type and big radii */
+  .geo-page[data-page-theme='vivid'] {
+    --bg: light-dark(#fffaf3, #140f24);
+    --ink: light-dark(#1e1537, #f3effd);
+    --mute: light-dark(#5a4f78, #b9b0d6);
+    --faint: light-dark(#665c8a, #8f86b0);
+    --deep2: #4c1d95;
+    --num: light-dark(#6d28d9, #b794ff);
+    --aqua: light-dark(#be185d, #ff6fae);
+    --red: light-dark(#b45309, #fbbf24);
+    --line: light-dark(#ece4f7, #2b2347);
+    --card: light-dark(#f5effe, #1d1633);
+    --link: light-dark(#6d28d9, #c4a8ff);
+    --link-bg: light-dark(#efe7ff, #2a1f4a);
+    --supports: light-dark(#047857, #34d399);
+    --opposes: light-dark(#e11d48, #fb7185);
+    --font: ui-rounded, 'SF Pro Rounded', var(--font-calibre), system-ui, sans-serif;
+    --display: ui-rounded, 'SF Pro Rounded', var(--font-calibre), system-ui, sans-serif;
+    --radius: 24px;
+    --h-weight: 800;
+    --h2-weight: 800;
+    --num-weight: 800;
+    --c-secondary: light-dark(#0891b2, #22d3ee);
+    --c-positive: light-dark(#4d7c0f, #a3e635);
+    --c-muted: light-dark(#74839b, #8391a7);
+    --solid-primary: #7c3aed;
+    --solid-accent: #ec4899;
+    --solid-highlight: #f59e0b;
+    --solid-supports: #10b981;
+    --solid-opposes: #f43f5e;
+    --node-primary: #6d28d9;
+    --tone-info: #7c3aed;
+    --tone-note: #94a3b8;
+    --tone-success: #10b981;
+    --tone-warning: #f59e0b;
+    --tone-danger: #f43f5e;
+    --pill-bg: #fde047;
+    --pill-ink: #1e1537;
+    --pop-bg: light-dark(#ffffff, #1d1633);
+    --pop-ink: light-dark(#1e1537, #f3effd);
+    --pop-mute: light-dark(#5a4f78, #b9b0d6);
+    --pop-line: light-dark(#ece4f7, #2b2347);
+    --seg-on: light-dark(#ffffff, #1e1537);
+    --dk-bg: linear-gradient(135deg, #3b0f80 0%, #5b21b6 55%, #86123f 100%);
+    --dk-ink: #ffffff;
+    --dk-mute: #ece6ff;
+    --dk-faint: #e2d9ff;
+    --dk-accent: #ff9ccb;
+    --dk-highlight: #fcd34d;
+    --dk-num: #fde047;
+    --dk-line: rgba(255, 255, 255, 0.22);
+    --dk-card: rgba(255, 255, 255, 0.1);
+    --dk-link: #fde68a;
+    --dk-link-bg: rgba(253, 224, 71, 0.16);
+    --dk-supports: #6ee7b7;
+    --dk-opposes: #fecdd3;
+    --dk-lede: #ede9fe;
+    --dk-pill: #1e1537;
   }
 }

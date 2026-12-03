@@ -180,7 +180,7 @@ export default function Graph({
                 cx={n.x}
                 cy={n.y}
                 r={r}
-                fill={n.primary ? '#0a4a6e' : relColor(n.group)}
+                fill={n.primary ? 'var(--node-primary)' : relColor(n.group)}
                 stroke="var(--card)"
                 strokeWidth={1.5}
               />

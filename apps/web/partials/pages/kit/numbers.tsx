@@ -128,7 +128,7 @@ export function Meter({
   return (
     <div
       className="g-meter"
-      style={{ '--c': color(c, '#2bb3c0') } as CSSProperties}
+      style={{ '--c': color(c, 'var(--aqua)') } as CSSProperties}
       role="meter"
       aria-valuenow={v}
       aria-valuemin={0}

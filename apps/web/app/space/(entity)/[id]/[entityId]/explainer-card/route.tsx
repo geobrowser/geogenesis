@@ -4,7 +4,7 @@ import { isHiddenEntity } from '~/core/moderation/hidden';
 import { inlineOgImage } from '~/core/og-image-inline';
 import { generateExplainerCardResponse } from '~/core/pages/explainer-card-image';
 import { explainerSourceOf, isExplainerEntity } from '~/core/pages/share-card';
-import { readExplainerShare } from '~/core/pages/share-meta';
+import { NO_SHARE, readExplainerShare } from '~/core/pages/share-meta';
 
 import { cachedFetchEntityPage } from '../cached-fetch-entity';
 import { checkRankingOgIpRateLimit, getClientIp } from '~/app/api/ranking-og/rate-limit';
@@ -41,7 +41,7 @@ export async function GET(
       return notFound;
     }
     const source = explainerSourceOf(entity.values, spaceId);
-    const share = source ? readExplainerShare(source) : { title: null, description: null, card: {} };
+    const share = source ? readExplainerShare(source) : NO_SHARE;
     const [space, image] = await Promise.all([
       share.card.eyebrow ? null : cachedFetchSpace(spaceId).catch(() => null),
       share.card.image ? inlineOgImage(share.card.image, IMAGE_SIZE, IMAGE_TIMEOUT_MS) : null,
@@ -52,6 +52,7 @@ export async function GET(
       description: share.description,
       stat: share.card.stat ?? null,
       imageSrc: image?.src ?? null,
+      theme: share.theme,
     });
     response.headers.set('Cache-Control', image?.timedOut ? DEGRADED_CACHE : CARD_CACHE);
     return response;

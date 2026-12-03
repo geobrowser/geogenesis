@@ -1,6 +1,8 @@
 /** The format-neutral page contract every authoring format parses into. No React imports. */
 import { z } from 'zod';
 
+import { THEME_NAMES, type ThemeName } from '../themes';
+
 // ---------------------------------------------------------------------------
 // Query (mirrors src/geo/types.ts)
 
@@ -76,6 +78,8 @@ export type ValueDef = {
 
 export type PageDoc = {
   title?: string;
+  /** Page theme (core/pages/themes.ts); absent for the default look. */
+  theme?: string;
   queries?: Record<string, Record<string, unknown>>;
   /** Named derived numbers: an expression string ("power / onsite") or {query, field, aggregate?, row?}. Use in Stat/Meter value props and {{name | format}} in text. */
   values?: Record<string, string | number | ValueDef>;
@@ -110,6 +114,7 @@ export const NewEntitySchema = z
 export const PageDocSchema = z
   .object({
     title: z.string().optional(),
+    theme: z.enum(THEME_NAMES as [ThemeName, ...ThemeName[]]).optional(),
     queries: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
     values: z
       .record(

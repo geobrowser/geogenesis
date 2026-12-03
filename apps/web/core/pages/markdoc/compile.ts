@@ -9,6 +9,7 @@ import yaml from 'js-yaml';
 import { components } from '../runtime/schema';
 import type { NewEntity, PageDoc, PageNode } from '../runtime/schema';
 import { cardIssues } from '../share-meta';
+import { THEME_NAMES, isThemeName, pageTheme } from '../themes';
 import { didYouMean } from './didyoumean';
 import { type LinkTable, linkTable, resolveLinks } from './links';
 
@@ -361,7 +362,7 @@ export function compile(source: string): Compiled {
   const links: LinkTable = linkTable(fm.links, fmText.split('\n'), errors);
   resolveLinks(ast, links, errors);
   const doc: PageDoc = { tree: { type: 'Page', children: [] } };
-  const allowedFm = ['title', 'subtitle', 'description', 'card', 'colors', 'values', 'links'];
+  const allowedFm = ['title', 'subtitle', 'theme', 'description', 'card', 'colors', 'values', 'links'];
   for (const k of Object.keys(fm))
     if (!allowedFm.includes(k))
       errors.push({ line: 1, message: `unknown frontmatter key "${k}" (allowed: ${allowedFm.join(', ')})` });
@@ -370,6 +371,18 @@ export function compile(source: string): Compiled {
     warnings.push({ line: 1, message: 'description must be text (the link preview summary)' });
   for (const message of cardIssues(fm.card)) warnings.push({ line: 1, message });
   if (typeof fm.title === 'string') doc.title = fm.title;
+  if (fm.theme !== undefined) {
+    if (isThemeName(fm.theme)) {
+      if (pageTheme(fm.theme)) doc.theme = fm.theme;
+    } else {
+      const name = String(fm.theme);
+      const g = didYouMean(name, THEME_NAMES);
+      errors.push({
+        line: 1,
+        message: `unknown theme "${name}"${g ? ` — did you mean "${g}"?` : ''} (themes: ${THEME_NAMES.join(', ')})`,
+      });
+    }
+  }
   if (fm.colors && typeof fm.colors === 'object') doc.colors = fm.colors as Record<string, string>;
   if (fm.values && typeof fm.values === 'object') {
     doc.values = {};

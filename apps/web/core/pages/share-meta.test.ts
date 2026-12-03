@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { cardIssues, clip, firstProse, frontmatterText, readExplainerShare } from './share-meta';
+import { NO_SHARE, cardIssues, clip, firstProse, frontmatterText, readExplainerShare } from './share-meta';
 
 const page = (fm: string, body = '') => `---\n${fm}\n---\n\n${body}`;
 
@@ -22,6 +22,7 @@ describe('readExplainerShare', () => {
       title: 'Datacenters and water',
       description: 'How much water AI datacenters use.',
       card: { eyebrow: 'Climate', stat: { value: '4.2 GW', label: 'new capacity' }, image: 'ipfs://bafyabc' },
+      theme: 'default',
     });
   });
 
@@ -47,13 +48,13 @@ describe('readExplainerShare', () => {
 
   it('drops invalid card fields and survives broken YAML or no front matter', () => {
     expect(readExplainerShare(page('card: { eyebrow: 3, stat: { label: x }, image: "http://x" }')).card).toEqual({});
-    expect(readExplainerShare(page('title: [unclosed'))).toEqual({ title: null, description: null, card: {} });
+    expect(readExplainerShare(page('title: [unclosed'))).toEqual(NO_SHARE);
     expect(readExplainerShare('No front matter here, just a first paragraph of prose.').title).toBeNull();
     expect(frontmatterText('no front matter')).toBeNull();
   });
 
   it('returns null title and description for an empty page', () => {
-    expect(readExplainerShare(page('title: ""'))).toEqual({ title: null, description: null, card: {} });
+    expect(readExplainerShare(page('title: ""'))).toEqual(NO_SHARE);
   });
 });
 

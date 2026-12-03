@@ -5,7 +5,7 @@ import type { Value } from '~/core/types';
 import { normId } from '~/core/utils/norm-id';
 
 import { EXPLAINER_TYPE_ID, MARKDOC_SOURCE_PROPERTY_ID } from './ontology';
-import { type ExplainerShare, readExplainerShare } from './share-meta';
+import { type ExplainerShare, NO_SHARE, readExplainerShare } from './share-meta';
 
 /** Bumped when the card's layout changes, so unfurlers fetch the new image. */
 export const EXPLAINER_CARD_VERSION = 1;
@@ -42,7 +42,7 @@ export function explainerMetadata({
 }): Pick<Metadata, 'title' | 'description' | 'openGraph' | 'twitter'> | null {
   if (!entity || !isExplainerEntity(entity.types)) return null;
   const source = explainerSourceOf(entity.values, spaceId);
-  const share: ExplainerShare = source ? readExplainerShare(source) : { title: null, description: null, card: {} };
+  const share: ExplainerShare = source ? readExplainerShare(source) : NO_SHARE;
   const title = share.title ?? entity.name ?? 'Explainer';
   const description = share.description ?? undefined;
   const path = explainerCardHref({ entityId, spaceId });
