@@ -43,7 +43,9 @@ Error codes the page understands: `expired`, `used`, `unknown`, `wrong-tab`. Any
 
 Redelivery is limited to the same tab: up to 3 deliveries per nonce within the expiry. This is so a sign-in that redirects the window (Google) can fetch the draft again after it comes back. No other tab or window ever gets the draft.
 
-`chrome.windows.onRemoved(windowId)` without an earlier `published` means **cancelled**. It is the authoritative close signal. The page does not send `cancelled` on `pagehide`, because a sign-in redirect would fire it too.
+`chrome.windows.onRemoved(windowId)` without an earlier `published` or `cancelled` means **unknown**, not cancelled: the reader may have closed the window after the publish landed but before the report arrived. The extension resolves it by checking whether the flag entity exists, a read-only query by id (`entity(id: <flag id>) { id }` on the Geo API). The flag id is uuidv5 of `<draftKey>:flag` under the Lens entity namespace in `ids.ts`. A publish can land up to a few minutes late, so the extension can check again later before calling it cancelled.
+
+The page retries `published` up to 3 times. It does not send `cancelled` on `pagehide`, because a sign-in redirect would fire it too.
 
 ## The draft (`draft.ts` parses it; anything that fails is refused)
 

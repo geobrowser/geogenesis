@@ -131,3 +131,19 @@ export async function report(channel: LensChannel, message: Exclude<PageMessage,
     return false;
   }
 }
+
+/**
+ * Reports a publish, trying again if the extension doesn't take it. If every attempt fails, the
+ * extension learns the outcome by looking the flag up by id.
+ */
+export async function reportPublished(
+  channel: LensChannel,
+  message: Extract<PageMessage, { type: 'published' }>,
+  { attempts = 3, delayMs = 500 }: { attempts?: number; delayMs?: number } = {}
+): Promise<boolean> {
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    if (await report(channel, message)) return true;
+    if (attempt < attempts) await new Promise(resolve => setTimeout(resolve, delayMs * attempt));
+  }
+  return false;
+}

@@ -12,6 +12,7 @@ import {
   chromeChannel,
   forgetHandoff,
   report,
+  reportPublished,
   requestDraft,
   takeHandoff,
 } from '~/core/lens/handoff';
@@ -169,7 +170,7 @@ export function PublishWindow({ channelFor = chromeChannel }: { channelFor?: (ex
         dispatch({ type: 'publish-succeeded', flag });
         forgetHandoff(window);
         if (handoff)
-          void report(handoff.channel, {
+          void reportPublished(handoff.channel, {
             type: 'published',
             v: PROTOCOL_VERSION,
             nonce: handoff.nonce,

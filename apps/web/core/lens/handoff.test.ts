@@ -7,6 +7,7 @@ import {
   chromeChannel,
   forgetHandoff,
   report,
+  reportPublished,
   requestDraft,
   takeHandoff,
 } from './handoff';
@@ -179,5 +180,28 @@ describe('report', () => {
       throw new Error('gone');
     };
     expect(await report(failing, { type: 'cancelled', v: 1, nonce: NONCE })).toBe(false);
+  });
+});
+
+describe('reportPublished', () => {
+  const message = { type: 'published', v: 1, nonce: NONCE, id: 'a'.repeat(32), spaceId: 'b'.repeat(32) } as const;
+
+  it('tries again until the extension takes it', async () => {
+    let calls = 0;
+    const flaky: LensChannel = async () => {
+      calls += 1;
+      if (calls < 3) throw new ExtensionUnreachableError('busy');
+      return { ok: true };
+    };
+    expect(await reportPublished(flaky, message, { attempts: 3, delayMs: 0 })).toBe(true);
+    expect(calls).toBe(3);
+  });
+
+  it('gives up after the last attempt without throwing', async () => {
+    const down = vi.fn(async () => {
+      throw new ExtensionUnreachableError('gone');
+    });
+    expect(await reportPublished(down, message, { attempts: 3, delayMs: 0 })).toBe(false);
+    expect(down).toHaveBeenCalledTimes(3);
   });
 });
