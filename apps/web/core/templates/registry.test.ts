@@ -85,6 +85,7 @@ describe('ENTITY_TEMPLATE_REGISTRY', () => {
 
   it('exposes consistent metadata for every registered template', () => {
     expect(ENTITY_TEMPLATE_REGISTRY.map(entry => entry.id)).toEqual([
+      'explainer',
       'event',
       'claim',
       'topic',
@@ -101,5 +102,8 @@ describe('ENTITY_TEMPLATE_REGISTRY', () => {
     expect(isV2EntityTemplateId('podcast')).toBe(true);
     expect(isV2EntityTemplateId('episode')).toBe(true);
     expect(isV2EntityTemplateId('event')).toBe(true);
+    expect(isV2EntityTemplateId('explainer')).toBe(false);
+    // Only the Explainer draws its own edit mode.
+    expect(ENTITY_TEMPLATE_REGISTRY.filter(entry => entry.ownsEditMode).map(entry => entry.id)).toEqual(['explainer']);
   });
 });

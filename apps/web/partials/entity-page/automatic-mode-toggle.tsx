@@ -7,6 +7,7 @@ import { useEffect, useRef } from 'react';
 import { useParams, usePathname, useSearchParams } from 'next/navigation';
 
 import { ID } from '~/core/id';
+import { createExplainer } from '~/core/pages/explainer-store';
 import { useEditable } from '~/core/state/editable-store';
 import { useMutate } from '~/core/sync/use-mutate';
 
@@ -79,6 +80,11 @@ export const AutomaticModeToggle = () => {
           },
           value: newEntityName,
         });
+      }
+
+      // New explainer (navbar Create menu): type, ontology and a starter page, all local.
+      if (spaceId && entityId && entityType === 'explainer') {
+        createExplainer(storage, { entityId, spaceId, name: newEntityName ?? undefined });
       }
 
       // Create property if type parameter is provided

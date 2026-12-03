@@ -121,6 +121,13 @@ export const featureFlagDefinitions = [
     enabledByDefault: true,
   },
   {
+    id: 'explainerPages',
+    label: 'Explainer pages',
+    description:
+      'Adds New explainer to the Create menu: an agent-style Markdoc page with Geo links (GEO-3937). Local only: explainers are never published in this version.',
+    enabledByDefault: false,
+  },
+  {
     id: 'templateListRanking',
     label: 'Rank template lists',
     description:

@@ -84,6 +84,9 @@ vi.mock('~/core/templates/views', () => ({
 }));
 // Node's built-in localStorage shim can shadow jsdom with a partial object. This
 // layout test only reaches the pending-space atom through transitive UI imports.
+vi.mock('~/partials/pages/explainer-template', () => ({
+  ExplainerTemplate: (props: { variant: string }) => <div data-testid="explainer-page" data-variant={props.variant} />,
+}));
 vi.mock('~/core/state/pending-personal-space', () => ({
   usePendingPersonalSpace: () => ({ isPending: false, pending: null }),
   pendingPersonalSpaceId: (topicId: string) => `pending:${topicId}`,
@@ -552,7 +555,9 @@ describe.each([
  * by the profile tests above.
  */
 describe.each(
-  ENTITY_TEMPLATE_REGISTRY.filter(entry => entry.id !== 'person').map(entry => [entry.id, entry.typeIds[0]] as const)
+  ENTITY_TEMPLATE_REGISTRY.filter(entry => entry.id !== 'person' && !entry.ownsEditMode).map(
+    entry => [entry.id, entry.typeIds[0]] as const
+  )
 )('EntityPageBody %s template edit mode', (templateId, typeId) => {
   const templateTestId = `live-${templateId}-template`;
 
@@ -611,6 +616,42 @@ describe.each(
     render(<EntityPageBody variant="route" {...SHARED} serverRelations={[]} />);
 
     expect(screen.getByTestId(templateTestId)).toBeInTheDocument();
+    expect(screen.getByTestId('automatic-mode-toggle')).toBeInTheDocument();
+  });
+});
+
+/**
+ * An Explainer is the whole page in both modes: its own view draws the editor, and nothing of the
+ * generic page (title, blocks, properties) renders around it.
+ */
+describe('EntityPageBody explainer template', () => {
+  const typeId = ENTITY_TEMPLATE_REGISTRY.find(entry => entry.id === 'explainer')!.typeIds[0];
+
+  describe.each(['route', 'sidePanel'] as const)('in the %s', variant => {
+    const renderBody = () =>
+      variant === 'route'
+        ? render(<EntityPageBody variant="route" {...SHARED} serverRelations={[]} />)
+        : render(<EntityPageBody variant="sidePanel" {...SHARED} />);
+
+    beforeEach(() => {
+      mocks.entity = { id: 'entity-1', types: [{ id: typeId }] };
+    });
+
+    it.each([false, true])('renders only the explainer page (editing: %s)', editing => {
+      mocks.editing = editing;
+      renderBody();
+
+      expect(screen.getByTestId('explainer-page')).toHaveAttribute('data-variant', variant);
+      for (const id of ['block-editor', 'properties', 'title', 'generic-entity-header', 'metadata', 'actions']) {
+        expect(screen.queryByTestId(id)).not.toBeInTheDocument();
+      }
+    });
+  });
+
+  it('keeps the route edit entry point mounted', () => {
+    mocks.entity = { id: 'entity-1', types: [{ id: typeId }] };
+    render(<EntityPageBody variant="route" {...SHARED} serverRelations={[]} />);
+    expect(screen.getByTestId('explainer-page')).toBeInTheDocument();
     expect(screen.getByTestId('automatic-mode-toggle')).toBeInTheDocument();
   });
 });
