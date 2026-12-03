@@ -15,6 +15,7 @@ import { getRelations, getValues, useValues } from '~/core/sync/use-store';
 import { NavUtils } from '~/core/utils/utils';
 
 import { ExplainerPreview } from './explainer-preview';
+import './explainer-view.css';
 import { useSourceWriter } from './use-source-writer';
 
 type Props = { entityId: string; spaceId: string; variant: 'route' | 'sidePanel' };
@@ -32,7 +33,7 @@ export function ExplainerView({ entityId, spaceId, variant }: Props) {
   }
   if (!source?.trim()) {
     return (
-      <div className="mx-auto max-w-[640px] px-5 py-20 text-center text-body text-grey-04">
+      <div className="explainer-empty mx-auto max-w-[640px] px-5 text-center text-body text-grey-04">
         This explainer has no page in this space yet. Turn on edit mode to write one.
       </div>
     );
@@ -141,8 +142,8 @@ function ExplainerEditor({ entityId, spaceId, stored }: { entityId: string; spac
   };
 
   return (
-    <div className="max-lg:h-auto max-lg:flex-col flex h-[calc(100vh-44px)] min-h-[560px] w-full border-t border-divider">
-      <section className="max-lg:w-full max-lg:min-w-0 flex w-[44%] min-w-[360px] flex-col border-r border-divider bg-bg">
+    <div className="explainer-editor border-t border-divider">
+      <section className="explainer-editor-source border-r border-divider bg-bg">
         <div className="flex flex-wrap items-center gap-2 border-b border-divider px-4 py-2">
           <span className="text-smallTitle text-text">Explainer source</span>
           <span
@@ -197,7 +198,7 @@ function ExplainerEditor({ entityId, spaceId, stored }: { entityId: string; spac
             flush();
             checkLinks();
           }}
-          className="min-h-[320px] flex-1 resize-none bg-white px-4 py-3 font-mono text-[13px] leading-5 text-text outline-none"
+          className="explainer-editor-textarea resize-none bg-white px-4 py-3 font-mono text-[13px] leading-5 text-text outline-none"
         />
         <IssueList result={shown} online={onlineCurrent} checking={checking} tooLarge={tooLarge} onPick={goToLine} />
       </section>
@@ -225,7 +226,7 @@ function IssueList({
   const warnings = result?.warnings ?? [];
   return (
     <div
-      className="max-h-[34%] min-h-[88px] overflow-auto border-t border-divider px-4 py-2 text-metadata"
+      className="explainer-editor-issues overflow-auto border-t border-divider px-4 py-2 text-metadata"
       aria-live="polite"
     >
       <div className="mb-1 flex items-center gap-2 text-grey-04">
