@@ -16,7 +16,7 @@ const row = (name: string, values: Record<string, string | number>, relations: R
   fieldNames: {},
 });
 
-// Value order deliberately differs from date order, and one row has no date.
+// Value order differs from date order, and one row has no date.
 const models = [
   row('a', { 'Release date': '2026-02-01', 'Context length': 1_000_000 }),
   row('b', { 'Release date': '2023-03-14', 'Context length': 100_000 }),
