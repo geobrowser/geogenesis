@@ -4,11 +4,14 @@ import * as React from 'react';
 
 import { useRouter } from 'next/navigation';
 
+import { useSpace } from '~/core/hooks/use-space';
+import { useSetToast } from '~/core/hooks/use-toast';
 import { useUserIsEditing } from '~/core/hooks/use-user-is-editing';
 import { ID } from '~/core/id';
 import { writeSource } from '~/core/pages/explainer-store';
 import { type MdResult, validateMarkdoc } from '~/core/pages/markdoc/validate';
 import { MARKDOC_SOURCE_PROPERTY_ID } from '~/core/pages/ontology';
+import { buildAuthoringPrompt, issuesText } from '~/core/pages/prompt/build-prompt';
 import { useMutate } from '~/core/sync/use-mutate';
 import { getRelations, getValues, useValues } from '~/core/sync/use-store';
 import { NavUtils } from '~/core/utils/utils';
@@ -121,6 +124,24 @@ function ExplainerEditor({ entityId, spaceId, stored }: { entityId: string; spac
     el.scrollTop = Math.max(0, (line - 4) * lineHeight);
   };
 
+  const { space } = useSpace(spaceId);
+  const setToast = useSetToast();
+  const copy = async (text: string, done: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setToast(<>{done}</>);
+    } catch {
+      setToast(<>Could not copy to the clipboard.</>);
+    }
+  };
+  const copyPrompt = () =>
+    copy(
+      buildAuthoringPrompt({ spaceId, spaceName: space?.entity?.name ?? null, entityId, source: draft }),
+      'Prompt copied. Paste it into your AI and add what the page should be about.'
+    );
+  const copyIssues = () =>
+    shown && copy(issuesText(shown.errors, shown.warnings), 'Issues copied. Paste them back to your AI.');
+
   const [confirmDelete, setConfirmDelete] = React.useState(false);
   const deleteExplainer = () => {
     flush();
@@ -147,6 +168,13 @@ function ExplainerEditor({ entityId, spaceId, stored }: { entityId: string; spac
             Local only
           </span>
           <span className="flex-1" />
+          <button
+            type="button"
+            onClick={copyPrompt}
+            className="rounded-md border border-grey-02 px-2.5 py-1 text-button text-text hover:bg-grey-01"
+          >
+            Copy prompt for your AI
+          </button>
           <button
             type="button"
             onClick={checkLinks}
@@ -194,7 +222,14 @@ function ExplainerEditor({ entityId, spaceId, stored }: { entityId: string; spac
           }}
           className="explainer-editor-textarea resize-none bg-white px-4 py-3 font-mono text-[13px] leading-5 text-text outline-none"
         />
-        <IssueList result={shown} online={onlineCurrent} checking={checking} tooLarge={tooLarge} onPick={goToLine} />
+        <IssueList
+          result={shown}
+          online={onlineCurrent}
+          checking={checking}
+          tooLarge={tooLarge}
+          onPick={goToLine}
+          onCopy={copyIssues}
+        />
       </section>
       <section className="min-w-0 flex-1 overflow-auto bg-white" aria-label="Preview">
         <ExplainerPreview source={draft} />
@@ -209,12 +244,14 @@ function IssueList({
   checking,
   tooLarge,
   onPick,
+  onCopy,
 }: {
   result: MdResult | null;
   online: boolean;
   checking: boolean;
   tooLarge: boolean;
   onPick: (line: number | undefined) => void;
+  onCopy: () => void;
 }) {
   const errors = result?.errors ?? [];
   const warnings = result?.warnings ?? [];
@@ -231,6 +268,16 @@ function IssueList({
           · {warnings.length} warning{warnings.length === 1 ? '' : 's'}
         </span>
         <span>· {online ? 'links checked' : checking ? 'checking links…' : 'links not checked yet'}</span>
+        <span className="flex-1" />
+        {errors.length + warnings.length > 0 ? (
+          <button
+            type="button"
+            onClick={onCopy}
+            className="rounded px-1.5 text-grey-04 hover:bg-grey-01 hover:text-text"
+          >
+            Copy issues
+          </button>
+        ) : null}
       </div>
       {tooLarge ? (
         <p className="text-red-01">
