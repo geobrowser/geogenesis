@@ -17,6 +17,7 @@ const SPACE_A = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const SPACE_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 const PAGES = 'ff4e18668c93440481e122d8a170bf61';
 const AUTHORS = '91a9e2f6e51a48f7a8a8f2e3ad9d4fd1';
+const BOOK = 'cccccccccccccccccccccccccccccccc';
 
 function rawEntity(id: string, overrides: Record<string, unknown> = {}) {
   return {
@@ -98,6 +99,47 @@ describe('runQuery', () => {
       },
       valueFilter: { spaceId: { is: SPACE_A } },
     });
+  });
+
+  it('compares a string to the date, datetime and text columns', async () => {
+    geoQueryMock.mockResolvedValue({ entities: [] });
+    await runQuery({ types: [BOOK], where: [{ property: PAGES, value: '2024-01-01' }] });
+    await runQuery({ types: [BOOK], where: [{ property: PAGES, op: 'neq', value: '2024-01-01' }] });
+    const [eq, neq] = geoQueryMock.mock.calls.map(c => (c[1] as { filter: { values: { some: unknown } } }).filter);
+    expect(eq.values.some).toMatchObject({
+      propertyId: { is: PAGES },
+      or: [{ date: { is: '2024-01-01' } }, { datetime: { is: '2024-01-01' } }, { text: { is: '2024-01-01' } }],
+    });
+    expect(neq.values.some).toMatchObject({
+      and: [
+        { date: { isNot: '2024-01-01' } },
+        { datetime: { isNot: '2024-01-01' } },
+        { text: { isNot: '2024-01-01' } },
+      ],
+    });
+  });
+
+  it('sorts every match by name before applying offset and limit', async () => {
+    const named = ['Delta', 'alpha', 'Charlie', 'bravo'].map((name, i) => rawEntity(`${i + 1}`.repeat(32), { name }));
+    geoQueryMock.mockResolvedValueOnce({ entities: named });
+    const rows = await runQuery({ types: [BOOK], sort: { property: 'name' }, offset: 1, limit: 2 });
+    expect(rows.map(r => r.name)).toEqual(['bravo', 'Charlie']);
+    expect(geoQueryMock.mock.calls[0][1]).toMatchObject({ first: 1000, offset: 0 });
+  });
+
+  it('refuses a name sort when the matches exceed what one request returns', async () => {
+    geoQueryMock.mockResolvedValueOnce({
+      entities: Array.from({ length: 1000 }, (_, i) => rawEntity(i.toString(16).padStart(32, '0'))),
+    });
+    await expect(runQuery({ types: [BOOK], sort: { property: 'name' }, limit: 5 })).rejects.toThrow(/sorting by name/);
+  });
+
+  it('keeps explicit ids in their order, then pages', async () => {
+    const ids = ['3', '1', '2'].map(d => d.repeat(32));
+    geoQueryMock.mockResolvedValueOnce({ entities: [...ids].sort().map(id => rawEntity(id)) });
+    const rows = await runQuery({ ids, offset: 1, limit: 1 });
+    expect(rows.map(r => r.id)).toEqual([ids[1]]);
+    expect(geoQueryMock.mock.calls[0][1]).toMatchObject({ first: 3, offset: 0 });
   });
 
   it('refuses fixture queries unless fixture data was provided', async () => {

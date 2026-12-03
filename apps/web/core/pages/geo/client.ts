@@ -261,14 +261,14 @@ function filterToApi(f: Filter): Record<string, unknown> {
     lt: 'lessThan',
     lte: 'lessThanOrEqualTo',
   }[op]!;
-  if (op !== 'eq' && op !== 'neq') {
-    // ordered comparison on strings: try date, datetime, text
-    return {
-      values: { some: { ...base, or: [{ date: { [sop]: s } }, { datetime: { [sop]: s } }, { text: { [sop]: s } }] } },
-    };
-  }
-  return { values: { some: { ...base, text: { [sop]: s } } } };
+  // A string may be a Date, Datetime or Text value; each lives in its own column and the others are null.
+  const columns = [{ date: { [sop]: s } }, { datetime: { [sop]: s } }, { text: { [sop]: s } }];
+  // `isNot` is true for a null column, so "not equal" must hold in every column.
+  return { values: { some: { ...base, [op === 'neq' ? 'and' : 'or']: columns } } };
 }
+
+/** Most rows fetched to sort or page in the client (the API's page cap). */
+const CLIENT_SORT_CAP = 1000;
 
 const SORT_ENUMS: Record<string, string> = {
   createdAt: 'CREATED_AT',
@@ -341,25 +341,34 @@ export async function runQuery(q: Query): Promise<Row[]> {
 
   let orderBy: string[] | null = null;
   if (sort) orderBy = sort.property === 'name' ? null : [`${SORT_ENUMS[sort.property]}_${dir}`];
+  // The API cannot order by name or by a list of ids, so those fetch every match, sort, then page.
+  const sortsByName = sort?.property === 'name';
+  const sortsByIds = !sort && !!q.ids?.length;
+  const sortsInClient = sortsByName || sortsByIds;
   const data = await geoQuery(explainerEntitiesQuery, {
     spaceId: space ?? null,
     spaceIds: spaces.length > 1 ? { in: spaces } : null,
     typeIds: types.length ? { in: types } : null,
-    first: limit,
-    offset,
+    first: sortsByIds ? q.ids!.length : sortsByName ? CLIENT_SORT_CAP : limit,
+    offset: sortsInClient ? 0 : offset,
     filter: (filter ?? null) as never,
     orderBy: orderBy as never,
     ...scoped,
   });
-  let rows = asRaw(data.entities).map(e => toRow(e, space));
-  if (sort?.property === 'name') {
+  const rows = asRaw(data.entities).map(e => toRow(e, space));
+  if (!sortsInClient) return rows;
+  if (sortsByName) {
+    if (rows.length >= CLIENT_SORT_CAP)
+      throw new GeoError(
+        `sorting by name needs every match, and this query has ${CLIENT_SORT_CAP} or more: narrow it with types, space or where`
+      );
     rows.sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''));
     if (dir === 'DESC') rows.reverse();
-  } else if (q.ids?.length && !sort) {
-    const pos = new Map(q.ids.map((id, i) => [normalizeId(id), i]));
-    rows = rows.sort((a, b) => (pos.get(a.id) ?? 0) - (pos.get(b.id) ?? 0));
+  } else {
+    const pos = new Map(q.ids!.map((id, i) => [normalizeId(id), i]));
+    rows.sort((a, b) => (pos.get(a.id) ?? 0) - (pos.get(b.id) ?? 0));
   }
-  return rows;
+  return rows.slice(offset, offset + limit);
 }
 
 /** The codegen types mask the fragment; the selection is ExplainerEntityFields, typed as RawEntity. */

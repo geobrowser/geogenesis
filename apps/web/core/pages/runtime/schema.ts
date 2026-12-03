@@ -30,7 +30,7 @@ export const QuerySchema = z
     space: id.optional(),
     spaces: z.array(id).optional(),
     types: z.array(id).optional(),
-    ids: z.array(id).optional(),
+    ids: z.array(id).max(1000).optional(),
     where: z.array(FilterSchema).optional(),
     sort: z
       .object({ property: z.string(), direction: z.enum(['asc', 'desc']).optional() })
