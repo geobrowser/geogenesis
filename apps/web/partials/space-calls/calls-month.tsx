@@ -18,7 +18,7 @@ import {
   monthGridDays,
   monthOf,
 } from '~/core/space-calls/series/month';
-import { useSpacePastCalls } from '~/core/space-calls/series/past-calls';
+import { usePastCallsLook, useSpacePastCalls } from '~/core/space-calls/series/past-calls';
 
 import { ChevronRight } from '~/design-system/icons/chevron-right';
 import { Text } from '~/design-system/text';
@@ -32,6 +32,9 @@ export const CALLS_MONTH_COPY = {
   ended: 'Ended',
   none: 'No calls this month.',
   horizon: 'Upcoming calls show as far ahead as each series lists them.',
+  older: 'Load older calls',
+  olderLoading: 'Loading…',
+  olderFailed: 'Could not load older calls.',
 } as const;
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -40,8 +43,20 @@ function timeLabel(iso: string) {
   return new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 }
 
-/** Past calls older than the loaded pages, for a month that reaches back past them. */
-export type OlderPastCalls = { hasMore: boolean; loading: boolean; load: () => void };
+/** Older past-call pages, read a bounded look at a time (see usePastCallsLook). */
+export type OlderPastCalls = {
+  hasMore: boolean;
+  looking: boolean;
+  failed: boolean;
+  look: (wants: (calls: PastCall[]) => boolean) => void;
+};
+
+/** Whether the loaded calls stop short of the month's start, so older pages could add to it. */
+const reachesBack = (month: CalendarMonth) => (calls: PastCall[]) => {
+  const start = new Date(month.year, month.month, 1).getTime();
+  const oldest = calls.length > 0 ? Date.parse(calls[calls.length - 1]!.starts_at) : Number.POSITIVE_INFINITY;
+  return oldest > start;
+};
 
 /**
  * The Calls tab's month (GEO-3885): listed live and upcoming calls and the loaded past ones on
@@ -66,14 +81,11 @@ export function CallsMonth({
   const inMonth = days.filter(day => day.getMonth() === shown.month);
   const withCalls = inMonth.filter(day => byDay.has(dayKey(day)));
 
-  // Reading back: page past calls until the loaded ones reach this month's start.
-  const monthStart = new Date(shown.year, shown.month, 1).getTime();
-  const oldest = past.length > 0 ? Date.parse(past[past.length - 1]!.starts_at) : Number.POSITIVE_INFINITY;
-  const needsOlder = older.hasMore && !older.loading && oldest > monthStart;
-  const { load } = older;
-  React.useEffect(() => {
-    if (needsOlder) load();
-  }, [needsOlder, load]);
+  const go = (month: CalendarMonth) => {
+    setShown(month);
+    older.look(reachesBack(month));
+  };
+  const offerOlder = older.hasMore && !older.looking && reachesBack(shown)(past);
 
   return (
     <section aria-label={title} className="flex flex-col gap-3" data-testid="calls-month">
@@ -86,20 +98,20 @@ export function CallsMonth({
             type="button"
             aria-label={CALLS_MONTH_COPY.previous}
             className={HUB_ICON_BUTTON_CLASS_NAME}
-            onClick={() => setShown(current => addMonths(current, -1))}
+            onClick={() => go(addMonths(shown, -1))}
           >
             <span className="rotate-180">
               <ChevronRight />
             </span>
           </button>
-          <HubPillButton analyticsLabel="Calls month today" onClick={() => setShown(monthOf(new Date()))}>
+          <HubPillButton analyticsLabel="Calls month today" onClick={() => go(monthOf(new Date()))}>
             {CALLS_MONTH_COPY.today}
           </HubPillButton>
           <button
             type="button"
             aria-label={CALLS_MONTH_COPY.next}
             className={HUB_ICON_BUTTON_CLASS_NAME}
-            onClick={() => setShown(current => addMonths(current, 1))}
+            onClick={() => go(addMonths(shown, 1))}
           >
             <ChevronRight />
           </button>
@@ -177,6 +189,26 @@ export function CallsMonth({
         )}
       </ul>
 
+      {older.failed ? (
+        <div role="status">
+          <Text as="p" variant="metadata" color="grey-04">
+            {CALLS_MONTH_COPY.olderFailed}
+          </Text>
+        </div>
+      ) : null}
+      {offerOlder || older.looking ? (
+        <div className="flex justify-center">
+          <HubPillButton
+            analyticsLabel="Calls month older"
+            pending={older.looking}
+            pendingLabel={CALLS_MONTH_COPY.olderLoading}
+            onClick={() => older.look(reachesBack(shown))}
+          >
+            {CALLS_MONTH_COPY.older}
+          </HubPillButton>
+        </div>
+      ) : null}
+
       <Text as="p" variant="footnote" color="grey-04">
         {CALLS_MONTH_COPY.horizon}
       </Text>
@@ -214,15 +246,13 @@ function MonthChip({ spaceId, call }: { spaceId: string; call: CalendarCall }) {
 /** {@link CallsMonth} with the space's past calls, read as the Past list reads them. */
 export function SpaceCallsMonth({ spaceId, listed }: { spaceId: string; listed: CallListItem[] }) {
   const pastQuery = useSpacePastCalls(spaceId);
-  const past = pastQuery.data?.pages.flatMap(page => page.calls) ?? [];
-  const { fetchNextPage } = pastQuery;
-  const load = React.useCallback(() => void fetchNextPage(), [fetchNextPage]);
+  const { look, looking, failed } = usePastCallsLook(pastQuery);
   return (
     <CallsMonth
       spaceId={spaceId}
       listed={listed}
-      past={past}
-      older={{ hasMore: pastQuery.hasNextPage, loading: pastQuery.isFetching, load }}
+      past={pastQuery.data?.pages.flatMap(page => page.calls) ?? []}
+      older={{ hasMore: pastQuery.hasNextPage, looking, failed, look: wants => void look(wants) }}
     />
   );
 }

@@ -14,24 +14,30 @@ const mocks = vi.hoisted(() => ({
   page: (n: number): PastCallsResponse => ({ calls: [], next_cursor: String(n) }),
   total: 1,
   fetches: 0,
+  /** Makes each page read after the first fail. */
+  failReads: false,
 }));
 
 vi.mock('~/core/state/feature-flags', () => ({ useFeatureFlag: () => mocks.flag }));
 vi.mock('~/core/hooks/use-access-control', () => ({ useAccessControl: () => ({ isEditor: mocks.editor }) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('~/core/space-calls/hooks', () => ({ useSpaceCalls: () => ({ data: mocks.calls, isError: false }) }));
-vi.mock('~/core/space-calls/series/past-calls', async () => {
+vi.mock('~/core/space-calls/series/past-calls', async importOriginal => {
   const React = await import('react');
   return {
+    ...(await importOriginal<typeof import('~/core/space-calls/series/past-calls')>()),
     useSpacePastCalls: () => {
       const [pages, setPages] = React.useState(() => [mocks.page(0)]);
+      const read = React.useRef(pages);
       return {
         data: { pages },
         hasNextPage: pages.length < mocks.total,
-        isFetchingNextPage: false,
         fetchNextPage: async () => {
           mocks.fetches += 1;
-          setPages(current => [...current, mocks.page(current.length)]);
+          if (mocks.failReads) throw new Error('503');
+          read.current = [...read.current, mocks.page(read.current.length)];
+          setPages(read.current);
+          return { data: { pages: read.current }, hasNextPage: read.current.length < mocks.total };
         },
       };
     },
@@ -52,6 +58,7 @@ afterEach(() => {
   mocks.page = n => ({ calls: [], next_cursor: String(n) });
   mocks.total = 1;
   mocks.fetches = 0;
+  mocks.failReads = false;
 });
 
 const SERIES = 'a'.repeat(32);
@@ -120,6 +127,20 @@ describe('CallSeriesPage', () => {
     expect(mocks.fetches).toBe(3);
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Show more' })));
     expect(mocks.fetches).toBe(6);
+  });
+
+  it('reads a failing page once per Show more, and says so', async () => {
+    mocks.calls = { space_id: 's1', supported: true, viewer_can_start: null, calls: [], series: [weekly] };
+    mocks.total = 10;
+    mocks.failReads = true;
+    const { rerender } = render(<CallSeriesPage spaceId="s1" seriesId={SERIES} />);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Show more' })));
+    rerender(<CallSeriesPage spaceId="s1" seriesId={SERIES} />);
+    await act(async () => {});
+    expect(mocks.fetches).toBe(1);
+    expect(screen.getByRole('status')).toHaveTextContent('Could not load more past calls.');
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Show more' })));
+    expect(mocks.fetches).toBe(2);
   });
 
   it('stops a Show more at the page that adds one of the series’ calls', async () => {

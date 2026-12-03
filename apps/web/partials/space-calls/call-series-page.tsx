@@ -12,8 +12,8 @@ import { useSpaceCalls } from '~/core/space-calls/hooks';
 import { spaceCallSeriesEditPath, spaceCallsTabPath } from '~/core/space-calls/routes';
 import { rowReminders, splitCallList } from '~/core/space-calls/series/call-list';
 import { seriesCadenceLabel } from '~/core/space-calls/series/format';
-import { useSpacePastCalls } from '~/core/space-calls/series/past-calls';
-import { type PastLook, listedSeries, nextLookStep, seriesPastCalls } from '~/core/space-calls/series/series-calls';
+import { usePastCallsLook, useSpacePastCalls } from '~/core/space-calls/series/past-calls';
+import { listedSeries, seriesPastCalls } from '~/core/space-calls/series/series-calls';
 import { renderMarkdownDocument } from '~/core/state/editor/markdown-render';
 import { useFeatureFlag } from '~/core/state/feature-flags';
 
@@ -31,6 +31,7 @@ export const CALL_SERIES_COPY = {
   past: 'Past',
   noUpcoming: 'This series has no upcoming calls.',
   noPast: 'No past calls of this series found yet.',
+  moreFailed: 'Could not load more past calls.',
   more: 'Show more',
   loading: 'Loading…',
   failed: 'Could not load this series.',
@@ -165,6 +166,13 @@ function CallSeriesPageInner({ spaceId, seriesId }: { spaceId: string; seriesId:
             <PastCallRow key={call.call_id} spaceId={spaceId} call={call} />
           ))}
         </CallsSection>
+        {past.failed ? (
+          <div role="status">
+            <Text as="p" variant="metadata" color="grey-04">
+              {CALL_SERIES_COPY.moreFailed}
+            </Text>
+          </div>
+        ) : null}
         {past.hasMore ? (
           <div className="flex justify-center">
             <HubPillButton
@@ -190,29 +198,22 @@ function CallSeriesPageInner({ spaceId, seriesId }: { spaceId: string; seriesId:
   );
 }
 
-/**
- * The series' past calls from the space's past list, which has no series filter. "Show more" reads
- * pages until one adds a call of the series, at most {@link SERIES_PAST_PAGES_PER_LOOK} at a time.
- */
+/** The series' past calls from the space's past list, which has no series filter. */
 function useSeriesPast(spaceId: string, seriesId: string) {
   const query = useSpacePastCalls(spaceId);
-  const all = query.data?.pages.flatMap(page => page.calls) ?? [];
-  const calls = seriesPastCalls(all, seriesId);
-  const pages = query.data?.pages.length ?? 0;
-  const [look, setLook] = React.useState<PastLook | null>(null);
-  const step = look ? nextLookStep(look, { pages, matches: calls.length, hasMore: query.hasNextPage }) : null;
-  const { fetchNextPage, isFetchingNextPage } = query;
-
-  React.useEffect(() => {
-    if (step === 'stop') setLook(null);
-    else if (step === 'read' && !isFetchingNextPage) void fetchNextPage();
-  }, [step, pages, isFetchingNextPage, fetchNextPage]);
+  const calls = seriesPastCalls(query.data?.pages.flatMap(page => page.calls) ?? [], seriesId);
+  const { look, looking, failed } = usePastCallsLook(query);
 
   return {
     calls,
     loaded: query.data !== undefined,
     hasMore: query.hasNextPage,
-    looking: look !== null,
-    showMore: () => setLook({ pagesAtStart: pages, matchesAtStart: calls.length }),
+    looking,
+    failed,
+    // Read until a page adds one of the series' calls.
+    showMore: () => {
+      const found = calls.length;
+      void look(all => seriesPastCalls(all, seriesId).length <= found);
+    },
   };
 }
