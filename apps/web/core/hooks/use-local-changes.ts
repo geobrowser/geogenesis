@@ -5,6 +5,7 @@ import { useSelector } from '@xstate/store/react';
 
 import * as React from 'react';
 
+import { withoutLocalOnlyPages } from '../pages/local-only';
 import { reactiveRelations, reactiveValues, stableStringify } from '../sync/store';
 import type { Relation, Value } from '../types';
 import { Diff, type EntityDiff } from '../utils/diff';
@@ -99,8 +100,11 @@ export const useLocalChanges = (
       );
 
       const storeIds = new Set([...storeValues.map(v => v.id), ...storeRelations.map(r => r.id)]);
-      const localValues = [...storeValues, ...mergeValuesForSpace.filter(v => !storeIds.has(v.id))];
-      const localRelations = [...storeRelations, ...mergeRelationsForSpace.filter(r => !storeIds.has(r.id))];
+      // Explainer pages are local only in v1 and never published, so review does not list them.
+      const { values: localValues, relations: localRelations } = withoutLocalOnlyPages(
+        [...storeValues, ...mergeValuesForSpace.filter(v => !storeIds.has(v.id))],
+        [...storeRelations, ...mergeRelationsForSpace.filter(r => !storeIds.has(r.id))]
+      );
 
       const allRelationsForSpace = reactiveRelations.get().filter(r => r.spaceId === spaceId && !r.isDeleted);
 

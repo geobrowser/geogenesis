@@ -12,6 +12,7 @@ import { updateRelation as updateGrc20Relation } from '@geoprotocol/grc-20';
 
 import { Effect } from 'effect';
 
+import { withoutLocalOnlyPages } from '~/core/pages/local-only';
 import { Relation, Value } from '~/core/types';
 import { GeoDate, GeoPoint } from '~/core/utils/utils';
 
@@ -38,11 +39,13 @@ export type PrepareLocalDataOptions = {
  * errors that surface as React render crashes with no logging.
  */
 export function prepareLocalDataForPublishing(
-  values: Value[],
-  relations: Relation[],
+  allValues: Value[],
+  allRelations: Relation[],
   spaceId: string,
   options?: PrepareLocalDataOptions
 ): Effect.Effect<Op[], PrepareOpsError> {
+  // Explainer pages are local only in v1 (core/pages/local-only.ts).
+  const { values, relations } = withoutLocalOnlyPages(allValues, allRelations);
   const program = Effect.gen(function* () {
     const baseOps = prepareOps(values, relations, spaceId);
 
