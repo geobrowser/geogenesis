@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { DRAFT_LIMITS, parseFlagDraft, parseStoredAnchor } from './draft';
-import { CLAIM, testDraft } from './test-draft';
+import { lensEntityId } from './ids';
+import { CLAIM, DRAFT_KEY, testDraft, testWire } from './test-draft';
 
-const raw = (overrides: Record<string, unknown> = {}) => ({ ...JSON.parse(JSON.stringify(testDraft())), ...overrides });
+const raw = (overrides: Record<string, unknown> = {}) => testWire(overrides);
 
 describe('parseFlagDraft', () => {
   it('accepts a valid draft, with or without a claim', () => {
@@ -15,43 +16,48 @@ describe('parseFlagDraft', () => {
     expect(parseFlagDraft(raw({ extra: '<script>' }))).not.toHaveProperty('extra');
   });
 
+  it('derives every entity id from the draft key, never from the extension', () => {
+    const draft = parseFlagDraft(
+      raw({ flagId: '11111111111111111111111111111111', page: { ...(testWire().page as object), entityId: 'x' } })
+    )!;
+    expect(draft.flagId).toBe(lensEntityId(DRAFT_KEY, 'flag'));
+    expect(draft.page.entityId).toBe(lensEntityId(DRAFT_KEY, 'page'));
+    expect(draft.sources[0]!.entityId).toBe(lensEntityId(DRAFT_KEY, 'source:https://stats.example.org/wages'));
+    expect(new Set([draft.flagId, draft.page.entityId, draft.sources[0]!.entityId]).size).toBe(3);
+  });
+
+  it('gives another draft key other ids', () => {
+    expect(parseFlagDraft(raw({ draftKey: 'Zz3v9QpZr2Lw8aT1mNo7Rt' }))!.flagId).not.toBe(testDraft().flagId);
+  });
+
+  it('normalises source links and keeps one source per link', () => {
+    const draft = parseFlagDraft(
+      raw({
+        sources: [
+          'https://stats.example.org/wages?utm_source=x',
+          'https://stats.example.org/wages#top',
+          'https://other.example.org/a',
+        ],
+      })
+    )!;
+    expect(draft.sources.map(s => s.url)).toEqual(['https://stats.example.org/wages', 'https://other.example.org/a']);
+    expect(draft.sources[0]!.entityId).toBe(testDraft().sources[0]!.entityId);
+  });
+
   it.each([
     ['another version', { v: 2 }],
     ['an unknown label', { label: 'Support' }],
     ['a blank note', { note: '   ' }],
     ['a note over the limit', { note: 'a'.repeat(DRAFT_LIMITS.note + 1) }],
-    ['a flag id that is not a Geo id', { flagId: 'not-an-id' }],
-    ['a dashed flag id', { flagId: '11111111-1111-1111-1111-111111111111' }],
-    [
-      'too many sources',
-      {
-        sources: Array.from({ length: 21 }, (_, i) => ({
-          url: 'https://a.example',
-          entityId: i.toString(16).padStart(32, 'a'),
-        })),
-      },
-    ],
-    [
-      'a javascript: source',
-      { sources: [{ url: 'javascript:alert(1)', entityId: '33333333333333333333333333333333' }] },
-    ],
-    [
-      'a source with credentials',
-      { sources: [{ url: 'https://u:p@a.example', entityId: '33333333333333333333333333333333' }] },
-    ],
-    ['a data: page', { page: { url: 'data:text/html,x', title: '', entityId: '22222222222222222222222222222222' } }],
-    [
-      'a title over the limit',
-      {
-        page: {
-          url: 'https://a.example',
-          title: 'a'.repeat(DRAFT_LIMITS.title + 1),
-          entityId: '22222222222222222222222222222222',
-        },
-      },
-    ],
-    ['a reused id', { sources: [{ url: 'https://a.example', entityId: '11111111111111111111111111111111' }] }],
-    ['a claim that is one of the minted ids', { claim: { ...CLAIM, entityId: '22222222222222222222222222222222' } }],
+    ['no draft key', { draftKey: undefined }],
+    ['a short draft key', { draftKey: 'abc' }],
+    ['a draft key with other characters', { draftKey: 'Hk3v9QpZr2Lw8aT1mNo7R/' }],
+    ['too many sources', { sources: Array.from({ length: 21 }, (_, i) => `https://a${i}.example`) }],
+    ['a javascript: source', { sources: ['javascript:alert(1)'] }],
+    ['a source with credentials', { sources: ['https://u:p@a.example'] }],
+    ['a source that is not a string', { sources: [{ url: 'https://a.example' }] }],
+    ['a data: page', { page: { url: 'data:text/html,x', title: '' } }],
+    ['a title over the limit', { page: { url: 'https://a.example', title: 'a'.repeat(DRAFT_LIMITS.title + 1) } }],
     ['a claim without a space', { claim: { entityId: CLAIM.entityId, name: 'x' } }],
     ['no anchor', { anchor: undefined }],
   ])('refuses %s', (_, overrides) => {

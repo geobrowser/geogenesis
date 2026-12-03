@@ -2,7 +2,8 @@ import { ContentIds, SystemIds } from '@geoprotocol/geo-sdk/lite';
 
 import { describe, expect, it } from 'vitest';
 
-import { buildFlagOps, flagName, flagReplyTarget, lensRelationIds } from './flag-edits';
+import { buildFlagOps, flagName, flagReplyTarget } from './flag-edits';
+import { lensRelationIds } from './ids';
 import {
   PAGE_TITLE_PROPERTY_ID,
   QUOTE_PROPERTY_ID,

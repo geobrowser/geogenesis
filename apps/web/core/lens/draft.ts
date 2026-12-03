@@ -1,3 +1,6 @@
+import { cleanSourceUrl } from '~/core/templates/source-add/source-url';
+
+import { lensEntityId } from './ids';
 import type { FlagStance } from './ontology';
 
 // The draft Geo Lens hands the window; nothing from the extension is drawn or published unparsed.
@@ -24,7 +27,8 @@ export type StoredAnchor = { v: typeof ANCHOR_VERSION; quote: StoredText; prefix
 
 export type FlagDraft = {
   v: typeof DRAFT_VERSION;
-  /** Minted by the extension, so a retry from any window rewrites the same flag. */
+  /** The extension's random key for this draft; every id below derives from it (./ids.ts). */
+  draftKey: string;
   flagId: string;
   label: FlagStance;
   /** The comment's text. */
@@ -32,12 +36,15 @@ export type FlagDraft = {
   /** The address is shown and published as sent; canonical form is the extension's (GEO-3902). */
   page: { url: string; title: string; entityId: string };
   anchor: StoredAnchor;
+  /** Normalised links, one per source. */
   sources: { url: string; entityId: string }[];
   /** The claim the flag replies to; with none it replies to the page's Article. */
   claim: { entityId: string; spaceId: string; name: string } | null;
 };
 
 const GEO_ID = /^[0-9a-f]{32}$/;
+// At least 128 bits: 22 base64url characters, or 32 hex.
+const DRAFT_KEY = /^[A-Za-z0-9_-]{22,64}$/;
 // Characters only the extension's index may write; a stored anchor never holds them.
 const INTERNAL = /[\uFDD0-\uFDD2\u2029]/;
 
@@ -95,14 +102,14 @@ function parseClaim(raw: unknown): FlagDraft['claim'] | undefined {
   return { entityId: raw.entityId, spaceId: raw.spaceId, name: raw.name };
 }
 
-/** A draft from the extension, fully checked. Null for anything else. */
+/** A draft from the extension, fully checked, with its entity ids derived. Null for anything else. */
 export function parseFlagDraft(raw: unknown): FlagDraft | null {
   if (!isObject(raw) || raw.v !== DRAFT_VERSION) return null;
-  const { flagId, label, note, page, anchor: rawAnchor, sources: rawSources } = raw;
-  if (!isId(flagId) || (label !== 'Context' && label !== 'Dispute')) return null;
+  const { draftKey, label, note, page, anchor: rawAnchor, sources: rawSources } = raw;
+  if (typeof draftKey !== 'string' || !DRAFT_KEY.test(draftKey)) return null;
+  if (label !== 'Context' && label !== 'Dispute') return null;
   if (!isText(note, DRAFT_LIMITS.note) || !note.trim()) return null;
-  if (!isObject(page) || !isWebUrl(page.url) || !isText(page.title, DRAFT_LIMITS.title) || !isId(page.entityId))
-    return null;
+  if (!isObject(page) || !isWebUrl(page.url) || !isText(page.title, DRAFT_LIMITS.title)) return null;
 
   const anchor = parseStoredAnchor(rawAnchor);
   if (!anchor) return null;
@@ -110,24 +117,23 @@ export function parseFlagDraft(raw: unknown): FlagDraft | null {
   if (!Array.isArray(rawSources) || rawSources.length > DRAFT_LIMITS.sources) return null;
   const sources: FlagDraft['sources'] = [];
   for (const source of rawSources as unknown[]) {
-    if (!isObject(source) || !isWebUrl(source.url) || !isId(source.entityId)) return null;
-    sources.push({ url: source.url, entityId: source.entityId });
+    if (!isWebUrl(source)) return null;
+    const url = cleanSourceUrl(source) ?? source;
+    // Keyed by the normalised link, so a link sent twice is one source.
+    if (sources.some(s => s.url === url)) continue;
+    sources.push({ url, entityId: lensEntityId(draftKey, `source:${url}`) });
   }
 
   const claim = parseClaim(raw.claim);
   if (claim === undefined) return null;
 
-  // Every minted id names a different entity.
-  const ids = [flagId, page.entityId, ...sources.map(s => s.entityId)];
-  if (new Set(ids).size !== ids.length) return null;
-  if (claim && ids.includes(claim.entityId)) return null;
-
   return {
     v: DRAFT_VERSION,
-    flagId,
+    draftKey,
+    flagId: lensEntityId(draftKey, 'flag'),
     label,
     note,
-    page: { url: page.url, title: page.title, entityId: page.entityId },
+    page: { url: page.url, title: page.title, entityId: lensEntityId(draftKey, 'page') },
     anchor,
     sources,
     claim,

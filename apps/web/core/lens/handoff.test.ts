@@ -11,7 +11,7 @@ import {
   takeHandoff,
 } from './handoff';
 import { parseHandoffFragment } from './handoff-fragment';
-import { testDraft } from './test-draft';
+import { testDraft, testWire } from './test-draft';
 
 const EXT = 'abcdefghijklmnopabcdefghijklmnop';
 const OTHER = 'ponmlkjihgfedcbaponmlkjihgfedcba';
@@ -109,7 +109,7 @@ describe('requestDraft', () => {
   const channel = (reply: unknown): LensChannel => vi.fn(async () => reply);
 
   it('sends hello with the nonce and returns the parsed draft', async () => {
-    const send = channel({ type: 'draft', v: 1, draft: JSON.parse(JSON.stringify(testDraft())) });
+    const send = channel({ type: 'draft', v: 1, draft: testWire() });
     expect(await requestDraft(send, NONCE)).toEqual({ kind: 'draft', draft: testDraft() });
     expect(send).toHaveBeenCalledWith({ type: 'hello', v: 1, nonce: NONCE });
   });

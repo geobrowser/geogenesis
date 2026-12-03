@@ -8,7 +8,10 @@ The draft never goes in a URL, a referrer, or the page's DOM before the reader s
 
 1. When the reader presses Publish, the background mints:
    - `nonce`: 32 random bytes, base64url without padding (43 characters).
-   - Every entity id the flag needs: `flagId`, `page.entityId`, and one `entityId` per source link. Each is 32 lowercase hex characters, like a Geo id from `IdUtils.generate()`. The window never mints ids, so a retry from any window rewrites the same entities.
+   - `draftKey`: at least 16 random bytes (128 bits), as base64url without padding (22+ characters) or hex (32). It is kept with the draft and reused for every retry of it.
+
+   The extension sends no entity ids. The window derives every id from `draftKey` (`ids.ts`): uuidv5 under a fixed Lens namespace of `draftKey:flag`, `draftKey:page` and `draftKey:source:<normalised url>`. So a draft can't name an existing entity, a link sent twice is one source, and a retry from any window rewrites the same entities.
+
 2. It stores `{ nonce, draft, windowId, tabId, expiresAt: now + 10 min, deliveries: 0, done: false }` in `chrome.storage.session`.
 3. It opens:
    ```js
@@ -31,12 +34,12 @@ Listen with `chrome.runtime.onMessageExternal`. Answer with `{ type: 'error', v:
 
 Error codes the page understands: `expired`, `used`, `unknown`, `wrong-tab`. Any other code is shown as "refused".
 
-| Page sends                                        | Extension does                                                                                                                                                                  |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `{ type: 'hello', v: 1, nonce }`                  | If `deliveries < 3`: increment `deliveries` and reply `{ type: 'draft', v: 1, draft }`. Otherwise reply with error `used`.                                                      |
-| `{ type: 'published', v: 1, nonce, id, spaceId }` | Check that `id === draft.flagId`. Set `done`, close the window, and tell the panel the flag is published: `id` is the flag entity and `spaceId` is the author's personal space. |
-| `{ type: 'cancelled', v: 1, nonce }`              | Set `done`, close the window, and tell the panel it was cancelled.                                                                                                              |
-| `{ type: 'failed', v: 1, nonce, reason }`         | Information only. The window stays open so the reader can retry. Don't set `done`.                                                                                              |
+| Page sends                                        | Extension does                                                                                                                                                          |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `{ type: 'hello', v: 1, nonce }`                  | If `deliveries < 3`: increment `deliveries` and reply `{ type: 'draft', v: 1, draft }`. Otherwise reply with error `used`.                                              |
+| `{ type: 'published', v: 1, nonce, id, spaceId }` | Set `done`, close the window, and tell the panel the flag is published: `id` is the flag entity (derived from `draftKey`) and `spaceId` is the author's personal space. |
+| `{ type: 'cancelled', v: 1, nonce }`              | Set `done`, close the window, and tell the panel it was cancelled.                                                                                                      |
+| `{ type: 'failed', v: 1, nonce, reason }`         | Information only. The window stays open so the reader can retry. Don't set `done`.                                                                                      |
 
 Redelivery is limited to the same tab: up to 3 deliveries per nonce within the expiry. This is so a sign-in that redirects the window (Google) can fetch the draft again after it comes back. No other tab or window ever gets the draft.
 
@@ -47,17 +50,17 @@ Redelivery is limited to the same tab: up to 3 deliveries per nonce within the e
 ```ts
 {
   v: 1,
-  flagId: string,                       // 32 lowercase hex
+  draftKey: string,                     // 22 to 64 of [A-Za-z0-9_-]; at least 128 random bits
   label: 'Context' | 'Dispute',
   note: string,                         // 1 to 2,000 characters, not blank; becomes the comment's text
-  page: { url: string, title: string, entityId: string },  // http(s) url ≤ 8,192; title ≤ 1,000
+  page: { url: string, title: string }, // http(s) url ≤ 8,192; title ≤ 1,000
   anchor: StoredAnchor,                 // v1, exactly as src/anchoring/stored.ts describes it
-  sources: { url: string, entityId: string }[],            // ≤ 20, http(s) url ≤ 8,192
-  claim: { entityId: string, spaceId: string, name: string } | null,  // name ≤ 1,000
+  sources: string[],                    // ≤ 20 http(s) links, each ≤ 8,192
+  claim: { entityId: string, spaceId: string, name: string } | null,  // 32-hex ids; name ≤ 1,000
 }
 ```
 
-All the minted ids must be different from each other and from the claim's id. The page address is shown and published exactly as sent, so it must already be in its canonical form (GEO-3902).
+Source links are normalised as Geo's Sources "+" does it (tracking parameters and anchors dropped), and duplicates after that are dropped. The window shows the links as they will be published. The page address is shown and published exactly as sent, so it must already be in its canonical form (GEO-3902). The window reads the claim's name and space from the graph by id and refuses a claim that doesn't match.
 
 ## Manifest
 

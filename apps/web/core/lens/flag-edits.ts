@@ -1,10 +1,9 @@
 import { type Op, Ops } from '@geoprotocol/geo-sdk/lite';
 
-import { v5 as uuidv5 } from 'uuid';
-
 import { sourceHostname } from '~/core/templates/source-add/source-url';
 
 import type { FlagDraft } from './draft';
+import { lensRelationIds } from './ids';
 import {
   COMMENT_TYPE_ID,
   MARKDOWN_CONTENT_PROPERTY_ID,
@@ -26,20 +25,6 @@ import {
 export type ExistingEntity = { entityId: string; spaceId: string };
 /** A page or source link: reuse what the graph has, or create an Article under the draft's id. */
 export type LinkTarget = { kind: 'existing'; entity: ExistingEntity } | { kind: 'new' };
-
-// Relation ids derive from their endpoints under this namespace, so a retry rewrites, not duplicates.
-// Changing it re-derives every id.
-const LENS_RELATION_NAMESPACE = '5b7e2c1d-9f4a-4e83-b6d0-3c8a1f27e945';
-
-const hex = (id: string) => id.replaceAll('-', '').toLowerCase();
-
-export function lensRelationIds(fromId: string, propertyId: string, toId: string): { id: string; entityId: string } {
-  const key = `${hex(fromId)}:${hex(propertyId)}:${hex(toId)}`;
-  return {
-    id: hex(uuidv5(`${key}:relation`, LENS_RELATION_NAMESPACE)),
-    entityId: hex(uuidv5(`${key}:entity`, LENS_RELATION_NAMESPACE)),
-  };
-}
 
 function relation(fromId: string, propertyId: string, toId: string, toSpace?: string): Op[] {
   return Ops.relations.create({

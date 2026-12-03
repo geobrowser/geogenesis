@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { LensChannel, PageMessage } from '~/core/lens/handoff';
-import { testDraft } from '~/core/lens/test-draft';
+import { testDraft, testWire } from '~/core/lens/test-draft';
 
 import { PublishWindow } from './publish-window';
 
@@ -28,7 +28,7 @@ vi.mock('~/core/state/pending-personal-space', () => ({ usePendingPersonalSpace:
 vi.mock('~/core/lens/use-publish-flag', () => ({ usePublishFlag: () => mocks.publish }));
 
 /** An extension that answers hello with the draft and records everything else. */
-function extension(reply: unknown = { type: 'draft', v: 1, draft: JSON.parse(JSON.stringify(testDraft())) }) {
+function extension(reply: unknown = { type: 'draft', v: 1, draft: testWire() }) {
   const sent: PageMessage[] = [];
   const channel: LensChannel = async message => {
     sent.push(message);
