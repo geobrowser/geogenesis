@@ -10,6 +10,7 @@ const item = (over: Partial<CallListItem>): CallListItem => ({
   seriesName: null,
   remindSeriesId: null,
   recurring: false,
+  cadence: null,
   startsAt: '2026-11-02T17:00:00Z',
   endsAt: null,
   status: 'scheduled',
@@ -74,9 +75,11 @@ describe('splitCallList', () => {
       ],
       series: [series('s1', true), series('s2', false)],
     });
-    expect(upcoming.map(call => [call.callId, call.seriesId, call.remindSeriesId, call.recurring])).toEqual([
-      ['once', 's1', null, false],
-      ['weekly', 's2', 's2', true],
+    expect(
+      upcoming.map(call => [call.callId, call.seriesId, call.remindSeriesId, call.recurring, call.cadence])
+    ).toEqual([
+      ['once', 's1', null, false, 'One-off'],
+      ['weekly', 's2', 's2', true, null],
     ]);
   });
 

@@ -1,3 +1,21 @@
+import { parseSchedule } from '~/core/utils/schedule';
+
+const CADENCE: Record<string, [string, string]> = {
+  DAILY: ['Daily', 'days'],
+  WEEKLY: ['Weekly', 'weeks'],
+  MONTHLY: ['Monthly', 'months'],
+  YEARLY: ['Yearly', 'years'],
+};
+
+/** "Weekly", "Every 2 weeks" or "One-off" for a series' tag; `null` when its schedule names no rule. */
+export function seriesCadenceLabel(series: { schedule: string; one_off: boolean }): string | null {
+  if (series.one_off) return 'One-off';
+  const { freq, interval } = parseSchedule(series.schedule);
+  const cadence = CADENCE[freq];
+  if (!cadence) return null;
+  return interval > 1 ? `Every ${interval} ${cadence[1]}` : cadence[0];
+}
+
 /** "Mon, Nov 2", in `timeZone` (the viewer's when omitted). */
 export function callDateLabel(iso: string, timeZone?: string): string | null {
   const at = Date.parse(iso);

@@ -67,7 +67,8 @@ describe('SpaceCallsTab', () => {
     mocks.calls = { space_id: 'space1', supported: true, viewer_can_start: null, calls: [live] };
     render(<SpaceCallsTab spaceId="space1" />);
     expect(screen.getByRole('link', { name: 'Join' })).toHaveAttribute('href', '/space/space1/calls/call1');
-    expect(screen.getByText('No calls scheduled.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Live and upcoming' })).toBeInTheDocument();
+    expect(screen.queryByText('No calls scheduled.')).not.toBeInTheDocument();
     expect(screen.queryByText('Schedule a call')).not.toBeInTheDocument();
   });
 
@@ -80,43 +81,64 @@ describe('SpaceCallsTab', () => {
       viewer: null,
     };
     render(<SpaceCallsTab spaceId="space1" />);
-    expect(screen.getByRole('link', { name: 'Next call' })).toHaveAttribute('href', '/space/space1/calls/next');
+    expect(screen.getByRole('link', { name: /:\s?Next call$/ })).toHaveAttribute('href', '/space/space1/calls/next');
     expect(screen.getByRole('button', { name: 'Remind me' })).toBeInTheDocument();
-    expect(screen.getByText('No call is live right now.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Upcoming' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Past' })).toBeInTheDocument();
   });
 
-  it('titles a weekly series’ rows by date, keeps a one-off’s name, and a live call’s', () => {
-    const weekly = { series_id: 'w', name: 'Weekly call', description: null, schedule: '', one_off: false };
-    const once = { series_id: 'o', name: 'AMA', description: null, schedule: '', one_off: true };
+  it('shows live calls first as cards, then upcoming ones with a day badge and their cadence', () => {
+    const rule = 'DTSTART:20261104T170000Z\nRRULE:FREQ=WEEKLY';
+    const weekly = { series_id: 'w', name: 'Weekly call', description: null, schedule: rule, one_off: false };
+    const once = { series_id: 'o', name: 'Town hall', description: null, schedule: '', one_off: true };
     const at = '2026-11-04T17:00:00Z';
     mocks.calls = {
       space_id: 'space1',
       supported: true,
       viewer_can_start: null,
       calls: [
-        { ...live, series: { series_id: 'w', name: 'Weekly call' } },
-        { ...live, call_id: 'w2', status: 'scheduled', starts_at: at, series: { series_id: 'w', name: 'Weekly call' } },
+        {
+          ...live,
+          call_id: 'w2',
+          name: 'Week 12',
+          status: 'scheduled',
+          starts_at: at,
+          series: { series_id: 'w', name: 'Weekly call' },
+        },
         {
           ...live,
           call_id: 'o1',
           name: 'AMA',
           status: 'scheduled',
           starts_at: at,
-          series: { series_id: 'o', name: 'AMA' },
+          series: { series_id: 'o', name: 'Town hall' },
         },
+        { ...live, series: { series_id: 'w', name: 'Weekly call' } },
       ],
       series: [weekly, once],
       viewer: null,
     };
     render(<SpaceCallsTab spaceId="space1" />);
-    const upcoming = screen.getAllByTestId('calls-tab-upcoming-row');
-    expect(within(upcoming[0]).getByRole('link', { name: callLongDateLabel(at)! })).toBeInTheDocument();
-    expect(within(upcoming[0]).getByText('Weekly call')).toBeInTheDocument();
-    expect(within(upcoming[1]).getByRole('link', { name: 'AMA' })).toBeInTheDocument();
+    const cards = within(screen.getByTestId('calls-tab-upcoming')).getAllByRole('listitem');
+    expect(cards.map(card => card.dataset.testid)).toEqual([
+      'calls-tab-live-row',
+      'calls-tab-upcoming-row',
+      'calls-tab-upcoming-row',
+    ]);
+    expect(within(cards[0]).getByText('Live · 2 here')).toBeInTheDocument();
+    expect(within(cards[0]).queryByTestId('call-date-badge')).not.toBeInTheDocument();
+    // A series' card is its name, the badge saying which call.
     expect(
-      within(screen.getByTestId('calls-tab-live-row')).getByRole('link', { name: 'Weekly call' })
+      within(cards[1]).getByRole('link', { name: new RegExp(`^${callLongDateLabel(at)}:\\s?Weekly call$`) })
     ).toBeInTheDocument();
+    expect(within(cards[1]).getByText('Weekly')).toBeInTheDocument();
+    expect(within(cards[1]).getByTestId('call-date-badge')).toHaveTextContent(
+      new Date(at).toLocaleDateString('en-US', { day: 'numeric' })
+    );
+    expect(
+      within(cards[2]).getByRole('link', { name: new RegExp(`^${callLongDateLabel(at)}:\\s?AMA$`) })
+    ).toBeInTheDocument();
+    expect(within(cards[2]).getByText('One-off')).toBeInTheDocument();
   });
 
   it('offers an editor scheduling', () => {
@@ -126,7 +148,7 @@ describe('SpaceCallsTab', () => {
       'href',
       '/space/space1/community/new'
     );
-    expect(screen.getByText('No call is live right now.')).toBeInTheDocument();
+    expect(screen.getByText('No calls scheduled.')).toBeInTheDocument();
     expect(screen.getByTestId('geo-publisher-notice')).toHaveAttribute('data-editor', 'true');
   });
 

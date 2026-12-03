@@ -16,16 +16,15 @@ import { useFeatureFlag } from '~/core/state/feature-flags';
 import { Text } from '~/design-system/text';
 
 import { CallRemind } from './call-remind';
-import { CallRow, CallsSection } from './calls-list';
+import { CallCard, CallsSection } from './calls-list';
 import { CallManageMenu, DeleteCallDialog, type DeleteTarget } from './delete-call-dialog';
 import { GeoPublisherNotice } from './geo-publisher-notice';
 import { PastCallsSection } from './past-calls-section';
 import { ScheduledNotice } from './scheduled-notice';
 
 export const CALLS_TAB_COPY = {
-  live: 'Live',
+  liveAndUpcoming: 'Live and upcoming',
   upcoming: 'Upcoming',
-  noLive: 'No call is live right now.',
   noUpcoming: 'No calls scheduled.',
   schedule: 'Schedule a call',
   unsupported: 'This space does not have calls.',
@@ -94,25 +93,19 @@ function SpaceCallsTabInner({ spaceId }: { spaceId: string }) {
       ) : data ? (
         <>
           <CallsSection
-            title={CALLS_TAB_COPY.live}
-            empty={CALLS_TAB_COPY.noLive}
-            count={live.length}
-            testId="calls-tab-live"
+            title={live.length > 0 ? CALLS_TAB_COPY.liveAndUpcoming : CALLS_TAB_COPY.upcoming}
+            empty={CALLS_TAB_COPY.noUpcoming}
+            count={live.length + upcoming.length}
+            testId="calls-tab-upcoming"
+            cards
           >
             {live.map(call => (
-              <CallRow key={call.callId} spaceId={spaceId} call={call} />
+              <CallCard key={call.callId} spaceId={spaceId} call={call} />
             ))}
-          </CallsSection>
-          <CallsSection
-            title={CALLS_TAB_COPY.upcoming}
-            empty={CALLS_TAB_COPY.noUpcoming}
-            count={upcoming.length}
-            testId="calls-tab-upcoming"
-          >
             {upcoming.map(call => {
               const reminded = rowReminders(data.viewer, call);
               return (
-                <CallRow
+                <CallCard
                   key={call.callId}
                   spaceId={spaceId}
                   call={call}
