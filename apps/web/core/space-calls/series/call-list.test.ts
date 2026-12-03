@@ -9,6 +9,7 @@ const item = (over: Partial<CallListItem>): CallListItem => ({
   seriesId: null,
   seriesName: null,
   remindSeriesId: null,
+  recurring: false,
   startsAt: '2026-11-02T17:00:00Z',
   endsAt: null,
   status: 'scheduled',
@@ -48,9 +49,11 @@ describe('splitCallList', () => {
     });
     expect(live.map(call => [call.callId, call.headcount])).toEqual([['live1', 3]]);
     expect(upcoming.map(call => call.callId)).toEqual(['a', 'b']);
+    // Not on the series list, so not known to recur.
     expect(upcoming[1]).toMatchObject({
       seriesId: 's1',
       seriesName: 'Crypto',
+      recurring: false,
       remindSeriesId: 's1',
       endsAt: '2026-11-09T18:00:00Z',
     });
@@ -71,9 +74,9 @@ describe('splitCallList', () => {
       ],
       series: [series('s1', true), series('s2', false)],
     });
-    expect(upcoming.map(call => [call.callId, call.seriesId, call.remindSeriesId])).toEqual([
-      ['once', 's1', null],
-      ['weekly', 's2', 's2'],
+    expect(upcoming.map(call => [call.callId, call.seriesId, call.remindSeriesId, call.recurring])).toEqual([
+      ['once', 's1', null, false],
+      ['weekly', 's2', 's2', true],
     ]);
   });
 

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { DebateLobbyCallDetails } from '~/core/debates/api';
 import type { LobbyPageView } from '~/core/debates/lobbies/lobby-view';
+import { callLongDateLabel } from '~/core/space-calls/series/format';
 
 const mocks = vi.hoisted(() => ({
   remind: [] as unknown[],
@@ -79,6 +80,8 @@ describe('CallPreOpen', () => {
         })}
       />
     );
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(callLongDateLabel('2026-11-04T16:00:00Z')!);
+    expect(screen.getByText('Crypto Community Call')).toBeInTheDocument();
     expect(screen.getByTestId('pre-call-when').querySelector('time')).toHaveAttribute(
       'dateTime',
       '2026-11-04T16:00:00Z'
@@ -129,6 +132,7 @@ describe('CallPreOpen', () => {
 
   it('reads a signed-out guest view, and gives a one-off no series reminder', () => {
     render(<CallPreOpen lobby={lobby({ series: { ...series, one_off: true }, agenda: null, viewer: null })} />);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Crypto Community Call');
     expect(mocks.remind[0]).toMatchObject({ seriesId: null, call: false, series: false });
   });
 

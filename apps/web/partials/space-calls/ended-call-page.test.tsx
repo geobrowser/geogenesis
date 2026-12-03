@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { CallRecordingState, DebateCallPast } from '~/core/debates/api';
 import type { LobbyPageView } from '~/core/debates/lobbies/lobby-view';
+import { callLongDateLabel } from '~/core/space-calls/series/format';
 
 vi.mock('~/design-system/avatar', () => ({ Avatar: () => <i /> }));
 vi.mock('~/core/state/feature-flags', () => ({ useFeatureFlag: () => true }));
@@ -63,6 +64,7 @@ function lobby({
     lobby_id: 'call1',
     name: 'Weekly sync',
     purpose: 'call',
+    starts_at: '2026-11-11T17:00:00Z',
     hosts: [person(1)],
     members: [],
     access: { status: 'closed', reason: 'ended' },
@@ -91,7 +93,9 @@ function lobby({
 describe('EndedCallPage', () => {
   it('says which call it was, when, how long, who hosted, its description and agenda', () => {
     render(<EndedCallPage lobby={lobby()} past={past} />);
-    expect(screen.getByRole('heading', { level: 1, name: 'Weekly sync' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 1, name: callLongDateLabel('2026-11-11T17:00:00Z')! })
+    ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Crypto' })).toHaveAttribute('href', '/space/space1');
     const meta = screen.getByTestId('ended-call-meta');
     for (const part of ['Crypto calls', 'Ended', 'Nov 11, 2026', '1h 11m', 'Hosted by Person 1']) {
@@ -99,6 +103,14 @@ describe('EndedCallPage', () => {
     }
     expect(screen.getByRole('region', { name: COPY.description })).toHaveTextContent('Open discussion');
     expect(screen.getByText('Intros')).toBeInTheDocument();
+  });
+
+  it('keeps a one-off’s name as its title', () => {
+    const view = lobby();
+    view.call!.series = { ...view.call!.series!, name: 'Weekly sync', one_off: true };
+    render(<EndedCallPage lobby={view} past={past} />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Weekly sync' })).toBeInTheDocument();
+    expect(screen.getByTestId('ended-call-meta')).not.toHaveTextContent('Weekly sync');
   });
 
   it.each([

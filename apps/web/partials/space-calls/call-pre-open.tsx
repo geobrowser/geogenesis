@@ -12,6 +12,7 @@ import { useMinuteNow } from '~/core/debates/lobbies/use-minute-now';
 import { useAccessControl } from '~/core/hooks/use-access-control';
 import { spaceCallSeriesEditPath, spaceCallsTabPath } from '~/core/space-calls/routes';
 import { agendaConflictBase, agendaErrorMessage } from '~/core/space-calls/series/call-errors';
+import { callTitle } from '~/core/space-calls/series/format';
 import { useSaveCallAgenda } from '~/core/space-calls/series/hooks';
 import { useFeatureFlag } from '~/core/state/feature-flags';
 import { NavUtils } from '~/core/utils/utils';
@@ -55,11 +56,13 @@ export function CallPreOpen({ lobby }: { lobby: LobbyPageView }) {
     oneOff: series?.one_off ?? false,
   };
 
+  const titled = callTitle(lobby.name, lobby.starts_at, series && { name: series.name, recurring: !series.one_off });
+
   return (
     <>
       <PreCallView
-        name={lobby.name}
-        seriesName={series?.name ?? null}
+        name={titled.title}
+        seriesName={titled.series}
         startsAt={lobby.starts_at}
         endsAt={call.ends_at ?? null}
         spaceName={call.space_name}

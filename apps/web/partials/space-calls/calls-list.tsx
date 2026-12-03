@@ -9,7 +9,7 @@ import { hubPillClassName } from '~/core/debates/matchmaking/hub-pill-button';
 import { CallEntityLink } from '~/core/space-calls/call-entity-link';
 import { spaceCallPath } from '~/core/space-calls/routes';
 import type { CallListItem } from '~/core/space-calls/series/call-list';
-import { callDateLabel, callTimeLabel } from '~/core/space-calls/series/format';
+import { callDateLabel, callTimeLabel, callTitle } from '~/core/space-calls/series/format';
 
 import { Text } from '~/design-system/text';
 
@@ -52,7 +52,11 @@ export function CallRow({ spaceId, call, action }: { spaceId: string; call: Call
   const live = call.status === 'live';
   const date = live ? 'Live now' : callDateLabel(call.startsAt);
   const time = live ? null : callTimeLabel(call.startsAt, call.endsAt);
-  const subtitle = call.seriesName && call.seriesName !== call.name ? call.seriesName : null;
+  const { title, series: subtitle } = callTitle(
+    call.name,
+    call.startsAt,
+    call.seriesName === null ? null : { name: call.seriesName, recurring: call.recurring && !live }
+  );
 
   return (
     <li
@@ -71,7 +75,7 @@ export function CallRow({ spaceId, call, action }: { spaceId: string; call: Call
         </Text>
         <Link href={href} className="min-w-0 hover:underline">
           <Text as="span" variant="metadataMedium" className="block truncate">
-            {call.name}
+            {title}
           </Text>
         </Link>
         {subtitle ? (

@@ -22,7 +22,7 @@ import {
 } from '~/core/space-calls/recording/ended-call-recording';
 import { pastCallDateLabel, pastCallLengthLabel } from '~/core/space-calls/recording/past-call-card';
 import { spaceCallsTabPath } from '~/core/space-calls/routes';
-import { callTimeLabel } from '~/core/space-calls/series/format';
+import { callTimeLabel, callTitle } from '~/core/space-calls/series/format';
 import { renderMarkdownDocument } from '~/core/state/editor/markdown-render';
 import { NavUtils } from '~/core/utils/utils';
 
@@ -114,7 +114,11 @@ function EndedCallHeader({ lobby, past }: { lobby: LobbyPageView; past: DebateCa
   const recording = useFlaggedCallRecording(lobby);
   // As on the past-call card, for everyone: an unpublished recording's length is never read.
   const published = recording?.published && recording.status === 'ready' ? recording : null;
-  const series = call.series?.name && call.series.name !== lobby.name ? call.series.name : null;
+  const titled = callTitle(
+    lobby.name,
+    lobby.starts_at,
+    call.series ? { name: call.series.name, recurring: !call.series.one_off } : null
+  );
   const meta = [
     ENDED_CALL_COPY.ended,
     pastCallDateLabel(past.started_at),
@@ -136,10 +140,10 @@ function EndedCallHeader({ lobby, past }: { lobby: LobbyPageView; past: DebateCa
           </Link>
         </nav>
         <Text as="h1" variant="largeTitle">
-          {lobby.name}
+          {titled.title}
         </Text>
         <Text as="p" variant="metadata" color="grey-04" data-testid="ended-call-meta">
-          {[series, ...meta].filter(Boolean).join(' · ')}
+          {[titled.series, ...meta].filter(Boolean).join(' · ')}
         </Text>
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-3">
