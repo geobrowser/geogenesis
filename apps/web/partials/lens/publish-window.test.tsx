@@ -204,9 +204,12 @@ describe('PublishWindow', () => {
     ['a draft it cannot read', `#n=${NONCE}&x=${EXT}`, { type: 'draft', v: 1, draft: { v: 1 } }, 'malformed'],
   ])('explains %s and shows no draft', async (_, hash, reply, reason) => {
     openWindow(hash);
-    render(<PublishWindow channelFor={extension(reply).channelFor} />);
+    const channelFor = vi.fn(extension(reply).channelFor);
+    render(<PublishWindow channelFor={channelFor} />);
     expect((await screen.findByTestId('lens-invalid')).getAttribute('data-reason')).toBe(reason);
     expect(screen.queryByTestId('lens-note')).toBeNull();
+    // No message ever goes to an extension that isn't on the list, or without a handoff.
+    if (reason === 'missing' || reason === 'unknown-extension') expect(channelFor).not.toHaveBeenCalled();
   });
 
   it('explains when no extension answers', async () => {
