@@ -1,3 +1,11 @@
+/** "1h 31m", "45m"; `null` when unknown. */
+export function pastCallDurationLabel(seconds: number | null | undefined): string | null {
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds <= 0) return null;
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  const hours = Math.floor(minutes / 60);
+  return hours > 0 ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
+}
+
 /** "Mon, Nov 2", in `timeZone` (the viewer's when omitted). */
 export function callDateLabel(iso: string, timeZone?: string): string | null {
   const at = Date.parse(iso);

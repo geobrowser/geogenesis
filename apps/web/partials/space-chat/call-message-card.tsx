@@ -13,7 +13,7 @@ import type { SpaceCallSummary } from '~/core/space-calls/api';
 import { useCallCardView } from '~/core/space-calls/call-card-view';
 import { useSpaceCalls } from '~/core/space-calls/hooks';
 import { spaceCallPath } from '~/core/space-calls/routes';
-import { callDateLabel } from '~/core/space-calls/series/format';
+import { callDateLabel, pastCallDurationLabel } from '~/core/space-calls/series/format';
 import { useSpacePastCalls } from '~/core/space-calls/series/past-calls';
 import type { SpaceChatCall } from '~/core/space-chat/api';
 import { sameMessageId } from '~/core/space-chat/state';
@@ -100,7 +100,9 @@ export function CallMessageCard({
         ? CALL_CARD_COPY.cancelled
         : status === 'scheduled'
           ? CALL_CARD_COPY.scheduled
-          : [CALL_CARD_COPY.ended, callDateLabel(call.starts_at)].filter(Boolean).join(' · ');
+          : [CALL_CARD_COPY.ended, callDateLabel(call.starts_at), pastCallDurationLabel(pastRow?.duration_seconds)]
+              .filter(Boolean)
+              .join(' · ');
 
   return (
     <div ref={ref} className="flex flex-col gap-1">

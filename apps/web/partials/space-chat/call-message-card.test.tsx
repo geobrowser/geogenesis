@@ -236,3 +236,18 @@ describe('CallMessageCard host', () => {
     expect(mocks.guestView).not.toHaveBeenCalled();
   });
 });
+
+describe('CallMessageCard length', () => {
+  it('gives an ended call’s length from the past calls', () => {
+    mocks.past = { data: pastList(pastCall({ started_by: person(1), duration_seconds: 52 * 60 })), isPending: false };
+    render(card({ ...ended, starts_at: '2026-11-11T16:00:00Z' }));
+    expect(screen.getByTestId('space-chat-call-card')).toHaveTextContent(/ended · \w{3}, Nov 11 · 52m/);
+  });
+
+  it('leaves it out while unknown', () => {
+    mocks.past = { data: pastList(pastCall({ started_by: person(1) })), isPending: false };
+    render(card(ended));
+    expect(screen.getByTestId('space-chat-call-card')).toHaveTextContent(`Weekly · ${CALL_CARD_COPY.ended}`);
+    expect(screen.getByTestId('space-chat-call-card')).not.toHaveTextContent(/·\s*\d+m/);
+  });
+});
