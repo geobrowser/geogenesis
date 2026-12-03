@@ -37,7 +37,7 @@ export function useCallCardView(callId: string, enabled: boolean) {
       const cached = authenticated
         ? queryClient.getQueryData<DebateLobbyView>(debateQueryKeys.lobby(accountKey, callId))
         : queryClient.getQueryData<DebateLobbyGuestView>(guestViewQueryKey(callId))?.lobby;
-      // A view from before the call ended may name someone who no longer hosts it.
+      // Before the call ends, its view may name a host the ended call does not have.
       return cached?.call?.status === 'ended' ? cached : undefined;
     },
     staleTime: Infinity,
