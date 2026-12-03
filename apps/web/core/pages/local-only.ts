@@ -6,9 +6,8 @@ import type { Relation, Value } from '~/core/types';
 import { EXPLAINER_TYPE_ID, MARKDOC_SOURCE_PROPERTY_ID } from './ontology';
 
 /**
- * Drops Explainer pages from local changes (pages are local only in v1): rows of an Explainer, relations
- * to one, Markdoc source values and the Explainer ontology. Explainers are found from `Types -> Explainer`
- * in `context` (deleted ones too), which must cover the whole store when `relations` is a subset.
+ * Drops Explainer pages (local only in v1) from local changes: their rows, relations to them, source
+ * values and the ontology. `context` (default `relations`) must hold every `Types -> Explainer` relation.
  */
 export function withoutLocalOnlyPages<V extends Value, R extends Relation>(
   values: readonly V[],

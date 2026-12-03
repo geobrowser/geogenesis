@@ -9,9 +9,8 @@ export function isPendingChange(change: Value | Relation): boolean {
 }
 
 /**
- * The local changes review and publish act on: unpublished local rows (deletions included), minus
- * local-only Explainer pages. Every reader of pending changes goes through this, so what is counted,
- * listed, published and marked published is one set.
+ * Pending local changes minus Explainer pages: the one set review and publish read, so what is counted,
+ * listed, published and marked published always matches.
  */
 export function reviewableChanges(
   values: readonly Value[],
