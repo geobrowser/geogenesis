@@ -102,6 +102,7 @@
         "immer": "^11.1.8",
         "intl-messageformat": "^11.2.9",
         "jotai": "^2.20.2",
+        "js-yaml": "^4.1.0",
         "katex": "^0.16.47",
         "livekit-client": "^2.20.0",
         "lokijs": "^1.5.12",
@@ -141,6 +142,7 @@
         "@trivago/prettier-plugin-sort-imports": "^6.0.2",
         "@types/d3-force": "^3.0.10",
         "@types/diff": "^8.0.0",
+        "@types/js-yaml": "^4",
         "@types/katex": "^0.16.7",
         "@types/mailchimp__mailchimp_marketing": "^3.0.22",
         "@types/markdown-it": "^14.1.2",
@@ -1327,6 +1329,8 @@
     "@types/esrecurse": ["@types/esrecurse@4.3.1", "", {}, "sha512-xJBAbDifo5hpffDBuHl0Y8ywswbiAp/Wi7Y/GtAgSlZyIABppyurxVueOPE8LUQOxdlgi6Zqce7uoEpqNTeiUw=="],
 
     "@types/estree": ["@types/estree@1.0.9", "", {}, "sha512-GhdPgy1el4/ImP05X05Uw4cw2/M93BCUmnEvWZNStlCzEKME4Fkk+YpoA5OiHNQmoS7Cafb8Xa3Pya8m1Qrzeg=="],
+
+    "@types/js-yaml": ["@types/js-yaml@4.0.9", "", {}, "sha512-k4MGaQl5TGo/iipqb2UDG2UwjXziSWkh0uysQelTlJpX1qGlpUZYm8PnO4DxG1qBomtJUdYJ6qR6xdIah10JLg=="],
 
     "@types/json-schema": ["@types/json-schema@7.0.15", "", {}, "sha512-5+fP8P8MFNC+AyZCDxrB2pkZFPGzqQWUzpSeuuVLvm8VMcorNYavBqoFcxK8bQz4Qsbn4oUEEem4wDLfcysGHA=="],
 

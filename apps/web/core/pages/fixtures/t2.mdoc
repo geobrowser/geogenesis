@@ -1,0 +1,96 @@
+---
+title: Will AI make people lonelier? Both sides
+links:
+  motion: graph://claim/f91ad027423a499196250c32ec9afd59
+  debates: graph://space/9284477c8fe746368698994e2e517b32
+  relationships: graph://space/224406e0de3c48d78ef12774111b8b2f
+  ai: graph://space/41e851610e13a19441c4d980f2f2ce6b
+  related: graph://claim/3476610548e5743fa7a02990acd87c07
+  f1: graph://claim/962418a9e86f5546a427a90afa380160
+  f2: graph://claim/37a87c9b517a5e9daa8b754b85b654db
+  f3: graph://claim/e5599f18b0bb51ae8f933343b6c6252e
+  f4: graph://claim/4eb47cc4320c5e8bb52746d12fdfb7fe
+  f5: graph://claim/702c4c9c723a5ceb859c3e5a1f0a6787
+  a1: graph://claim/fd641074edfb598bafea3547ccf48066
+  a2: graph://claim/24790590dac0533ab22d3b841a3a5bcb
+  a3: graph://claim/70dcbba989da5427bd6323055d61a88f
+  a4: graph://claim/64d19880225650cda43d336fcab87099
+  a5: graph://claim/913d6654b4835e13a5bdb9c4974c44a4
+values:
+  forCount: { query: supporting, field: name, aggregate: count }
+  againstCount: { query: opposing, field: name, aggregate: count }
+---
+
+{% query "supporting" types=["96f859efa1ca4b229372c86ad58b694b"] where=[{relation: "81faa4adafad4009b1061374c1219f04", to: "f91ad027423a499196250c32ec9afd59"}] limit=1000 /%}
+
+{% query "opposing" types=["96f859efa1ca4b229372c86ad58b694b"] where=[{relation: "71d1bcd5f1cf487fb9a3c7b1d53803eb", to: "f91ad027423a499196250c32ec9afd59"}] limit=1000 /%}
+
+{% band "dark" %}
+{% hero "AI will make people lonelier" eyebrow="Debate motion, both sides" %}
+**Geo's debaters are close to evenly split.** The motion [AI will make people lonelier](@motion) lives in the [Debates](@debates) and [Relationships](@relationships) spaces; every argument below comes from the Relationships space.
+
+{% chart "bar" title="Claims on each side of the motion" %}
+| Side | Claims |
+|---|---:|
+| For | {{forCount}} |
+| Against | {{againstCount}} |
+{% /chart %}
+{% /hero %}
+{% /band %}
+
+{% band %}
+{% section "How many arguments Geo holds" intro="Counted live from the claims whose Supports or Opposes relation points to the motion." %}
+{% stat-row %}
+{% stat "forCount" label="Supporting claims" format="integer" variant="row" color="supports" /%}
+{% stat "againstCount" label="Opposing claims" format="integer" variant="row" color="opposes" /%}
+{% /stat-row %}
+{% /section %}
+{% /band %}
+
+{% band "muted" %}
+{% section "In short" %}
+The case for the motion rests on substitution: that [for the majority of people, AI will replace human interaction, making them lonelier](@f1), and that [reliance on AI for social interaction conditions users to expect constant positive reinforcement, making them intolerant of real human disagreement and ultimately causing more loneliness](@f3). The case against it points out that [society is experiencing a loneliness epidemic that exists independently of artificial intelligence](@a3), and that [AI can provide solace for isolated people, such as older individuals in nursing homes or those with limited access to human contact](@a1). Both sides largely agree that who uses AI, and how, decides the outcome.
+{% /section %}
+{% /band %}
+
+{% band %}
+{% section "The strongest claims on each side" intro="Five claims from each side, as they stand in Geo." %}
+{% columns %}
+### For
+
+{% claim-card "@f1" of="@motion" /%}
+
+{% claim-card "@f2" of="@motion" /%}
+
+{% claim-card "@f3" of="@motion" /%}
+
+{% claim-card "@f4" of="@motion" /%}
+
+{% claim-card "@f5" of="@motion" /%}
+
+---
+
+### Against
+
+{% claim-card "@a1" of="@motion" /%}
+
+{% claim-card "@a2" of="@motion" /%}
+
+{% claim-card "@a3" of="@motion" /%}
+
+{% claim-card "@a4" of="@motion" /%}
+
+{% claim-card "@a5" of="@motion" /%}
+{% /columns %}
+{% /section %}
+{% /band %}
+
+{% band "muted" %}
+{% section "Further reading" %}
+A related motion from the [AI](@ai) space asks whether [AI companions will replace human relationships](@related).
+
+{% claim-card "@related" /%}
+{% /section %}
+
+{% references /%}
+{% /band %}

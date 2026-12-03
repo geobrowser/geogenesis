@@ -1,0 +1,89 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+import { collectRefs } from '../runtime/refs';
+import { compile } from './compile';
+import { formatIssue, validateMarkdoc } from './validate';
+
+const FIXTURES = path.resolve(__dirname, '../fixtures');
+const E = '0223cfba58724616889e091c83ae1a39';
+const S = '41e851610e13a19441c4d980f2f2ce6b';
+const P = 'eed38e74e67946bf8a42ea3e4f8fb5fb';
+
+const page = (body: string, links = '') => `---\ntitle: Test\n${links ? `links:\n${links}\n` : ''}---\n\n${body}\n`;
+
+describe('compile', () => {
+  it('compiles bands, sections and prose into the kit tree with source lines', () => {
+    const c = compile(page('{% band "dark" %}\n{% section "Intro" %}\nHello **world**.\n{% /section %}\n{% /band %}'));
+    expect(c.errors).toEqual([]);
+    expect(c.doc.title).toBe('Test');
+    const band = c.doc.tree.children?.[0];
+    expect(band?.type).toBe('Band');
+    expect(band?.props).toMatchObject({ tone: 'dark' });
+    expect(band?.children?.[0]?.type).toBe('Section');
+    expect(c.where.get('tree.children[0]')?.line).toBe(5);
+  });
+
+  it('resolves @aliases from the links table to internal geo: hrefs', () => {
+    const c = compile(
+      page(
+        '[Elon Musk](@musk) is in [AI](@ai). Site: [](@site). [Acme](graph://new/acme)\n\n{% claim-card "@motion" /%}',
+        `  musk: graph://${E}?s=${S}\n  ai: graph://space/${S}\n  site: graph://fact/${E}/${P}?s=${S}\n  motion: graph://claim/${E}`
+      )
+    );
+    expect(c.errors).toEqual([]);
+    const kinds = collectRefs(c.doc).map(r => r.kind);
+    expect(kinds).toEqual(expect.arrayContaining(['entity', 'space', 'fact', 'claim', 'new']));
+  });
+
+  it('reports an unknown alias with a suggestion and its line', () => {
+    const c = compile(page('[Elon](@muks)', `  musk: graph://${E}`));
+    expect(c.errors).toHaveLength(1);
+    expect(c.errors[0].message).toMatch(/@muks is not in the frontmatter links table — did you mean @musk\?/);
+    expect(c.errors[0].line).toBe(7);
+  });
+
+  it('rejects a malformed graph:// link in the links table', () => {
+    const c = compile(page('text', '  bad: graph://not-an-id'));
+    expect(c.errors[0]?.message).toMatch(/links\.bad: "graph:\/\/not-an-id" is not a link/);
+  });
+
+  it('flags a space link used where a claim is needed', () => {
+    const c = compile(page('{% claim-card "@ai" /%}', `  ai: graph://space/${S}`));
+    expect(c.errors[0]?.message).toMatch(/is a space link, but this place needs a claim/);
+  });
+
+  it('suggests the right tag and attribute names', async () => {
+    const r = await validateMarkdoc(
+      page('{% stat "12" colour="primary" /%}\n\n{% sectoin "x" %}\nhi\n{% /sectoin %}'),
+      {
+        online: false,
+      }
+    );
+    const messages = r.errors.map(e => formatIssue('ERROR', e)).join('\n');
+    expect(messages).toMatch(/colour \(did you mean color\?\)/);
+    expect(messages).toMatch(/sectoin/);
+    expect(r.ok).toBe(false);
+  });
+
+  it('turns an unclosed tag into an error rather than text', () => {
+    const c = compile(page('{% section "x" %}\nhello'));
+    expect(c.errors.length).toBeGreaterThan(0);
+  });
+});
+
+describe('eval-r2 example pages', () => {
+  const files = readdirSync(FIXTURES).filter(f => f.endsWith('.mdoc'));
+
+  it('has all eight pages', () => {
+    expect(files).toHaveLength(8);
+  });
+
+  it.each(files)('%s validates offline with no errors', async file => {
+    const source = readFileSync(path.join(FIXTURES, file), 'utf8');
+    const r = await validateMarkdoc(source, { online: false });
+    expect(r.errors.map(e => formatIssue('ERROR', e))).toEqual([]);
+    expect(collectRefs(r.compiled.doc).length).toBeGreaterThan(0);
+  });
+});

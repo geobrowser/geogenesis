@@ -1,0 +1,88 @@
+---
+title: Humanoid robots are coming home. Are they?
+links:
+  ai: graph://space/41e851610e13a19441c4d980f2f2ce6b
+  robotics: graph://space/2b77408477aed553da9729faf1ca57e2
+  debates: graph://space/9284477c8fe746368698994e2e517b32
+  motion: graph://claim/a85121fee4876530b01a9a84f518e7c2
+  software: graph://claim/3544bba791975a429e5a6614a5f9614c
+  hands: graph://claim/2e9ca51c45065001be0ed090cf434655
+  chores: graph://claim/c99763e7afb75f4191db086060d2117c
+  estimates: graph://claim/18b31e080ed5596f81b5afc4f7654d4a
+  privacy: graph://claim/f942a5b739ec5be4ad91b8e709091ee9
+  dexterity: graph://claim/14a3183875b959778c8cde8ca60f0b64
+  figureAI: graph://09fe9b73c8ed4494acde547d1e94f221?s=41e851610e13a19441c4d980f2f2ce6b
+  figureX: graph://8fa3d275072b4e4db98eccc98cfe7ee7?s=2b77408477aed553da9729faf1ca57e2
+  figure03: graph://1055e6675b87468a8e7230c993e7f96b?s=41e851610e13a19441c4d980f2f2ce6b
+  oneX: graph://28857392f1024d74ae997174d45dc2e4?s=41e851610e13a19441c4d980f2f2ce6b
+  neo: graph://da65d6ecb8594405bbf6a55be230496d?s=41e851610e13a19441c4d980f2f2ce6b
+  optimus: graph://c84abee53b094bbaaba05f84bf9c6be7?s=41e851610e13a19441c4d980f2f2ce6b
+  humanoids: graph://93f5aedf2c54483d8539175b92f50b2b?s=2b77408477aed553da9729faf1ca57e2
+  tennis: graph://fdfb561995fd443f8958b21eceeaae1b?s=2b77408477aed553da9729faf1ca57e2
+---
+
+{% new-entity "apptronik" label="Apptronik" description="Austin-based humanoid robot maker (Apollo); not in Geo yet" /%}
+
+{% query "humanoid-tweets" types=["d6f0506def324d8e9de4976b986e78ec"]
+   where=[{relation: "806d52bc27e94c9193c057978b093351", to: "93f5aedf2c54483d8539175b92f50b2b"}]
+   sort={property: "94e43fe8faf241009eb887ab4f999723", direction: "desc"} limit=25 /%}
+
+{% band "dark" %}
+{% hero "Humanoid robots are coming home. Are they?" eyebrow="Home robotics, built from Geo" %}
+**The robots are real and improving fast, but the home is the hardest workplace there is, so "common within a decade" is still a bet, not a forecast.**
+
+Geo's [Debates](@debates) space put the question to a vote, and the arguments on both sides live in the [AI](@ai) space.
+
+{% claim-card "@motion" /%}
+{% /hero %}
+{% /band %}
+
+{% band %}
+{% section "The case for, and the case against" intro="Every argument below is a claim in Geo, linked to the motion as supporting or opposing it." %}
+The optimists start from software. Their strongest line is that [the software required for humanoid robots already exists](@software), and that the hardware is catching up: [current humanoid robot hardware has seen significant improvements, including the development of robotic hands with greater dexterity](@hands). Demand, they argue, is not the problem either, since [some people who can afford humanoid robots may want them to perform mundane household tasks](@chores).
+
+The skeptics answer with history and hands. [Past estimates regarding the timeline for the availability of humanoid robots have been inaccurate](@estimates), and [current robotics technology lacks the dexterity required to perform fully functional human tasks](@dexterity). Even if the machines work, [concerns over privacy invasion in the home will lead to a societal backlash, reducing consumer willingness to purchase humanoid robots](@privacy).
+
+{% columns %}
+{% claim-card "@software" of="@motion" /%}
+
+---
+
+{% claim-card "@estimates" of="@motion" /%}
+{% /columns %}
+{% /section %}
+{% /band %}
+
+{% band "muted" %}
+{% section "Who is building them" intro="Three companies in Geo, and one that is not there yet." %}
+{% columns widths=[55,45] %}
+[Figure AI](@figureAI) is the company most openly aiming at the home: its [Figure 03](@figure03) robot is designed for mass manufacturing and household use, and runs on its own vision-language-action model. Do not confuse the company with [its X account, also named Figure](@figureX), which lives in the [Robotics](@robotics) space and posts the company's demos and hiring calls; the two are separate entities in Geo.
+
+[1X Technologies](@oneX) has gone furthest toward a consumer product with [1X NEO](@neo), a humanoid built for the living room rather than the factory. [Tesla Optimus](@optimus) is the scale play: a humanoid program backed by a carmaker's production lines.
+
+A fourth name is missing from Geo. [Apptronik](graph://new/apptronik), maker of the Apollo humanoid, is proposed here as a **new entity**: it is not in Geo yet, so it shows marked as new until someone adds it.
+
+---
+
+{% entity-card "@figureAI" /%}
+
+{% entity-card "@oneX" /%}
+
+{% entity-card "@optimus" /%}
+{% /columns %}
+{% /section %}
+{% /band %}
+
+{% band %}
+{% section "What the timeline is talking about" intro="Recent tweets tagged with the [Humanoids](@humanoids) topic in the Robotics space, and what they link to." %}
+{% graph query="humanoid-tweets" relations=["Topics", "Authors"] title="Recent Humanoids tweets, their topics and authors" height=520 maxNodes=60 /%}
+
+The conversation is noisy, but the sharpest skeptic take in it is a practitioner's: [humanoids on tennis courts before humanoids in homes](@tennis), because household chores are a perception problem that must generalize across every kitchen.
+{% /section %}
+{% /band %}
+
+{% band "muted" %}
+{% note "Reading this page:" %}Claims come from the [AI](@ai) and [Debates](@debates) spaces; company and tweet data from [AI](@ai) and [Robotics](@robotics). Apptronik is a proposed new entity, not yet in Geo.{% /note %}
+
+{% references /%}
+{% /band %}
