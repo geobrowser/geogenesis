@@ -1,4 +1,7 @@
 import { type FlagDraft, parseFlagDraft } from './draft';
+import { HANDOFF_SESSION_KEY, type Handoff, isExtensionId, stashHandoffFragment, toHandoff } from './handoff-fragment';
+
+export type { Handoff };
 
 // The window's side of the Geo Lens handoff (./handoff-protocol.md). The draft arrives over
 // chrome.runtime.sendMessage, never in the URL.
@@ -7,12 +10,6 @@ export const PROTOCOL_VERSION = 1;
 /** How long the page waits for the extension to answer one message. */
 export const REPLY_TIMEOUT_MS = 5_000;
 
-const NONCE = /^[A-Za-z0-9_-]{22,128}$/;
-const EXTENSION_ID = /^[a-p]{32}$/;
-const SESSION_KEY = 'geo-lens-handoff';
-
-export type Handoff = { nonce: string; extensionId: string };
-
 /** The store build's id and the pinned dev build's, from NEXT_PUBLIC_GEO_LENS_EXTENSION_IDS. */
 export function allowedExtensionIds(
   raw: string | undefined = process.env.NEXT_PUBLIC_GEO_LENS_EXTENSION_IDS
@@ -20,51 +17,27 @@ export function allowedExtensionIds(
   return (raw ?? '')
     .split(',')
     .map(id => id.trim())
-    .filter(id => EXTENSION_ID.test(id));
-}
-
-function toHandoff(nonce: unknown, extensionId: unknown): Handoff | null {
-  if (typeof nonce !== 'string' || typeof extensionId !== 'string') return null;
-  return NONCE.test(nonce) && EXTENSION_ID.test(extensionId) ? { nonce, extensionId } : null;
-}
-
-/** The nonce and extension id from a `#n=…&x=…` fragment, or null. */
-export function parseHandoffFragment(hash: string): Handoff | null {
-  const params = new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash);
-  return toHandoff(params.get('n'), params.get('x'));
+    .filter(isExtensionId);
 }
 
 export type HandoffStart =
   { kind: 'ok'; handoff: Handoff } | { kind: 'invalid'; reason: 'missing' | 'unknown-extension' };
 
-/**
- * Takes the handoff from the fragment, then removes the fragment from the address bar. The nonce
- * (never the draft) is kept in this tab's sessionStorage, so a sign-in that redirects comes back to it.
- */
+/** The handoff for this tab: from the fragment if it is still there, otherwise from sessionStorage. */
 export function takeHandoff(
   win: Pick<Window, 'location' | 'history' | 'sessionStorage'>,
   allowed: readonly string[] = allowedExtensionIds()
 ): HandoffStart {
-  const fromHash = parseHandoffFragment(win.location.hash);
-  if (win.location.hash) win.history.replaceState(win.history.state, '', win.location.pathname + win.location.search);
-
-  let handoff = fromHash;
-  if (handoff) {
-    try {
-      win.sessionStorage.setItem(SESSION_KEY, JSON.stringify(handoff));
-    } catch {
-      /* Without storage a redirect loses the handoff; the window says so then. */
+  stashHandoffFragment(win);
+  let handoff: Handoff | null = null;
+  try {
+    const stored: unknown = JSON.parse(win.sessionStorage.getItem(HANDOFF_SESSION_KEY) ?? 'null');
+    if (stored && typeof stored === 'object') {
+      const { nonce, extensionId } = stored as Record<string, unknown>;
+      handoff = toHandoff(nonce, extensionId);
     }
-  } else {
-    try {
-      const stored: unknown = JSON.parse(win.sessionStorage.getItem(SESSION_KEY) ?? 'null');
-      if (stored && typeof stored === 'object') {
-        const { nonce, extensionId } = stored as Record<string, unknown>;
-        handoff = toHandoff(nonce, extensionId);
-      }
-    } catch {
-      handoff = null;
-    }
+  } catch {
+    handoff = null;
   }
 
   if (!handoff) return { kind: 'invalid', reason: 'missing' };
@@ -75,7 +48,7 @@ export function takeHandoff(
 /** Forgets the handoff once the flag is published or cancelled. */
 export function forgetHandoff(win: Pick<Window, 'sessionStorage'>) {
   try {
-    win.sessionStorage.removeItem(SESSION_KEY);
+    win.sessionStorage.removeItem(HANDOFF_SESSION_KEY);
   } catch {
     /* Nothing kept. */
   }

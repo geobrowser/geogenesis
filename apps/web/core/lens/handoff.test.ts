@@ -6,11 +6,11 @@ import {
   allowedExtensionIds,
   chromeChannel,
   forgetHandoff,
-  parseHandoffFragment,
   report,
   requestDraft,
   takeHandoff,
 } from './handoff';
+import { parseHandoffFragment } from './handoff-fragment';
 import { testDraft } from './test-draft';
 
 const EXT = 'abcdefghijklmnopabcdefghijklmnop';
