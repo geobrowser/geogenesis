@@ -200,12 +200,22 @@ describe('CallMessageCard host', () => {
     const { rerender } = render(card(ended));
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(mocks.guestView).not.toHaveBeenCalled();
-    client.setQueryData(['guest-view', 'c1'], guestLobby({ started_by: person(5) }));
+    client.setQueryData(['guest-view', 'c1'], guestLobby({ status: 'ended', started_by: person(5) }));
     mocks.past = { data: pastList(), isPending: false };
     rerender(card(ended));
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(host()).toHaveTextContent('Person 5');
     expect(mocks.guestView).not.toHaveBeenCalled();
+  });
+
+  it('reads the ended call over a view cached before it ended', async () => {
+    mocks.past = { data: pastList(pastCall({})), isPending: false };
+    client.setQueryData(['guest-view', 'c1'], guestLobby({ status: 'scheduled', started_by: null }, [person(6)]));
+    mocks.guestView.mockResolvedValue(guestLobby({ status: 'ended', started_by: person(7) }));
+    render(card(ended));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(host()).toHaveTextContent('Person 7');
+    expect(mocks.guestView).toHaveBeenCalledTimes(1);
   });
 
   it('reads nothing for a card far off screen', async () => {

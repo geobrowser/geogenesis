@@ -19,7 +19,7 @@ export const callCardViewKey = (accountKey: string | null, callId: string) =>
 
 /**
  * An ended call's view for its card in #general, member or guest. Read once: an ended call's
- * people do not change. Starts from the call page's own read when that is cached.
+ * people do not change. Starts from the call page's own read when that saw the call ended.
  */
 export function useCallCardView(callId: string, enabled: boolean) {
   const { ready, authenticated, accountKey, getPrivyIdentityToken } = useGeoChatAuth();
@@ -33,10 +33,13 @@ export function useCallCardView(callId: string, enabled: boolean) {
       authenticated
         ? getDebateLobby(dashlessId(callId), getPrivyIdentityToken, accountKey, signal)
         : (await getDebateLobbyGuestView(dashlessId(callId), signal)).lobby,
-    initialData: () =>
-      authenticated
+    initialData: () => {
+      const cached = authenticated
         ? queryClient.getQueryData<DebateLobbyView>(debateQueryKeys.lobby(accountKey, callId))
-        : queryClient.getQueryData<DebateLobbyGuestView>(guestViewQueryKey(callId))?.lobby,
+        : queryClient.getQueryData<DebateLobbyGuestView>(guestViewQueryKey(callId))?.lobby;
+      // A view from before the call ended may name someone who no longer hosts it.
+      return cached?.call?.status === 'ended' ? cached : undefined;
+    },
     staleTime: Infinity,
     enabled: enabled && ready && Boolean(callId),
   });
