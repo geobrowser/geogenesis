@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { LensChannel, PageMessage } from '~/core/lens/handoff';
-import { testDraft, testWire } from '~/core/lens/test-draft';
+import { CLAIM, testDraft, testWire } from '~/core/lens/test-draft';
 
 import { PublishWindow } from './publish-window';
 
@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   pending: { isPending: false, topicId: null },
   signIn: vi.fn(),
   publish: vi.fn(),
+  checkClaim: vi.fn(),
 }));
 
 vi.mock('~/core/wallet/auth-hooks', () => ({ usePrivy: () => mocks.privy }));
@@ -26,6 +27,7 @@ vi.mock('~/core/hooks/use-geo-profile', () => ({ useGeoProfile: () => ({ profile
 vi.mock('~/core/hooks/use-personal-space-id', () => ({ usePersonalSpaceId: () => mocks.space }));
 vi.mock('~/core/state/pending-personal-space', () => ({ usePendingPersonalSpace: () => mocks.pending }));
 vi.mock('~/core/lens/use-publish-flag', () => ({ usePublishFlag: () => mocks.publish }));
+vi.mock('~/core/lens/claim-check', () => ({ checkClaim: mocks.checkClaim }));
 
 /** An extension that answers hello with the draft and records everything else. */
 function extension(reply: unknown = { type: 'draft', v: 1, draft: testWire() }) {
@@ -49,6 +51,7 @@ beforeEach(() => {
   mocks.pending = { isPending: false, topicId: null };
   mocks.publish.mockReset();
   mocks.signIn.mockReset();
+  mocks.checkClaim.mockReset();
 });
 
 afterEach(() => {
@@ -158,6 +161,37 @@ describe('PublishWindow', () => {
     await act(async () => rerender(<PublishWindow channelFor={extension().channelFor} />));
     await screen.findByTestId('lens-published');
     expect(mocks.publish).toHaveBeenCalledWith(testDraft(), SPACE);
+  });
+
+  it('shows the claim as the graph names it', async () => {
+    openWindow();
+    mocks.checkClaim.mockResolvedValue({ kind: 'ok', claim: CLAIM });
+    render(
+      <PublishWindow channelFor={extension({ type: 'draft', v: 1, draft: testWire({ claim: CLAIM }) }).channelFor} />
+    );
+    expect((await screen.findByTestId('lens-claim')).textContent).toBe(CLAIM.name);
+    expect(mocks.checkClaim).toHaveBeenCalledWith(CLAIM);
+  });
+
+  it.each([
+    ['missing', 'claim-missing'],
+    ['mismatch', 'claim-mismatch'],
+    ['unavailable', 'claim-unavailable'],
+  ])('refuses a claim the graph calls %s, and shows no draft', async (kind, reason) => {
+    openWindow();
+    mocks.checkClaim.mockResolvedValue({ kind });
+    render(
+      <PublishWindow channelFor={extension({ type: 'draft', v: 1, draft: testWire({ claim: CLAIM }) }).channelFor} />
+    );
+    expect((await screen.findByTestId('lens-invalid')).getAttribute('data-reason')).toBe(reason);
+    expect(screen.queryByTestId('lens-note')).toBeNull();
+  });
+
+  it('checks nothing for a flag without a claim', async () => {
+    openWindow();
+    render(<PublishWindow channelFor={extension().channelFor} />);
+    await screen.findByTestId('lens-note');
+    expect(mocks.checkClaim).not.toHaveBeenCalled();
   });
 
   it.each([

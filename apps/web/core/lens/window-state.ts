@@ -12,7 +12,11 @@ export type InvalidReason =
   /** The extension refused: expired, used up, or another tab. */
   | 'refused'
   /** The extension's reply wasn't a valid draft. */
-  | 'malformed';
+  | 'malformed'
+  /** The draft's claim isn't in the graph, doesn't match it, or couldn't be checked. */
+  | 'claim-missing'
+  | 'claim-mismatch'
+  | 'claim-unavailable';
 
 export type ReviewPhase =
   | { kind: 'idle' }

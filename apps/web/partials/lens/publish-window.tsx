@@ -5,6 +5,7 @@ import * as React from 'react';
 import { useGeoProfile } from '~/core/hooks/use-geo-profile';
 import { usePersonalSpaceId } from '~/core/hooks/use-personal-space-id';
 import { usePrivySignIn } from '~/core/hooks/use-privy-sign-in';
+import { checkClaim } from '~/core/lens/claim-check';
 import type { FlagDraft, StoredText } from '~/core/lens/draft';
 import {
   type LensChannel,
@@ -33,6 +34,9 @@ const INVALID_COPY: Record<InvalidReason, string> = {
   unreachable: "Geo Lens didn't answer. Open the flag again from the extension in Chrome.",
   refused: 'This flag was already opened or has expired. Open it again from Geo Lens.',
   malformed: "Geo Lens sent a flag this page can't read. Update the extension and try again.",
+  'claim-missing': "The claim this flag is about isn't in Geo. Pick the claim again in Geo Lens.",
+  'claim-mismatch': "The claim this flag is about doesn't match Geo's copy. Pick the claim again in Geo Lens.",
+  'claim-unavailable': "Couldn't check the claim in Geo. Open the flag again from Geo Lens.",
 };
 
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
@@ -146,9 +150,20 @@ export function PublishWindow({ channelFor = chromeChannel }: { channelFor?: (ex
     const channel = channelFor(start.handoff.extensionId);
     handoffRef.current = { nonce: start.handoff.nonce, channel };
     requestDraft(channel, start.handoff.nonce).then(
-      reply => {
-        if (reply.kind === 'draft') dispatch({ type: 'draft', draft: reply.draft });
-        else dispatch({ type: 'invalid', reason: reply.kind === 'refused' ? 'refused' : 'malformed' });
+      async reply => {
+        if (reply.kind !== 'draft') {
+          dispatch({ type: 'invalid', reason: reply.kind === 'refused' ? 'refused' : 'malformed' });
+          return;
+        }
+        const { draft } = reply;
+        if (!draft.claim) {
+          dispatch({ type: 'draft', draft });
+          return;
+        }
+        // The claim shown is the graph's, never the extension's word for it.
+        const check = await checkClaim(draft.claim);
+        if (check.kind === 'ok') dispatch({ type: 'draft', draft: { ...draft, claim: check.claim } });
+        else dispatch({ type: 'invalid', reason: `claim-${check.kind}` });
       },
       () => dispatch({ type: 'invalid', reason: 'unreachable' })
     );
