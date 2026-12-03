@@ -20,14 +20,13 @@ import { useFeatureFlag } from '~/core/state/feature-flags';
 import { Text } from '~/design-system/text';
 
 import { CallRemind } from './call-remind';
-import { CallCard, CallsSection } from './calls-list';
+import { CallCard, CallsSection, liveAndUpcomingTitle } from './calls-list';
 import { DeleteCallDialog, type DeleteTarget } from './delete-call-dialog';
 import { PastCallRow } from './past-calls-section';
 
 export const CALL_SERIES_COPY = {
   calls: 'Calls',
   series: 'Series',
-  upcoming: 'Upcoming',
   past: 'Past',
   noUpcoming: 'This series has no upcoming calls.',
   noPast: 'No past calls of this series found yet.',
@@ -143,7 +142,7 @@ function CallSeriesPageInner({ spaceId, seriesId }: { spaceId: string; seriesId:
 
       {list ? (
         <CallsSection
-          title={CALL_SERIES_COPY.upcoming}
+          title={liveAndUpcomingTitle(own.filter(call => call.status === 'live').length)}
           empty={CALL_SERIES_COPY.noUpcoming}
           count={own.length}
           testId="call-series-upcoming"

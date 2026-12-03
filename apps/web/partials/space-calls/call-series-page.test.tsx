@@ -112,10 +112,28 @@ describe('CallSeriesPage', () => {
     expect(within(header).getByText('Wednesday')).toBeInTheDocument();
     const upcoming = screen.getByTestId('call-series-upcoming');
     expect(within(upcoming).getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByRole('region', { name: 'Upcoming' })).toBe(upcoming);
     expect(within(screen.getByTestId('call-series-past')).getByText('Past p1')).toBeInTheDocument();
     expect(screen.queryByText('Past p2')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Calls' })).toHaveAttribute('href', '/space/s1/calls');
     expect(screen.queryByRole('link', { name: 'Edit schedule' })).not.toBeInTheDocument();
+  });
+
+  it('puts a live call of the series first, as a live card under Live and upcoming', () => {
+    mocks.calls = {
+      space_id: 's1',
+      supported: true,
+      viewer_can_start: null,
+      calls: [row('next', SERIES), { ...row('now', SERIES), status: 'live', headcount: 2 }],
+      series: [weekly],
+      viewer: null,
+    };
+    render(<CallSeriesPage spaceId="s1" seriesId={SERIES} />);
+    const section = screen.getByTestId('call-series-upcoming');
+    expect(screen.getByRole('region', { name: 'Live and upcoming' })).toBe(section);
+    const cards = within(section).getAllByRole('listitem');
+    expect(cards.map(card => card.dataset.testid)).toEqual(['calls-tab-live-row', 'calls-tab-upcoming-row']);
+    expect(within(cards[0]!).getByText('Live · 2 here')).toBeInTheDocument();
   });
 
   it('reads at most three past pages per Show more while none is the series’', async () => {

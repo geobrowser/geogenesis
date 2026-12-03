@@ -15,6 +15,11 @@ import { calendarCallName } from '~/core/space-calls/series/month';
 import { Text } from '~/design-system/text';
 
 /** One section of the Calls tab: a heading, its rows, or what to say when it has none. */
+/** The title of a section of live and upcoming cards, live first. */
+export function liveAndUpcomingTitle(liveCount: number) {
+  return liveCount > 0 ? 'Live and upcoming' : 'Upcoming';
+}
+
 export function CallsSection({
   title,
   empty,

@@ -16,7 +16,7 @@ import { useFeatureFlag } from '~/core/state/feature-flags';
 import { Text } from '~/design-system/text';
 
 import { CallRemind } from './call-remind';
-import { CallCard, CallsSection } from './calls-list';
+import { CallCard, CallsSection, liveAndUpcomingTitle } from './calls-list';
 import { SpaceCallsMonth } from './calls-month';
 import { CallManageMenu, DeleteCallDialog, type DeleteTarget } from './delete-call-dialog';
 import { GeoPublisherNotice } from './geo-publisher-notice';
@@ -24,8 +24,6 @@ import { PastCallsSection } from './past-calls-section';
 import { ScheduledNotice } from './scheduled-notice';
 
 export const CALLS_TAB_COPY = {
-  liveAndUpcoming: 'Live and upcoming',
-  upcoming: 'Upcoming',
   noUpcoming: 'No calls scheduled.',
   schedule: 'Schedule a call',
   list: 'List',
@@ -128,7 +126,7 @@ function SpaceCallsTabInner({ spaceId }: { spaceId: string }) {
       ) : data ? (
         <>
           <CallsSection
-            title={live.length > 0 ? CALLS_TAB_COPY.liveAndUpcoming : CALLS_TAB_COPY.upcoming}
+            title={liveAndUpcomingTitle(live.length)}
             empty={CALLS_TAB_COPY.noUpcoming}
             count={live.length + upcoming.length}
             testId="calls-tab-upcoming"
