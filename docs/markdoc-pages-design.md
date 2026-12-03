@@ -28,12 +28,12 @@ Created locally the same way the app creates any property or type:
 
 ### Not publishable in v1
 
-These ids must not reach a proposal until they are published canonically (otherwise several spaces could publish competing definitions of one global id). `withoutLocalOnlyPages(values, relations)` in `core/pages/local-only.ts` removes:
-- every value and relation of an entity typed Explainer (found from the input's own `Types -> Explainer` relations; the type is unpublished, so every Explainer has that relation locally),
+These ids must not reach a proposal until they are published canonically (otherwise several spaces could publish competing definitions of one global id). `withoutLocalOnlyPages(values, relations, context)` in `core/pages/local-only.ts` removes:
+- every value and relation of an entity typed Explainer, and every relation pointing at one (Explainers are found from `Types -> Explainer` relations in `context`, the whole store, deleted ones included; the type is unpublished, so every Explainer has that relation locally),
 - any value of `MARKDOC_SOURCE_PROPERTY_ID`,
 - the property and type entities' own values and relations.
 
-It runs inside `Publish.prepareLocalDataForPublishing` (the one function both publish paths in `use-publish.ts` and the other callers go through) and in `useLocalChanges`, so the review panel does not list what will not be published. Tests cover both. Removing the filter is the switch for "publish pages" later.
+It is applied once, in `core/review/pending-changes.ts`, the one projection of pending local changes. Net changes (flow bar counts, review space list), the review panel's per-space rows (publish selection, discard) and `useLocalChanges` all read it. `usePublish` and `useBulkPublish` run the same filter on their input, so the empty check, the ops and `setAsPublished` cover one set. Filtering ops alone is not enough: `setAsPublished` would mark the Explainer rows published, and persistence deletes published rows. Removing the filter is the switch for "publish pages" later.
 
 ### Template dispatch
 
