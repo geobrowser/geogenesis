@@ -1,12 +1,13 @@
-import { isRevertedUserOperationError } from '@geogenesis/auth/account';
 import type { Op } from '@geoprotocol/geo-sdk/lite';
 
-import { Duration, Effect, Either, Schedule } from 'effect';
+import { Duration, Effect, Either } from 'effect';
 
 import { TransactionWriteFailedError } from '~/core/errors';
+import { getCommentName } from '~/core/utils/comment-name';
+import { publishRetrySchedule } from '~/core/utils/publish-retry';
 
 import type { FlagDraft } from './draft';
-import { type ExistingEntity, type LinkTarget, buildFlagOps, flagName, flagReplyTarget } from './flag-edits';
+import { type ExistingEntity, type LinkTarget, buildFlagOps, flagReplyTarget } from './flag-edits';
 import { LENS_ONTOLOGY_READY } from './ontology';
 
 export class FlagOntologyNotReadyError extends Error {
@@ -40,16 +41,6 @@ export type PublishedFlag = {
   replyTo: ExistingEntity;
 };
 
-// Never resends a reverted UserOperation: it would revert again.
-function retrySchedule(maxDuration: Duration.DurationInput) {
-  return Schedule.exponential('100 millis').pipe(
-    Schedule.jittered,
-    Schedule.compose(Schedule.elapsed),
-    Schedule.whileOutput(Duration.lessThanOrEqualTo(Duration.decode(maxDuration))),
-    Schedule.whileInput((error: unknown) => !isRevertedUserOperationError(error))
-  );
-}
-
 async function target(url: string, personalSpaceId: string, deps: PublishFlagDeps): Promise<LinkTarget> {
   const existing = await deps.findSource(url, personalSpaceId);
   return existing ? { kind: 'existing', entity: existing } : { kind: 'new' };
@@ -76,17 +67,17 @@ export async function publishFlag(
   const publish = Effect.gen(function* () {
     const edit = yield* Effect.retry(
       Effect.tryPromise({
-        try: () => deps.publishEdit({ name: `Flag: ${flagName(draft.note)}`, spaceId: personalSpaceId, ops }),
+        try: () => deps.publishEdit({ name: `Flag: ${getCommentName(draft.note)}`, spaceId: personalSpaceId, ops }),
         catch: error => new TransactionWriteFailedError('IPFS upload failed', { cause: error }),
       }),
-      retrySchedule(Duration.minutes(1))
+      publishRetrySchedule(Duration.minutes(1))
     );
     yield* Effect.retry(
       Effect.tryPromise({
         try: () => deps.send({ to: edit.to, data: edit.calldata }),
         catch: error => new TransactionWriteFailedError('Transaction failed', { cause: error }),
       }),
-      retrySchedule(Duration.seconds(10))
+      publishRetrySchedule(Duration.seconds(10))
     );
   });
   const result = await Effect.runPromise(Effect.either(publish));

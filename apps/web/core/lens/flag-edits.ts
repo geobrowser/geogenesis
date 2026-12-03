@@ -1,6 +1,8 @@
 import { type Op, Ops } from '@geoprotocol/geo-sdk/lite';
 
-import { sourceHostname } from '~/core/templates/source-add/source-url';
+import { parseXPostUrl, sourceHostname } from '~/core/templates/source-add/source-url';
+import { TWEET_TYPE_ID } from '~/core/topics/ontology';
+import { getCommentName } from '~/core/utils/comment-name';
 
 import type { FlagDraft } from './draft';
 import { lensRelationIds } from './ids';
@@ -26,35 +28,31 @@ export type ExistingEntity = { entityId: string; spaceId: string };
 /** A page or source link: reuse what the graph has, or create an Article under the draft's id. */
 export type LinkTarget = { kind: 'existing'; entity: ExistingEntity } | { kind: 'new' };
 
-function relation(fromId: string, propertyId: string, toId: string, toSpace?: string): Op[] {
+function relation(fromId: string, propertyId: string, toId: string, toSpace?: string, position?: string): Op[] {
   return Ops.relations.create({
     ...lensRelationIds(fromId, propertyId, toId),
     fromEntity: fromId,
     type: propertyId,
     toEntity: toId,
     ...(toSpace ? { toSpace } : {}),
+    ...(position ? { position } : {}),
   }).ops;
 }
 
-/** The comment's name: the note's first 20 characters, as Geo comments are named. */
-export function flagName(note: string): string {
-  const plain = note
-    .replace(/[#*_~`>[\]()!]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (!plain) return 'Flag';
-  return plain.length <= 20 ? plain : `${plain.slice(0, 20).trimEnd()}...`;
-}
+/** Where a Reply to sits among a comment's targets: first, as the SDK writes a comment's own target. */
+export const REPLY_TO_POSITION = 'a0';
 
 function articleOps(entityId: string, url: string, title: string): Op[] {
   const name = title.trim() || sourceHostname(url);
+  // Typed as the Sources "+" types a pasted link (`buildSourceEdits`); named by host, with no fetch.
+  const type = parseXPostUrl(url) ? TWEET_TYPE_ID : SOURCE_TYPE_ID;
   return [
     ...Ops.entities.create({
       id: entityId,
       name,
       values: [{ property: WEB_URL_PROPERTY_ID, type: 'text', value: url }],
     }).ops,
-    ...relation(entityId, TYPES_PROPERTY_ID, SOURCE_TYPE_ID),
+    ...relation(entityId, TYPES_PROPERTY_ID, type),
   ];
 }
 
@@ -112,9 +110,9 @@ export function buildFlagOps({ draft, personalSpaceId, page, sources }: FlagEdit
     ...(stance.kind === 'value' ? [{ property: stance.propertyId, type: 'text' as const, value: stance.value }] : []),
   ];
 
-  ops.push(...Ops.entities.create({ id: draft.flagId, name: flagName(draft.note), values }).ops);
+  ops.push(...Ops.entities.create({ id: draft.flagId, name: getCommentName(draft.note), values }).ops);
   ops.push(...relation(draft.flagId, TYPES_PROPERTY_ID, COMMENT_TYPE_ID));
-  ops.push(...relation(draft.flagId, REPLY_TO_PROPERTY_ID, replyTo.entityId, replyTo.spaceId));
+  ops.push(...relation(draft.flagId, REPLY_TO_PROPERTY_ID, replyTo.entityId, replyTo.spaceId, REPLY_TO_POSITION));
   if (stance.kind === 'relation') ops.push(...relation(draft.flagId, stance.propertyId, stance.toEntityId));
 
   // The same source linked twice is one relation.

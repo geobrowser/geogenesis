@@ -2,7 +2,10 @@ import { ContentIds, SystemIds } from '@geoprotocol/geo-sdk/lite';
 
 import { describe, expect, it } from 'vitest';
 
-import { buildFlagOps, flagName, flagReplyTarget } from './flag-edits';
+import { ARTICLE_TYPE_ID, TWEET_TYPE_ID } from '~/core/topics/ontology';
+import { getCommentName } from '~/core/utils/comment-name';
+
+import { REPLY_TO_POSITION, buildFlagOps, flagReplyTarget } from './flag-edits';
 import { lensRelationIds } from './ids';
 import {
   PAGE_TITLE_PROPERTY_ID,
@@ -21,7 +24,16 @@ const hex = (bytes: Uint8Array) => Array.from(bytes, b => b.toString(16).padStar
 
 type Readable =
   | { type: 'entity'; id: string; values: Record<string, unknown> }
-  | { type: 'relation'; id: string; entity: string; from: string; to: string; relationType: string; toSpace?: string };
+  | {
+      type: 'relation';
+      id: string;
+      entity: string;
+      from: string;
+      to: string;
+      relationType: string;
+      toSpace?: string;
+      position?: string;
+    };
 
 /** The ops in plain hex, to read in assertions. */
 function readable(ops: ReturnType<typeof buildFlagOps>): Readable[] {
@@ -42,6 +54,7 @@ function readable(ops: ReturnType<typeof buildFlagOps>): Readable[] {
         to: hex(o.to as Uint8Array),
         relationType: hex(o.relationType as Uint8Array),
         ...(o.toSpace ? { toSpace: hex(o.toSpace as Uint8Array) } : {}),
+        ...(o.position ? { position: o.position as string } : {}),
       };
     }
     throw new Error(`Unexpected op ${String(o.type)}`);
@@ -196,6 +209,47 @@ describe('buildFlagOps', () => {
   });
 });
 
+describe('buildFlagOps, as Geo writes comments and sources', () => {
+  it('gives Reply to a position, as the SDK’s comments do', () => {
+    const ops = readable(
+      buildFlagOps({ draft: testDraft(), personalSpaceId: SPACE, page: { kind: 'new' }, sources: [{ kind: 'new' }] })
+    );
+    expect(relations(ops, SystemIds.REPLY_TO_PROPERTY)[0]!.position).toBe(REPLY_TO_POSITION);
+  });
+
+  it('types a new X post source as a Tweet and anything else as an Article', () => {
+    const tweet = 'https://x.com/geo/status/123';
+    const draft = testDraft({
+      sources: [
+        { url: tweet, entityId: '33333333333333333333333333333333' },
+        { url: 'https://a.example/1', entityId: '99999999999999999999999999999999' },
+      ],
+    });
+    const ops = readable(
+      buildFlagOps({
+        draft,
+        personalSpaceId: SPACE,
+        page: { kind: 'new' },
+        sources: [{ kind: 'new' }, { kind: 'new' }],
+      })
+    );
+    expect(relations(ops, SystemIds.TYPES_PROPERTY, '33333333333333333333333333333333').map(r => r.to)).toEqual([
+      TWEET_TYPE_ID,
+    ]);
+    expect(relations(ops, SystemIds.TYPES_PROPERTY, '99999999999999999999999999999999').map(r => r.to)).toEqual([
+      ARTICLE_TYPE_ID,
+    ]);
+  });
+
+  it('names the flag as Geo names comments', () => {
+    const draft = testDraft({ note: '**Bold** claim about\nwages that runs long' });
+    const ops = readable(
+      buildFlagOps({ draft, personalSpaceId: SPACE, page: { kind: 'new' }, sources: [{ kind: 'new' }] })
+    );
+    expect(entity(ops, draft.flagId)!.values[SystemIds.NAME_PROPERTY]).toBe(getCommentName(draft.note));
+  });
+});
+
 describe('flagReplyTarget', () => {
   it('is the claim, the existing Article, or the new one in the reader’s space', () => {
     expect(flagReplyTarget(testDraft({ claim: CLAIM }), { kind: 'new' }, SPACE)).toEqual({
@@ -207,12 +261,5 @@ describe('flagReplyTarget', () => {
       entityId: testDraft().page.entityId,
       spaceId: SPACE,
     });
-  });
-});
-
-describe('flagName', () => {
-  it('is the note’s first 20 characters without markdown', () => {
-    expect(flagName('**Short** note')).toBe('Short note');
-    expect(flagName('   ')).toBe('Flag');
   });
 });
