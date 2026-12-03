@@ -79,6 +79,15 @@ describe('withoutLocalOnlyPages', () => {
     expect(values).toEqual([]);
   });
 
+  it('matches uppercase ids too', () => {
+    const { values, relations } = withoutLocalOnlyPages(
+      [value(PAGE, SystemIds.NAME_PROPERTY, 'x'), value(OTHER, MARKDOC_SOURCE_PROPERTY_ID.toUpperCase(), 'y')],
+      [relation(PAGE, SystemIds.TYPES_PROPERTY.toUpperCase(), EXPLAINER_TYPE_ID.toUpperCase())]
+    );
+    expect(values).toEqual([]);
+    expect(relations).toEqual([]);
+  });
+
   it('leaves a change set without Explainers untouched', () => {
     const values = [value(OTHER, SystemIds.NAME_PROPERTY, 'a')];
     const relations = [relation(OTHER, SystemIds.TYPES_PROPERTY, '33333333333333333333333333333333')];
