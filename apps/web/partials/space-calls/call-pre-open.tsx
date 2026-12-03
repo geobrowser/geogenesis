@@ -14,7 +14,7 @@ import { useMinuteNow } from '~/core/debates/lobbies/use-minute-now';
 import { HubPillButton } from '~/core/debates/matchmaking/hub-pill-button';
 import { useAccessControl } from '~/core/hooks/use-access-control';
 import { PastCallCard } from '~/core/space-calls/recording/past-call-card';
-import { spaceCallSeriesEditPath, spaceCallsTabPath } from '~/core/space-calls/routes';
+import { spaceCallSeriesEditPath, spaceCallSeriesPath, spaceCallsTabPath } from '~/core/space-calls/routes';
 import { agendaConflictBase, agendaErrorMessage } from '~/core/space-calls/series/call-errors';
 import { callTitle } from '~/core/space-calls/series/format';
 import { useSaveCallAgenda } from '~/core/space-calls/series/hooks';
@@ -81,6 +81,7 @@ export function CallPreOpen({ lobby }: { lobby: LobbyPageView }) {
       <PreCallView
         name={titled.title}
         seriesName={titled.series}
+        seriesHref={spaceCalls && recurringSeriesId ? spaceCallSeriesPath(call.space_id, recurringSeriesId) : null}
         startsAt={lobby.starts_at}
         endsAt={call.ends_at ?? null}
         spaceName={call.space_name}

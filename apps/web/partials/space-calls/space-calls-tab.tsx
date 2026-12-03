@@ -7,7 +7,7 @@ import { useSearchParams } from 'next/navigation';
 
 import { HubPillButton, hubPillClassName } from '~/core/debates/matchmaking/hub-pill-button';
 import { useSpaceCalls } from '~/core/space-calls/hooks';
-import { spaceCallScheduleNewPath } from '~/core/space-calls/routes';
+import { spaceCallScheduleNewPath, spaceCallSeriesPath } from '~/core/space-calls/routes';
 import { parseScheduledParams, seriesSynced } from '~/core/space-calls/series/after-publish';
 import { rowReminders, splitCallList } from '~/core/space-calls/series/call-list';
 import { isSeriesRemoved, useRemovedCallSeries } from '~/core/space-calls/series/removed-series';
@@ -48,6 +48,9 @@ export function SpaceCallsTab({ spaceId }: { spaceId: string }) {
   return <SpaceCallsTabInner spaceId={spaceId} />;
 }
 
+/** Recurring series linked beside the view toggle; the rest are reached from their cards. */
+const SERIES_LINKS_SHOWN = 3;
+
 function SpaceCallsTabInner({ spaceId }: { spaceId: string }) {
   const callsQuery = useSpaceCalls(spaceId);
   const searchParams = useSearchParams();
@@ -87,6 +90,19 @@ function SpaceCallsTabInner({ spaceId }: { spaceId: string }) {
               {CALLS_TAB_COPY[option]}
             </HubPillButton>
           ))}
+          {(data?.series ?? [])
+            .filter(series => !series.one_off)
+            .slice(0, SERIES_LINKS_SHOWN)
+            .map(series => (
+              <Link
+                key={series.series_id}
+                href={spaceCallSeriesPath(spaceId, series.series_id)}
+                className={hubPillClassName('secondary')}
+                data-geo-analytics-label="Calls tab series"
+              >
+                {`${series.name} series`}
+              </Link>
+            ))}
         </div>
         {data?.viewer_can_start ? (
           <Link

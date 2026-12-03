@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { LobbyAvatarStack } from '~/core/debates/lobbies/lobby-people';
 import { hubPillClassName } from '~/core/debates/matchmaking/hub-pill-button';
 import { CallEntityLink } from '~/core/space-calls/call-entity-link';
-import { spaceCallPath } from '~/core/space-calls/routes';
+import { spaceCallPath, spaceCallSeriesPath } from '~/core/space-calls/routes';
 import type { CallListItem } from '~/core/space-calls/series/call-list';
 import { callDateLabel, callLongDateLabel, callTimeLabel, callTitle } from '~/core/space-calls/series/format';
 import { calendarCallName } from '~/core/space-calls/series/month';
@@ -151,9 +151,18 @@ export function CallCard({ spaceId, call, action }: { spaceId: string; call: Cal
           <CallDateBadge startsAt={call.startsAt} />
         )}
         {!live && call.cadence ? (
-          <span className="shrink-0 rounded-full border border-grey-02 px-2 py-0.5 text-footnoteMedium text-grey-04">
-            {call.cadence}
-          </span>
+          call.recurring && call.seriesId ? (
+            <Link
+              href={spaceCallSeriesPath(spaceId, call.seriesId)}
+              className="shrink-0 rounded-full border border-grey-02 px-2 py-0.5 text-footnoteMedium text-grey-04 hover:text-text"
+            >
+              {call.cadence}
+            </Link>
+          ) : (
+            <span className="shrink-0 rounded-full border border-grey-02 px-2 py-0.5 text-footnoteMedium text-grey-04">
+              {call.cadence}
+            </span>
+          )
         ) : null}
       </div>
       <div className="flex min-w-0 flex-col gap-0.5">

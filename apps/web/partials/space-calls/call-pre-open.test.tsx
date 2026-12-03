@@ -110,6 +110,17 @@ describe('CallPreOpen', () => {
     expect(mocks.copy).toHaveBeenCalledOnce();
   });
 
+  it('links a weekly series’ name to its page, and a one-off’s to nothing', () => {
+    mocks.past.mockReturnValue({});
+    const { rerender } = render(<CallPreOpen lobby={lobby({ series, agenda: null })} />);
+    expect(screen.getByRole('link', { name: series.name })).toHaveAttribute(
+      'href',
+      `/space/space1/calls/series/${series.series_id}`
+    );
+    rerender(<CallPreOpen lobby={lobby({ series: { ...series, one_off: true }, agenda: null })} />);
+    expect(screen.queryByRole('link', { name: series.name })).not.toBeInTheDocument();
+  });
+
   it('shows a weekly series’ last call, as a row when unrecorded and a card when published', () => {
     mocks.past.mockReturnValue(
       pastPages(pastCall('other', 'elsewhere'), pastCall('prev', 'SERIES1'), pastCall('older', 'series1'))

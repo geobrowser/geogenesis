@@ -15,6 +15,7 @@ import { Text } from '~/design-system/text';
 export function PreCallView({
   name,
   seriesName,
+  seriesHref = null,
   startsAt,
   endsAt,
   exitHref,
@@ -29,6 +30,8 @@ export function PreCallView({
 }: {
   name: string;
   seriesName: string | null;
+  /** The series' own page, for a recurring series with calls on. */
+  seriesHref?: string | null;
   startsAt: string;
   endsAt: string | null;
   exitHref: string;
@@ -55,7 +58,13 @@ export function PreCallView({
       <header className="flex flex-col gap-3">
         {seriesName && seriesName !== name ? (
           <Text as="p" variant="metadataMedium" color="grey-04">
-            {seriesName}
+            {seriesHref ? (
+              <Link href={seriesHref} className="hover:text-text hover:underline">
+                {seriesName}
+              </Link>
+            ) : (
+              seriesName
+            )}
           </Text>
         ) : null}
         <Text as="h1" variant="mainPage">

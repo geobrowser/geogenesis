@@ -144,6 +144,17 @@ describe('SpaceCallsTab', () => {
       within(cards[2]).getByRole('link', { name: new RegExp(`^${callLongDateLabel(at)}:\\s?AMA$`) })
     ).toBeInTheDocument();
     expect(within(cards[2]).getByText('One-off')).toBeInTheDocument();
+    // A recurring series' page, from its card's cadence and beside the toggle; a one-off has none.
+    expect(within(cards[1]).getByRole('link', { name: 'Weekly' })).toHaveAttribute(
+      'href',
+      '/space/space1/calls/series/w'
+    );
+    expect(screen.getByRole('link', { name: 'Weekly call series' })).toHaveAttribute(
+      'href',
+      '/space/space1/calls/series/w'
+    );
+    expect(screen.queryByRole('link', { name: 'Town hall series' })).not.toBeInTheDocument();
+    expect(within(cards[2]).queryByRole('link', { name: 'One-off' })).not.toBeInTheDocument();
   });
 
   it('switches to a month of the live and upcoming calls, and back to the list', () => {

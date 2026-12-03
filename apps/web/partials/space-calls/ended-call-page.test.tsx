@@ -111,6 +111,20 @@ describe('EndedCallPage', () => {
     render(<EndedCallPage lobby={view} past={past} />);
     expect(screen.getByRole('heading', { level: 1, name: 'Weekly sync' })).toBeInTheDocument();
     expect(screen.getByTestId('ended-call-meta')).not.toHaveTextContent('Weekly sync');
+    expect(screen.queryByRole('link', { name: 'All calls in this series' })).not.toBeInTheDocument();
+  });
+
+  it('links a recurring series’ page from the breadcrumb and a pill', () => {
+    render(<EndedCallPage lobby={lobby()} past={past} />);
+    const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(within(crumbs).getByRole('link', { name: 'Crypto calls' })).toHaveAttribute(
+      'href',
+      '/space/space1/calls/series/s'
+    );
+    expect(screen.getByRole('link', { name: 'All calls in this series' })).toHaveAttribute(
+      'href',
+      '/space/space1/calls/series/s'
+    );
   });
 
   it.each([

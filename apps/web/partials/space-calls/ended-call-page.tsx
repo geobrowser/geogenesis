@@ -11,7 +11,7 @@ import { useCopyLink } from '~/core/debates/lobbies/lobby-header';
 import { LobbyHostLists } from '~/core/debates/lobbies/lobby-moderation';
 import { LobbyPersonName } from '~/core/debates/lobbies/lobby-people';
 import { type LobbyPageView, isMemberView } from '~/core/debates/lobbies/lobby-view';
-import { HubPillButton } from '~/core/debates/matchmaking/hub-pill-button';
+import { HubPillButton, hubPillClassName } from '~/core/debates/matchmaking/hub-pill-button';
 import { CallEntityLink } from '~/core/space-calls/call-entity-link';
 import { useFlaggedCallRecording } from '~/core/space-calls/recording/call-recording-room';
 import {
@@ -21,9 +21,10 @@ import {
   useEndedCallRecording,
 } from '~/core/space-calls/recording/ended-call-recording';
 import { pastCallDateLabel, pastCallLengthLabel } from '~/core/space-calls/recording/past-call-card';
-import { spaceCallsTabPath } from '~/core/space-calls/routes';
+import { spaceCallSeriesPath, spaceCallsTabPath } from '~/core/space-calls/routes';
 import { callTimeLabel, callTitle } from '~/core/space-calls/series/format';
 import { renderMarkdownDocument } from '~/core/state/editor/markdown-render';
+import { useFeatureFlag } from '~/core/state/feature-flags';
 import { NavUtils } from '~/core/utils/utils';
 
 import { Avatar } from '~/design-system/avatar';
@@ -31,6 +32,7 @@ import { Text } from '~/design-system/text';
 
 export const ENDED_CALL_COPY = {
   calls: 'Calls',
+  allInSeries: 'All calls in this series',
   ended: 'Ended',
   copyLink: 'Copy link',
   copied: 'Link copied',
@@ -109,6 +111,7 @@ export function EndedCallPage({
 function EndedCallHeader({ lobby, past }: { lobby: LobbyPageView; past: DebateCallPast }) {
   const call = lobby.call!;
   const { copied, copy } = useCopyLink(lobby.lobby_id);
+  const spaceCalls = useFeatureFlag('spaceCalls');
   const hosts = lobby.hosts?.length ? lobby.hosts : past.attendees.filter(person => person.role === 'host');
   const hosted = hostsLabel(hosts);
   const recording = useFlaggedCallRecording(lobby);
@@ -119,6 +122,10 @@ function EndedCallHeader({ lobby, past }: { lobby: LobbyPageView; past: DebateCa
     lobby.starts_at,
     call.series ? { name: call.series.name, recurring: !call.series.one_off } : null
   );
+  const seriesHref =
+    spaceCalls && call.series && !call.series.one_off
+      ? spaceCallSeriesPath(call.space_id, call.series.series_id)
+      : null;
   const meta = [
     ENDED_CALL_COPY.ended,
     pastCallDateLabel(past.started_at),
@@ -138,6 +145,14 @@ function EndedCallHeader({ lobby, past }: { lobby: LobbyPageView; past: DebateCa
           <Link href={spaceCallsTabPath(call.space_id)} className="hover:text-text">
             {ENDED_CALL_COPY.calls}
           </Link>
+          {seriesHref && call.series ? (
+            <>
+              <span aria-hidden>/</span>
+              <Link href={seriesHref} className="hover:text-text">
+                {call.series.name}
+              </Link>
+            </>
+          ) : null}
         </nav>
         <Text as="h1" variant="largeTitle">
           {titled.title}
@@ -148,6 +163,15 @@ function EndedCallHeader({ lobby, past }: { lobby: LobbyPageView; past: DebateCa
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-3">
         <CallEntityLink spaceId={call.space_id} entityId={call.entity_id} />
+        {seriesHref ? (
+          <Link
+            href={seriesHref}
+            className={hubPillClassName('secondary')}
+            data-geo-analytics-label="Ended call series"
+          >
+            {ENDED_CALL_COPY.allInSeries}
+          </Link>
+        ) : null}
         <HubPillButton analyticsLabel="Ended call copy link" onClick={() => void copy()}>
           {copied ? ENDED_CALL_COPY.copied : ENDED_CALL_COPY.copyLink}
         </HubPillButton>

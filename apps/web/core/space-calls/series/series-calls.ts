@@ -21,11 +21,7 @@ export function seriesPastCalls(calls: readonly PastCall[], seriesId: string): P
 /** A "Show more" in progress: the pages and matches there were when it was pressed. */
 export type PastLook = { pagesAtStart: number; matchesAtStart: number };
 
-/**
- * What a look does next: read another page while it has found nothing new and has read fewer than
- * {@link SERIES_PAST_PAGES_PER_LOOK}, else stop. A series with few or no past calls never pages
- * through a space's whole history at once.
- */
+/** Read another page until one adds a series call, at most {@link SERIES_PAST_PAGES_PER_LOOK} per look. */
 export function nextLookStep(
   look: PastLook,
   { pages, matches, hasMore }: { pages: number; matches: number; hasMore: boolean }
