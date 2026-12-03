@@ -2,7 +2,12 @@
 
 import * as React from 'react';
 
-import { MAX_MARKDOC_SOURCE_BYTES, markdocSourceBytes } from '~/core/pages/ontology';
+/** Largest source the editor saves (UTF-8 bytes). The local store has no size guard of its own. */
+export const MAX_MARKDOC_SOURCE_BYTES = 64 * 1024;
+
+function markdocSourceBytes(source: string): number {
+  return new TextEncoder().encode(source).length;
+}
 
 export const SOURCE_WRITE_DELAY_MS = 400;
 

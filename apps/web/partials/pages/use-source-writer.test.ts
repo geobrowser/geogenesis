@@ -2,9 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { MAX_MARKDOC_SOURCE_BYTES } from '~/core/pages/ontology';
-
-import { SOURCE_WRITE_DELAY_MS, useSourceWriter } from './use-source-writer';
+import { MAX_MARKDOC_SOURCE_BYTES, SOURCE_WRITE_DELAY_MS, useSourceWriter } from './use-source-writer';
 
 type Props = { entityId: string; spaceId: string; stored: string; isEditing: boolean };
 

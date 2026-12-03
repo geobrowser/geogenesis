@@ -8,14 +8,14 @@ import { useUserIsEditing } from '~/core/hooks/use-user-is-editing';
 import { ID } from '~/core/id';
 import { writeSource } from '~/core/pages/explainer-store';
 import { type MdResult, validateMarkdoc } from '~/core/pages/markdoc/validate';
-import { MARKDOC_SOURCE_PROPERTY_ID, MAX_MARKDOC_SOURCE_BYTES } from '~/core/pages/ontology';
+import { MARKDOC_SOURCE_PROPERTY_ID } from '~/core/pages/ontology';
 import { useMutate } from '~/core/sync/use-mutate';
 import { getRelations, getValues, useValues } from '~/core/sync/use-store';
 import { NavUtils } from '~/core/utils/utils';
 
 import { ExplainerPreview } from './explainer-preview';
 import './explainer-view.css';
-import { useSourceWriter } from './use-source-writer';
+import { MAX_MARKDOC_SOURCE_BYTES, useSourceWriter } from './use-source-writer';
 
 type Props = { entityId: string; spaceId: string; variant: 'route' | 'sidePanel' };
 

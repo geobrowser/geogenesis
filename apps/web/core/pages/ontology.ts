@@ -7,10 +7,3 @@ export const EXPLAINER_TYPE_NAME = 'Explainer';
 
 export const MARKDOC_SOURCE_PROPERTY_ID = 'c40c2920e7f2489e803c0852d17e0375';
 export const MARKDOC_SOURCE_PROPERTY_NAME = 'Markdoc source';
-
-/** Largest source the editor saves (UTF-8 bytes). The local store has no size guard of its own. */
-export const MAX_MARKDOC_SOURCE_BYTES = 64 * 1024;
-
-export function markdocSourceBytes(source: string): number {
-  return new TextEncoder().encode(source).length;
-}

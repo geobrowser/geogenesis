@@ -3,29 +3,23 @@ import { SystemIds } from '@geoprotocol/geo-sdk/lite';
 import { ID } from '~/core/id';
 import type { Relation, Value } from '~/core/types';
 
-/**
- * Local rows that review and publish must leave out. Feature modules register rules at startup
- * (`core/providers.tsx` imports them), so the rules hold before any feature code loads.
- */
-export type LocalOnlyRule = {
-  /** Entities typed with one of these (via a local `Types` relation): their rows and relations to them. */
-  instancesOfTypes?: readonly string[];
-  /** These entities' own rows and relations to them, e.g. ontology written locally until it is canonical. */
-  entities?: readonly string[];
-  /** Values of these properties, and relations of these types. */
-  properties?: readonly string[];
-};
+import { type LocalOnlyRule, localOnlyRules } from './local-only-rules';
 
-/** A set of local-only rules and the filter that applies them. The app uses the one below. */
-export function createLocalOnlyRules() {
+/** The filter for `rules`, compiled on first use and again whenever a rule is added. */
+export function localOnlyFilter(rules: readonly LocalOnlyRule[]) {
+  let compiled = 0;
   const instanceTypes = new Set<string>();
   const entities = new Set<string>();
   const properties = new Set<string>();
 
-  function register(rule: LocalOnlyRule) {
-    rule.instancesOfTypes?.forEach(id => instanceTypes.add(hex(id)));
-    rule.entities?.forEach(id => entities.add(hex(id)));
-    rule.properties?.forEach(id => properties.add(hex(id)));
+  function compile() {
+    if (compiled === rules.length) return;
+    for (const rule of rules.slice(compiled)) {
+      rule.instancesOfTypes?.forEach(id => instanceTypes.add(hex(id)));
+      rule.entities?.forEach(id => entities.add(hex(id)));
+      rule.properties?.forEach(id => properties.add(hex(id)));
+    }
+    compiled = rules.length;
   }
 
   /**
@@ -37,6 +31,7 @@ export function createLocalOnlyRules() {
     relations: readonly R[],
     context: readonly Relation[] = relations
   ): { values: V[]; relations: R[] } {
+    compile();
     if (instanceTypes.size === 0 && entities.size === 0 && properties.size === 0) {
       return { values: [...values], relations: [...relations] };
     }
@@ -58,7 +53,13 @@ export function createLocalOnlyRules() {
     };
   }
 
-  return { register, filter };
+  return filter;
+}
+
+/** Rules and filter of their own, for tests. */
+export function createLocalOnlyRules() {
+  const rules: LocalOnlyRule[] = [];
+  return { register: (rule: LocalOnlyRule) => void rules.push(rule), filter: localOnlyFilter(rules) };
 }
 
 const TYPES_HEX = ID.uuidToHex(SystemIds.TYPES_PROPERTY);
@@ -70,6 +71,4 @@ function hex(id: string): string {
   return NEEDS_NORMALIZING.test(id) ? ID.uuidToHex(id) : id;
 }
 
-const appRules = createLocalOnlyRules();
-export const registerLocalOnly = appRules.register;
-export const withoutLocalOnly = appRules.filter;
+export const withoutLocalOnly = localOnlyFilter(localOnlyRules);

@@ -1,4 +1,4 @@
-import { registerLocalOnly } from '~/core/review/local-only';
+import { registerLocalOnly } from '~/core/review/local-only-rules';
 
 import { EXPLAINER_TYPE_ID, MARKDOC_SOURCE_PROPERTY_ID } from './ontology';
 

@@ -142,6 +142,14 @@ describe('the two Explainer rules', () => {
     expect(relations.map(r => r.fromEntity.id)).toEqual([OTHER]);
   });
 
+  it('applies a rule registered after the filter has run', () => {
+    const late = createLocalOnlyRules();
+    const { values, relations } = changes();
+    expect(late.filter(values, relations)).toEqual({ values, relations });
+    late.register({ instancesOfTypes: [EXPLAINER_TYPE_ID] });
+    expect(late.filter(values, relations).values.some(v => v.entity.id === PAGE)).toBe(false);
+  });
+
   it('filters nothing with no rules registered', () => {
     const none = createLocalOnlyRules();
     const { values, relations } = changes();

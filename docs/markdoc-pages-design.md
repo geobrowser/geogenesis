@@ -30,7 +30,7 @@ Created locally the same way the app creates any property or type:
 
 These ids must not reach a proposal until they are published canonically (otherwise several spaces could publish competing definitions of one global id).
 
-`core/review/local-only.ts` owns a small registry of local-only rules; `withoutLocalOnly(values, relations, context)` applies them. Review knows nothing about pages: `core/pages/local-only.ts` registers two separate rules, and `core/providers.tsx` imports it so they hold before any review or publish runs.
+`core/review` owns a small registry of local-only rules: `local-only-rules.ts` holds them (no imports, since every route loads it) and `local-only.ts`'s `withoutLocalOnly(values, relations, context)` applies them, loading only with review and publish. Review knows nothing about pages: `core/pages/local-only.ts` registers two separate rules, and `core/providers.tsx` imports it so they hold before any review or publish runs.
 
 1. **Ontology not yet canonical** (`entities` + `properties`): the Explainer type and Markdoc source property entities' own rows (what `ensureExplainerOntology` writes into the user's space), relations to them, and every value of the source property.
 2. **Page instances not publishable** (`instancesOfTypes`): every value and relation of an entity typed Explainer, and every relation pointing at one. Explainers are found from local `Types -> Explainer` relations in `context` (the whole store, deleted ones included); the type is unpublished, so every Explainer has that relation locally, and synced relations are skipped before any id work.
