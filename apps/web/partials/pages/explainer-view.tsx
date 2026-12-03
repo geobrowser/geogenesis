@@ -62,9 +62,8 @@ export function ExplainerView({ entityId, spaceId, variant }: Props) {
 }
 
 /**
- * An entity typed Explainer only by an unpublished local `Types` relation (added in a type picker)
- * can be turned back. Clearing that row, rather than deleting it, also brings its other pending edits
- * back to review: a deleted row would still mark the entity an Explainer.
+ * Undoes an Explainer type that exists only as an unpublished local `Types` row. The row is cleared,
+ * not deleted: a deleted row still marks the entity an Explainer and hides its pending edits.
  */
 function UndoLocalExplainerType({ entityId }: { entityId: string }) {
   const { store } = useSyncEngine();

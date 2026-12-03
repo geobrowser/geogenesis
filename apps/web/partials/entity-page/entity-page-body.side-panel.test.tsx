@@ -620,11 +620,7 @@ describe.each(
   });
 });
 
-/**
- * An Explainer is the whole page in both modes, for every viewer (the explainerPages flag is off in
- * these mocks): its own view decides about the editor, and nothing of the
- * generic page (title, blocks, properties) renders around it.
- */
+/** An Explainer is the whole page in both modes with the flag off (as mocked): no generic page around it. */
 describe('EntityPageBody explainer template', () => {
   const typeId = ENTITY_TEMPLATE_REGISTRY.find(entry => entry.id === 'explainer')!.typeIds[0];
 
