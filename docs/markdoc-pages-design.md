@@ -2,6 +2,8 @@
 
 Goal: create, edit and view an agent-style Markdoc page (GEO-3937 prototype) as a real Geo entity, locally. Nothing is published.
 
+Revision 3 (2026-12-03): no-cost rule for pages that do not use Explainers (section 8). Explainer GraphQL documents generate into their own codegen output; editor CSS and creation code load lazily.
+
 Revision 2 (2026-12-03): approved with changes. Bryan: pages are a dedicated entity type with a full-screen template, not an add-on to arbitrary entities. Codex architect review findings 2 to 6 applied (property creation, not publishable, flush on exit, storage notes + size limit, codegen documents through the app client, scoped CSS in a layer).
 
 Lab sources ported: `geo-pages-lab/lab-base` (kit, runtime, geo client; newest, includes kit v3 + `Provenance plain`) and `geo-pages-lab/fmt-markdoc/src/markdoc` (compiler, links, validator).
@@ -79,7 +81,7 @@ apps/web/partials/pages/
   source-editor.tsx           source textarea with flush handling, validation list
 ```
 
-**Data access.** The lab queries are static selections with variable filters, so they become codegen documents (`graphql()` from `~/core/gql`, in a `.tsx` file as `codegen.ts` requires) run through the app's `graphql()` client in `core/io/graphql-client.ts` (UUID normalization, deadlines, retry classification, request ids). The lab's row shaping (`toRow`, `runQuery`, `getClaim`, `getFact`, `searchEntities`) is kept on top of it.
+**Data access.** The lab queries are static selections with variable filters, so they become codegen documents (`graphql()` from `core/pages/geo/gql`, a second codegen output, so the app-wide `core/gql` documents map every route loads does not carry them) run through the app's `graphql()` client in `core/io/graphql-client.ts` (UUID normalization, deadlines, retry classification, request ids). The lab's row shaping (`toRow`, `runQuery`, `getClaim`, `getFact`, `searchEntities`) is kept on top of it.
 - Cache: React Query (`queryClient.fetchQuery`, keys `['explainer', kind, ...args]`, a few minutes' staleTime), shared by renderer, hover cards and validator.
 - Batching: page refs resolve in batches (one `entities(id in [...])` request per kind and chunk), not one request per link.
 - Cancellation: the validator never passes its `AbortSignal` into shared queries. It checks the signal between steps and drops stale results, so cancelling a validation can never abort a query the renderer or a hover card is waiting on.
@@ -94,7 +96,7 @@ apps/web/partials/pages/
 
 **Charts and graphs.** `registry.tsx` already `lazy()`-loads `Chart` (Recharts) and `Graph` (d3-force); kept.
 
-**New dependencies** (web app): `@markdoc/markdoc`, `marked` (kit markdown), `recharts`, `d3-force` (+ types), `zod` (already in the lockfile, used by `runtime/schema.ts`). All in lazy chunks. Chunk sizes reported at checkpoint 3.
+**New dependencies** (web app): `@markdoc/markdoc`, `marked` (kit markdown), `recharts`, `d3-force` (+ types), `js-yaml` (frontmatter; replaces the lab's `Bun.YAML`), `zod` (`runtime/schema.ts`). All in lazy chunks (section 8).
 
 ## 4. Links
 
@@ -121,7 +123,7 @@ apps/web/partials/pages/
 ## 7. Risks, left out, build plan
 
 Risks:
-- Codegen uses the v2 staging schema (`codegen.ts`) while the app reads `api-testnet`; the lab selections may need small changes to validate. Regenerated `core/gql` diff is checked to contain only the new documents.
+- Codegen uses the v2 staging schema (`codegen.ts`) while the app reads `api-testnet`. `core/gql` stays byte-identical to master; the Explainer output in `core/pages/geo/gql` was generated against today's schema.
 - Kit CSS vs app styles in corners (tables, headings): checked with headless screenshots of all eight eval pages.
 - Recharts 3 + React 19 in Next 16 Turbopack: lazy, behind an error boundary.
 - A reserved id published by accident would become a real ontology entry: blocked by the publish filter, with tests.
@@ -136,3 +138,13 @@ Build plan (one commit each):
 5. Ontology, `ensureExplainerOntology`, publish/review filter + tests.
 6. Template: registry entry, `ownsEditMode`, `EntityPageBody` branch, sticky header, explainer view (browse, edit split view, flush + test), New explainer action behind `explainerPages`.
 7. Typecheck, lint, tests; headless signed-out screenshots via a dev-only fixture route; bundle sizes; manual steps for Bryan.
+
+## 8. Cost to pages that do not use Explainers
+
+Rule (Bryan): Explainer support adds no meaningful cost to pages that do not use it.
+
+- **Lazy:** Markdoc, the kit, runtime, validator, Recharts, d3-force, zod, the Explainer GraphQL documents, `page-kit.css`, `explainer-view.css` and the creation code (`explainer-store.ts`, starter source). `explainer-template.tsx` is a `next/dynamic` stub; `AutomaticModeToggle` imports `explainer-store` on demand.
+- **Always on:** the ontology constants, the registry entry, `withoutLocalOnlyPages` (publish and review), the flag definition, the Create menu item and the sticky-header check.
+- **No global CSS:** the editor's layout lives in `explainer-view.css`, not in arbitrary Tailwind utilities, because Tailwind scans every source file into the global stylesheet.
+- **Measured** (next build, master cc388a847 vs branch): +1.7 to 1.9 KB gz shared first-load JS per route, +0.4 KB gz route JS on the entity route, 0 bytes of global CSS, and no Explainer request on non-Explainer pages. An Explainer page loads about 356 KB gz on demand. Full numbers are in the checkpoint 3 report.
+
