@@ -6,6 +6,7 @@ import type { Mutator } from '~/core/sync/use-mutate';
 import { getRelations } from '~/core/sync/use-store';
 import type { Relation, Value } from '~/core/types';
 
+import { compile } from './markdoc/compile';
 import {
   EXPLAINER_TYPE_ID,
   EXPLAINER_TYPE_NAME,
@@ -97,6 +98,13 @@ export function markdocSourceValue(entityId: string, spaceId: string, source: st
     spaceId,
     value: source,
   };
+}
+
+/** Store a page's source, and its frontmatter title as the entity's name (what search, review and tabs read). */
+export function writeSource(storage: Storage, entityId: string, spaceId: string, source: string) {
+  storage.values.set(markdocSourceValue(entityId, spaceId, source));
+  const title = compile(source).doc.title?.trim();
+  if (title) storage.entities.name.set(entityId, spaceId, title);
 }
 
 /** Turn `entityId` into an Explainer in `spaceId`: ontology, type relation, name and starter source. */

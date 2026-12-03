@@ -6,8 +6,7 @@ import { useRouter } from 'next/navigation';
 
 import { useUserIsEditing } from '~/core/hooks/use-user-is-editing';
 import { ID } from '~/core/id';
-import { markdocSourceValue } from '~/core/pages/explainer-store';
-import { compile } from '~/core/pages/markdoc/compile';
+import { writeSource } from '~/core/pages/explainer-store';
 import { type MdResult, validateMarkdoc } from '~/core/pages/markdoc/validate';
 import { MARKDOC_SOURCE_PROPERTY_ID, MAX_MARKDOC_SOURCE_BYTES } from '~/core/pages/ontology';
 import { useMutate } from '~/core/sync/use-mutate';
@@ -63,12 +62,7 @@ function ExplainerEditor({ entityId, spaceId, stored }: { entityId: string; spac
   const isEditing = useUserIsEditing(spaceId);
 
   const write = React.useCallback(
-    (eid: string, sid: string, source: string) => {
-      storage.values.set(markdocSourceValue(eid, sid, source));
-      // The page's title is the entity's name, so search, review and tabs read the same thing.
-      const title = compile(source).doc.title?.trim();
-      if (title) storage.entities.name.set(eid, sid, title);
-    },
+    (eid: string, sid: string, source: string) => writeSource(storage, eid, sid, source),
     [storage]
   );
 
