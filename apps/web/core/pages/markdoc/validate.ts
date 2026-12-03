@@ -227,7 +227,7 @@ async function unlinkedMentions(c: Compiled): Promise<Issue[]> {
       );
       return {
         line: cand.line,
-        message: `"${cand.name}" is mentioned but not linked. ${exact.length > 1 ? `${exact.length} Geo entities have that name; pick the right one: ` : 'Link it: '}${show.join(' | ')}${exact.length > 4 ? ` (+${exact.length - 4} more: search-entities "${cand.name}" --type TYPE)` : ''}. Not this thing? Ignore the warning.`,
+        message: `"${cand.name}" is mentioned but not linked. ${exact.length > 1 ? `${exact.length} Geo entities have that name; pick the right one: ` : 'Link it: '}${show.join(' | ')}${exact.length > 4 ? ` (+${exact.length - 4} more: search Geo for "${cand.name}" and pick by type)` : ''}. Not this thing? Ignore the warning.`,
       } as Issue;
     })
   );

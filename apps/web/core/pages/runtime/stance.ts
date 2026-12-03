@@ -49,6 +49,6 @@ export function stanceProblem(
     };
   return {
     level: 'error',
-    message: `stance "${declared}" is not backed by Geo: "${c.statement}" has no Supports/Opposes relation to ${what}. Drop stance, or pick a claim from the motion's supporting/opposing lists (get-claim <motion id>).`,
+    message: `stance "${declared}" is not backed by Geo: "${c.statement}" has no Supports/Opposes relation to ${what}. Drop stance, or pick a claim from the motion's supporting/opposing lists (the claims whose Supports or Opposes relation points to it).`,
   };
 }

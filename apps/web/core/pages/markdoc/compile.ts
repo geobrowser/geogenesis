@@ -115,7 +115,7 @@ function inlineTagHref(n: Node, issues: Issue[]): string | null {
         issues.push({
           line: line(n),
           tag: 'fact',
-          message: 'needs "ENTITY/PROPERTY@SPACE" (copy the link get-fact prints)',
+          message: 'needs "ENTITY/PROPERTY@SPACE" (an entity id and the property id from its values)',
         });
         return null;
       }
@@ -575,7 +575,7 @@ export function compile(source: string): Compiled {
           errors.push({
             line: l,
             tag,
-            message: 'fact must be "ENTITY/PROPERTY@SPACE" (copy the link get-fact prints)',
+            message: 'fact must be "ENTITY/PROPERTY@SPACE" (an entity id and the property id from its values)',
           });
       } else Object.assign(props, f);
       delete props.fact;
@@ -587,7 +587,7 @@ export function compile(source: string): Compiled {
           errors.push({
             line: l,
             tag,
-            message: 'fact must be "ENTITY/PROPERTY@SPACE" (copy the link get-fact prints)',
+            message: 'fact must be "ENTITY/PROPERTY@SPACE" (an entity id and the property id from its values)',
           });
       } else props.fact = f;
     }

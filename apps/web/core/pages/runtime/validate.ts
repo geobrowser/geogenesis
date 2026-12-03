@@ -315,7 +315,7 @@ export async function validateTree(input: unknown, opts: { online?: boolean } = 
           });
       } else if (r.kind === 'space') {
         if (!resolved.spaces.get(normalizeId(r.id)!))
-          errors.push({ path: at, message: `space ${r.id} does not exist (search-spaces to find one)` });
+          errors.push({ path: at, message: `space ${r.id} does not exist (search Geo for the space by name)` });
       } else if (r.kind === 'claim') {
         const c = resolved.claims.get(normalizeId(r.id)!);
         if (!c) errors.push({ path: at, message: `claim ${r.id} does not exist.${await didYouMean(r.label)}` });
