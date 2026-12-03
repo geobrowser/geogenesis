@@ -171,11 +171,23 @@ export function FacetFilterPills({
     };
 
     measure();
+
+    let cancelled = false;
+    void document.fonts?.ready?.then(() => {
+      if (!cancelled) measure();
+    });
+
     // Guarded as the repo's other measurement sites are: a runtime without ResizeObserver keeps the
     // answer above for the width it had, rather than throwing inside a layout effect.
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    observer?.observe(row);
-    return () => observer?.disconnect();
+    if (observer) {
+      observer.observe(row);
+      for (const child of Array.from(measurer.children)) observer.observe(child);
+    }
+    return () => {
+      cancelled = true;
+      observer?.disconnect();
+    };
     // Re-measured whenever the pills or the picks change. Both are memoized, by this component and
     // by the caller's `options` and `pickedIds`, so that is when a width or a forced pill could.
   }, [candidates, options.length, picked]);
