@@ -16,6 +16,8 @@ export function withoutLocalOnlyPages<V extends Value, R extends Relation>(
 ): { values: V[]; relations: R[] } {
   const pageIds = new Set<string>([EXPLAINER_HEX, SOURCE_HEX]);
   for (const r of context) {
+    // The Explainer type is never published, so only local relations can type an Explainer.
+    if (!r.isLocal) continue;
     if (hex(r.type.id) === TYPES_HEX && hex(r.toEntity.id) === EXPLAINER_HEX) pageIds.add(hex(r.fromEntity.id));
   }
 

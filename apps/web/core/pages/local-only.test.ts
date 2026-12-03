@@ -112,6 +112,12 @@ describe('withoutLocalOnlyPages relations and context', () => {
     expect(withoutLocalOnlyPages([], [toPage], [toPage, typed]).relations).toEqual([]);
   });
 
+  it('ignores a synced (non-local) Types -> Explainer relation', () => {
+    const synced = { ...relation(PAGE, SystemIds.TYPES_PROPERTY, EXPLAINER_TYPE_ID), isLocal: false };
+    const name = value(PAGE, SystemIds.NAME_PROPERTY, 'x');
+    expect(withoutLocalOnlyPages([name], [], [synced]).values).toEqual([name]);
+  });
+
   it('still finds an Explainer whose type relation was deleted', () => {
     const typed = { ...relation(PAGE, SystemIds.TYPES_PROPERTY, EXPLAINER_TYPE_ID), isDeleted: true };
     const { values } = withoutLocalOnlyPages(
