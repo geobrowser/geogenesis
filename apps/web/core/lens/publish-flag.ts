@@ -40,7 +40,7 @@ export type PublishedFlag = {
   replyTo: ExistingEntity;
 };
 
-// A reverted UserOperation was included and had no effect: sending it again reverts again.
+// Never resends a reverted UserOperation: it would revert again.
 function retrySchedule(maxDuration: Duration.DurationInput) {
   return Schedule.exponential('100 millis').pipe(
     Schedule.jittered,

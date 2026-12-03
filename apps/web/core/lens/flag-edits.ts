@@ -27,10 +27,8 @@ export type ExistingEntity = { entityId: string; spaceId: string };
 /** A page or source link: reuse what the graph has, or create an Article under the draft's id. */
 export type LinkTarget = { kind: 'existing'; entity: ExistingEntity } | { kind: 'new' };
 
-/**
- * Fixed forever: relation ids are derived from their endpoints under it, so a retry of a publish that
- * landed rewrites the same relations instead of adding second copies.
- */
+// Relation ids derive from their endpoints under this namespace, so a retry rewrites, not duplicates.
+// Changing it re-derives every id.
 const LENS_RELATION_NAMESPACE = '5b7e2c1d-9f4a-4e83-b6d0-3c8a1f27e945';
 
 const hex = (id: string) => id.replaceAll('-', '').toLowerCase();
@@ -96,11 +94,7 @@ export type FlagEditInput = {
   sources: LinkTarget[];
 };
 
-/**
- * Every op one flag publishes: the Comment with the flag's properties, its Reply to and Sources
- * relations, and an Article for each page or source link the graph doesn't have yet. Pure; the same
- * draft and targets give the same ops, ids included.
- */
+/** Every op one flag publishes, plus an Article per new page or source link. Same input, same ops and ids. */
 export function buildFlagOps({ draft, personalSpaceId, page, sources }: FlagEditInput): Op[] {
   if (sources.length !== draft.sources.length) throw new Error('One target is needed per source');
   const ops: Op[] = [];

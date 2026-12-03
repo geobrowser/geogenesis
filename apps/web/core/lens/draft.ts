@@ -1,10 +1,7 @@
 import type { FlagStance } from './ontology';
 
-/**
- * The flag draft Geo Lens hands the publish window, and its parser. Nothing from the extension is
- * drawn or published before it passes here. Limits match the extension's (src/background/messages.ts
- * and src/anchoring/stored.ts in geo-lens-extension).
- */
+// The draft Geo Lens hands the window; nothing from the extension is drawn or published unparsed.
+// Limits match the extension's (src/background/messages.ts, src/anchoring/stored.ts).
 
 export const DRAFT_VERSION = 1;
 export const ANCHOR_VERSION = 1;

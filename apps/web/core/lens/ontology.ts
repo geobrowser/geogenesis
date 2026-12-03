@@ -2,11 +2,8 @@ import { ContentIds, SystemIds } from '@geoprotocol/geo-sdk/lite';
 
 import { ARTICLE_TYPE_ID } from '~/core/topics/ontology';
 
-/**
- * What a Geo Lens flag is on the graph. GEO-3902's working assumptions, kept here so they are cheap
- * to change: a flag is a Comment in the author's personal space, with the properties below, replying
- * to its claim or, with no claim, to the page's Article.
- */
+// GEO-3902 working assumptions: a flag is a Comment in the author's personal space, replying to its
+// claim or, with none, to the page's Article.
 
 // Existing ids.
 export const COMMENT_TYPE_ID = ContentIds.COMMENT_TYPE;
@@ -19,11 +16,7 @@ export const SOURCES_PROPERTY_ID = ContentIds.SOURCES_PROPERTY;
 /** The type a new source or page entity gets, as the Sources "+" gives a pasted link (GEO-3862). */
 export const SOURCE_TYPE_ID = ARTICLE_TYPE_ID;
 
-/**
- * Placeholders for properties the root space doesn't have yet. They need a governance proposal
- * before any flag can be published; {@link LENS_ONTOLOGY_READY} keeps the window from publishing
- * until then.
- */
+/** Placeholders until the root space has these properties; publishing waits on {@link LENS_ONTOLOGY_READY}. */
 export const QUOTE_PROPERTY_ID = '00d6f2f1a26c49dd92e72428bfeaffde';
 export const TEXT_BEFORE_PROPERTY_ID = '3669534051b646809e1e86285c381da3';
 export const TEXT_AFTER_PROPERTY_ID = '06f3d5472ac34973a7770b012c9c2b13';

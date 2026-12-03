@@ -1,10 +1,7 @@
 import { type FlagDraft, parseFlagDraft } from './draft';
 
-/**
- * The window's side of the Geo Lens handoff (protocol in ./handoff-protocol.md). The extension opens
- * `/lens/publish#n=<nonce>&x=<extension id>`; the page asks the extension for the draft over
- * `chrome.runtime.sendMessage` and reports back how it ended. The draft never travels in the URL.
- */
+// The window's side of the Geo Lens handoff (./handoff-protocol.md). The draft arrives over
+// chrome.runtime.sendMessage, never in the URL.
 
 export const PROTOCOL_VERSION = 1;
 /** How long the page waits for the extension to answer one message. */
