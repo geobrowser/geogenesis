@@ -64,9 +64,8 @@ const pageArticleId = (draft: FlagDraft, personalSpaceId: string) =>
   readerLinkId(personalSpaceId, 'page', normaliseLink(draft.page.url));
 
 /**
- * Every op one flag publishes, with an Article in the reader's space for the page (when there is no
- * claim) and for each source. Targets come from the reader's space and the link, never a lookup, so
- * the same input gives the same ops and ids: gaia keeps a relation's first target on a rewrite.
+ * Every op one flag publishes, plus reader-space Articles for its page (no claim) and sources.
+ * Same input, same ops: gaia keeps a relation's first target, so targets never come from a lookup.
  */
 export function buildFlagOps({ draft, personalSpaceId }: FlagEditInput): Op[] {
   const ops: Op[] = [];
