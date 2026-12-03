@@ -6,6 +6,7 @@ import { useSelector } from '@xstate/store/react';
 import * as React from 'react';
 
 import { withoutLocalOnlyPages } from '../pages/local-only';
+import { pendingChanges } from '../review/pending-changes';
 import { reactiveRelations, reactiveValues, stableStringify } from '../sync/store';
 import type { Relation, Value } from '../types';
 import { Diff, type EntityDiff } from '../utils/diff';
@@ -79,12 +80,9 @@ export const useLocalChanges = (
     let cancelled = false;
 
     const runDiff = () => {
-      const storeValues = reactiveValues
-        .get()
-        .filter(v => v.spaceId === spaceId && v.isLocal === true && !v.hasBeenPublished);
-      const storeRelations = reactiveRelations
-        .get()
-        .filter(r => r.spaceId === spaceId && r.isLocal === true && !r.hasBeenPublished);
+      const pending = pendingChanges.get();
+      const storeValues = pending.values.filter(v => v.spaceId === spaceId);
+      const storeRelations = pending.relations.filter(r => r.spaceId === spaceId);
 
       const mergeValuesForSpace = mergeWithValues.filter(
         v =>
@@ -98,13 +96,15 @@ export const useLocalChanges = (
           r.isLocal === true &&
           (r.hasBeenPublished === false || r.hasBeenPublished === undefined)
       );
+      // Caller rows skip `pendingChanges`, so they get its Explainer filter here, against the whole store.
+      const merged = withoutLocalOnlyPages(mergeValuesForSpace, mergeRelationsForSpace, [
+        ...reactiveRelations.get(),
+        ...mergeRelationsForSpace,
+      ]);
 
       const storeIds = new Set([...storeValues.map(v => v.id), ...storeRelations.map(r => r.id)]);
-      // Explainer pages are local only in v1 and never published, so review does not list them.
-      const { values: localValues, relations: localRelations } = withoutLocalOnlyPages(
-        [...storeValues, ...mergeValuesForSpace.filter(v => !storeIds.has(v.id))],
-        [...storeRelations, ...mergeRelationsForSpace.filter(r => !storeIds.has(r.id))]
-      );
+      const localValues = [...storeValues, ...merged.values.filter(v => !storeIds.has(v.id))];
+      const localRelations = [...storeRelations, ...merged.relations.filter(r => !storeIds.has(r.id))];
 
       const allRelationsForSpace = reactiveRelations.get().filter(r => r.spaceId === spaceId && !r.isDeleted);
 

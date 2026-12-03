@@ -6,21 +6,23 @@ import type { Relation, Value } from '~/core/types';
 import { EXPLAINER_TYPE_ID, MARKDOC_SOURCE_PROPERTY_ID } from './ontology';
 
 /**
- * Drops Explainers (entities with a local Types -> Explainer relation), Markdoc source values and the
- * Explainer ontology from local changes, since pages are local only in v1. Used by publish and review.
+ * Drops Explainer pages from local changes (pages are local only in v1): rows of an Explainer, relations
+ * to one, Markdoc source values and the Explainer ontology. Explainers are found from `Types -> Explainer`
+ * in `context` (deleted ones too), which must cover the whole store when `relations` is a subset.
  */
 export function withoutLocalOnlyPages<V extends Value, R extends Relation>(
   values: readonly V[],
-  relations: readonly R[]
+  relations: readonly R[],
+  context: readonly Relation[] = relations
 ): { values: V[]; relations: R[] } {
   const pageIds = new Set<string>([EXPLAINER_HEX, SOURCE_HEX]);
-  for (const r of relations) {
+  for (const r of context) {
     if (hex(r.type.id) === TYPES_HEX && hex(r.toEntity.id) === EXPLAINER_HEX) pageIds.add(hex(r.fromEntity.id));
   }
 
   return {
     values: values.filter(v => !pageIds.has(hex(v.entity.id)) && hex(v.property.id) !== SOURCE_HEX),
-    relations: relations.filter(r => !pageIds.has(hex(r.fromEntity.id))),
+    relations: relations.filter(r => !pageIds.has(hex(r.fromEntity.id)) && !pageIds.has(hex(r.toEntity.id))),
   };
 }
 

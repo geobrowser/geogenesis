@@ -3,7 +3,6 @@
 import * as React from 'react';
 
 import cx from 'classnames';
-import { Array as A, pipe } from 'effect';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useAtomValue } from 'jotai';
 import pluralize from 'pluralize';
@@ -23,7 +22,7 @@ import { Divider } from '~/design-system/divider';
 
 import { ReviewEditsTip, useReviewEditsTip } from '~/partials/hints/review-edits-tip';
 
-import { shouldHideFlowBar } from './flow-bar-visibility';
+import { flowBarCounts, shouldHideFlowBar } from './flow-bar-visibility';
 import { entitySidePanelWantsEditAtom } from '~/atoms';
 
 export const FlowBar = () => {
@@ -36,15 +35,7 @@ export const FlowBar = () => {
   const { values, relations: netRelations, spaceIds } = useNetChanges();
   const relations = React.useMemo(() => collapseSlotReplacements(netRelations), [netRelations]);
 
-  const opsCount = values.length + relations.length;
-
-  const entitiesCount = pipe(
-    [...values.map(t => t.entity.id), ...relations.map(r => r.fromEntity.id)],
-    r => [...new Set(r)],
-    A.length
-  );
-
-  const spacesCount = spaceIds.length;
+  const { opsCount, entitiesCount, spacesCount } = flowBarCounts({ values, relations, spaceIds });
 
   const hideFlowbar = shouldHideFlowBar({
     opsCount,

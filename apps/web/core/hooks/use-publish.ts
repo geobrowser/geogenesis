@@ -13,7 +13,9 @@ import { Relation, Value } from '~/core/types';
 
 import { TransactionWriteFailedError } from '../errors';
 import { getSpace } from '../io/queries';
+import { withoutLocalOnlyPages } from '../pages/local-only';
 import { useStatusBar } from '../state/status-bar-store';
+import { reactiveRelations } from '../sync/store';
 import { useMutate } from '../sync/use-mutate';
 import { runEffectEither } from '../telemetry/effect-runtime';
 import { ReviewState, SpaceGovernanceType } from '../types';
@@ -62,8 +64,8 @@ export function usePublish() {
    */
   const make = React.useCallback(
     async ({
-      values: valuesToPublish,
-      relations,
+      values: requestedValues,
+      relations: requestedRelations,
       name,
       spaceId,
       proposalId,
@@ -71,6 +73,7 @@ export function usePublish() {
       onSuccess,
       onError,
     }: MakeProposalOptions) => {
+      const { values: valuesToPublish, relations } = publishableChanges(requestedValues, requestedRelations);
       const smartAccount = await awaitSigningAccount(liveSmartAccount);
       if (!smartAccount) {
         onError?.();
@@ -209,7 +212,15 @@ export function useBulkPublish() {
    * to IPFS + transact the IPFS hash onto Polygon.
    */
   const makeBulkProposal = React.useCallback(
-    async ({ values: triples, relations, name, spaceId, onSuccess, onError }: MakeProposalOptions) => {
+    async ({
+      values: requestedValues,
+      relations: requestedRelations,
+      name,
+      spaceId,
+      onSuccess,
+      onError,
+    }: MakeProposalOptions) => {
+      const { values: triples, relations } = publishableChanges(requestedValues, requestedRelations);
       if (triples.length === 0) {
         onError?.();
         dispatch({
@@ -613,4 +624,12 @@ export function executeFastProposal(args: ExecuteFastProposalArgs) {
 
     console.log('[PUBLISH] Auto-executed FAST proposal', { spaceId, proposalId });
   });
+}
+
+/**
+ * What a publish may send and then mark published: the caller's rows minus local-only Explainer pages
+ * (found against the whole store), so the ops and `setAsPublished` always cover the same rows.
+ */
+export function publishableChanges(values: Value[], relations: Relation[]): { values: Value[]; relations: Relation[] } {
+  return withoutLocalOnlyPages(values, relations, [...reactiveRelations.get(), ...relations]);
 }

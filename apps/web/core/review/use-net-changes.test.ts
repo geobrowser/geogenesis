@@ -1,11 +1,16 @@
+import { SystemIds } from '@geoprotocol/geo-sdk/lite';
 import { act, cleanup, renderHook } from '@testing-library/react';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { EXPLAINER_TYPE_ID, MARKDOC_SOURCE_PROPERTY_ID } from '~/core/pages/ontology';
 import { GeoStore, reactiveRelations, reactiveValues, syncedEntities } from '~/core/sync/store';
 import { GeoEventStream } from '~/core/sync/stream';
 import type { Relation, Value } from '~/core/types';
 
+import { flowBarCounts } from '~/partials/review/flow-bar-visibility';
+
+import { pendingChanges, reviewableChanges } from './pending-changes';
 import { useNetChanges } from './use-net-changes';
 
 // Match the store tests: avoid the provider's circular imports while exercising the real store.
@@ -194,5 +199,55 @@ describe('useNetChanges', () => {
     });
     expect(result.current).toEqual({ values: [], relations: [], spaceIds: [] });
     expect(store.getEntity('profile')).toBeUndefined();
+  });
+});
+
+describe('Explainer pages in review', () => {
+  const explainerValue: Value = {
+    ...value,
+    id: 'explainer-source',
+    entity: { id: 'explainer', name: null },
+    property: { id: MARKDOC_SOURCE_PROPERTY_ID, name: 'Markdoc source', dataType: 'TEXT' },
+    value: '# Page',
+    spaceId: 'public',
+  };
+  const explainerName: Value = { ...explainerValue, id: 'explainer-name', property: value.property, value: 'Page' };
+  const explainerType: Relation = {
+    ...relation,
+    id: 'explainer-type',
+    fromEntity: { id: 'explainer', name: null },
+    type: { id: SystemIds.TYPES_PROPERTY, name: 'Types' },
+    toEntity: { id: EXPLAINER_TYPE_ID, name: null, value: '' },
+    spaceId: 'public',
+  };
+  const linkToExplainer: Relation = {
+    ...relation,
+    id: 'link-to-explainer',
+    toEntity: { id: 'explainer', name: null, value: '' },
+  };
+
+  it('leaves Explainers out of net changes and the flow bar counts', () => {
+    reactiveValues.set([value, explainerValue, explainerName]);
+    reactiveRelations.set([relation, explainerType, linkToExplainer]);
+    const { result } = renderHook(useNetChanges);
+
+    expect(result.current).toEqual({ values: [value], relations: [relation], spaceIds: ['personal'] });
+    expect(flowBarCounts(result.current)).toEqual({ opsCount: 2, entitiesCount: 1, spacesCount: 1 });
+  });
+
+  it('shows no pending changes when an Explainer is all there is, so the flow bar hides', () => {
+    reactiveValues.set([explainerValue, explainerName]);
+    reactiveRelations.set([explainerType]);
+    const { result } = renderHook(useNetChanges);
+
+    expect(result.current).toEqual({ values: [], relations: [], spaceIds: [] });
+    expect(flowBarCounts(result.current).opsCount).toBe(0);
+  });
+
+  it('leaves an ordinary edit set unchanged', () => {
+    reactiveValues.set([value]);
+    reactiveRelations.set([relation]);
+    expect(pendingChanges.get()).toEqual({ values: [value], relations: [relation] });
+    expect(reviewableChanges([value], [relation])).toEqual({ values: [value], relations: [relation] });
   });
 });

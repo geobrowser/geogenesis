@@ -1,10 +1,8 @@
 import { SystemIds } from '@geoprotocol/geo-sdk/lite';
 
-import { Effect } from 'effect';
 import { describe, expect, it } from 'vitest';
 
 import type { Relation, Value } from '~/core/types';
-import { prepareLocalDataForPublishing } from '~/core/utils/publish/publish';
 
 import { withoutLocalOnlyPages } from './local-only';
 import { EXPLAINER_TYPE_ID, MARKDOC_SOURCE_PROPERTY_ID } from './ontology';
@@ -95,19 +93,31 @@ describe('withoutLocalOnlyPages', () => {
   });
 });
 
-describe('prepareLocalDataForPublishing', () => {
-  it('publishes no op that touches an Explainer page or its ontology', async () => {
-    const { values, relations } = changes();
-    const ops = await Effect.runPromise(
-      prepareLocalDataForPublishing(values, relations, SPACE, { getOrphanDeleteOps: () => Effect.succeed([]) })
+describe('withoutLocalOnlyPages relations and context', () => {
+  const RELATED = '44444444444444444444444444444444';
+
+  it('drops a relation from an ordinary entity to an Explainer', () => {
+    const toPage = relation(OTHER, RELATED, PAGE);
+    const { relations } = withoutLocalOnlyPages(
+      [],
+      [toPage, relation(PAGE, SystemIds.TYPES_PROPERTY, EXPLAINER_TYPE_ID)]
     );
-    const hex = (_k: string, v: unknown) =>
-      v instanceof Uint8Array ? Array.from(v, b => b.toString(16).padStart(2, '0')).join('') : v;
-    const text = JSON.stringify(ops, hex).toLowerCase();
-    expect(ops.length).toBeGreaterThan(0);
-    for (const id of [PAGE, EXPLAINER_TYPE_ID, MARKDOC_SOURCE_PROPERTY_ID]) expect(text).not.toContain(id);
-    expect(text).toContain('a normal edit');
-    // ids are serialized as text, so the absence checks above are meaningful
-    expect(text).toContain(OTHER);
+    expect(relations).toEqual([]);
+  });
+
+  it('finds Explainers in the context when the rows are a subset (another space)', () => {
+    const toPage = relation(OTHER, RELATED, PAGE);
+    const typed = { ...relation(PAGE, SystemIds.TYPES_PROPERTY, EXPLAINER_TYPE_ID), spaceId: 'elsewhere' };
+    expect(withoutLocalOnlyPages([], [toPage]).relations).toEqual([toPage]);
+    expect(withoutLocalOnlyPages([], [toPage], [toPage, typed]).relations).toEqual([]);
+  });
+
+  it('still finds an Explainer whose type relation was deleted', () => {
+    const typed = { ...relation(PAGE, SystemIds.TYPES_PROPERTY, EXPLAINER_TYPE_ID), isDeleted: true };
+    const { values } = withoutLocalOnlyPages(
+      [{ ...value(PAGE, SystemIds.NAME_PROPERTY, 'x'), isDeleted: true }],
+      [typed]
+    );
+    expect(values).toEqual([]);
   });
 });
