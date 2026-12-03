@@ -178,7 +178,7 @@ describe('PublishWindow', () => {
 
   it.each([
     ['missing', 'claim-missing'],
-    ['mismatch', 'claim-mismatch'],
+    ['wrong-space', 'claim-wrong-space'],
     ['unavailable', 'claim-unavailable'],
   ])('refuses a claim the graph calls %s, and shows no draft', async (kind, reason) => {
     openWindow();

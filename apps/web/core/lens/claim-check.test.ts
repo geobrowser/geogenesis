@@ -21,12 +21,16 @@ describe('checkClaim', () => {
     expect(await checkClaim(CLAIM, graph(null))).toEqual({ kind: 'missing' });
   });
 
-  it('refuses a claim under another name or in another space', async () => {
-    expect(await checkClaim(CLAIM, graph({ name: 'Something else', spaceIds: [CLAIM.spaceId] }))).toEqual({
-      kind: 'mismatch',
+  it('shows the graph’s name for a claim renamed since the extension saw it', async () => {
+    expect(await checkClaim(CLAIM, graph({ name: 'Wages rose 10% in 2024', spaceIds: [CLAIM.spaceId] }))).toEqual({
+      kind: 'ok',
+      claim: { ...CLAIM, name: 'Wages rose 10% in 2024' },
     });
+  });
+
+  it('refuses a claim that isn’t in the space the draft names', async () => {
     expect(await checkClaim(CLAIM, graph({ name: CLAIM.name, spaceIds: ['1'.repeat(32)] }))).toEqual({
-      kind: 'mismatch',
+      kind: 'wrong-space',
     });
   });
 

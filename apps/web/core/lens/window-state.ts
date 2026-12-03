@@ -13,9 +13,9 @@ export type InvalidReason =
   | 'refused'
   /** The extension's reply wasn't a valid draft. */
   | 'malformed'
-  /** The draft's claim isn't in the graph, doesn't match it, or couldn't be checked. */
+  /** The draft's claim isn't in the graph, isn't in the space the draft names, or couldn't be checked. */
   | 'claim-missing'
-  | 'claim-mismatch'
+  | 'claim-wrong-space'
   | 'claim-unavailable';
 
 export type ReviewPhase =

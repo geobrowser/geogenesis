@@ -35,7 +35,8 @@ const INVALID_COPY: Record<InvalidReason, string> = {
   refused: 'This flag was already opened or has expired. Open it again from Geo Lens.',
   malformed: "Geo Lens sent a flag this page can't read. Update the extension and try again.",
   'claim-missing': "The claim this flag is about isn't in Geo. Pick the claim again in Geo Lens.",
-  'claim-mismatch': "The claim this flag is about doesn't match Geo's copy. Pick the claim again in Geo Lens.",
+  'claim-wrong-space':
+    "The claim this flag is about isn't in the space Geo Lens named. Pick the claim again in Geo Lens.",
   'claim-unavailable': "Couldn't check the claim in Geo. Open the flag again from Geo Lens.",
 };
 

@@ -9,7 +9,7 @@ type Claim = NonNullable<FlagDraft['claim']>;
 export type ClaimEntity = { name: string | null; spaceIds: string[] };
 
 export type ClaimCheck =
-  { kind: 'ok'; claim: Claim } | { kind: 'missing' } | { kind: 'mismatch' } | { kind: 'unavailable' };
+  { kind: 'ok'; claim: Claim } | { kind: 'missing' } | { kind: 'wrong-space' } | { kind: 'unavailable' };
 
 /** The claim's name and spaces as the graph has them, or null if it has no such entity. Read-only. */
 export async function readClaimEntity(entityId: string): Promise<ClaimEntity | null> {
@@ -21,7 +21,7 @@ export async function readClaimEntity(entityId: string): Promise<ClaimEntity | n
   return { name: named.name, spaceIds: spaces.find(row => equals(row.id, entityId))?.spaces ?? [] };
 }
 
-/** The draft's claim, checked against the graph: shown only if its name and space match. */
+/** The draft's claim, checked against the graph: it must be in the space the draft names. The name shown is the graph's. */
 export async function checkClaim(
   claim: Claim,
   read: (entityId: string) => Promise<ClaimEntity | null> = readClaimEntity
@@ -33,7 +33,6 @@ export async function checkClaim(
     return { kind: 'unavailable' };
   }
   if (!entity) return { kind: 'missing' };
-  const inSpace = entity.spaceIds.some(id => equals(id, claim.spaceId));
-  if (!inSpace || (entity.name ?? '').trim() !== claim.name.trim()) return { kind: 'mismatch' };
-  return { kind: 'ok', claim: { ...claim, name: entity.name ?? claim.name } };
+  if (!entity.spaceIds.some(id => equals(id, claim.spaceId))) return { kind: 'wrong-space' };
+  return { kind: 'ok', claim: { ...claim, name: entity.name?.trim() || claim.name } };
 }

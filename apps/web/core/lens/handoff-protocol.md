@@ -62,7 +62,7 @@ The page retries `published` up to 3 times. It does not send `cancelled` on `pag
 }
 ```
 
-Source links are normalised as Geo's Sources "+" does it (tracking parameters and anchors dropped), and duplicates after that are dropped. The window shows the links as they will be published. The page address is shown and published exactly as sent, so it must already be in its canonical form (GEO-3902). The window reads the claim's name and space from the graph by id and refuses a claim that doesn't match.
+Source links are normalised as Geo's Sources "+" does it (tracking parameters and anchors dropped), and duplicates after that are dropped. The window shows the links as they will be published. The page address is shown and published exactly as sent, so it must already be in its canonical form (GEO-3902). The window reads the claim from the graph by id and shows the graph's name. It refuses a claim the graph doesn't have, one that isn't in the space the draft names, or one it couldn't check.
 
 ## Manifest
 
