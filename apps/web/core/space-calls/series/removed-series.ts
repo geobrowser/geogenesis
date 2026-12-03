@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 
-import { atom, useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { atom, useAtom, useSetAtom } from 'jotai';
 
 import { dashlessId } from '~/core/debates/api';
 
@@ -24,8 +24,28 @@ export function removedSeriesKey(spaceId: string, seriesId: string) {
   return `${dashlessId(spaceId)}:${dashlessId(seriesId)}`;
 }
 
+/** The marks still in force at `now`; the same object when none has lapsed. */
+export function withoutLapsedMarks(removed: RemovedCallSeries, now: number): RemovedCallSeries {
+  const kept = Object.entries(removed).filter(([, mark]) => mark.until > now);
+  return kept.length === Object.keys(removed).length ? removed : Object.fromEntries(kept);
+}
+
 export function useRemovedCallSeries() {
-  return useAtomValue(removedCallSeriesAtom);
+  const [removed, set] = useAtom(removedCallSeriesAtom);
+  const nextLapse = Object.values(removed).reduce<number | null>(
+    (soonest, mark) => (soonest === null || mark.until < soonest ? mark.until : soonest),
+    null
+  );
+  // Lists are read against the clock, and nothing else re-renders them when a mark lapses.
+  React.useEffect(() => {
+    if (nextLapse === null) return;
+    const timer = setTimeout(
+      () => set(current => withoutLapsedMarks(current, Date.now())),
+      Math.max(0, nextLapse - Date.now()) + 1
+    );
+    return () => clearTimeout(timer);
+  }, [nextLapse, set]);
+  return removed;
 }
 
 /** Hides a series whose deletion executed, until geo-chat reads it off the graph. */
