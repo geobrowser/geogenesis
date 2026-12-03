@@ -116,6 +116,7 @@ export const GUIDE_SYNTAX = `## Syntax rules
 - Attribute values: \`"text"\` (double quotes only), \`12\`, \`true\`, \`["a", "b"]\`, \`{field: "Value", label: "Per year"}\`.
 - Leave a blank line between a paragraph and a tag. Tags cannot go inside list items, headings, quotes or table cells; links can.
 - Frontmatter keys: \`title\`, \`subtitle\`, \`description\`, \`card\`, \`links\`, \`values\`, \`colors\`. Nothing else.
+- \`title\` and \`subtitle\` show as the page header unless the page opens with a hero (then the hero is the headline).
 - Link previews (Slack, X, iMessage) use \`title\` and \`description\` (one sentence, under 160 characters; else the
   subtitle or first paragraph). Optional \`card: { eyebrow: "Topic", stat: { value: "4.2 GW", label: "new capacity" },
   image: "ipfs://…" }\` adds a kicker (default: the space name), a big number and a side image (ipfs:// only).

@@ -33,7 +33,7 @@ export function Page({ title, subtitle, children }: C & { title?: string; subtit
       {(title || subtitle) && (
         <header className="g-page-header">
           <div className="g-wrap">
-            <h1>{title}</h1>
+            {title && <h1>{title}</h1>}
             {subtitle && <p>{subtitle}</p>}
           </div>
         </header>

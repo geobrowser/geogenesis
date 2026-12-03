@@ -370,7 +370,6 @@ export function compile(source: string): Compiled {
     warnings.push({ line: 1, message: 'description must be text (the link preview summary)' });
   for (const message of cardIssues(fm.card)) warnings.push({ line: 1, message });
   if (typeof fm.title === 'string') doc.title = fm.title;
-  if (fm.subtitle) doc.tree.props = { subtitle: String(fm.subtitle) };
   if (fm.colors && typeof fm.colors === 'object') doc.colors = fm.colors as Record<string, string>;
   if (fm.values && typeof fm.values === 'object') {
     doc.values = {};
@@ -755,6 +754,15 @@ export function compile(source: string): Compiled {
   };
 
   doc.tree.children = visitBody(ast.children, 'tree', undefined);
+  // The page header shows the front matter title and subtitle, unless the page opens with a hero,
+  // which already carries the headline (title and subtitle then serve only Name and the share card).
+  const first = doc.tree.children[0];
+  const opensWithHero = first?.type === 'Hero' || (first?.type === 'Band' && first.children?.[0]?.type === 'Hero');
+  if (!opensWithHero && (doc.title?.trim() || fm.subtitle))
+    doc.tree.props = {
+      ...(doc.title?.trim() ? { title: doc.title.trim() } : {}),
+      ...(fm.subtitle ? { subtitle: String(fm.subtitle) } : {}),
+    };
   if (Object.keys(queries).length) doc.queries = queries;
 
   // new: links used without a {% new-entity %}: declare automatically from the link label

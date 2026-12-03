@@ -97,6 +97,18 @@ describe('compile', () => {
     ]);
   });
 
+  it('shows the page header (title and subtitle) unless the page opens with a hero', () => {
+    const fm = '---\ntitle: Water\nsubtitle: The short version\n---\n\n';
+    const hero = '{% band "dark" %}\n{% hero "Do datacenters use water?" %}\nYes.\n{% /hero %}\n{% /band %}';
+    expect(compile(fm + hero).doc.tree.props).toBeUndefined();
+    expect(compile(fm + hero.replace(/\{% \/?band[^%]*%\}\n?/g, '')).doc.tree.props).toBeUndefined();
+    expect(compile(fm + '{% band %}\n{% section "Start" %}\nHi\n{% /section %}\n{% /band %}').doc.tree.props).toEqual({
+      title: 'Water',
+      subtitle: 'The short version',
+    });
+    expect(compile('---\ntitle: Only a title\n---\n\nHello there.').doc.tree.props).toEqual({ title: 'Only a title' });
+  });
+
   it('turns an unclosed tag into an error rather than text', () => {
     const c = compile(page('{% section "x" %}\nhello'));
     expect(c.errors.length).toBeGreaterThan(0);
