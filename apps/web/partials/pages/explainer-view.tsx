@@ -11,14 +11,15 @@ import { ID } from '~/core/id';
 import { writeSource } from '~/core/pages/explainer-store';
 import { type MdResult, validateMarkdoc } from '~/core/pages/markdoc/validate';
 import { MARKDOC_SOURCE_PROPERTY_ID } from '~/core/pages/ontology';
-import { buildAuthoringPrompt, issuesText } from '~/core/pages/prompt/build-prompt';
+import { issuesText } from '~/core/pages/prompt/issues-text';
 import { useMutate } from '~/core/sync/use-mutate';
 import { getRelations, getValues, useValues } from '~/core/sync/use-store';
 import { NavUtils } from '~/core/utils/utils';
 
 import { ExplainerPreview } from './explainer-preview';
 import './explainer-view.css';
-import { MAX_MARKDOC_SOURCE_BYTES, useSourceWriter } from './use-source-writer';
+import { IssueList } from './issue-list';
+import { useSourceWriter } from './use-source-writer';
 
 type Props = { entityId: string; spaceId: string; variant: 'route' | 'sidePanel' };
 
@@ -126,21 +127,29 @@ function ExplainerEditor({ entityId, spaceId, stored }: { entityId: string; spac
 
   const { space } = useSpace(spaceId);
   const setToast = useSetToast();
-  const copy = async (text: string, done: string) => {
+  const copy = async (write: () => Promise<void>, done: string) => {
     try {
-      await navigator.clipboard.writeText(text);
+      await write();
       setToast(<>{done}</>);
     } catch {
       setToast(<>Could not copy to the clipboard.</>);
     }
   };
-  const copyPrompt = () =>
-    copy(
-      buildAuthoringPrompt({ spaceId, spaceName: space?.entity?.name ?? null, entityId, source: draft }),
+  // The prompt code loads with edit mode, not with the page, so it is usually ready by the click.
+  const promptModule = usePromptModule();
+  const copyPrompt = () => {
+    const make = (m: PromptModule) =>
+      m.buildAuthoringPrompt({ spaceId, spaceName: space?.entity?.name ?? null, entityId, source: draft });
+    void copy(
+      () => writeClipboard(promptModule.loaded ? make(promptModule.loaded) : promptModule.load().then(make)),
       'Prompt copied. Paste it into your AI and add what the page should be about.'
     );
-  const copyIssues = () =>
-    shown && copy(issuesText(shown.errors, shown.warnings), 'Issues copied. Paste them back to your AI.');
+  };
+  const copyIssues = () => {
+    if (!shown) return;
+    const text = issuesText(shown.errors, shown.warnings);
+    void copy(() => writeClipboard(text), 'Issues copied. Paste them back to your AI.');
+  };
 
   const [confirmDelete, setConfirmDelete] = React.useState(false);
   const deleteExplainer = () => {
@@ -238,69 +247,31 @@ function ExplainerEditor({ entityId, spaceId, stored }: { entityId: string; spac
   );
 }
 
-function IssueList({
-  result,
-  online,
-  checking,
-  tooLarge,
-  onPick,
-  onCopy,
-}: {
-  result: MdResult | null;
-  online: boolean;
-  checking: boolean;
-  tooLarge: boolean;
-  onPick: (line: number | undefined) => void;
-  onCopy: () => void;
-}) {
-  const errors = result?.errors ?? [];
-  const warnings = result?.warnings ?? [];
-  return (
-    <div
-      className="explainer-editor-issues overflow-auto border-t border-divider px-4 py-2 text-metadata"
-      aria-live="polite"
-    >
-      <div className="mb-1 flex items-center gap-2 text-grey-04">
-        <span className={errors.length ? 'text-red-01' : 'text-green'}>
-          {errors.length} error{errors.length === 1 ? '' : 's'}
-        </span>
-        <span>
-          · {warnings.length} warning{warnings.length === 1 ? '' : 's'}
-        </span>
-        <span>· {online ? 'links checked' : checking ? 'checking links…' : 'links not checked yet'}</span>
-        <span className="flex-1" />
-        {errors.length + warnings.length > 0 ? (
-          <button
-            type="button"
-            onClick={onCopy}
-            className="rounded px-1.5 text-grey-04 hover:bg-grey-01 hover:text-text"
-          >
-            Copy issues
-          </button>
-        ) : null}
-      </div>
-      {tooLarge ? (
-        <p className="text-red-01">
-          The source is over {MAX_MARKDOC_SOURCE_BYTES / 1024} KB. That change was not applied; shorten the page.
-        </p>
-      ) : null}
-      <ul className="space-y-1">
-        {[
-          ...errors.map(i => ({ ...i, kind: 'error' as const })),
-          ...warnings.map(i => ({ ...i, kind: 'warning' as const })),
-        ].map((issue, i) => (
-          <li key={i}>
-            <button
-              type="button"
-              onClick={() => onPick(issue.line)}
-              className={`w-full text-left hover:underline ${issue.kind === 'error' ? 'text-red-01' : 'text-grey-04'}`}
-            >
-              {issue.line ? `Line ${issue.line}` : 'Page'}
-              {issue.tag ? ` {% ${issue.tag} %}` : ''}: {issue.message}
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
+type PromptModule = typeof import('~/core/pages/prompt/build-prompt');
+const loadPromptModule = () => import('~/core/pages/prompt/build-prompt');
+
+/** Starts loading the prompt code on mount; `loaded` is set once it is in. */
+function usePromptModule() {
+  const [loaded, setLoaded] = React.useState<PromptModule | null>(null);
+  React.useEffect(() => {
+    let alive = true;
+    void loadPromptModule().then(m => alive && setLoaded(m));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return { loaded, load: loadPromptModule };
+}
+
+/**
+ * Writes text inside the click's user gesture. Text still loading goes through a ClipboardItem promise,
+ * which keeps the gesture; browsers without it fall back to writing once the text is ready.
+ */
+function writeClipboard(text: string | Promise<string>): Promise<void> {
+  if (typeof text === 'string') return navigator.clipboard.writeText(text);
+  if (typeof ClipboardItem !== 'undefined') {
+    const blob = text.then(t => new Blob([t], { type: 'text/plain' }));
+    return navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]);
+  }
+  return text.then(t => navigator.clipboard.writeText(t));
 }

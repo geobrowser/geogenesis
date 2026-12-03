@@ -5,8 +5,9 @@ import * as documents from '../geo/documents';
 import { TAGS } from '../markdoc/compile';
 import { componentNames } from '../runtime/schema';
 import { starterMarkdocSource } from '../starter';
-import { REQUEST_PLACEHOLDER, buildAuthoringPrompt, isStarterSource, issuesText } from './build-prompt';
+import { REQUEST_PLACEHOLDER, buildAuthoringPrompt, isStarterSource } from './build-prompt';
 import { COPY_QUERIES, GEO_GRAPHQL_ENDPOINT } from './geo-queries';
+import { issuesText } from './issues-text';
 import { NON_TAG_COMPONENTS, referencedComponents, tagReference } from './reference';
 
 const SPACE = '41e851610e13a19441c4d980f2f2ce6b';

@@ -1,6 +1,5 @@
 /** The "Copy prompt for your AI" text: task, page context, data access, the guide and the tag reference. */
 import { compile } from '../markdoc/compile';
-import { type MdIssue as Issue, formatIssue } from '../markdoc/validate';
 import { starterMarkdocSource } from '../starter';
 import { GEO_GRAPHQL_ENDPOINT, copyQueriesText } from './geo-queries';
 import { GUIDE_EXAMPLE, GUIDE_ISSUES, GUIDE_LINKING, GUIDE_SYNTAX } from './guide';
@@ -74,9 +73,4 @@ ${tagReference()}
 
 ${GUIDE_ISSUES}
 `;
-}
-
-/** The editor's current issues as plain text, to paste back to the agent. */
-export function issuesText(errors: Issue[], warnings: Issue[]): string {
-  return [...errors.map(i => formatIssue('ERROR', i)), ...warnings.map(i => formatIssue('warning', i))].join('\n');
 }
