@@ -52,10 +52,8 @@ function hasRelation(spaceId: string, fromId: string, typeId: string, toId: stri
 }
 
 /**
- * The Explainer type and its Markdoc source property, written into `spaceId` the way the app creates
- * any type or property: the property through `storage.properties.create` (Name, Data Type, Types ->
- * Property, store data type); the type as Name + Types -> Type + Properties -> Markdoc source.
- * Idempotent: does nothing for what is already there.
+ * Writes the Explainer type and its Markdoc source property into `spaceId`, the way the app creates
+ * any type or property. Idempotent.
  */
 export function ensureExplainerOntology(storage: Storage, spaceId: string) {
   if (!hasRelation(spaceId, MARKDOC_SOURCE_PROPERTY_ID, SystemIds.TYPES_PROPERTY, SystemIds.PROPERTY)) {

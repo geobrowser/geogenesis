@@ -1,10 +1,6 @@
 /**
- * Which space to show (and link) as the home of an entity or claim. Deterministic, never random:
- *   1. the space named in the link itself (geo:ID@SPACE, space prop, fact @SPACE)
- *   2. the space where a fact referenced on this page about this entity lives
- *   3. the space the page already leans on (links, facts, queries) that the entity is in, most-used first
- *   4. the space holding the most data on the entity, community (DAO) spaces before personal ones
- *   5. the API's first space
+ * The space shown as an entity's home, deterministically: the link's own space, then a fact's space on
+ * this page, the page's most-used space, the space with most data (community first), the API's first.
  */
 import { normalizeId } from '../geo';
 import type { Row, SpaceInfo } from '../geo';

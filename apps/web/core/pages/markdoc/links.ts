@@ -1,15 +1,6 @@
 /**
- * Author-facing references -> the runtime's internal `geo:` hrefs.
- *
- * Authors may write any of:
- *   graph://ID            graph://ID?s=SPACE         (Geo's own rich-text link; canonical)
- *   graph://claim/ID      graph://space/ID           graph://fact/ENTITY/PROPERTY?s=SPACE    graph://new/slug
- *   geo:ID@SPACE          geo:claim/ID  geo:space/ID  geo:fact/E/P@S  geo:new:slug             (alias scheme)
- *   @name                 an entry of the frontmatter `links:` table (whose value is any form above)
- * In tag attributes the scheme may be dropped: "ID@SPACE", "claim/ID", "fact/E/P@S".
- *
- * resolveLinks() rewrites every reference in the Markdoc AST in place, before compilation, so the
- * rest of the compiler and the runtime only ever see `geo:` hrefs / bare ids.
+ * Rewrites author references (graph:// links, geo: aliases, `@name` from the frontmatter links table)
+ * to internal geo: hrefs before compiling, so the compiler and runtime see only one form.
  */
 import type { Node } from '@markdoc/markdoc';
 
@@ -121,8 +112,8 @@ export function linkTable(raw: unknown, fmLines: string[], errors: Issue[]): Lin
 }
 
 /**
- * Rewrite every reference in the AST to the internal form. Errors for unknown aliases, malformed
- * graph:// links and kind mismatches; returns the map of ids that came from aliases (for messages).
+ * Rewrite every AST reference to the internal form. Errors on unknown aliases, malformed links and
+ * kind mismatches; returns the ids that came from aliases, for messages.
  */
 export function resolveLinks(ast: Node, table: LinkTable, errors: Issue[]): void {
   const names = () => [...table.entries.keys()];

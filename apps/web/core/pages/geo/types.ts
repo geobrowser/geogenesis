@@ -1,14 +1,6 @@
 /**
- * Format-neutral query + row types. Every authoring format compiles its query syntax to `Query`.
- *
- * Mapping to the geogenesis data-block WhereCondition (apps/web/core/blocks/data/filter-state-to-where.ts):
- *   space / spaces        -> `spaces: [{ equals }]`               (API: spaceId / spaceIds args)
- *   types                 -> `types: [{ id: { equals } }]`        (API: typeIds arg, OR across types)
- *   where {property,..}   -> `values: [{ propertyId, value }]`    (API: filter.values.some)
- *   where {property:name} -> `name: { contains }`                 (API: filter.name)
- *   where {relation, to}  -> `relations: [{ typeOf, toEntity }]`  (API: filter.relations.some)
- *   where {relation, from, direction:'in'} -> `backlinks: [...]`  (API: filter.backlinks.some)
- * All `where` filters are ANDed. Use `any` for an OR group.
+ * Format-neutral query and row types; every authoring format compiles to `Query`. `where` filters map
+ * to the API's values/relations/backlinks filters and are ANDed; `any` makes an OR group.
  */
 
 export type Scalar = string | number | boolean | null;

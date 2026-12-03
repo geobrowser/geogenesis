@@ -1,11 +1,6 @@
 /**
- * Post-compile check, shared by every format: link syntax must only appear where the kit renders it.
- * - plain-text props (Card.title, Stat.label, column labels, ...): any [label](href), graph:// or geo:
- *   would print literally;
- * - markdown props and Table cells: link targets must be geo:, http(s):, mailto: or #. An @alias or
- *   graph:// target means the format compiler did not expand it;
- * - Chart data cells: only a cell that is exactly a fact link is turned into a value; any other link
- *   syntax prints literally on an axis or tooltip.
+ * Link syntax may only appear where the kit renders it: plain-text props print it literally, markdown
+ * props and cells need resolved targets, and a chart cell becomes a value only if it is exactly a fact link.
  */
 import { z } from 'zod';
 

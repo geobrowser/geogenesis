@@ -1,7 +1,4 @@
-/**
- * The format-neutral page contract. Every authoring format parses into a PageDoc.
- * No React imports here: this file is shared by the renderer and the bun CLI tools.
- */
+/** The format-neutral page contract every authoring format parses into. No React imports. */
 import { z } from 'zod';
 
 // ---------------------------------------------------------------------------

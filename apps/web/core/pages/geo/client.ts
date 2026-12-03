@@ -1,9 +1,6 @@
 /**
- * Read-only Geo client for Explainer pages (ported from geo-pages-lab).
- *
- * Requests go through the app's GraphQL client (`core/io/graphql-client.ts`) with codegen documents
- * (`documents.tsx`); results are cached in the app's React Query client, so the renderer, hover
- * cards and the validator share one cache. Entity and space lookups are batched per tick.
+ * Read-only Geo client for Explainer pages, ported from geo-pages-lab. Uses the app's GraphQL client
+ * and React Query cache, shared by renderer, hover cards and validator; lookups batch per tick.
  */
 import { createBatchLoader } from '~/core/io/batch-loader';
 import { queryClient } from '~/core/query-client';
@@ -424,10 +421,7 @@ export async function getTypeSchema(typeId: string): Promise<PropertyInfo[]> {
   return props.filter((p): p is PropertyInfo => p != null);
 }
 
-/**
- * The properties a type's entities ACTUALLY carry, from a sample (default 100) of entities,
- * with fill rate and an example. More useful than the schema for picking chart fields.
- */
+/** Properties a type's entities actually carry, from a sample, with fill rate and an example. */
 export async function listTypeProperties(
   typeId: string,
   opts: { space?: string; sample?: number } = {}

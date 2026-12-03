@@ -16,12 +16,8 @@ function operationName(doc: TypedDocumentNode<unknown, unknown>): string {
 }
 
 /**
- * Run an Explainer document through the app's GraphQL client, cached in the app's React Query
- * client under `['explainer', operation, variables]`.
- *
- * No caller signal is passed through: the request belongs to the cache entry, which the renderer,
- * hover cards and validator share, so one caller giving up (a superseded validation run) must not
- * abort it for the others. Callers that want to stop early check their own signal after awaiting.
+ * Run an Explainer document through the app's GraphQL client, cached under ['explainer', op, vars].
+ * No caller signal: the request is shared by every reader of the entry, so one caller cannot abort it.
  */
 export function geoQuery<TResult, TVariables extends Record<string, unknown>>(
   doc: TypedDocumentNode<TResult, TVariables>,

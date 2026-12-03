@@ -151,9 +151,8 @@ function RefList({ title, items, max = 3 }: { title: string; items: EntityRef[];
 }
 
 /**
- * Claim card. Compact by default: statement, space, stance and evidence counts, with sources /
- * supporting / opposing / topics behind a "Details" toggle. showEvidence true = evidence shown open;
- * false = no evidence at all.
+ * Claim card: statement, space, stance and evidence counts, details behind a toggle. showEvidence
+ * true shows evidence open; false shows none.
  */
 export function ClaimCard({
   claim,
@@ -314,10 +313,8 @@ type Group = {
 };
 
 /**
- * One quiet block for everything the page cites: Geo links (numbered, so [n] citations land here) and
- * publication sources, grouped by the space they come from. Shown expanded and compact by default
- * (open: false collapses it to one summary line).
- * The runtime renders only the last References/Sources node on a page; it carries all of them.
+ * Everything the page cites (numbered Geo links and publication sources), grouped by space. Only the
+ * last References/Sources node on a page renders, and it carries all of them.
  */
 export function RefBlock({ title, include, open = true }: { title?: string; include?: string[]; open?: boolean }) {
   const { refs, resolved, refNumber, newEntities, refBlock, pageRows } = usePage();

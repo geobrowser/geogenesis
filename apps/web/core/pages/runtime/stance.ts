@@ -1,7 +1,4 @@
-/**
- * Stance of a claim toward other claims, read from Geo's Supports / Opposes relations in both
- * directions: the claim's outgoing Supports/Opposes, and the target's incoming evidence lists.
- */
+/** A claim's stance toward other claims, from Supports / Opposes relations in both directions. */
 import { normalizeId } from '../geo';
 import type { ClaimInfo, EntityRef } from '../geo';
 

@@ -6,14 +6,8 @@ import type { Relation, Value } from '~/core/types';
 import { EXPLAINER_TYPE_ID, MARKDOC_SOURCE_PROPERTY_ID } from './ontology';
 
 /**
- * Explainer pages are local only in v1: their ids are reserved, not published (see `ontology.ts`).
- * This drops from a set of local changes:
- * - every value and relation of an entity typed Explainer (found from the input's own
- *   `Types -> Explainer` relations: the type is unpublished, so every Explainer has one locally),
- * - any Markdoc source value,
- * - the Explainer type's and the Markdoc source property's own values and relations.
- *
- * Applied in `Publish.prepareLocalDataForPublishing` and `useLocalChanges`. Remove it to publish pages.
+ * Drops Explainers (entities with a local Types -> Explainer relation), Markdoc source values and the
+ * Explainer ontology from local changes, since pages are local only in v1. Used by publish and review.
  */
 export function withoutLocalOnlyPages<V extends Value, R extends Relation>(
   values: readonly V[],

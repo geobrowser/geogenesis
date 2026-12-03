@@ -1,19 +1,8 @@
 import { validateEntityId, validateSpaceId } from '~/core/utils/utils';
 
 /**
- * Every link form an Explainer page can hold.
- *
- *   graph://ID              graph://ID?s=SPACE          entity (as seen in a space)
- *   graph://claim/ID                                    claim citation
- *   graph://space/ID                                    space
- *   graph://fact/ENTITY/PROPERTY[?s=SPACE]              one value or relation of an entity
- *   graph://new/slug                                    an entity the page proposes to create
- *
- * plus the `geo:` aliases the lab accepted (`geo:ID@SPACE`, `geo:claim/ID`, `geo:space/ID`,
- * `geo:fact/E/P@S`, `geo:new:slug`), and a bare `ID@SPACE` / `claim/ID` / `fact/E/P@S` in tag attributes.
- *
- * Separate from `core/utils/graph-link.ts` on purpose: that one parses the entity links text blocks
- * store and the TipTap editor accepts, and stays entity-only.
+ * Every Explainer link form: graph://ID[?s=SPACE], claim/ID, space/ID, fact/E/P, new/slug, plus geo:
+ * aliases. Kept apart from `core/utils/graph-link.ts`, which stays entity-only for text blocks.
  */
 export type GraphRefKind = 'entity' | 'claim' | 'space' | 'fact' | 'new';
 

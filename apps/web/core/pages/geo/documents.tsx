@@ -1,13 +1,8 @@
 import { graphql } from '~/core/gql';
 
 /**
- * GraphQL documents for Explainer pages (the Markdoc page kit and its validator).
- *
- * A `.tsx` file because `codegen.ts` only scans `.tsx` for documents. Selections come from the
- * geo-pages-lab client; `client.ts` keeps its row shaping on top of the results.
- *
- * Every entity selection takes `$valueFilter` / `$relationFilter` (empty = all spaces) and
- * `$imageFilter` (the Image URL property, for avatar/cover targets).
+ * GraphQL documents for Explainer pages (`.tsx`: codegen only scans .tsx). Entity selections take
+ * `$valueFilter` / `$relationFilter` (empty = all spaces) and `$imageFilter`.
  */
 
 export const explainerEntityFieldsFragment = graphql(`

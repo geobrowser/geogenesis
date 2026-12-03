@@ -1,7 +1,6 @@
 /**
- * validateTree: static checks (component names, props, structure, links, queries) plus online
- * checks against Geo: every linked entity/space/claim/fact exists (with "did you mean"), queries
- * run, and fields used by charts/tables exist in the rows.
+ * Static checks (components, props, structure, links, queries) plus online checks against Geo: linked
+ * things exist (with "did you mean"), queries run, and chart and table fields exist.
  */
 import { COLOR_ROLES, snapColor } from '../format';
 import {

@@ -1,15 +1,9 @@
 /*
- * Explainer page kit styles (ported from geo-pages-lab kit/theme.css).
- * Every rule is scoped under .geo-page (the RenderPage root) and sits in @layer components: it beats
- * Tailwind's preflight (@layer base) but Tailwind utilities can still override it. page-kit.test.ts
- * fails on any unscoped selector. Light mode only.
+ * Explainer page kit styles, ported from geo-pages-lab. Every rule is under .geo-page in
+ * @layer components (page-kit.test.ts enforces the scope). Light mode only.
  */
 @layer components {
-  /*
- * Undo Tailwind's preflight inside the page: the kit was designed on browser defaults. `revert` goes
- * back to the user-agent value; zero-specificity :where() so every kit rule below still wins. SVG
- * internals are left alone, since author CSS would override Recharts' presentation attributes.
- */
+  /* Undo Tailwind's preflight inside the page (the kit assumes browser defaults); SVG internals keep Recharts' attributes. */
   .geo-page :where(*:not(svg, svg *)),
   .geo-page :where(*:not(svg, svg *))::before,
   .geo-page :where(*:not(svg, svg *))::after {

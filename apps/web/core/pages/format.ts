@@ -2,9 +2,8 @@ import type { FieldValue } from './geo';
 import { toLabel } from './geo';
 
 /**
- * Default (no format): numbers from 1M up are compact (168.8B), smaller ones get separators (9,733).
- * Formats: number (full digits, the opt-out) | compact (17.4B, 27T) | currency ($10B) | percent | multiplier (12x) |
- * fraction (⅓) | date | year | text. Prefix "~" for approximate: "~compact" -> "~17.4B".
+ * Number formats: number | compact (17.4B) | currency | percent | multiplier (12x) | fraction | date |
+ * year | text. No format: compact from 1M up, separators below. A "~" prefix marks approximate.
  */
 export type Format = string;
 export const FORMATS = [
@@ -309,10 +308,7 @@ export function shortUrl(u: string, max = 34): string {
 }
 export const isUrl = (v: unknown): v is string => typeof v === 'string' && /^https?:\/\/\S+$/i.test(v.trim());
 
-/**
- * Sortable time key for labels like "Q3 2024", "2024 Q3", "2024-Q3", "FY2025", "Mar 2025", "2025",
- * ISO dates. Returns ms since epoch (quarter = its first day), or null when the label is not a time.
- */
+/** Sortable time key (ms) for labels like "Q3 2024", "FY2025", "Mar 2025" or ISO dates; null when not a time. */
 export function timeKey(v: unknown): number | null {
   if (v == null || v === '') return null;
   if (typeof v === 'number') return v > 1000 && v < 3000 && Number.isInteger(v) ? Date.UTC(v, 0, 1) : null;

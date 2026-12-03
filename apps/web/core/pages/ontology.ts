@@ -1,14 +1,6 @@
 /**
- * Explainer pages: reserved ontology ids. LOCAL ONLY.
- *
- * These are the ids the Explainer type and its Markdoc source property will have if they are ever
- * published canonically. Until then they exist only in a browser's local store: `ensureExplainerOntology`
- * writes them locally, and `withoutLocalOnlyPages` keeps them (and every Explainer) out of proposals.
- * Do not reuse these ids for anything else, and do not publish them from a space: they are global, so
- * a second definition would compete with the canonical one.
- *
- * Name check (2026-12-03): "Page" is SystemIds.PAGE_TYPE (space tab pages), "Article" is in the Source
- * template, "Report" names existing graph entities; nothing in Geo or the app is named "Explainer".
+ * Reserved, local-only ids for the Explainer type and its Markdoc source property. Never publish or
+ * reuse them: they are global, so another definition would compete with a canonical one.
  */
 export const EXPLAINER_TYPE_ID = '20f181d5ba6d4707b9161500370c8c7c';
 export const EXPLAINER_TYPE_NAME = 'Explainer';

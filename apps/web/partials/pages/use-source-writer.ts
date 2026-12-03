@@ -9,15 +9,8 @@ export const SOURCE_WRITE_DELAY_MS = 400;
 type Pending = { entityId: string; spaceId: string; source: string };
 
 /**
- * The Markdoc source being edited, written to the store debounced and never lost.
- *
- * Typing updates `draft` at once (the preview compiles from it) and writes it after a pause. A write
- * still waiting is done at once on `flush()` (blur, before delete) and whenever the editor stops being
- * the one for this entity: edit mode turned off, the entity or space changed, or unmount. TipTap
- * persists on blur and edit -> view for the same reason (`partials/editor/editor.tsx`).
- *
- * The pending write carries its own entity and space, so a flush after navigating still lands on the
- * page that was edited.
+ * The source being edited: shown at once, written debounced, and flushed on blur, before delete, on
+ * edit exit, entity or space change and unmount. A pending write keeps the entity and space it was for.
  */
 export function useSourceWriter({
   entityId,

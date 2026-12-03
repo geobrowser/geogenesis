@@ -1,10 +1,6 @@
 /**
- * Markdoc (.mdoc) -> PageDoc compiler. Markdoc is parsed, never executed: tags map 1:1 to kit
- * components, markdown becomes Text/Heading/Table nodes, inline tags become `geo:` links.
- *
- * compile() returns the PageDoc plus a map from tree paths ("tree.children[2].children[0]") and
- * declarations ("queries.x", "values.y") to 1-based source lines, so runtime validator issues can be
- * reported as "line N {% tag %}".
+ * Markdoc -> PageDoc compiler. Markdoc is parsed, never executed; tags map 1:1 to kit components.
+ * Also returns tree paths and declarations mapped to source lines, for "line N {% tag %}" issues.
  */
 import Markdoc, { type Node } from '@markdoc/markdoc';
 
@@ -226,10 +222,7 @@ function blockMd(n: Node, issues: Issue[], indent = ''): string {
   }
 }
 
-/**
- * `{% stat %}text{% /stat %}` written on one line parses as a paragraph holding an inline tag.
- * A paragraph that holds only block tags (and whitespace) is unwrapped into those tags.
- */
+/** Unwraps a paragraph holding only block tags (a one-line `{% stat %}…{% /stat %}` parses as inline). */
 function unwrap(nodes: Node[]): Node[] {
   const out: Node[] = [];
   for (const n of nodes) {

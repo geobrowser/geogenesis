@@ -1,8 +1,6 @@
 /**
- * Same-name ambiguity: a link (or a proposed new: entity) whose name is shared by other Geo entities
- * (8 Berlins, several Elon Musks, Figure AI vs the "Figure" account). Reports the candidates so the
- * author can confirm the one chosen. Quiet when the link pins a space or the chosen entity clearly
- * dominates (far more data and incoming links than any namesake).
+ * Reports Geo entities sharing a linked entity's name, so the author confirms the chosen one. Quiet
+ * when the link pins a space or the chosen entity clearly dominates its namesakes.
  */
 import { getEntityCounts, searchEntities } from '../geo';
 import type { SearchResult } from '../geo';
@@ -51,10 +49,7 @@ function counts(ids: string[]): Promise<Map<string, { relations: number; backlin
 
 const short = (s?: string | null) => (s ? (s.length > 90 ? s.slice(0, 89).trimEnd() + '…' : s) : null);
 
-/**
- * items: one per distinct entity link / new entity on the page. `name` is the entity's Geo name (or the
- * new entity's declared name); `label` is the link text, searched too when its core differs.
- */
+/** One item per distinct entity link or new entity: `name` is its Geo name, `label` the link text. */
 export async function findAmbiguities(
   items: { path: string; id: string | null; name: string; label?: string; pinned: boolean; newEntity?: string }[]
 ): Promise<Ambiguity[]> {

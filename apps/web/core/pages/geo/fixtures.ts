@@ -1,11 +1,6 @@
 /**
- * FIXTURE DATA — NOT FROM GEO.
- *
- * The live graph has no Measurement/Source dataset for the gold-standard page ("Datacenters and
- * Water"), so this simulates one locally in the shape ANALYSIS.md §5 proposes. Numbers come from
- * the gold-standard page; source titles/URLs are approximate (publisher home pages). Every id
- * starts with "fixture:" and every row lives in space "fixture", so it can never be mistaken for
- * graph data. Query it with `{ "fixture": "datacenters-water", ... }`.
+ * FIXTURE DATA, NOT FROM GEO: a simulated datacenter-water dataset for the eval pages. Every id starts
+ * with "fixture:" and lives in space "fixture". Query it with `{ "fixture": "datacenters-water" }`.
  */
 import type { EntityRef, Row, Scalar } from './types';
 

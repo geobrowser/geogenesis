@@ -1,10 +1,6 @@
 /**
- * Field access and aggregation over Rows. Shared by the kit (charts, tables, stats) and validation.
- *
- * A "field" is a string naming something on a row:
- *   - 'name' | 'description' | 'id' | 'image' | 'type'
- *   - a property NAME ("Population") or property ID ("c6b263ea...")
- *   - a relation NAME ("Authors") or relation ID — resolves to the related entities
+ * Field access and aggregation over Rows, for the kit and validation. A field is 'name' | 'description'
+ * | 'id' | 'image' | 'type', or a property or relation name or id (a relation yields related entities).
  */
 import type { EntityRef, Row, Scalar } from './types';
 
@@ -120,9 +116,8 @@ export function aggregate(rows: Row[], op: AggOp, field?: string): number | null
 }
 
 /**
- * Group rows by a field (relations explode: a book with 2 authors counts for both) and aggregate
- * one or more numeric fields per group. Result rows: { [groupBy]: key, [y1]: n, [y2]: n }.
- * With op 'count' and no y fields, produces { [groupBy]: key, count: n }.
+ * Group rows by a field (a relation counts once per related entity) and aggregate numeric fields per
+ * group. With op 'count' and no y fields, rows are { [groupBy]: key, count: n }.
  */
 export function groupRows(
   rows: Row[],

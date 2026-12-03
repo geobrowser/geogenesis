@@ -1,7 +1,6 @@
 /**
- * validateMarkdoc: compile .mdoc, run the shared runtime validator, and report every issue at its
- * source line with the tag name the author wrote. Adds Markdoc-specific warnings:
- * unlinked mentions of things that exist in Geo, charts without titles, no references list.
+ * Compile .mdoc, run the runtime validator and report each issue at its source line and tag. Adds
+ * warnings for unlinked mentions of Geo things, untitled charts and a missing references list.
  */
 import { aggregate, normalizeId, runQuery, searchEntities, searchSpaces } from '../geo';
 import type { AggOp, Query } from '../geo';

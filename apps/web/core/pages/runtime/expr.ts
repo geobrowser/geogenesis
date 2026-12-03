@@ -1,10 +1,6 @@
 /**
- * Tiny safe arithmetic expressions for derived values (no eval).
- *
- *   power / onsite            identifiers = page `values`
- *   [Per prompt] * 20 * 365   [Field name] = a field of the current row (Table computed columns)
- *   round(x, 1), min(a,b), max(a,b), abs(x), sum([Value]) (sum/avg/min/max/count over all rows in row context)
- *   + - * / ( ) and unary minus
+ * Safe arithmetic for derived values (no eval): page value identifiers, [Field] row fields, + - * / ( ),
+ * round, min, max, abs, and sum/avg/min/max/count over all rows.
  */
 export type ExprScope = {
   values?: Record<string, number | null | undefined>;

@@ -1,7 +1,4 @@
-/**
- * Collect every Geo link on a page (entities, spaces, claims, facts) in document order, and resolve
- * them in parallel. Used by RenderPage (to prefetch + number references) and by validateTree.
- */
+/** Collect every Geo link on a page in document order and resolve them in parallel. */
 import { fixtureEntity, getClaim, getEntities, getFact, getSpaces, normalizeId } from '../geo';
 import type { ClaimInfo, FactInfo, Row, SpaceInfo } from '../geo';
 import type { PageDoc, PageNode } from './schema';
