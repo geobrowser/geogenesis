@@ -2,9 +2,7 @@ import { isRevertedUserOperationError } from '@geogenesis/auth/account';
 
 import { Duration, Schedule } from 'effect';
 
-// A reverted UserOperation short-circuits the schedule: it was included and had
-// no effect, so re-sending the identical calldata reverts identically and only
-// burns more sponsored operations.
+// Stops on a reverted UserOperation: resending the same calldata reverts again.
 export function publishRetrySchedule(maxDuration: Duration.DurationInput) {
   return Schedule.exponential('100 millis').pipe(
     Schedule.jittered,
