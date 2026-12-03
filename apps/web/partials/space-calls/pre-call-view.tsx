@@ -24,6 +24,8 @@ export function PreCallView({
   agenda,
   editHref,
   manage,
+  copyLink,
+  lastTime,
 }: {
   name: string;
   seriesName: string | null;
@@ -39,6 +41,9 @@ export function PreCallView({
   editHref?: string | null;
   /** An editor's delete menu. */
   manage?: React.ReactNode;
+  copyLink?: React.ReactNode;
+  /** The series' previous call. */
+  lastTime?: React.ReactNode;
 }) {
   const date = callDateLabel(startsAt);
   const time = callTimeLabel(startsAt, endsAt);
@@ -60,7 +65,8 @@ export function PreCallView({
           <Text as="p" variant="body" data-testid="pre-call-when">
             {date ? <time dateTime={startsAt}>{[date, time].filter(Boolean).join(' · ')}</time> : null}
           </Text>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {copyLink}
             {remind}
             {manage}
           </div>
@@ -77,6 +83,7 @@ export function PreCallView({
         </div>
       </header>
       {agenda}
+      {lastTime}
     </div>
   );
 }

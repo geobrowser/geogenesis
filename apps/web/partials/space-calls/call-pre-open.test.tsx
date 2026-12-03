@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { DebateLobbyCallDetails } from '~/core/debates/api';
 import type { LobbyPageView } from '~/core/debates/lobbies/lobby-view';
@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   editor: false,
   authenticated: false,
   scope: vi.fn(),
+  copy: vi.fn(),
+  past: vi.fn(),
 }));
 
 vi.mock('~/core/debates/debate-gateway', () => ({ useDebateGatewayScope: mocks.scope }));
@@ -23,6 +25,15 @@ vi.mock('~/core/debates/hooks', async importOriginal => ({
 vi.mock('~/core/state/feature-flags', () => ({ useFeatureFlag: () => mocks.flag }));
 vi.mock('~/core/hooks/use-access-control', () => ({ useAccessControl: () => ({ isEditor: mocks.editor }) }));
 vi.mock('~/core/space-calls/series/hooks', () => ({ useSaveCallAgenda: () => ({ mutateAsync: vi.fn() }) }));
+vi.mock('~/core/debates/lobbies/lobby-header', () => ({ useCopyLink: () => ({ copied: false, copy: mocks.copy }) }));
+vi.mock('~/core/space-calls/series/past-calls', async importOriginal => ({
+  ...(await importOriginal<typeof import('~/core/space-calls/series/past-calls')>()),
+  useSpacePastCalls: (...args: unknown[]) => mocks.past(...args),
+}));
+vi.mock('~/core/space-calls/recording/past-call-card', async importOriginal => ({
+  ...(await importOriginal<typeof import('~/core/space-calls/recording/past-call-card')>()),
+  PastCallCard: ({ call }: { call: { name: string } }) => <div data-testid="past-call-card">{call.name}</div>,
+}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('./delete-call-dialog', () => ({
   CallManageMenu: ({ call }: { call: unknown }) => <div data-testid="manage">{JSON.stringify(call)}</div>,
@@ -37,6 +48,8 @@ vi.mock('./call-remind', () => ({
 
 const { CallPreOpen } = await import('./call-pre-open');
 
+beforeEach(() => mocks.past.mockReturnValue({}));
+
 afterEach(() => {
   cleanup();
   mocks.remind = [];
@@ -44,7 +57,23 @@ afterEach(() => {
   mocks.editor = false;
   mocks.authenticated = false;
   mocks.scope.mockReset();
+  mocks.copy.mockReset();
+  mocks.past.mockReset();
 });
+
+const pastCall = (call_id: string, series_id: string | null, recorded = false) => ({
+  call_id,
+  space_id: 'space1',
+  space_name: 'Crypto',
+  name: `Call ${call_id}`,
+  starts_at: '2026-10-28T16:00:00Z',
+  ended_at: '2026-10-28T17:00:00Z',
+  duration_seconds: 3600,
+  started_by: null,
+  series: series_id ? { series_id, name: 'Crypto Community Call' } : null,
+  recording: recorded ? { duration_seconds: 3500, thumbnail_url: null, thumbnail_expires_at: null } : null,
+});
+const pastPages = (...calls: ReturnType<typeof pastCall>[]) => ({ data: { pages: [{ calls, next_cursor: null }] } });
 
 const series = {
   series_id: 'series1',
@@ -69,6 +98,37 @@ function lobby(call: Partial<DebateLobbyCallDetails>, reminded = false): LobbyPa
 }
 
 describe('CallPreOpen', () => {
+  it('copies the call’s link', () => {
+    mocks.past.mockReturnValue({});
+    render(<CallPreOpen lobby={lobby({ series, agenda: null })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
+    expect(mocks.copy).toHaveBeenCalledOnce();
+  });
+
+  it('shows a weekly series’ last call, as a row when unrecorded and a card when published', () => {
+    mocks.past.mockReturnValue(
+      pastPages(pastCall('other', 'elsewhere'), pastCall('prev', 'SERIES1'), pastCall('older', 'series1'))
+    );
+    const { rerender } = render(<CallPreOpen lobby={lobby({ series, agenda: null })} />);
+    expect(mocks.past).toHaveBeenLastCalledWith('space1', true);
+    const section = screen.getByRole('region', { name: 'Last time' });
+    expect(section).toHaveTextContent('Call prev');
+    expect(section).not.toHaveTextContent('Call older');
+    expect(screen.queryByTestId('past-call-card')).not.toBeInTheDocument();
+
+    mocks.past.mockReturnValue(pastPages(pastCall('prev', 'series1', true)));
+    rerender(<CallPreOpen lobby={lobby({ series, agenda: null })} />);
+    expect(screen.getByTestId('past-call-card')).toHaveTextContent('Call prev');
+  });
+
+  it('reads no past calls for a one-off, and shows no Last time without one of its series', () => {
+    mocks.past.mockReturnValue(pastPages(pastCall('other', 'elsewhere')));
+    const { rerender } = render(<CallPreOpen lobby={lobby({ series, agenda: null })} />);
+    expect(screen.queryByRole('region', { name: 'Last time' })).not.toBeInTheDocument();
+    rerender(<CallPreOpen lobby={lobby({ series: { ...series, one_off: true }, agenda: null })} />);
+    expect(mocks.past).toHaveBeenLastCalledWith('space1', false);
+  });
+
   it('shows the time, the series default agenda read-only, and both reminders', () => {
     render(
       <CallPreOpen

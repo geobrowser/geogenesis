@@ -7,23 +7,33 @@ import { useRouter } from 'next/navigation';
 import { useDebateGatewayScope } from '~/core/debates/debate-gateway';
 import { useGeoChatAuth } from '~/core/debates/hooks';
 import { notYetOpenLabel } from '~/core/debates/lobbies/lobby-format';
+import { useCopyLink } from '~/core/debates/lobbies/lobby-header';
 import type { LobbyPageView } from '~/core/debates/lobbies/lobby-view';
 import { useMinuteNow } from '~/core/debates/lobbies/use-minute-now';
+import { HubPillButton } from '~/core/debates/matchmaking/hub-pill-button';
 import { useAccessControl } from '~/core/hooks/use-access-control';
+import { PastCallCard } from '~/core/space-calls/recording/past-call-card';
 import { spaceCallSeriesEditPath, spaceCallsTabPath } from '~/core/space-calls/routes';
 import { agendaConflictBase, agendaErrorMessage } from '~/core/space-calls/series/call-errors';
 import { callTitle } from '~/core/space-calls/series/format';
 import { useSaveCallAgenda } from '~/core/space-calls/series/hooks';
+import { lastSeriesCall, useSpacePastCalls } from '~/core/space-calls/series/past-calls';
 import { useFeatureFlag } from '~/core/state/feature-flags';
 import { NavUtils } from '~/core/utils/utils';
+
+import { Text } from '~/design-system/text';
 
 import { CallAgenda } from './call-agenda';
 import { CallRemind } from './call-remind';
 import { CallManageMenu, DeleteCallDialog, type DeleteTarget, type ManagedCall } from './delete-call-dialog';
+import { PastCallRow } from './past-calls-section';
 import { PreCallView } from './pre-call-view';
 
 export const SERIES_DEFAULT_AGENDA_NOTE = 'From the series description.';
 export const CALLS_PAUSED_LABEL = 'Scheduled calls are paused.';
+
+const LAST_TIME = 'Last time';
+const COPY_LINK = { copy: 'Copy link', copied: 'Link copied' } as const;
 
 /**
  * A space call's page before its room opens (GEO-3420), in place of the lobby's not-yet-open card.
@@ -40,7 +50,14 @@ export function CallPreOpen({ lobby }: { lobby: LobbyPageView }) {
   const [deleting, setDeleting] = React.useState<DeleteTarget | null>(null);
   // Its space's schedule events move or cancel it; signed out, the guest view polls instead.
   useDebateGatewayScope({ scope: 'space', space_id: call?.space_id ?? '' }, authenticated && Boolean(call));
+  const { copied, copy } = useCopyLink(lobby.lobby_id);
+  const recurringSeriesId = call?.series && !call.series.one_off ? call.series.series_id : null;
+  // The Calls tab's own read: its first page, newest first, holds a weekly series' last call.
+  const past = useSpacePastCalls(call?.space_id ?? '', spaceCalls && recurringSeriesId !== null);
   if (!call) return null;
+  const last = recurringSeriesId
+    ? lastSeriesCall(past.data?.pages.flatMap(page => page.calls) ?? [], recurringSeriesId)
+    : undefined;
 
   const series = call.series ?? null;
   const agenda = call.agenda ?? null;
@@ -91,6 +108,29 @@ export function CallPreOpen({ lobby }: { lobby: LobbyPageView }) {
           />
         }
         manage={spaceCalls && isEditor ? <CallManageMenu call={managed} onPick={setDeleting} /> : null}
+        copyLink={
+          <HubPillButton analyticsLabel="Pre-call copy link" onClick={() => void copy()}>
+            {copied ? COPY_LINK.copied : COPY_LINK.copy}
+          </HubPillButton>
+        }
+        lastTime={
+          last ? (
+            <section aria-label={LAST_TIME} className="flex flex-col gap-3" data-testid="pre-call-last-time">
+              <Text as="h2" variant="smallTitle">
+                {LAST_TIME}
+              </Text>
+              {last.recording ? (
+                <div className="max-w-[420px]">
+                  <PastCallCard call={last} />
+                </div>
+              ) : (
+                <ul>
+                  <PastCallRow spaceId={call.space_id} call={last} />
+                </ul>
+              )}
+            </section>
+          ) : null
+        }
       />
       {deleting ? (
         <DeleteCallDialog

@@ -2,10 +2,11 @@
 
 import { useInfiniteQuery } from '@tanstack/react-query';
 
+import { dashlessId } from '~/core/debates/api';
 import { debateQueryNetworkOptions } from '~/core/debates/hooks';
 
 import { spaceCallKeys } from '../query-keys';
-import { listPastCalls } from '../recording/api';
+import { type PastCall, listPastCalls } from '../recording/api';
 
 export const SPACE_PAST_CALLS_PAGE = 20;
 
@@ -20,4 +21,9 @@ export function useSpacePastCalls(spaceId: string, enabled = true) {
     getNextPageParam: page => page.next_cursor,
     enabled: enabled && Boolean(spaceId),
   });
+}
+
+/** The series' most recent ended call among those loaded (newest end first); `undefined` when none is. */
+export function lastSeriesCall(calls: readonly PastCall[], seriesId: string): PastCall | undefined {
+  return calls.find(call => call.series && dashlessId(call.series.series_id) === dashlessId(seriesId));
 }
