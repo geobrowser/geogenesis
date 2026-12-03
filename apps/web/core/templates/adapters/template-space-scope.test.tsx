@@ -995,6 +995,29 @@ describe('Topic template', () => {
     expect(named).toMatchObject({ publisher: 'Shashank Joshi', authorHandle: '@shashj' });
     expect(unnamed).toMatchObject({ publisher: 'Tweet', authorHandle: undefined });
   });
+
+  it("labels each subtopic chip with the name of the space it opens in, else the graph's", async () => {
+    const subtopic = (toId: string, graphName: string, names: { spaceId: string; text: string }[]) => {
+      const rel = relation(TEMPLATE_ONTOLOGY.SUBTOPICS_PROPERTY_ID, toId, SPACE, graphName);
+      return { ...rel, toEntity: { ...rel.toEntity, names } };
+    };
+    state.page = pageEntity(TEMPLATE_ONTOLOGY.TOPIC_TYPE_ID, [
+      subtopic('s1', 'AGI', [
+        { spaceId: OTHER, text: 'AGI' },
+        { spaceId: SPACE, text: 'Artificial general intelligence (AGI)' },
+      ]),
+      subtopic('s2', 'AI prompting', [{ spaceId: OTHER, text: 'Prompt engineering' }]),
+      { ...subtopic('s3', 'AI safety', [{ spaceId: OTHER, text: 'AI Safety' }]), toSpaceId: OTHER },
+    ]);
+    const { result } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
+
+    await waitFor(() => expect(result.current.data?.subtopics).toBeDefined());
+    expect(result.current.data!.subtopics!.map(chip => chip.label)).toEqual([
+      'Artificial general intelligence (AGI)',
+      'AI prompting',
+      'AI Safety',
+    ]);
+  });
 });
 
 describe('Topic template paging (GEO-3920)', () => {
