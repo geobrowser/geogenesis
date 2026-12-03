@@ -53,12 +53,10 @@ Return only the complete Markdoc file, in one \`\`\`markdoc code block.
 
 ## Finding things to link
 
-If you can install skills, use the official Geo query skill:
-\`npx skills add geobrowser/geo-skills --skill geo-query\` (it covers entity lookup, name search, types and spaces).
+Use the official Geo query skill: \`npx skills add geobrowser/geo-skills --skill geo-query\`. It covers name search,
+entities, types and spaces, claims with what supports or opposes them, and each value per space.
 
-Either way, Geo's GraphQL API answers reads with no auth: POST \`{"query": …, "variables": …}\` to
-\`${GEO_GRAPHQL_ENDPOINT}\`. The skill does not cover claims with their Supports/Opposes, or which spaces hold a
-fact; use these queries for those (and for everything, if you cannot install skills):
+If you cannot install skills, POST \`{"query": …, "variables": …}\` to \`${GEO_GRAPHQL_ENDPOINT}\` (reads need no auth):
 
 ${copyQueriesText()}
 

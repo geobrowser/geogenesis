@@ -1,5 +1,5 @@
 /**
- * Copy-ready reads for agents without the geo-query skill. They use only fields and arguments the
+ * Short fallback reads for agents that cannot install the geo-query skill. They use only fields and arguments the
  * validator's own documents use (`geo/documents.tsx`); a test holds them to that.
  */
 
@@ -16,7 +16,7 @@ export const COPY_QUERIES: CopyQuery[] = [
     variables: { q: 'OpenAI' },
   },
   {
-    title: 'An entity: its spaces, values and relations (every property and target with its id)',
+    title: 'An entity: its spaces, values (each with its space) and relations',
     query: `query Entity($id: UUID!) {
   entity(id: $id) {
     id name description spaceIds types { id name }
@@ -36,16 +36,6 @@ export const COPY_QUERIES: CopyQuery[] = [
   }
 }`,
     variables: { id: 'CLAIM_ID' },
-  },
-  {
-    title: "A property's value in each space that has it (for a fact link)",
-    query: `query Fact($id: UUID!, $property: UUID!) {
-  entity(id: $id) {
-    name spaceIds
-    valuesList(first: 50, filter: { propertyId: { is: $property } }) { spaceId propertyId unit property { name } text integer float decimal date datetime }
-  }
-}`,
-    variables: { id: 'ENTITY_ID', property: 'PROPERTY_ID' },
   },
   {
     title: 'A space: its name, and the entities in it (add typeIds: { in: [TYPE_ID] } to narrow)',
