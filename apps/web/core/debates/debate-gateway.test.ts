@@ -1143,6 +1143,111 @@ describe('DebateGatewayClient', () => {
       await flushInvalidations();
     }
 
+    const pastKey = ['debates', 'space-past-calls', 'sp1'];
+    const pastPage = (id: string, next: string | null) => ({ calls: [{ call_id: id }], next_cursor: next });
+    const pagedBack = () => ({
+      pages: [pastPage('a', 'c2'), pastPage('b', 'c3'), pastPage('c', null)],
+      pageParams: [null, 'c2', 'c3'],
+    });
+
+    // An infinite query's refetch re-reads every page it holds; a call ending changes the newest one.
+    it('holds past calls nobody is looking at to their first page, so the next read asks for one', async () => {
+      queryClient.setQueryData(pastKey, pagedBack());
+      await spaceCallsChanged({ space_id: 'SP-1', change: 'ended' });
+      expect(queryClient.getQueryData(pastKey)).toEqual({ pages: [pastPage('a', 'c2')], pageParams: [null] });
+
+      const queryFn = vi.fn(async () => pastPage('a2', 'c2'));
+      await queryClient.fetchInfiniteQuery({
+        queryKey: pastKey,
+        queryFn,
+        initialPageParam: null as string | null,
+        getNextPageParam: (page: { next_cursor: string | null }) => page.next_cursor,
+      });
+      expect(queryFn).toHaveBeenCalledOnce();
+    });
+
+    it('cuts past calls nobody is looking at on a broad reconcile too', async () => {
+      queryClient.setQueryData(pastKey, pagedBack());
+      client.start(
+        vi.fn(async () => 'privy-token'),
+        'user-a'
+      );
+      await vi.runAllTicks();
+      sockets[0]!.open();
+      sockets[0]!.receive('READY', readyPayload([]));
+      await flushInvalidations();
+      expect(queryClient.getQueryData<{ pages: unknown[] }>(pastKey)?.pages).toHaveLength(1);
+    });
+
+    it('keeps every page of past calls on screen', async () => {
+      queryClient.setQueryData(pastKey, pagedBack());
+      const observer = new InfiniteQueryObserver(queryClient, {
+        queryKey: pastKey,
+        queryFn: () => new Promise<never>(() => {}),
+        initialPageParam: null,
+        getNextPageParam: () => null,
+        enabled: false,
+      });
+      const unsubscribe = observer.subscribe(() => {});
+      await spaceCallsChanged({ space_id: 'SP-1', change: 'ended' });
+      expect(queryClient.getQueryData(pastKey)).toEqual(pagedBack());
+      unsubscribe();
+      await vi.runAllTicks();
+      expect(queryClient.getQueryData<{ pages: unknown[] }>(pastKey)?.pages).toHaveLength(1);
+    });
+
+    it('lets past calls on screen finish refetching when another call ends', async () => {
+      invalidateQueries.mockRestore();
+      const calls: { land: () => void; aborted: boolean }[] = [];
+      const queryFn = vi.fn(({ signal }: { signal: AbortSignal }) => {
+        const id = `page-${calls.length}`;
+        return new Promise(resolve => {
+          const call = { land: () => resolve(pastPage(id, null)), aborted: false };
+          signal.addEventListener('abort', () => (call.aborted = true));
+          calls.push(call);
+        });
+      });
+      const observer = new InfiniteQueryObserver(queryClient, {
+        queryKey: pastKey,
+        queryFn,
+        initialPageParam: null,
+        getNextPageParam: () => null,
+        staleTime: Infinity,
+        retry: false,
+      });
+      const unsubscribe = observer.subscribe(() => {});
+      await vi.waitFor(() => expect(calls).toHaveLength(1));
+      calls[0]!.land();
+      client.start(
+        vi.fn(async () => 'privy-token'),
+        'user-a'
+      );
+      await vi.runAllTicks();
+      sockets[0]!.open();
+      sockets[0]!.receive('READY', readyPayload([]));
+      await flushInvalidations();
+      for (const call of calls) call.land();
+      await vi.runAllTicks();
+      const before = calls.length;
+
+      const ended = (id: string) =>
+        sockets[0]!.receive('EVENT', {
+          event_id: id,
+          event_type: 'debate.space_calls_changed',
+          payload: { space_id: 'SP-1', change: 'ended' },
+        });
+      ended('calls-a');
+      await flushInvalidations();
+      expect(calls).toHaveLength(before + 1);
+      ended('calls-b');
+      await flushInvalidations();
+      expect(calls[before]!.aborted).toBe(false);
+      calls[before]!.land();
+      await vi.waitFor(() => expect(calls).toHaveLength(before + 2));
+      calls[before + 1]!.land();
+      unsubscribe();
+    });
+
     it('refetches the list, and the call it names (GEO-3420)', async () => {
       await spaceCallsChanged({ space_id: 'SP-1', lobby_id: 'AB-CD' });
       expectInvalidated(invalidateQueries, { queryKey: ['debates', 'space-calls', 'sp1'], refetchType: 'active' });

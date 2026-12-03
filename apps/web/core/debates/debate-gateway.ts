@@ -349,7 +349,7 @@ export class DebateGatewayClient {
     this.accountKey = accountKey;
     this.unsubscribeQueryCache ??= this.queryClient.getQueryCache().subscribe(event => {
       if (event.type === 'observerRemoved') {
-        if (isAccountHistoryQueryKey(event.query.queryKey)) this.trimUnwatchedHistory(event.query);
+        if (isFirstPageRefetchQueryKey(event.query.queryKey)) this.trimUnwatchedHistory(event.query);
         return;
       }
       // A fetch's own success; the overlay's `setQueryData` is `manual` and does not come back here.
@@ -1165,8 +1165,8 @@ export class DebateGatewayClient {
   }
 
   /**
-   * The Requests timeline's past (GEO-3463) is an infinite query, and refetching one re-requests every
-   * page it holds, one after the other. While nobody is looking at it, the pages past the first are
+   * The Requests timeline's past (GEO-3463) and a space's past calls (GEO-3885) are infinite queries,
+   * and refetching one re-requests every page it holds, one after the other. While nobody is looking at it, the pages past the first are
    * dropped, so the panel opening next asks for one page and the rest load again, from that page's
    * cursor, as the viewer scrolls back. While it is on screen it keeps them all: trimming then would
    * pull the rows the viewer is reading out from under them on every request that changes. Replacing
@@ -1332,7 +1332,13 @@ export class DebateGatewayClient {
           ...queryFilters,
           predicate: query => query.state.data !== undefined && !isLeftToLandAtFlush(query) && matches(query),
         });
-        if (isAccountHistoryQueryKey(queryFilters.queryKey)) this.keepFirstHistoryPage(queryFilters.queryKey);
+        // Every query the flush matches, a broad reconcile's too.
+        for (const query of this.queryClient.getQueryCache().findAll({
+          ...queryFilters,
+          predicate: query => isFirstPageRefetchQueryKey(query.queryKey) && matches(query),
+        })) {
+          this.keepFirstHistoryPage(query.queryKey);
+        }
         // `cancelRefetch: false`: a refetch of a query still fetching joins that request instead
         // of aborting it. Everything this flush meant to cancel has been cancelled above.
         //
@@ -2004,15 +2010,26 @@ function isAccountHistoryQueryKey(queryKey: QueryKey | undefined): queryKey is Q
   );
 }
 
+/** A space's past calls (`spaceCallKeys.past`), held to its first page like history. */
+function isSpacePastCallsQueryKey(queryKey: QueryKey | undefined): queryKey is QueryKey {
+  const [root, kind] = spaceCallKeys.past('');
+  return Array.isArray(queryKey) && queryKey.length === 3 && queryKey[0] === root && queryKey[1] === kind;
+}
+
+/** Infinite queries whose refetch is held to their first page while nobody is looking at them. */
+function isFirstPageRefetchQueryKey(queryKey: QueryKey | undefined): queryKey is QueryKey {
+  return isAccountHistoryQueryKey(queryKey) || isSpacePastCallsQueryKey(queryKey);
+}
+
 /**
- * What a flush never cancels, loaded or not: the rematch picker's batches, and history while the
- * timeline shows it. Unwatched history is still cancelled, so a page in flight cannot land on top of
+ * What a flush never cancels, loaded or not: the rematch picker's batches, and history or past calls
+ * while on screen. Unwatched history is still cancelled, so a page in flight cannot land on top of
  * the cut to its first page.
  */
 function isLeftToLandAtFlush(query: Query) {
   return (
     isRematchClaimsQueryKey(query.queryKey) ||
-    (isAccountHistoryQueryKey(query.queryKey) && query.getObserversCount() > 0)
+    (isFirstPageRefetchQueryKey(query.queryKey) && query.getObserversCount() > 0)
   );
 }
 
