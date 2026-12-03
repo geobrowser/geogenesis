@@ -9,6 +9,9 @@ import { Duration } from 'effect';
 import { useActionContext } from '~/core/action-context-provider';
 import { type SearchAnalyticsSurface, searchQueryId, searchSubmitted } from '~/core/analytics';
 import { observeOperation } from '~/core/analytics-operations';
+import { EXPLAINER_TYPE_ID } from '~/core/pages/ontology';
+import { useFeatureFlag } from '~/core/state/feature-flags';
+import { normId } from '~/core/utils/norm-id';
 import { dedupeSearchResultTypeTags } from '~/core/utils/search-result-types';
 import { validateEntityId } from '~/core/utils/utils';
 
@@ -280,16 +283,11 @@ export function useSearch({
     void fetchNextPage();
   }, [fetchNextPage, hasNextPage, lastPage, shouldPumpEmptyPage]);
 
-  const results = React.useMemo(() => {
-    const seen = new Set<string>();
-    const rows: NonNullable<typeof resultPages>['pages'][number]['rows'] = [];
-    for (const row of resultPages?.pages.flatMap(page => page.rows) ?? []) {
-      if (seen.has(row.id)) continue;
-      seen.add(row.id);
-      rows.push(dedupeSearchResultTypeTags(row));
-    }
-    return rows;
-  }, [resultPages]);
+  const offerExplainerType = useFeatureFlag('explainerPages');
+  const results = React.useMemo(
+    () => searchRows(resultPages?.pages.flatMap(page => page.rows) ?? [], { offerExplainerType }),
+    [resultPages, offerExplainerType]
+  );
 
   const getContext = useActionContext('search', 'search_query', searchQueryId(cappedQuery));
   const analyticsSearchKey = JSON.stringify([...searchQueryKey, analyticsSurface, shouldSearch]);
@@ -388,4 +386,20 @@ function isArrayEmpty<T>(array: T[]): boolean {
 
 function isStringEmpty(value: string): boolean {
   return value === '';
+}
+
+/**
+ * Pages of results as one list: deduped, type tags deduped. The Explainer type is offered (type pickers,
+ * search) only with the explainerPages flag: typing an entity Explainer hides its pending edits from review.
+ */
+export function searchRows(rows: readonly SearchResult[], { offerExplainerType }: { offerExplainerType: boolean }) {
+  const seen = new Set<string>(offerExplainerType ? [] : [EXPLAINER_TYPE_ID]);
+  const out: SearchResult[] = [];
+  for (const row of rows) {
+    const id = normId(row.id);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push(dedupeSearchResultTypeTags(row));
+  }
+  return out;
 }

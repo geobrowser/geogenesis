@@ -60,7 +60,8 @@ describe('readExplainerShare', () => {
 describe('cardIssues', () => {
   it('accepts a valid or absent card', () => {
     expect(cardIssues(undefined)).toEqual([]);
-    expect(cardIssues({ eyebrow: 'x', stat: { value: 12, label: 'y' }, image: 'https://a.b/c.png' })).toEqual([]);
+    expect(cardIssues({ eyebrow: 'x', stat: { value: 12, label: 'y' }, image: 'ipfs://bafy' })).toEqual([]);
+    expect(cardIssues({ image: 'https://a.b/c.png' })).toEqual(['only ipfs:// images are drawn on the share card']);
   });
 
   it('names each problem', () => {
@@ -68,7 +69,7 @@ describe('cardIssues', () => {
     expect(cardIssues({ colour: 'red', stat: { label: 'y' }, image: 'data:x' })).toEqual([
       'unknown card key "colour" (allowed: eyebrow, stat, image)',
       'card.stat needs a value, e.g. value: "4.2 GW"',
-      'card.image must be an ipfs:// or https:// image URL',
+      'card.image must be an ipfs:// image URL',
     ]);
   });
 });

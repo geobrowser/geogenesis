@@ -1,5 +1,7 @@
 'use client';
 
+import { SystemIds } from '@geoprotocol/geo-sdk/lite';
+
 import * as React from 'react';
 
 import { useRouter } from 'next/navigation';
@@ -10,11 +12,12 @@ import { useUserIsEditing } from '~/core/hooks/use-user-is-editing';
 import { ID } from '~/core/id';
 import { writeSource } from '~/core/pages/explainer-store';
 import { type MdResult, validateMarkdoc } from '~/core/pages/markdoc/validate';
-import { MARKDOC_SOURCE_PROPERTY_ID } from '~/core/pages/ontology';
+import { EXPLAINER_TYPE_ID, MARKDOC_SOURCE_PROPERTY_ID } from '~/core/pages/ontology';
 import { issuesText } from '~/core/pages/prompt/issues-text';
 import { useFeatureFlag } from '~/core/state/feature-flags';
 import { useMutate } from '~/core/sync/use-mutate';
-import { getRelations, getValues, useValues } from '~/core/sync/use-store';
+import { getRelations, getValues, useRelations, useValues } from '~/core/sync/use-store';
+import { useSyncEngine } from '~/core/sync/use-sync-engine';
 import { NavUtils } from '~/core/utils/utils';
 
 import { ExplainerPreview } from './explainer-preview';
@@ -37,16 +40,56 @@ export function ExplainerView({ entityId, spaceId, variant }: Props) {
   if (isEditing && canEdit && variant === 'route') {
     return <ExplainerEditor entityId={entityId} spaceId={spaceId} stored={source ?? ''} />;
   }
+  const undo = isEditing && !canEdit ? <UndoLocalExplainerType entityId={entityId} /> : null;
   if (!source?.trim()) {
     return (
-      <div className="explainer-empty mx-auto max-w-[640px] px-5 text-center text-body text-grey-04">
-        This explainer has no page in this space yet.{canEdit ? ' Turn on edit mode to write one.' : ''}
-      </div>
+      <>
+        {undo}
+        <div className="explainer-empty mx-auto max-w-[640px] px-5 text-center text-body text-grey-04">
+          This explainer has no page in this space yet.{canEdit ? ' Turn on edit mode to write one.' : ''}
+        </div>
+      </>
     );
   }
   return (
-    <div data-explainer={entityId}>
-      <ExplainerPreview source={source} />
+    <>
+      {undo}
+      <div data-explainer={entityId}>
+        <ExplainerPreview source={source} />
+      </div>
+    </>
+  );
+}
+
+/**
+ * An entity typed Explainer only by an unpublished local `Types` relation (added in a type picker)
+ * can be turned back. Clearing that row, rather than deleting it, also brings its other pending edits
+ * back to review: a deleted row would still mark the entity an Explainer.
+ */
+function UndoLocalExplainerType({ entityId }: { entityId: string }) {
+  const { store } = useSyncEngine();
+  const typings = useRelations({
+    includeDeleted: true,
+    selector: r =>
+      ID.equals(r.fromEntity.id, entityId) &&
+      ID.equals(r.type.id, SystemIds.TYPES_PROPERTY) &&
+      ID.equals(r.toEntity.id, EXPLAINER_TYPE_ID),
+  });
+  const local = typings.filter(r => r.isLocal && !r.hasBeenPublished && !r.isDeleted);
+  if (local.length === 0 || typings.some(r => !r.isLocal)) return null;
+  const remove = () => {
+    for (const r of local) store.clearLocalChangesByIds({ spaceId: r.spaceId, valueIds: [], relationIds: [r.id] });
+  };
+  return (
+    <div className="mx-auto mb-4 flex max-w-[640px] items-center justify-center gap-3 px-5 text-metadata text-grey-04">
+      <span>This entity was made an Explainer in this browser.</span>
+      <button
+        type="button"
+        onClick={remove}
+        className="rounded-md border border-grey-02 px-2.5 py-1 text-button text-text hover:bg-grey-01"
+      >
+        Remove Explainer type
+      </button>
     </div>
   );
 }

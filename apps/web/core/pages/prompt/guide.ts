@@ -118,7 +118,7 @@ export const GUIDE_SYNTAX = `## Syntax rules
 - Frontmatter keys: \`title\`, \`subtitle\`, \`description\`, \`card\`, \`links\`, \`values\`, \`colors\`. Nothing else.
 - Link previews (Slack, X, iMessage) use \`title\` and \`description\` (one sentence, under 160 characters; else the
   subtitle or first paragraph). Optional \`card: { eyebrow: "Topic", stat: { value: "4.2 GW", label: "new capacity" },
-  image: "ipfs://…" }\` adds a kicker (default: the space name), a big number and a side image to the preview.
+  image: "ipfs://…" }\` adds a kicker (default: the space name), a big number and a side image (ipfs:// only).
 - Anything Markdoc cannot parse (single quotes, a missing \`%}\` or \`/%}\`, an unclosed tag) is an error.
 
 ## Numbers and data

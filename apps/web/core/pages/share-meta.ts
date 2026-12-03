@@ -7,7 +7,7 @@ import yaml from 'js-yaml';
 export type ExplainerCard = {
   eyebrow?: string;
   stat?: { value: string; label?: string };
-  /** ipfs:// or https. The card shows it only from Geo's IPFS gateways. */
+  /** ipfs:// (https is accepted but drawn only from Geo's IPFS gateways). */
   image?: string;
 };
 
@@ -59,8 +59,11 @@ export function cardIssues(card: unknown): string[] {
       if (st.label !== undefined && typeof st.label !== 'string') issues.push('card.stat.label must be text');
     }
   }
-  if (c.image !== undefined && !(typeof c.image === 'string' && /^(ipfs:\/\/\S+|https:\/\/\S+)$/.test(c.image)))
-    issues.push('card.image must be an ipfs:// or https:// image URL');
+  if (c.image !== undefined) {
+    if (!(typeof c.image === 'string' && /^(ipfs:\/\/\S+|https:\/\/\S+)$/.test(c.image)))
+      issues.push('card.image must be an ipfs:// image URL');
+    else if (!c.image.startsWith('ipfs://')) issues.push('only ipfs:// images are drawn on the share card');
+  }
   return issues;
 }
 

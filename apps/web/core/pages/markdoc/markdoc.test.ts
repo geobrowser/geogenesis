@@ -93,7 +93,7 @@ describe('compile', () => {
     expect(bad.warnings.map(w => w.message)).toEqual([
       'description must be text (the link preview summary)',
       'unknown card key "size" (allowed: eyebrow, stat, image)',
-      'card.image must be an ipfs:// or https:// image URL',
+      'card.image must be an ipfs:// image URL',
     ]);
   });
 

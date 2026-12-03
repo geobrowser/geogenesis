@@ -270,3 +270,59 @@ describe('Explainer pages in review', () => {
     expect(reviewableChanges([value], [relation])).toEqual({ values: [value], relations: [relation] });
   });
 });
+
+describe('Explainer typing and deletion without the flag', () => {
+  const ENTITY = 'e'.repeat(32);
+  const SPACE = 'f'.repeat(32);
+  const base = { spaceId: SPACE, hasBeenPublished: false };
+  const name: Value = {
+    ...base,
+    id: 'n',
+    entity: { id: ENTITY, name: null },
+    property: { id: SystemIds.NAME_PROPERTY, name: 'Name', dataType: 'TEXT' },
+    value: 'Explainer',
+    isLocal: false,
+  };
+  const content: Value = {
+    ...name,
+    id: 'c',
+    property: { id: MARKDOC_SOURCE_PROPERTY_ID, name: null, dataType: 'TEXT' },
+  };
+  const typed: Relation = {
+    ...relation,
+    ...base,
+    id: 't',
+    isLocal: false,
+    fromEntity: { id: ENTITY, name: null },
+    type: { id: SystemIds.TYPES_PROPERTY, name: 'Types' },
+    toEntity: { id: EXPLAINER_TYPE_ID, name: null, value: EXPLAINER_TYPE_ID },
+  };
+
+  it('keeps a whole delete of a published Explainer local, and publishes all of it with the flag', () => {
+    reactiveValues.set([name, content]);
+    reactiveRelations.set([typed]);
+    store.deleteValues([name, content]);
+    store.deleteRelations([typed]);
+
+    expect(pendingChanges.get()).toEqual({ values: [], relations: [] });
+    flag.on = true;
+    try {
+      const all = reviewableChanges(reactiveValues.get(), reactiveRelations.get());
+      expect(all.values.map(v => v.id).sort()).toEqual(['c', 'n']);
+      expect(all.relations.map(r => r.id)).toEqual(['t']);
+    } finally {
+      flag.on = false;
+    }
+  });
+
+  it('brings pending edits back once a local Explainer type is cleared', () => {
+    const edit: Value = { ...name, id: 'edit', value: 'Renamed', isLocal: true };
+    const localType: Relation = { ...typed, id: 'local-t', isLocal: true };
+    reactiveValues.set([edit]);
+    reactiveRelations.set([localType]);
+    expect(pendingChanges.get().values).toEqual([]);
+
+    store.clearLocalChangesByIds({ spaceId: SPACE, valueIds: [], relationIds: ['local-t'] });
+    expect(pendingChanges.get().values.map(v => v.id)).toEqual(['edit']);
+  });
+});
