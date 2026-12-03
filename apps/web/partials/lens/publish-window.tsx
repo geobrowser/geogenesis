@@ -177,8 +177,9 @@ export function PublishWindow({ channelFor = chromeChannel }: { channelFor?: (ex
 
   const publishing = state.kind === 'review' && state.phase.kind === 'publishing';
   const draft = state.kind === 'review' ? state.draft : null;
-  React.useEffect(() => {
-    if (!publishing || !draft || !spaceId) return;
+  // Reads the current draft without making it a reason to publish again.
+  const startPublish = React.useEffectEvent(() => {
+    if (!draft) return;
     const handoff = handoffRef.current;
     publish(draft).then(
       flag => {
@@ -208,8 +209,10 @@ export function PublishWindow({ channelFor = chromeChannel }: { channelFor?: (ex
           });
       }
     );
-    // Runs once per publishing phase; the draft and space are fixed while it lasts.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  });
+  // Once per publishing phase.
+  React.useEffect(() => {
+    if (publishing) startPublish();
   }, [publishing]);
 
   const cancel = () => {
