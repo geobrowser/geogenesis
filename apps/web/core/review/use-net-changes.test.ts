@@ -3,6 +3,7 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import '~/core/pages/local-only';
 import { EXPLAINER_TYPE_ID, MARKDOC_SOURCE_PROPERTY_ID } from '~/core/pages/ontology';
 import { GeoStore, reactiveRelations, reactiveValues, syncedEntities } from '~/core/sync/store';
 import { GeoEventStream } from '~/core/sync/stream';

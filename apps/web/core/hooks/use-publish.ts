@@ -13,7 +13,7 @@ import { Relation, Value } from '~/core/types';
 
 import { TransactionWriteFailedError } from '../errors';
 import { getSpace } from '../io/queries';
-import { withoutLocalOnlyPages } from '../pages/local-only';
+import { withoutLocalOnly } from '../review/local-only';
 import { useStatusBar } from '../state/status-bar-store';
 import { reactiveRelations } from '../sync/store';
 import { useMutate } from '../sync/use-mutate';
@@ -631,5 +631,5 @@ export function executeFastProposal(args: ExecuteFastProposalArgs) {
  * (found against the whole store), so the ops and `setAsPublished` always cover the same rows.
  */
 export function publishableChanges(values: Value[], relations: Relation[]): { values: Value[]; relations: Relation[] } {
-  return withoutLocalOnlyPages(values, relations, [...reactiveRelations.get(), ...relations]);
+  return withoutLocalOnly(values, relations, [...reactiveRelations.get(), ...relations]);
 }

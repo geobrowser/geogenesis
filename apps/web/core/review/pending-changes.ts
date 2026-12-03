@@ -1,8 +1,9 @@
 import { createAtom } from '@xstate/store';
 
-import { withoutLocalOnlyPages } from '~/core/pages/local-only';
 import { reactiveRelations, reactiveValues } from '~/core/sync/store';
 import type { Relation, Value } from '~/core/types';
+
+import { withoutLocalOnly } from './local-only';
 
 export function isPendingChange(change: Value | Relation): boolean {
   return change.isLocal === true && change.hasBeenPublished === false;
@@ -16,7 +17,7 @@ export function reviewableChanges(
   values: readonly Value[],
   relations: readonly Relation[]
 ): { values: Value[]; relations: Relation[] } {
-  return withoutLocalOnlyPages(values.filter(isPendingChange), relations.filter(isPendingChange), relations);
+  return withoutLocalOnly(values.filter(isPendingChange), relations.filter(isPendingChange), relations);
 }
 
 /** `reviewableChanges` over the whole store. */

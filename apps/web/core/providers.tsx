@@ -14,6 +14,8 @@ import { BrowserTimezoneReporter } from './debates/browser-timezone';
 import { EmailClickReporter } from './notifications/email-click';
 import { NotificationRegistration } from './notifications/hooks';
 import { SeenPing } from './notifications/seen-ping';
+// Registers Explainer local-only rules before review or publish can run.
+import './pages/local-only';
 import { PrivyAuthTracker } from './privy-auth-tracker';
 import { ReactQueryProvider } from './query-client';
 import { SentryUserIdentifier } from './sentry-user-identifier';

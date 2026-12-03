@@ -5,7 +5,7 @@ import { useSelector } from '@xstate/store/react';
 
 import * as React from 'react';
 
-import { withoutLocalOnlyPages } from '../pages/local-only';
+import { withoutLocalOnly } from '../review/local-only';
 import { pendingChanges } from '../review/pending-changes';
 import { reactiveRelations, reactiveValues, stableStringify } from '../sync/store';
 import type { Relation, Value } from '../types';
@@ -97,7 +97,7 @@ export const useLocalChanges = (
           (r.hasBeenPublished === false || r.hasBeenPublished === undefined)
       );
       // Caller rows skip `pendingChanges`, so they get its Explainer filter here, against the whole store.
-      const merged = withoutLocalOnlyPages(mergeValuesForSpace, mergeRelationsForSpace, [
+      const merged = withoutLocalOnly(mergeValuesForSpace, mergeRelationsForSpace, [
         ...reactiveRelations.get(),
         ...mergeRelationsForSpace,
       ]);

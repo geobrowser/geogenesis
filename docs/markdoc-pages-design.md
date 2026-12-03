@@ -28,18 +28,22 @@ Created locally the same way the app creates any property or type:
 
 ### Not publishable in v1
 
-These ids must not reach a proposal until they are published canonically (otherwise several spaces could publish competing definitions of one global id). `withoutLocalOnlyPages(values, relations, context)` in `core/pages/local-only.ts` removes:
-- every value and relation of an entity typed Explainer, and every relation pointing at one (Explainers are found from `Types -> Explainer` relations in `context`, the whole store, deleted ones included; the type is unpublished, so every Explainer has that relation locally),
-- any value of `MARKDOC_SOURCE_PROPERTY_ID`,
-- the property and type entities' own values and relations.
+These ids must not reach a proposal until they are published canonically (otherwise several spaces could publish competing definitions of one global id).
 
-It is applied once, in `core/review/pending-changes.ts`, the one projection of pending local changes. Net changes (flow bar counts, review space list), the review panel's per-space rows (publish selection, discard) and `useLocalChanges` all read it. `usePublish` and `useBulkPublish` run the same filter on their input, so the empty check, the ops and `setAsPublished` cover one set. Filtering ops alone is not enough: `setAsPublished` would mark the Explainer rows published, and persistence deletes published rows. Removing the filter is the switch for "publish pages" later.
+`core/review/local-only.ts` owns a small registry of local-only rules; `withoutLocalOnly(values, relations, context)` applies them. Review knows nothing about pages: `core/pages/local-only.ts` registers two separate rules, and `core/providers.tsx` imports it so they hold before any review or publish runs.
+
+1. **Ontology not yet canonical** (`entities` + `properties`): the Explainer type and Markdoc source property entities' own rows (what `ensureExplainerOntology` writes into the user's space), relations to them, and every value of the source property.
+2. **Page instances not publishable** (`instancesOfTypes`): every value and relation of an entity typed Explainer, and every relation pointing at one. Explainers are found from local `Types -> Explainer` relations in `context` (the whole store, deleted ones included); the type is unpublished, so every Explainer has that relation locally, and synced relations are skipped before any id work.
+
+The filter is applied once, in `core/review/pending-changes.ts`, the one projection of pending local changes. Net changes (flow bar counts, review space list), the review panel's per-space rows (publish selection, discard) and `useLocalChanges` all read it. `usePublish` and `useBulkPublish` run the same filter on their input, so the empty check, the ops and `setAsPublished` cover one set. Filtering ops alone is not enough: `setAsPublished` would mark the Explainer rows published, and persistence deletes published rows.
+
+**Path to publishing pages:** publish the type and property once, canonically; stop `ensureExplainerOntology` writing them into user spaces; then drop rule 2. Rule 1 then only matters for ontology rows already written locally, and can go once those are cleared. Instance detection would also need to accept synced `Types` relations by then (the `isLocal` shortcut assumes the type is unpublished), which stops mattering once rule 2 is gone.
 
 ### Template dispatch
 
 `core/templates/registry.ts` gets an `explainer` template:
 - `typeIds: [EXPLAINER_TYPE_ID]`, first in precedence (a product-owned record type that nothing else is co-typed with), not behind `entityTemplatesV2`, so `StableEntityTemplateId` includes it.
-- A new definition field `ownsEditMode: true` (false for every other template). `customBrowseView` keeps returning `'generic'` in edit mode for the others, and returns `'explainer'` in edit mode too.
+- A new definition field `fullPage: true` (unset for every other template): the template is the whole page in both modes. `customBrowseView` keeps returning `'generic'` in edit mode for the others and returns `'explainer'` in edit mode too, and the sticky header reads the same field through `resolveEntityTemplateFromTypes` and draws nothing.
 
 No conflict with existing templates: claim, topic, person, and the v2 ones only match their own type ids; the server route (`page.tsx`) only branches on `person`, `topic`, debates, community calls, bounties and post-only entities, and an Explainer is none of those. Because the type is unpublished, the server never sees an Explainer (a locally created entity is not in the API); dispatch happens on the client in `EntityPageBody`, which reads types from the local store, as the other templates do.
 
@@ -72,7 +76,7 @@ apps/web/core/pages/
                               ambiguity.ts, textcheck.ts, expr.ts                 (from lab-base)
   geo/                        documents.tsx (codegen'd GraphQL documents), client.ts (row shaping,
                               lab API), fields.ts, ids.ts, types.ts, fixtures.ts
-  fixtures/t1..t8.mdoc        eval-r2 Markdoc pages, used by tests
+  fixtures/t1..t8.mdoc        eval-r2 Markdoc pages, used by tests and /dev/explainer/t1..t8
 apps/web/partials/pages/
   kit/                        layout, text, links, cards, numbers, data, Chart, Graph, Markdown,
                               registry, context, ErrorBoundary, format + page-kit.css
@@ -136,7 +140,7 @@ Build plan (one commit each):
 3. `core/pages/runtime` and `core/pages/markdoc`; tests for compiler, links, validator (offline), eval pages compiling with 0 errors.
 4. Kit + `RenderPage` in `partials/pages`, scoped `page-kit.css` + selector test, app links.
 5. Ontology, `ensureExplainerOntology`, publish/review filter + tests.
-6. Template: registry entry, `ownsEditMode`, `EntityPageBody` branch, sticky header, explainer view (browse, edit split view, flush + test), New explainer action behind `explainerPages`.
+6. Template: registry entry, `fullPage`, `EntityPageBody` branch, sticky header, explainer view (browse, edit split view, flush + test), New explainer action behind `explainerPages`.
 7. Typecheck, lint, tests; headless signed-out screenshots via a dev-only fixture route; bundle sizes; manual steps for Bryan.
 
 ## 8. Cost to pages that do not use Explainers
@@ -144,7 +148,10 @@ Build plan (one commit each):
 Rule (Bryan): Explainer support adds no meaningful cost to pages that do not use it.
 
 - **Lazy:** Markdoc, the kit, runtime, validator, Recharts, d3-force, zod, the Explainer GraphQL documents, `page-kit.css`, `explainer-view.css` and the creation code (`explainer-store.ts`, starter source). `explainer-template.tsx` is a `next/dynamic` stub; `AutomaticModeToggle` imports `explainer-store` on demand.
-- **Always on:** the ontology constants, the registry entry, `withoutLocalOnlyPages` (publish and review), the flag definition, the Create menu item and the sticky-header check.
+- **Always on:** the ontology constants, the registry entry, the local-only rules and `withoutLocalOnly` (publish and review), the flag definition, the Create menu item and the registry's `fullPage` read in the sticky header.
 - **No global CSS:** the editor's layout lives in `explainer-view.css`, not in arbitrary Tailwind utilities, because Tailwind scans every source file into the global stylesheet.
 - **Measured** (next build, master cc388a847 vs branch): +1.7 to 1.9 KB gz shared first-load JS per route, +0.4 KB gz route JS on the entity route, 0 bytes of global CSS, and no Explainer request on non-Explainer pages. An Explainer page loads about 356 KB gz on demand. Full numbers are in the checkpoint 3 report.
 
+### Fixture data
+
+The eval pages' `datacenters-water` dataset (`geo/fixtures.ts`) is simulated, so it never reaches a real page. Fixture queries and `fixture:` ids work only after `provideFixtureData()` (`geo/fixture-source.ts`), which tests and the dev route call; with none provided, the validator reports them as errors at their line and the client refuses them. No product module imports `fixtures.ts`.

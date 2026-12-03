@@ -4,6 +4,7 @@ import { cleanup, renderHook, waitFor } from '@testing-library/react';
 import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import '~/core/pages/local-only';
 import { EXPLAINER_TYPE_ID, MARKDOC_SOURCE_PROPERTY_ID } from '~/core/pages/ontology';
 import { GeoStore, reactiveRelations, reactiveValues } from '~/core/sync/store';
 import { GeoEventStream } from '~/core/sync/stream';

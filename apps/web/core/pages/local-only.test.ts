@@ -2,9 +2,10 @@ import { SystemIds } from '@geoprotocol/geo-sdk/lite';
 
 import { describe, expect, it } from 'vitest';
 
+import { createLocalOnlyRules, withoutLocalOnly as withoutLocalOnlyPages } from '~/core/review/local-only';
 import type { Relation, Value } from '~/core/types';
 
-import { withoutLocalOnlyPages } from './local-only';
+import './local-only';
 import { EXPLAINER_TYPE_ID, MARKDOC_SOURCE_PROPERTY_ID } from './ontology';
 
 const SPACE = '41e851610e13a19441c4d980f2f2ce6b';
@@ -125,5 +126,25 @@ describe('withoutLocalOnlyPages relations and context', () => {
       [typed]
     );
     expect(values).toEqual([]);
+  });
+});
+
+describe('the two Explainer rules', () => {
+  it('publishes instances once only the ontology rule is left, and still never the ontology rows', () => {
+    const ontologyOnly = createLocalOnlyRules();
+    ontologyOnly.register({
+      entities: [EXPLAINER_TYPE_ID, MARKDOC_SOURCE_PROPERTY_ID],
+      properties: [MARKDOC_SOURCE_PROPERTY_ID],
+    });
+    const { values, relations } = ontologyOnly.filter(changes().values, changes().relations);
+    expect(values.map(v => v.value)).toEqual(['My explainer', 'A normal edit']);
+    // The instance's Types -> Explainer still points at a non-canonical type, so it stays local.
+    expect(relations.map(r => r.fromEntity.id)).toEqual([OTHER]);
+  });
+
+  it('filters nothing with no rules registered', () => {
+    const none = createLocalOnlyRules();
+    const { values, relations } = changes();
+    expect(none.filter(values, relations)).toEqual({ values, relations });
   });
 });
