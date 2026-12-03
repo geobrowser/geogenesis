@@ -2,7 +2,9 @@ import { cleanup, render } from '@testing-library/react';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { Page } from './layout';
+import { Table } from './data';
+import { Columns, Hero, Page, Section, Tabs } from './layout';
+import { StatRow } from './numbers';
 
 afterEach(cleanup);
 
@@ -17,5 +19,50 @@ describe('Page header', () => {
     expect(render(<Page subtitle="Short" />).container.querySelector('h1')).toBeNull();
     cleanup();
     expect(render(<Page />).container.querySelector('.g-page-header')).toBeNull();
+  });
+});
+
+describe('modifier classes', () => {
+  it('reach the DOM as separate class names', () => {
+    const { container } = render(
+      <>
+        <Section title="S" accent="highlight" rule>
+          x
+        </Section>
+        <Columns align="center">
+          <p>a</p>
+        </Columns>
+        <Hero title="H" />
+        <StatRow rule={false} />
+        <Tabs>
+          <div data-label="One">1</div>
+        </Tabs>
+        <Table
+          variant="compact"
+          rows={[
+            {
+              id: 'r',
+              name: 'R',
+              spaceIds: [],
+              types: [],
+              values: {},
+              valuesById: {},
+              relations: {},
+              relationsById: {},
+              fieldNames: {},
+            },
+          ]}
+        />
+      </>
+    );
+    for (const sel of [
+      '.g-section.accent.ruled',
+      '.g-columns.center',
+      '.g-hero.solo',
+      '.g-statrow.norule',
+      '.g-tab.active',
+      '.g-table.compact',
+    ])
+      expect(container.querySelector(sel), sel).not.toBeNull();
   });
 });

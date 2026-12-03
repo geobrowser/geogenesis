@@ -9,6 +9,7 @@ import { claimStance } from '~/core/pages/runtime/stance';
 
 import { Markdown } from './Markdown';
 import { Cite, sourceFields } from './cite';
+import { cls } from './cls';
 import { usePage, usePick } from './context';
 import { EntityLink, Missing, Provenance, spaceUrl } from './links';
 import { UrlText, ValueText, useFit } from './text';
@@ -286,7 +287,7 @@ export function FactCard({
   return (
     <div className="g-factcard g-stat" style={c ? ({ '--c': color(c) } as CSSProperties) : undefined}>
       <span className="g-stat-label">{label ?? `${f.property.name}`}</span>
-      <span ref={fitRef} className={`g-stat-value${url ? 'url' : isText ? 'text' : ''}`}>
+      <span ref={fitRef} className={cls('g-stat-value', url ? 'url' : isText && 'text')}>
         {url ? <UrlText url={f.value as string} /> : value}
         {f.unit && <span className="unit">{f.unit}</span>}
       </span>

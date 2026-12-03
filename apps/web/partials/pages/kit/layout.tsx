@@ -4,6 +4,7 @@ import { color, focusPos } from '~/core/pages/format';
 import { normalizeId } from '~/core/pages/geo';
 
 import { Markdown } from './Markdown';
+import { cls } from './cls';
 import { usePage } from './context';
 
 type C = { children?: ReactNode };
@@ -60,7 +61,7 @@ export function Section({
 }: C & { title?: string; intro?: string; accent?: string; rule?: boolean }) {
   return (
     <section
-      className={`g-section${accent ? 'accent' : ''}${rule ? 'ruled' : ''}`}
+      className={cls('g-section', accent && 'accent', rule && 'ruled')}
       style={accent ? ({ '--accent': color(accent) } as CSSProperties) : undefined}
     >
       {(title || intro) && (
@@ -84,7 +85,7 @@ export function Columns({
   const cols = (widths?.length === n ? widths : Array(n).fill(1)).map(w => `minmax(0, ${w}fr)`).join(' ');
   return (
     <div
-      className={`g-columns gap-${gap ?? 'md'}${align === 'center' ? 'center' : ''}`}
+      className={cls('g-columns', `gap-${gap ?? 'md'}`, align === 'center' && 'center')}
       style={{ gridTemplateColumns: cols }}
     >
       {children}
@@ -136,7 +137,7 @@ export function Tabs({ children }: C) {
             key={i}
             role="tab"
             aria-selected={i === active}
-            className={`g-tab${i === active ? 'active' : ''}`}
+            className={cls('g-tab', i === active && 'active')}
             onClick={() => setActive(i)}
           >
             {t.props['data-label'] ?? t.props.label ?? `Tab ${i + 1}`}
@@ -195,7 +196,7 @@ export function Hero({
     : (image ?? (entity ? resolved.entities.get(normalizeId(entity) ?? entity)?.image : undefined));
   const visual = Children.toArray(children).length > 0 || img;
   return (
-    <div className={`g-hero${visual ? '' : 'solo'}`}>
+    <div className={cls('g-hero', !visual && 'solo')}>
       <div>
         {eyebrow && <span className="g-pill">{eyebrow}</span>}
         <h1>{/\]\(/.test(title) ? <Markdown text={title} inlineOnly /> : title}</h1>
@@ -261,7 +262,7 @@ export function Image({
   if (!url) return <div className="g-empty">No image{entity ? ` for ${e?.name ?? entity}` : ''}</div>;
   return (
     <figure
-      className={`g-figure${fit === 'contain' ? 'contain' : ''}`}
+      className={cls('g-figure', fit === 'contain' && 'contain')}
       style={focusPos(focus) ? ({ '--focus': focusPos(focus) } as CSSProperties) : undefined}
     >
       <img src={url} alt={alt ?? e?.name ?? ''} style={height ? { height } : undefined} loading="lazy" />

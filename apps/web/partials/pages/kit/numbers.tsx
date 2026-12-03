@@ -8,6 +8,7 @@ import { refKey } from '~/core/pages/runtime/refs';
 
 import { Markdown } from './Markdown';
 import { Cite } from './cite';
+import { cls } from './cls';
 import { usePage } from './context';
 import { EntityLink, Provenance } from './links';
 import { UrlText, useFit } from './text';
@@ -64,7 +65,7 @@ export function Stat(p: StatProps) {
   return (
     <div className={`g-stat ${variant}`} style={c ? ({ '--c': c } as CSSProperties) : undefined}>
       {p.label && <span className="g-stat-label">{p.label}</span>}
-      <strong ref={fitRef} className={`g-stat-value${url ? 'url' : text.length > 14 ? 'text' : ''}`}>
+      <strong ref={fitRef} className={cls('g-stat-value', url ? 'url' : text.length > 14 && 'text')}>
         {p.prefix}
         {url ? <UrlText url={factInfo!.value as string} /> : text}
         {(p.unit || factInfo?.unit) && <span className="unit">{p.unit ?? factInfo?.unit}</span>}
@@ -102,7 +103,7 @@ export function StatRow({ rule = true, children }: { rule?: boolean; children?: 
   const kids = Children.toArray(children).filter(isValidElement) as ReactElement<{ variant?: string }>[];
   return (
     <div
-      className={`g-statrow${rule ? '' : 'norule'}`}
+      className={cls('g-statrow', !rule && 'norule')}
       style={{ gridTemplateColumns: `repeat(${kids.length || 1}, minmax(0, 1fr))` }}
     >
       {kids.map((k, i) => cloneElement(k, { key: i }))}

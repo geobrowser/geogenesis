@@ -4,6 +4,7 @@ import type { EntityRef, FieldValue, Row } from '~/core/pages/geo';
 import { evaluate } from '~/core/pages/runtime/expr';
 
 import { Markdown } from './Markdown';
+import { cls } from './cls';
 import { usePage } from './context';
 import { EntityLink } from './links';
 import { UrlText } from './text';
@@ -129,7 +130,7 @@ export function Table({
           {title}
         </h3>
       )}
-      <table className={`g-table${variant === 'compact' ? 'compact' : ''}`}>
+      <table className={cls('g-table', variant === 'compact' && 'compact')}>
         <thead>
           <tr>
             {cols.map((c, i) => (
@@ -170,7 +171,7 @@ export function List({
 }) {
   if (!rows.length) return <div className="g-empty">No rows.</div>;
   return (
-    <ul className={`g-list${ordered ? 'ordered' : ''}`}>
+    <ul className={cls('g-list', ordered && 'ordered')}>
       {rows.slice(0, limit ?? 20).map(r => (
         <li key={r.id}>
           <span className="main">

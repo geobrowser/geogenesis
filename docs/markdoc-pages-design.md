@@ -2,6 +2,8 @@
 
 Goal: create, edit, view and publish an agent-style Markdoc page (GEO-3937 prototype) as a real Geo entity.
 
+Revision 7 (2026-12-03): the guide asks for shorter, edited pages (4-6 sections, 600-1,200 words, a checklist before hand-back); kit spacing and type refined.
+
 Revision 6 (2026-12-03): numbered citations with popovers (section 3, Citations).
 
 Revision 5 (2026-12-03): page themes (section 3, Themes).

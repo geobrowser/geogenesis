@@ -115,6 +115,22 @@ describe('compile', () => {
   });
 });
 
+describe('table cells with a formatted value', () => {
+  it('keep the pipe of {{x | format}} inside the cell', () => {
+    const { doc, errors } = compile(
+      '---\nvalues:\n  a: 1234.5\n---\n\n{% table %}\n| Est | Per year |\n|---|---:|\n| A | {{a | number}} L |\n| B | {{ a|integer }} |\n{% /table %}\n\nProse {{a | compact}} | here.\n'
+    );
+    expect(errors).toEqual([]);
+    expect(doc.tree.children?.[0].props).toMatchObject({
+      data: [
+        { Est: 'A', 'Per year': '{{a | number}} L' },
+        { Est: 'B', 'Per year': '{{ a|integer }}' },
+      ],
+    });
+    expect(doc.tree.children?.[1].props).toEqual({ text: 'Prose {{a | compact}} | here.' });
+  });
+});
+
 describe('eval-r2 example pages', () => {
   const files = readdirSync(FIXTURES).filter(f => f.endsWith('.mdoc'));
   // t1 queries the bundled fixture dataset, as the dev route does.

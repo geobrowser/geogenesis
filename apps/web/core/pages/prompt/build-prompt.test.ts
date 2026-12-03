@@ -44,6 +44,9 @@ describe('buildAuthoringPrompt', () => {
     expect(prompt).toContain('- `chart`');
     expect(prompt).toContain('Never invent');
     expect(prompt).toContain('graph://new/');
+    expect(prompt).toContain('## Writing the page');
+    expect(prompt).toContain('## Before you hand it back');
+    expect(prompt).toContain('600-1,200 words');
   });
 
   it('asks for a new page from the starter, and a revision otherwise', () => {

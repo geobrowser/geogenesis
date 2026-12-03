@@ -318,12 +318,19 @@ function parseFrontmatter(src: string, issues: Issue[]): Record<string, unknown>
   }
 }
 
+/** In table rows, `{{x | format}}` would split the cell at its pipe: escape it so the cell keeps it. */
+export function escapeTablePipes(source: string): string {
+  return source.replace(/^([ \t]*\|.*)$/gm, line =>
+    line.replace(/\{\{[^}]*\}\}/g, m => m.replace(/(?<!\\)\|/g, '\\|'))
+  );
+}
+
 export function compile(source: string): Compiled {
   const errors: Issue[] = [];
   const warnings: Issue[] = [];
   const where = new Map<string, { line?: number; tag?: string }>();
   const prose: { line?: number; text: string }[] = [];
-  const ast = Markdoc.parse(source);
+  const ast = Markdoc.parse(escapeTablePipes(source));
   CONSUMED = new Set();
 
   // syntax errors Markdoc attached to nodes

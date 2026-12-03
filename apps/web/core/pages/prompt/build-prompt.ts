@@ -49,6 +49,7 @@ Return only the complete Markdoc file, in one \`\`\`markdoc code block.
 - Never invent or guess an id. Copy every id from a Geo lookup.
 - When nothing in Geo fits, use a new entity: \`[Name](graph://new/slug)\` plus a \`{% new-entity %}\` declaration.
 - Read only. Never publish, create or edit anything in Geo.
+- Keep it short and edited: follow **Writing the page** below and run **Before you hand it back** before you answer.
 
 ## Finding things to link
 

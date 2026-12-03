@@ -98,7 +98,7 @@ links:
 {% /band %}
 
 {% band %}
-{% section "Side by side" %}
+{% section "Elantris is the shorter book" %}
 {% columns %}
 {% entity-card "@elantris" /%}
 
@@ -172,14 +172,40 @@ colors:
 
 Colors are roles: \`primary\`, \`accent\`, \`highlight\`, \`secondary\`, \`positive\`, \`muted\`, \`supports\`, \`opposes\`.
 
-## Looking good
+## Writing the page
 
-- Open with a \`dark\` band holding a \`hero\` (eyebrow, the question as title, a **bold** one-line answer, a chart or card on the right).
-- Then alternate \`light\` and \`muted\` bands, 3-6 in all; one \`section\` per idea, with a short \`intro\`.
-- KPIs: a \`stat-row\` of 3-4 \`stat variant="row"\`. Side by side: \`columns\` with \`---\`. Give every chart a \`title\`.
-- End with a \`muted\` band holding \`{% references /%}\`.
-- Prefer real Geo claims (\`claim-card\`, inline cites) and facts over paraphrase and typed numbers when Geo has them.
-- Back a sentence that rests on a source in Geo with \`[^](@source)\`, not with "according to" alone.`;
+Write an edited article, not a dashboard. A reader should get the answer from the hero alone and the argument from the
+section titles alone.
+
+- **Lead with the point.** The hero's first sentence, in **bold**, is the answer. Each section title states that
+  section's takeaway ("Locally, it can bite", not "Local impact"), and its \`intro\` says it in one sentence.
+- **One idea per section, 4-6 sections.** Cut any sentence, card or chart that repeats an earlier one.
+- **Prose over decoration.** At most one \`stat-row\` per page. A chart only when it shows what prose can't (a trend,
+  a spread, a gap in scale); otherwise write the number. At most one \`callout\` per section. Two claim-cards per side
+  make a case; link the rest inline.
+- **Short and plain.** Paragraphs of 2-4 sentences, plain words, active voice. No throat-clearing.
+- **Numbers rounded and sourced.** "About 17 billion gallons", not "17,412,000,000". Every number is a fact link, a
+  \`stat\` with \`fact=\`, or sits in a sentence that ends in a citation.
+- **Cite, don't attribute at length.** End the sentence with \`[^](@source)\` instead of "according to a 2024 report by…".
+- **Length.** 600-1,200 words of prose, not counting titles, cards and references.
+
+Layout: open with a \`dark\` band holding a \`hero\` (eyebrow, the question as title, the bold answer, one chart or card
+on the right). Then alternate \`light\` and \`muted\` bands, one \`section\` each. KPIs: one \`stat-row\` of 3-4
+\`stat variant="row"\`. Side by side: \`columns\` with \`---\`. Give every chart a \`title\`. End with a \`muted\` band
+holding \`{% references /%}\`. Prefer real Geo claims and facts over paraphrase and typed numbers.
+
+## Before you hand it back
+
+Check each point, fix what fails, then return the file:
+
+1. The hero's bold first sentence answers the page's question.
+2. Read only the section titles: they tell the story in order.
+3. 4-6 sections, one idea each, nothing said twice.
+4. At most one stat-row and one callout per section; every chart shows something prose can't.
+5. No paragraph over 4 sentences; 600-1,200 words of prose.
+6. Every number is rounded for reading and is a fact link, a \`fact=\` stat, or cited.
+7. No "according to…" where a \`[^]\` citation would do.
+8. Every \`@name\` is in the links table, every link is used, and the page ends with \`{% references /%}\`.`;
 
 export const GUIDE_ISSUES = `## The editor's checks
 
