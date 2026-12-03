@@ -1,9 +1,11 @@
+import { useQueryClient } from '@tanstack/react-query';
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { DebateLobbyCallDetails } from '~/core/debates/api';
+import { debateQueryKeys } from '~/core/debates/hooks';
 import type { LobbyPageView } from '~/core/debates/lobbies/lobby-view';
 import { callLongDateLabel } from '~/core/space-calls/series/format';
 
@@ -23,6 +25,11 @@ vi.mock('~/core/debates/hooks', async importOriginal => ({
   ...(await importOriginal<typeof import('~/core/debates/hooks')>()),
   useGeoChatAuth: () => ({ authenticated: mocks.authenticated, accountKey: 'acct', getPrivyIdentityToken: vi.fn() }),
 }));
+vi.mock('@tanstack/react-query', async importOriginal => {
+  const actual = await importOriginal<typeof import('@tanstack/react-query')>();
+  const client = new actual.QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return { ...actual, useQueryClient: () => client };
+});
 vi.mock('~/core/debates/api', async importOriginal => ({
   ...(await importOriginal<typeof import('~/core/debates/api')>()),
   getDebateLobby: (...args: unknown[]) => mocks.lobby(...args),
@@ -152,7 +159,12 @@ describe('CallPreOpen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit agenda' }));
     fireEvent.click(screen.getByRole('button', { name: 'Copy from last call' }));
     await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('Last week'));
-    expect(mocks.lobby.mock.calls[0]?.slice(0, 1)).toEqual(['prev']);
+    // Read as the lobby page reads it: cancellable, and into the same cache entry.
+    expect(mocks.lobby.mock.calls[0]?.[0]).toBe('prev');
+    expect(mocks.lobby.mock.calls[0]?.[3]).toBeInstanceOf(AbortSignal);
+    expect(useQueryClient().getQueryData(debateQueryKeys.lobby('acct', 'prev'))).toEqual({
+      call: { agenda: { body: 'Last week' } },
+    });
   });
 
   it('reads no past calls for a one-off, and shows no Last time without one of its series', () => {

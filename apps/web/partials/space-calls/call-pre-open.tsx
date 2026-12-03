@@ -1,12 +1,14 @@
 'use client';
 
+import { useQueryClient } from '@tanstack/react-query';
+
 import * as React from 'react';
 
 import { useRouter } from 'next/navigation';
 
-import { getDebateLobby } from '~/core/debates/api';
 import { useDebateGatewayScope } from '~/core/debates/debate-gateway';
 import { useGeoChatAuth } from '~/core/debates/hooks';
+import { debateLobbyQuery } from '~/core/debates/lobbies/hooks';
 import { notYetOpenLabel } from '~/core/debates/lobbies/lobby-format';
 import { useCopyLink } from '~/core/debates/lobbies/lobby-header';
 import type { LobbyPageView } from '~/core/debates/lobbies/lobby-view';
@@ -47,6 +49,7 @@ export function CallPreOpen({ lobby }: { lobby: LobbyPageView }) {
   const saveAgenda = useSaveCallAgenda(lobby.lobby_id);
   const { isEditor } = useAccessControl(call?.space_id ?? '');
   const { authenticated, accountKey, getPrivyIdentityToken } = useGeoChatAuth();
+  const queryClient = useQueryClient();
   const router = useRouter();
   const [deleting, setDeleting] = React.useState<DeleteTarget | null>(null);
   // Its space's schedule events move or cancel it; signed out, the guest view polls instead.
@@ -110,7 +113,11 @@ export function CallPreOpen({ lobby }: { lobby: LobbyPageView }) {
             copyFromLast={
               last
                 ? async () =>
-                    (await getDebateLobby(last.call_id, getPrivyIdentityToken, accountKey)).call?.agenda?.body ?? ''
+                    (
+                      await queryClient.fetchQuery(
+                        debateLobbyQuery({ queryClient, lobbyId: last.call_id, accountKey, getPrivyIdentityToken })
+                      )
+                    ).call?.agenda?.body ?? ''
                 : undefined
             }
           />
