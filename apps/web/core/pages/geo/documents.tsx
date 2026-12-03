@@ -1,4 +1,4 @@
-import { graphql } from '~/core/gql';
+import { graphql } from './gql';
 
 /**
  * GraphQL documents for Explainer pages (`.tsx`: codegen only scans .tsx). Entity selections take
