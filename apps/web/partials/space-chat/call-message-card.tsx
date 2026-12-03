@@ -5,9 +5,12 @@ import * as React from 'react';
 import cx from 'classnames';
 import Link from 'next/link';
 
-import type { SpaceCallStatus } from '~/core/debates/api';
+import type { DebateLobbyPerson, SpaceCallStatus } from '~/core/debates/api';
+import { HostName } from '~/core/debates/lobbies/lobby-host-names';
 import { hubPillClassName } from '~/core/debates/matchmaking/hub-pill-button';
+import { useNearViewport } from '~/core/hooks/use-near-viewport';
 import type { SpaceCallSummary } from '~/core/space-calls/api';
+import { useCallCardView } from '~/core/space-calls/call-card-view';
 import { useSpaceCalls } from '~/core/space-calls/hooks';
 import { spaceCallPath } from '~/core/space-calls/routes';
 import { callDateLabel } from '~/core/space-calls/series/format';
@@ -27,6 +30,7 @@ export const CALL_CARD_COPY = {
   join: 'Join call',
   watch: 'Watch',
   open: 'Open',
+  host: 'Host',
 } as const;
 
 /** A re-read starts within this, so a call's first message does not send every viewer to geo-chat at once. */
@@ -76,10 +80,17 @@ export function CallMessageCard({
   const { row, status } = useCallNow(spaceId, call);
   const live = status === 'live';
   const past = useSpacePastCalls(spaceId, status === 'ended');
-  const recorded =
-    past.data?.pages.some(page =>
-      page.calls.some(item => sameMessageId(item.call_id, call.call_id) && item.recording !== null)
-    ) === true;
+  const pastRow = past.data?.pages.flatMap(page => page.calls).find(item => sameMessageId(item.call_id, call.call_id));
+  const recorded = pastRow?.recording != null;
+  const { ref, nearViewport } = useNearViewport();
+  // A scheduled call's past row names no starter, and an older call is past the list's first page.
+  const readView = status === 'ended' && past.isPending !== true && !pastRow?.started_by;
+  const view = useCallCardView(call.call_id, readView && nearViewport).data;
+  const host: DebateLobbyPerson | null = live
+    ? (row?.started_by ?? row?.hosts[0] ?? null)
+    : status === 'ended'
+      ? (pastRow?.started_by ?? view?.call?.started_by ?? view?.hosts?.[0] ?? null)
+      : null;
   const state =
     status === 'live'
       ? row
@@ -92,36 +103,56 @@ export function CallMessageCard({
           : [CALL_CARD_COPY.ended, callDateLabel(call.starts_at)].filter(Boolean).join(' · ');
 
   return (
-    <div
-      data-testid="space-chat-call-card"
-      className={cx(
-        'mt-1 flex max-w-[520px] flex-col gap-2.5 rounded-xl border p-3',
-        live ? 'border-green bg-grey-01' : 'border-grey-02 bg-white'
-      )}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <p className="min-w-0 text-metadataMedium wrap-break-word text-text">
-          {call.name} · <span className="text-grey-04">{state}</span>
-        </p>
-        {status === 'cancelled' ? null : (
-          <Link
-            href={spaceCallPath(spaceId, call.call_id)}
-            className={hubPillClassName(live ? 'primary' : 'secondary', 'shrink-0')}
-          >
-            {live ? CALL_CARD_COPY.join : recorded ? CALL_CARD_COPY.watch : CALL_CARD_COPY.open}
-          </Link>
+    <div ref={ref} className="flex flex-col gap-1">
+      {host ? <CallHost host={host} /> : null}
+      <div
+        data-testid="space-chat-call-card"
+        className={cx(
+          'mt-1 flex max-w-[520px] flex-col gap-2.5 rounded-xl border p-3',
+          live ? 'border-green bg-grey-01' : 'border-grey-02 bg-white'
         )}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <p className="min-w-0 text-metadataMedium wrap-break-word text-text">
+            {call.name} · <span className="text-grey-04">{state}</span>
+          </p>
+          {status === 'cancelled' ? null : (
+            <Link
+              href={spaceCallPath(spaceId, call.call_id)}
+              className={hubPillClassName(live ? 'primary' : 'secondary', 'shrink-0')}
+            >
+              {live ? CALL_CARD_COPY.join : recorded ? CALL_CARD_COPY.watch : CALL_CARD_COPY.open}
+            </Link>
+          )}
+        </div>
+        {row && row.avatars.length > 0 ? (
+          <AvatarGroup>
+            {row.avatars.map(person => (
+              <AvatarGroup.Item key={person.user_id} size={20}>
+                <Avatar avatarUrl={person.avatar_cid} value={person.profile_space_id} size={20} />
+              </AvatarGroup.Item>
+            ))}
+          </AvatarGroup>
+        ) : null}
+        {threadLine}
       </div>
-      {row && row.avatars.length > 0 ? (
-        <AvatarGroup>
-          {row.avatars.map(person => (
-            <AvatarGroup.Item key={person.user_id} size={20}>
-              <Avatar avatarUrl={person.avatar_cid} value={person.profile_space_id} size={20} />
-            </AvatarGroup.Item>
-          ))}
-        </AvatarGroup>
-      ) : null}
-      {threadLine}
+    </div>
+  );
+}
+
+/** Who hosts the call; the message itself comes from the system account. */
+function CallHost({ host }: { host: DebateLobbyPerson }) {
+  return (
+    <div className="flex min-w-0 items-center gap-1.5" data-testid="space-chat-call-host">
+      <span className="block size-5 shrink-0 overflow-hidden rounded-full">
+        <Avatar avatarUrl={host.avatar_cid} value={host.profile_space_id} size={20} />
+      </span>
+      <span className="truncate text-metadataMedium text-text">
+        <HostName host={host} analyticsLabel="Call card host" />
+      </span>
+      <span className="shrink-0 rounded bg-grey-02 px-1 pb-px text-[12px] leading-none text-text">
+        {CALL_CARD_COPY.host}
+      </span>
     </div>
   );
 }

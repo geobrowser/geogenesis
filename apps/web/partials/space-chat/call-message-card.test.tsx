@@ -9,9 +9,18 @@ import type { SpaceChatCall } from '~/core/space-chat/api';
 
 import { CALL_CARD_COPY, CALL_LIST_RECHECK_JITTER_MS, CallMessageCard } from './call-message-card';
 
-const mocks = vi.hoisted(() => ({ list: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  list: vi.fn(),
+  guestView: vi.fn(),
+  past: { data: undefined as unknown, isPending: false },
+}));
 vi.mock('~/core/debates/debate-gateway', () => ({ useDebateGatewayScope: () => undefined }));
+vi.mock('~/core/debates/api', async importOriginal => ({
+  ...(await importOriginal<typeof import('~/core/debates/api')>()),
+  getDebateLobbyGuestView: mocks.guestView,
+}));
 vi.mock('~/core/debates/hooks', () => ({
+  debateQueryKeys: { lobby: (accountKey: string | null, id: string) => ['lobby', accountKey, id] },
   debateQueryNetworkOptions: { retry: false, refetchOnReconnect: false, refetchOnWindowFocus: false },
   useGeoChatAuth: () => ({ ready: true, authenticated: false, accountKey: null, getPrivyIdentityToken: vi.fn() }),
 }));
@@ -19,10 +28,22 @@ vi.mock('~/core/space-calls/api', async importOriginal => ({
   ...(await importOriginal<typeof import('~/core/space-calls/api')>()),
   listSpaceCalls: mocks.list,
 }));
-vi.mock('~/core/space-calls/series/past-calls', () => ({ useSpacePastCalls: () => ({ data: undefined }) }));
+vi.mock('~/core/debates/lobbies/lobby-guest-hooks', () => ({
+  guestViewQueryKey: (id: string) => ['guest-view', id],
+}));
+vi.mock('~/core/space-calls/series/past-calls', () => ({ useSpacePastCalls: () => mocks.past }));
 
 const call: SpaceChatCall = { call_id: 'c1', name: 'Weekly', status: 'live', starts_at: '', ended_at: null };
-const row = (status = 'live') => ({ call_id: 'c1', status, headcount: 3, avatars: [], starts_at: '', name: 'Weekly' });
+const row = (status = 'live') => ({
+  call_id: 'c1',
+  status,
+  headcount: 3,
+  avatars: [],
+  hosts: [],
+  started_by: null,
+  starts_at: '',
+  name: 'Weekly',
+});
 const listOf = (...calls: unknown[]) => ({ space_id: 's', supported: true, viewer_can_start: null, calls });
 
 let client: QueryClient;
@@ -40,6 +61,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
   mocks.list.mockReset();
+  mocks.guestView.mockReset();
+  mocks.past = { data: undefined, isPending: false };
 });
 afterEach(() => {
   cleanup();
@@ -120,5 +143,96 @@ describe('CallMessageCard live state (GEO-3885)', () => {
     expect(join()).not.toBeInTheDocument();
     rerender(card({ ...call, status: 'cancelled' }));
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+});
+
+const person = (n: number) => ({
+  user_id: `u${n}`,
+  profile_space_id: `${n}`.padStart(32, '0'),
+  display_name: `Person ${n}`,
+  avatar_cid: null,
+});
+const pastCall = (fields: object) => ({
+  call_id: 'c1',
+  started_by: null,
+  duration_seconds: null,
+  recording: null,
+  ...fields,
+});
+const pastList = (...calls: object[]) => ({ pages: [{ calls, next_cursor: null }] });
+const guestLobby = (call: object, hosts: object[] = []) => ({ lobby: { hosts, call } });
+const ended = { ...call, status: 'ended' as const };
+const host = () => screen.queryByTestId('space-chat-call-host');
+
+describe('CallMessageCard host', () => {
+  it('names a live call’s starter, else its first host, with the Host tag', () => {
+    cached({ ...row(), started_by: person(1), hosts: [person(2)] });
+    const { rerender } = render(card());
+    expect(host()).toHaveTextContent(`Person 1${CALL_CARD_COPY.host}`);
+    act(() => void cached({ ...row(), started_by: null, hosts: [person(2)] }));
+    rerender(card());
+    expect(host()).toHaveTextContent('Person 2');
+  });
+
+  it('names an ended call’s starter from the past calls, reading nothing more', async () => {
+    mocks.past = { data: pastList(pastCall({ started_by: person(3) })), isPending: false };
+    render(card(ended));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(host()).toHaveTextContent('Person 3');
+    expect(mocks.guestView).not.toHaveBeenCalled();
+  });
+
+  it('reads a scheduled call’s host from the call, once', async () => {
+    mocks.past = { data: pastList(pastCall({})), isPending: false };
+    mocks.guestView.mockResolvedValue(guestLobby({ started_by: null }, [person(4)]));
+    const { unmount } = render(card(ended));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(host()).toHaveTextContent('Person 4');
+    unmount();
+    render(card(ended));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(host()).toHaveTextContent('Person 4');
+    expect(mocks.guestView).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads nothing while the past calls load, or once the call page has the view', async () => {
+    mocks.past = { data: undefined, isPending: true };
+    const { rerender } = render(card(ended));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(mocks.guestView).not.toHaveBeenCalled();
+    client.setQueryData(['guest-view', 'c1'], guestLobby({ started_by: person(5) }));
+    mocks.past = { data: pastList(), isPending: false };
+    rerender(card(ended));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(host()).toHaveTextContent('Person 5');
+    expect(mocks.guestView).not.toHaveBeenCalled();
+  });
+
+  it('reads nothing for a card far off screen', async () => {
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      }
+    );
+    try {
+      mocks.past = { data: pastList(), isPending: false };
+      render(card(ended));
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(mocks.guestView).not.toHaveBeenCalled();
+      expect(host()).not.toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('names no one on a scheduled or cancelled call', () => {
+    cached({ ...row('scheduled'), started_by: person(1), hosts: [person(1)] });
+    const { rerender } = render(card({ ...call, status: 'scheduled' }));
+    expect(host()).not.toBeInTheDocument();
+    rerender(card({ ...call, status: 'cancelled' }));
+    expect(host()).not.toBeInTheDocument();
+    expect(mocks.guestView).not.toHaveBeenCalled();
   });
 });
