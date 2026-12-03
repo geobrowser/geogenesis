@@ -18,7 +18,7 @@ import {
   takeHandoff,
 } from '~/core/lens/handoff';
 import { FlagOntologyNotReadyError } from '~/core/lens/publish-flag';
-import { usePublishFlag } from '~/core/lens/use-publish-flag';
+import { FlagSpaceNotReadyError, usePublishFlag } from '~/core/lens/use-publish-flag';
 import { type InvalidReason, initialWindowState, reduceWindow } from '~/core/lens/window-state';
 import { usePendingPersonalSpace } from '~/core/state/pending-personal-space';
 import { toUserFacingError } from '~/core/utils/error-diagnostics';
@@ -180,7 +180,7 @@ export function PublishWindow({ channelFor = chromeChannel }: { channelFor?: (ex
   React.useEffect(() => {
     if (!publishing || !draft || !spaceId) return;
     const handoff = handoffRef.current;
-    publish(draft, spaceId).then(
+    publish(draft).then(
       flag => {
         dispatch({ type: 'publish-succeeded', flag });
         forgetHandoff(window);
@@ -195,7 +195,7 @@ export function PublishWindow({ channelFor = chromeChannel }: { channelFor?: (ex
       },
       (error: unknown) => {
         const message =
-          error instanceof FlagOntologyNotReadyError
+          error instanceof FlagOntologyNotReadyError || error instanceof FlagSpaceNotReadyError
             ? error.message
             : toUserFacingError(error, "Couldn't publish: ").message;
         dispatch({ type: 'publish-failed', message });

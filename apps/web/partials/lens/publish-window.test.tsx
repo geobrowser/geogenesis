@@ -26,7 +26,10 @@ vi.mock('~/core/wallet/account-readiness', () => ({ useAccountAddress: () => '0x
 vi.mock('~/core/hooks/use-geo-profile', () => ({ useGeoProfile: () => ({ profile: { name: 'Ada' } }) }));
 vi.mock('~/core/hooks/use-personal-space-id', () => ({ usePersonalSpaceId: () => mocks.space }));
 vi.mock('~/core/state/pending-personal-space', () => ({ usePendingPersonalSpace: () => mocks.pending }));
-vi.mock('~/core/lens/use-publish-flag', () => ({ usePublishFlag: () => mocks.publish }));
+vi.mock('~/core/lens/use-publish-flag', () => ({
+  usePublishFlag: () => mocks.publish,
+  FlagSpaceNotReadyError: class extends Error {},
+}));
 vi.mock('~/core/lens/claim-check', () => ({ checkClaim: mocks.checkClaim }));
 
 /** An extension that answers hello with the draft and records everything else. */
@@ -94,7 +97,7 @@ describe('PublishWindow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
 
     await screen.findByTestId('lens-published');
-    expect(mocks.publish).toHaveBeenCalledWith(testDraft(), SPACE);
+    expect(mocks.publish).toHaveBeenCalledWith(testDraft());
     await waitFor(() =>
       expect(ext.sent).toContainEqual({ type: 'published', v: 1, nonce: NONCE, id: flag.id, spaceId: SPACE })
     );
@@ -160,7 +163,7 @@ describe('PublishWindow', () => {
     mocks.space = { personalSpaceId: SPACE, isRegistered: true };
     await act(async () => rerender(<PublishWindow channelFor={extension().channelFor} />));
     await screen.findByTestId('lens-published');
-    expect(mocks.publish).toHaveBeenCalledWith(testDraft(), SPACE);
+    expect(mocks.publish).toHaveBeenCalledWith(testDraft());
   });
 
   it('shows the claim as the graph names it', async () => {
