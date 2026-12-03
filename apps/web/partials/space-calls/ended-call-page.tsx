@@ -36,6 +36,7 @@ export const ENDED_CALL_COPY = {
   copied: 'Link copied',
   description: 'Description',
   came: 'Came',
+  messages: 'Messages in thread',
   whoCame: (count: number) => `Who came · ${count}`,
   more: (count: number) => `+${count} more`,
   fewer: 'Show fewer',
@@ -57,10 +58,13 @@ export function EndedCallPage({
   lobby,
   past,
   chat,
+  messageCount,
 }: {
   lobby: LobbyPageView;
   past: DebateCallPast;
   chat?: (context: EndedCallChatContext) => React.ReactNode;
+  /** Replies in the call's chat thread, from where the chat is mounted; no stat without it. */
+  messageCount?: number | null;
 }) {
   const recording = useEndedCallRecording(lobby);
   const call = lobby.call;
@@ -90,7 +94,7 @@ export function EndedCallPage({
             <EndedRecordingBody callId={lobby.lobby_id} recording={recording.recording} />
           </section>
         ) : null}
-        <EndedCallPeople past={past} />
+        <EndedCallPeople past={past} messageCount={roomId ? (messageCount ?? null) : null} />
         {/* Hosts can still look up who was banned and what was done. */}
         {isMemberView(lobby) && lobby.viewer.role === 'host' ? <LobbyHostLists lobby={lobby} /> : null}
       </div>
@@ -151,7 +155,7 @@ function EndedCallHeader({ lobby, past }: { lobby: LobbyPageView; past: DebateCa
 const PEOPLE_SHOWN = 8;
 
 /** Counts for everyone; names only where geo-chat lists them. */
-function EndedCallPeople({ past }: { past: DebateCallPast }) {
+function EndedCallPeople({ past, messageCount }: { past: DebateCallPast; messageCount: number | null }) {
   const [all, setAll] = React.useState(false);
   const came = past.attendee_count + past.guest_count;
   const shown = all ? past.attendees : past.attendees.slice(0, PEOPLE_SHOWN);
@@ -164,6 +168,12 @@ function EndedCallPeople({ past }: { past: DebateCallPast }) {
           <dt className="text-metadata text-grey-04">{ENDED_CALL_COPY.came}</dt>
           <dd className="text-mediumTitle text-text">{came}</dd>
         </div>
+        {messageCount !== null ? (
+          <div className="flex flex-col gap-1">
+            <dt className="text-metadata text-grey-04">{ENDED_CALL_COPY.messages}</dt>
+            <dd className="text-mediumTitle text-text">{messageCount}</dd>
+          </div>
+        ) : null}
       </dl>
       {past.attendees.length > 0 ? (
         <section aria-label="Who came" className="flex flex-col gap-3">

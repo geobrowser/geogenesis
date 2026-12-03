@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -177,5 +177,17 @@ describe('EndedCallPage', () => {
     render(<EndedCallPage lobby={view} past={past} chat={chat} />);
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
     expect(chat).not.toHaveBeenCalled();
+  });
+
+  it('shows the thread’s message count only when given one, and only for a call with a room', () => {
+    const stats = () => within(screen.getByTestId('ended-call-stats'));
+    const { rerender } = render(<EndedCallPage lobby={lobby()} past={past} />);
+    expect(stats().queryByText('Messages in thread')).not.toBeInTheDocument();
+    rerender(<EndedCallPage lobby={lobby()} past={past} messageCount={0} />);
+    expect(stats().getByText('Messages in thread').nextSibling).toHaveTextContent('0');
+    const view = lobby();
+    view.call!.chat_room_id = null;
+    rerender(<EndedCallPage lobby={view} past={past} messageCount={12} />);
+    expect(stats().queryByText('Messages in thread')).not.toBeInTheDocument();
   });
 });
