@@ -3352,7 +3352,7 @@ describe('Open rounds in-app player: announcement visibility', () => {
     const tile = container.querySelector(`[data-debate-slot="${slot}"]`)!;
     const timer = tile.querySelector<HTMLElement>('[data-turn-timer]')!;
     const badge = tile.querySelector<HTMLElement>('[data-round-badge]')!;
-    expect(timer.textContent).toBe('30');
+    expect(timer.textContent).toBe('0:30');
     expect(timer.style.opacity).toBe(PLAYER_FURNITURE_OPACITY);
     expect(badge.style.opacity).toBe(PLAYER_FURNITURE_OPACITY);
     expect(badge.getAttribute('data-round-badge')).toBe('Round 2 · Rebuttal');
@@ -3364,7 +3364,7 @@ describe('Open rounds in-app player: announcement visibility', () => {
     expectFurniture(container, false);
     expect(tile.querySelector('[data-turn-timer]')).toBe(timer);
     expect(tile.querySelector('[data-round-badge]')).toBe(badge);
-    expect(timer.textContent).toBe('30');
+    expect(timer.textContent).toBe('0:30');
   });
 
   it('does not flash the background between the final wrap and the end card, and restores it on replay', () => {

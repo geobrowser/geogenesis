@@ -1,0 +1,65 @@
+{
+  "rule": "numbered iff len >= 6 && turns[4] < turns[2]; extension_turn_ms = numbered ? turns[4] : len >= 4 ? turns[2] : floor(turns[0] * 3 / 4)",
+  "vectors": [
+    {
+      "name": "original, required 0",
+      "turn_durations_ms": [60000, 60000],
+      "numbered": false,
+      "extension_turn_ms": 45000
+    },
+    {
+      "name": "original, required 1",
+      "turn_durations_ms": [60000, 60000, 45000, 45000],
+      "numbered": false,
+      "extension_turn_ms": 45000
+    },
+    {
+      "name": "original legacy (before GEO-3521), required 2",
+      "turn_durations_ms": [60000, 60000, 45000, 45000, 45000, 45000],
+      "numbered": false,
+      "extension_turn_ms": 45000
+    },
+    {
+      "name": "original legacy, extended once",
+      "turn_durations_ms": [60000, 60000, 45000, 45000, 45000, 45000, 45000, 45000],
+      "numbered": false,
+      "extension_turn_ms": 45000
+    },
+    {
+      "name": "original numbered (GEO-3521), required 2",
+      "turn_durations_ms": [60000, 60000, 45000, 45000, 30000, 30000],
+      "numbered": true,
+      "extension_turn_ms": 30000
+    },
+    {
+      "name": "original numbered, required 3 or extended once",
+      "turn_durations_ms": [60000, 60000, 45000, 45000, 30000, 30000, 30000, 30000],
+      "numbered": true,
+      "extension_turn_ms": 30000
+    },
+    {
+      "name": "doubled (GEO-3911), required 0",
+      "turn_durations_ms": [120000, 120000],
+      "numbered": false,
+      "extension_turn_ms": 90000
+    },
+    {
+      "name": "doubled, required 1",
+      "turn_durations_ms": [120000, 120000, 90000, 90000],
+      "numbered": false,
+      "extension_turn_ms": 90000
+    },
+    {
+      "name": "doubled numbered, required 2",
+      "turn_durations_ms": [120000, 120000, 90000, 90000, 60000, 60000],
+      "numbered": true,
+      "extension_turn_ms": 60000
+    },
+    {
+      "name": "doubled numbered, required 3 or extended once",
+      "turn_durations_ms": [120000, 120000, 90000, 90000, 60000, 60000, 60000, 60000],
+      "numbered": true,
+      "extension_turn_ms": 60000
+    }
+  ]
+}

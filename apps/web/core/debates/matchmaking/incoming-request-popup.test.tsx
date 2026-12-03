@@ -151,6 +151,23 @@ describe('IncomingRequestPopup', () => {
   // GEO-2813 removed the "Debate this claim" switch, which was the only control here that stood the
   // viewer down on the claim itself. Readiness now follows from holding a position, so dismissing
   // answers the request and drops the intent, and nothing in the client writes readiness.
+  // GEO-3911: a request made before the rounds doubled is accepted at the turns it stored.
+  it('describes the turns the request stored, not today’s catalog', () => {
+    render(
+      <IncomingRequestPopup
+        request={{
+          ...request,
+          turn_format_id: 'standard',
+          turn_durations_ms: [60_000, 60_000, 45_000, 45_000, 30_000, 30_000],
+        }}
+        currentUserId="user-me"
+        onNotNow={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('1/1 45/45 30/30 · 4 min 30s total')).toBeInTheDocument();
+  });
+
   it('offers no readiness switch', () => {
     renderPopup();
 

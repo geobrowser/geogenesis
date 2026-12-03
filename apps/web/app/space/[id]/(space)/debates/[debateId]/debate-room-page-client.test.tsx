@@ -4678,7 +4678,7 @@ describe('DebateRoomPageClient', () => {
     const phaseTimer = await screen.findByLabelText('Phase timer: 19 seconds remaining');
     expect(debateVideoTile('local')).toContainElement(phaseTimer);
     expectActiveDebateVideoTile('local');
-    expect(screen.getByText('19')).toBeInTheDocument();
+    expect(screen.getByText('0:19')).toBeInTheDocument();
     expect(phaseTimer).toHaveStyle({ width: '51px', height: '51px' });
     expect(phaseTimer.querySelector('svg')).toHaveAttribute('viewBox', '0 0 51 51');
     expect(phaseTimer.querySelector('[data-countdown-progress]')).toHaveAttribute('stroke', '#FFFFFF');
@@ -4949,7 +4949,9 @@ describe('DebateRoomPageClient', () => {
     render(<DebateRoomPageClient spaceId="space-1" debateId="debate-1" />);
 
     expect(await screen.findByText("You're up in")).toBeInTheDocument();
-    expect(screen.getAllByText('1')).toHaveLength(2);
+    // The large count-in and the ring's clock.
+    expect(screen.getByText('1')).toBeInTheDocument();
+    expect(screen.getByText('0:01')).toBeInTheDocument();
     expect(document.querySelector('[data-countdown-progress][stroke="#FF4A26"]')).toBeInTheDocument();
     expect(document.querySelector('[data-inactive-speaker="local"]')).toHaveAttribute('data-visible', 'false');
     expectNoMutedIndicator('local');
@@ -5539,7 +5541,8 @@ describe('DebateRoomPageClient', () => {
 
     expect(await screen.findByText('Rebut in')).toBeInTheDocument();
     expect(screen.queryByText("You're up in")).not.toBeInTheDocument();
-    expect(screen.getAllByText('4')).toHaveLength(2);
+    expect(screen.getByText('4')).toBeInTheDocument();
+    expect(screen.getByText('0:04')).toBeInTheDocument();
     expect(document.querySelector('[data-inactive-speaker="local"]')).toHaveAttribute('data-visible', 'false');
     expect(document.querySelector('[data-countdown-progress][stroke="#FF4A26"]')).toBeInTheDocument();
   });

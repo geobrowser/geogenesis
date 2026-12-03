@@ -3,6 +3,7 @@
 import * as React from 'react';
 
 import { getServerTime } from '../api';
+import { formatCountdownClock } from '../formats';
 import { type ServerClock, createLocalServerClock, synchronizeServerClock } from '../server-clock';
 
 const MINUTE_MS = 60_000;
@@ -111,7 +112,7 @@ export function useRequestCountdown(
   }, [clock, expired, expiresAtMs, everySecond]);
 
   return {
-    label: format === 'clock' ? formatCountdownClock(remainingMs) : formatCountdown(remainingMs),
+    label: format === 'clock' ? formatRequestCountdownClock(remainingMs) : formatCountdown(remainingMs),
     remainingMs,
     expired,
   };
@@ -177,11 +178,11 @@ export function formatCountdown(remainingMs: number) {
   return `Expires in ${Math.ceil(remainingMs / MINUTE_MS)}m`;
 }
 
-/** `m:ss`, rounded up so an open request never reads 0:00 while it is still live. */
-export function formatCountdownClock(remainingMs: number) {
-  if (!Number.isFinite(remainingMs) || remainingMs <= 0) return '0:00';
-  const totalSeconds = Math.ceil(remainingMs / 1_000);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+/**
+ * `m:ss` from milliseconds, rounded up so an open request never reads 0:00 while it is still live.
+ * The clock itself is the debates' one `formatCountdownClock`, which takes seconds.
+ */
+export function formatRequestCountdownClock(remainingMs: number) {
+  if (!Number.isFinite(remainingMs) || remainingMs <= 0) return formatCountdownClock(0);
+  return formatCountdownClock(Math.ceil(remainingMs / 1_000));
 }

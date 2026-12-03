@@ -3,14 +3,20 @@ import { describe, expect, it } from 'vitest';
 import formatContract from './debate-formats.contract.json';
 import {
   debateFormatById,
+  debateFormatLabelFromTurns,
   debateFormats,
   debateTimingSummary,
   debateTurnRole,
   defaultDebateFormatId,
+  formatCountdownClock,
+  formatTurnDuration,
   hasNumberedOpenRoundsTurns,
+  openRoundsExtensionTurnMs,
   openRoundsInitialTurnDurationsMs,
   openRoundsMaxSpeakingTimeMs,
+  openRoundsOpeningTurnDurationsMs,
 } from './formats';
+import openRoundsVectors from './open-rounds-detection.vectors.json';
 
 describe('debate formats', () => {
   /**
@@ -31,7 +37,49 @@ describe('debate formats', () => {
     const format = debateFormatById('triple-standard');
 
     expect(format).not.toBeNull();
-    expect(debateTimingSummary(format!)).toBe('45s / 45s · 30s / 30s · 30s / 30s');
+    expect(debateTimingSummary(format!)).toBe('1m 30s / 1m 30s · 1m / 1m · 1m / 1m');
+  });
+
+  it('runs standard at 2m, 1m 30s and 1m a side (GEO-3911)', () => {
+    expect(debateFormatById('standard')).toMatchObject({
+      label: '2/2 1.5/1.5 1/1',
+      turnDurationsMs: [120_000, 120_000, 90_000, 90_000, 60_000, 60_000],
+    });
+    expect(debateFormatById('dev-short')?.turnDurationsMs).toEqual([7_000, 7_000, 4_000, 4_000, 3_000, 3_000]);
+  });
+
+  it('labels every catalog format from its own turns', () => {
+    for (const format of debateFormats) {
+      expect(debateFormatLabelFromTurns(format.turnDurationsMs)).toBe(format.label);
+    }
+  });
+
+  it('labels turns stored before GEO-3911 the way they were labelled then', () => {
+    expect(debateFormatLabelFromTurns([60_000, 60_000, 45_000, 45_000, 30_000, 30_000])).toBe('1/1 45/45 30/30');
+    expect(debateFormatLabelFromTurns([45_000, 45_000, 30_000, 30_000])).toBe('45/45 30/30');
+  });
+
+  it('writes a turn as minutes and seconds', () => {
+    expect([120_000, 90_000, 60_000, 45_000, 30_000].map(formatTurnDuration)).toEqual([
+      '2m',
+      '1m 30s',
+      '1m',
+      '45s',
+      '30s',
+    ]);
+  });
+
+  it('writes a countdown as a clock', () => {
+    expect([120, 100, 90, 60, 45, 9, 0, -1].map(formatCountdownClock)).toEqual([
+      '2:00',
+      '1:40',
+      '1:30',
+      '1:00',
+      '0:45',
+      '0:09',
+      '0:00',
+      '0:00',
+    ]);
   });
 
   it('defaults to a configured format id', () => {
@@ -89,5 +137,33 @@ describe('Open rounds allowance previews', () => {
     const format = { max_rebuttal_rounds: 10, required_rebuttal_rounds: 2, rebuttal_turn_ms: 45_000 };
     expect(openRoundsInitialTurnDurationsMs(format)).toEqual([60_000, 60_000, 45_000, 45_000, 45_000, 45_000]);
     expect(openRoundsMaxSpeakingTimeMs(format)).toBe(1_020_000);
+  });
+  it('opens a new debate at the doubled timing (GEO-3911)', () => {
+    expect(openRoundsOpeningTurnDurationsMs).toEqual([120_000, 120_000]);
+    const doubled = [120_000, 120_000, 90_000, 90_000, 60_000, 60_000];
+    expect(
+      openRoundsMaxSpeakingTimeMs({
+        max_rebuttal_rounds: 10,
+        required_rebuttal_rounds: 2,
+        rebuttal_turn_ms: openRoundsExtensionTurnMs(doubled),
+        turn_durations_ms: doubled,
+      })
+    ).toBe(1_500_000);
+  });
+});
+
+/**
+ * geo-chat's `numbered_open_rounds` and `extra_round_turn_ms` read the same file, so the two
+ * copies of the rule cannot drift: a shape only one side classifies differently fails here or there.
+ */
+describe('Open rounds detection vectors', () => {
+  it.each(openRoundsVectors.vectors)('$name', vector => {
+    expect(hasNumberedOpenRoundsTurns(vector.turn_durations_ms)).toBe(vector.numbered);
+    expect(openRoundsExtensionTurnMs(vector.turn_durations_ms)).toBe(vector.extension_turn_ms);
+  });
+
+  it('covers every timing generation, numbered and not', () => {
+    const shapes = openRoundsVectors.vectors.map(vector => `${vector.turn_durations_ms[0]}:${vector.numbered}`);
+    expect(new Set(shapes)).toEqual(new Set(['60000:false', '60000:true', '120000:false', '120000:true']));
   });
 });

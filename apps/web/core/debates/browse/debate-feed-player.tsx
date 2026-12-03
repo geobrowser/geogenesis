@@ -16,6 +16,7 @@ import {
   useDebateResume,
   useRememberDebatePosition,
 } from '~/core/debates/debate-resume-positions';
+import { formatCountdownClock } from '~/core/debates/formats';
 import { isOpenRoundsDebate } from '~/core/debates/open-rounds';
 import { usePairReadiness } from '~/core/debates/pair-readiness';
 import { useParticipantBylines } from '~/core/debates/participant-bylines';
@@ -2625,7 +2626,10 @@ function DebaterVideo({
   );
 }
 
-/** The classic ring stays the same size and colour throughout playback. */
+/**
+ * The classic ring stays the same size and colour throughout playback. 40px since GEO-3911, so a
+ * turn's "2:00" fits inside the rim; the round badge beside it sits clear of that.
+ */
 function CountdownBadge({
   seconds,
   progress,
@@ -2641,13 +2645,13 @@ function CountdownBadge({
     <div
       data-turn-timer="steady"
       style={smooth ? { opacity: PLAYER_FURNITURE_OPACITY } : undefined}
-      className="absolute top-3 right-3 z-10 size-8"
+      className="absolute top-3 right-3 z-10 size-10"
     >
-      <div className="grid size-8 place-items-center rounded-full bg-linear-to-b from-black/50 to-black/25">
+      <div className="grid size-10 place-items-center rounded-full bg-linear-to-b from-black/50 to-black/25">
         <span
           data-turn-timer-rim
           className={cx(
-            'col-start-1 row-start-1 size-7 rounded-full',
+            'col-start-1 row-start-1 size-9 rounded-full',
             smooth && 'transition-[--turn-timer-rim] duration-250 ease-linear motion-reduce:transition-none'
           )}
           style={{
@@ -2659,8 +2663,8 @@ function CountdownBadge({
             WebkitMaskImage: ringMask,
           }}
         />
-        <span className="col-start-1 row-start-1 grid place-items-center text-[1.0625rem] leading-none font-medium text-white tabular-nums">
-          {Math.ceil(seconds)}
+        <span className="col-start-1 row-start-1 grid place-items-center text-[0.875rem] leading-none font-medium text-white tabular-nums">
+          {formatCountdownClock(Math.ceil(seconds))}
         </span>
       </div>
     </div>

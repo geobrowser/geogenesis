@@ -1780,8 +1780,9 @@ describe('DebateRematchPageClient', () => {
     expect(within(dialog).getByText('VS')).toBeInTheDocument();
     expect(within(within(dialog).getByText('You').parentElement!).getByText('Agree')).toBeInTheDocument();
     expect(within(within(dialog).getByText('Salina').parentElement!).getByText('Disagree')).toBeInTheDocument();
+    expect(within(dialog).getAllByText('2m')).toHaveLength(2);
+    expect(within(dialog).getAllByText('1m 30s')).toHaveLength(2);
     expect(within(dialog).getAllByText('1m')).toHaveLength(2);
-    expect(within(dialog).getAllByText('45s')).toHaveLength(2);
     expect(document.body.style.overflow).toBe('hidden');
     expect(document.documentElement.style.overflow).toBe('hidden');
 
