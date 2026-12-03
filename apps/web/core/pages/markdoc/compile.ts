@@ -8,6 +8,7 @@ import yaml from 'js-yaml';
 
 import { components } from '../runtime/schema';
 import type { NewEntity, PageDoc, PageNode } from '../runtime/schema';
+import { cardIssues } from '../share-meta';
 import { didYouMean } from './didyoumean';
 import { type LinkTable, linkTable, resolveLinks } from './links';
 
@@ -360,10 +361,14 @@ export function compile(source: string): Compiled {
   const links: LinkTable = linkTable(fm.links, fmText.split('\n'), errors);
   resolveLinks(ast, links, errors);
   const doc: PageDoc = { tree: { type: 'Page', children: [] } };
-  const allowedFm = ['title', 'subtitle', 'colors', 'values', 'links'];
+  const allowedFm = ['title', 'subtitle', 'description', 'card', 'colors', 'values', 'links'];
   for (const k of Object.keys(fm))
     if (!allowedFm.includes(k))
       errors.push({ line: 1, message: `unknown frontmatter key "${k}" (allowed: ${allowedFm.join(', ')})` });
+  // Link preview fields: a bad one only costs the preview, so these are warnings.
+  if (fm.description !== undefined && typeof fm.description !== 'string')
+    warnings.push({ line: 1, message: 'description must be text (the link preview summary)' });
+  for (const message of cardIssues(fm.card)) warnings.push({ line: 1, message });
   if (typeof fm.title === 'string') doc.title = fm.title;
   if (fm.subtitle) doc.tree.props = { subtitle: String(fm.subtitle) };
   if (fm.colors && typeof fm.colors === 'object') doc.colors = fm.colors as Record<string, string>;

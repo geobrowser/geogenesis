@@ -83,6 +83,20 @@ describe('compile', () => {
     expect(r.ok).toBe(true);
   });
 
+  it('accepts link preview front matter, and warns (not errors) about a bad card', () => {
+    const ok = compile(
+      '---\ntitle: T\ndescription: One line.\ncard: { eyebrow: AI, stat: { value: 3, label: x } }\n---\n\nHi\n'
+    );
+    expect([ok.errors, ok.warnings]).toEqual([[], []]);
+    const bad = compile('---\ntitle: T\ndescription: 4\ncard: { image: "http://x", size: big }\n---\n\nHi\n');
+    expect(bad.errors).toEqual([]);
+    expect(bad.warnings.map(w => w.message)).toEqual([
+      'description must be text (the link preview summary)',
+      'unknown card key "size" (allowed: eyebrow, stat, image)',
+      'card.image must be an ipfs:// or https:// image URL',
+    ]);
+  });
+
   it('turns an unclosed tag into an error rather than text', () => {
     const c = compile(page('{% section "x" %}\nhello'));
     expect(c.errors.length).toBeGreaterThan(0);

@@ -17,6 +17,7 @@ import { debatePageStillPreloads } from '~/core/debates/speaker-still';
 import { originOfHost, topicCardMetadata } from '~/core/graph-explorer/topic-card-metadata';
 import { isHiddenEntity } from '~/core/moderation/hidden';
 import { firstLine } from '~/core/opengraph';
+import { explainerMetadata } from '~/core/pages/share-card';
 import { Entities } from '~/core/utils/entity';
 import { entityBrowseViewFromTypes } from '~/core/utils/entity-browse-view';
 import { entityHasOnlyPostType } from '~/core/utils/entity/entities';
@@ -56,6 +57,17 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   // `opengraph-image` file is also attached at the page's level and beats the layout's `images`; only
   // `images` set at this level win over it.
   const topic = (await cachedFetchEntityPage(params.entityId, params.id))?.entity ?? null;
+
+  // An Explainer's link preview is its card, for the same reason as a Topic's below.
+  if (topic && !isHiddenEntity(topic)) {
+    const explainer = explainerMetadata({
+      entity: topic,
+      entityId: params.entityId,
+      spaceId: params.id,
+      origin: originOfHost((await headers()).get('host')),
+    });
+    if (explainer) return explainer;
+  }
   if (topic && !isHiddenEntity(topic) && entityBrowseViewFromTypes(topic.types) === 'topic') {
     const title = topic.name ?? 'Entity';
     return topicCardMetadata({

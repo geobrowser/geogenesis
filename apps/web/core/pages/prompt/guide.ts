@@ -115,7 +115,10 @@ export const GUIDE_SYNTAX = `## Syntax rules
   \`{{value | format}}\`. Titles and labels are plain text: no links there. Tags cannot go inside attribute strings.
 - Attribute values: \`"text"\` (double quotes only), \`12\`, \`true\`, \`["a", "b"]\`, \`{field: "Value", label: "Per year"}\`.
 - Leave a blank line between a paragraph and a tag. Tags cannot go inside list items, headings, quotes or table cells; links can.
-- Frontmatter keys: \`title\`, \`subtitle\`, \`links\`, \`values\`, \`colors\`. Nothing else.
+- Frontmatter keys: \`title\`, \`subtitle\`, \`description\`, \`card\`, \`links\`, \`values\`, \`colors\`. Nothing else.
+- Link previews (Slack, X, iMessage) use \`title\` and \`description\` (one sentence, under 160 characters; else the
+  subtitle or first paragraph). Optional \`card: { eyebrow: "Topic", stat: { value: "4.2 GW", label: "new capacity" },
+  image: "ipfs://…" }\` adds a kicker (default: the space name), a big number and a side image to the preview.
 - Anything Markdoc cannot parse (single quotes, a missing \`%}\` or \`/%}\`, an unclosed tag) is an error.
 
 ## Numbers and data
