@@ -90,3 +90,25 @@ describe('helpers', () => {
     expect(clip('short')).toBe('short');
   });
 });
+
+describe('untrusted published source', () => {
+  const fast = (source: string) => {
+    const t = performance.now();
+    readExplainerShare(source);
+    return performance.now() - t;
+  };
+  const big = (unit: string) => unit.repeat(Math.ceil(100_000 / unit.length));
+
+  it.each(['[', '{%', '![', '[x](', '\n \n', ' '])('reads 100 KB of %j in well under 100 ms', unit => {
+    readExplainerShare('warm up');
+    expect(fast(big(unit))).toBeLessThan(100);
+    expect(fast(page('title: T', big(unit)))).toBeLessThan(100);
+    expect(fast(page(`title: T\ndescription: "${big(unit).slice(0, 15_000)}"`))).toBeLessThan(100);
+  });
+
+  it('ignores front matter over 16 KB and still reads a normal page after a huge one', () => {
+    expect(readExplainerShare(page(`title: T\ndescription: ${'x'.repeat(20_000)}`)).title).toBeNull();
+    const huge = page('title: Big', `${'Opening paragraph of the page. '.repeat(5)}\n\n${'y'.repeat(200_000)}`);
+    expect(readExplainerShare(huge)).toMatchObject({ title: 'Big', description: expect.stringMatching(/^Opening/) });
+  });
+});

@@ -1,4 +1,4 @@
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { cleanup, render } from '@testing-library/react';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -20,20 +20,31 @@ vi.mock('~/core/pages/explainer-store', () => ({ createExplainer: mocks.createEx
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   mocks.flag = false;
   mocks.createExplainer.mockReset();
 });
 
+// The effect runs after a 500 ms timer; `replaceState` (which runs either way) shows it fired.
+async function renderPastTimer() {
+  vi.useFakeTimers();
+  const replaceState = vi.spyOn(window.history, 'replaceState');
+  render(<AutomaticModeToggle />);
+  await vi.advanceTimersByTimeAsync(600);
+  await vi.dynamicImportSettled();
+  expect(replaceState).toHaveBeenCalled();
+}
+
 describe('?type=explainer', () => {
   it('creates an Explainer with the explainerPages flag', async () => {
     mocks.flag = true;
-    render(<AutomaticModeToggle />);
-    await waitFor(() => expect(mocks.createExplainer).toHaveBeenCalledTimes(1));
+    await renderPastTimer();
+    expect(mocks.createExplainer).toHaveBeenCalledTimes(1);
   });
 
   it('does nothing without the flag, since the URL can be typed', async () => {
-    render(<AutomaticModeToggle />);
-    await new Promise(r => setTimeout(r, 50));
+    await renderPastTimer();
     expect(mocks.createExplainer).not.toHaveBeenCalled();
   });
 });

@@ -14,6 +14,13 @@ export type ExplainerCard = {
 export type ExplainerShare = { title: string | null; description: string | null; card: ExplainerCard };
 
 export const DESCRIPTION_MAX = 160;
+// Published source is untrusted and unbounded (the 64 KB cap is the editor's): every read below is
+// capped first, so the regexes run over bounded text.
+const MAX_SOURCE = 64 * 1024;
+const MAX_FRONTMATTER = 16 * 1024;
+const MAX_PROSE_SCAN = 8000;
+const MAX_BLOCK = 2000;
+const MAX_PLAIN = 1000;
 const CARD_KEYS = ['eyebrow', 'stat', 'image'];
 const STAT_KEYS = ['value', 'label'];
 
@@ -26,7 +33,7 @@ export function frontmatterText(source: string): string | null {
 
 function frontmatter(source: string): Record<string, unknown> {
   const text = frontmatterText(source);
-  if (!text) return {};
+  if (!text || text.length > MAX_FRONTMATTER) return {};
   try {
     const parsed = yaml.load(text, { schema: yaml.JSON_SCHEMA });
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
@@ -83,12 +90,13 @@ function readCard(card: unknown): ExplainerCard {
   return out;
 }
 
-/** Link syntax and emphasis reduced to their text. */
+/** Link syntax and emphasis reduced to their text. Bounded quantifiers keep unclosed `[` or `{%` linear. */
 function plain(md: string): string {
   return md
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\{%[\s\S]*?%\}/g, '')
+    .slice(0, MAX_PLAIN)
+    .replace(/!\[[^\]\n]{0,300}\]\([^)\n]{0,300}\)/g, '')
+    .replace(/\[([^\]\n]{0,300})\]\([^)\n]{0,300}\)/g, '$1')
+    .replace(/\{%[\s\S]{0,300}?%\}/g, '')
     .replace(/[*_`~]+/g, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -96,10 +104,10 @@ function plain(md: string): string {
 
 /** The first prose paragraph after the front matter, outside every tag's attributes. */
 export function firstProse(source: string): string | null {
-  const body = source.replace(FRONTMATTER, '');
-  for (const block of body.split(/\r?\n\s*\r?\n/)) {
+  const body = source.replace(FRONTMATTER, '').slice(0, MAX_PROSE_SCAN).replace(/\r\n/g, '\n');
+  for (const block of body.split(/\n[ \t]*\n/)) {
     const b = block.trim();
-    if (!b || /^(#|\||[-*+] |\d+\. |>|---|```)/.test(b)) continue;
+    if (!b || b.length > MAX_BLOCK || /^(#|\||[-*+] |\d+\. |>|---|```)/.test(b)) continue;
     const t = plain(b);
     if (t.length >= 20) return t;
   }
@@ -115,7 +123,8 @@ export function clip(s: string, max = DESCRIPTION_MAX): string {
 }
 
 /** Title, description (description, else subtitle, else the first paragraph) and card fields. */
-export function readExplainerShare(source: string): ExplainerShare {
+export function readExplainerShare(fullSource: string): ExplainerShare {
+  const source = fullSource.slice(0, MAX_SOURCE);
   const fm = frontmatter(source);
   const described = text(fm.description) ?? text(fm.subtitle) ?? firstProse(source);
   return {
