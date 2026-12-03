@@ -26,7 +26,7 @@ import { useKeyboardShortcuts } from '~/core/hooks/use-keyboard-shortcuts';
 import { useOnboarding } from '~/core/hooks/use-onboarding';
 import { useSticky } from '~/core/hooks/use-sticky';
 import { Toast } from '~/core/hooks/use-toast';
-import { isLensWindowPath } from '~/core/lens/config';
+import { NotOnLensWindow, useLensWindowActive } from '~/core/lens/lens-window';
 import { ResponseConfirmingAnnouncement } from '~/core/responses/response-confirming-announcement';
 import { browseSidebarShownAtom } from '~/core/state/browse-sidebar-state';
 import { useDiff } from '~/core/state/diff-store';
@@ -318,7 +318,7 @@ function AppChrome({
   const fullscreenActive = useAtomValue(rankingFullscreenActiveAtom) || graphExplorerActive;
   const rankingFullscreenFocusTarget = useAtomValue(rankingFullscreenFocusTargetAtom);
 
-  const lensWindow = isLensWindowPath(usePathname());
+  const lensWindow = useLensWindowActive();
 
   React.useEffect(() => {
     if (fullscreenActive) setMobileBrowseOpen(false);
@@ -433,16 +433,24 @@ export function App({ children }: { children: React.ReactNode }) {
           <Toast />
           <ResponseConfirmingAnnouncement />
           <GovernanceReopenEditLoadingBar />
-          <FlowBarGate />
+          <NotOnLensWindow>
+            <FlowBarGate />
+          </NotOnLensWindow>
           <StatusBarGate />
           <ReviewChangesGate />
-          <ChatLauncher />
+          <NotOnLensWindow>
+            <ChatLauncher />
+          </NotOnLensWindow>
           <FeatureFlagsGate />
-          <DebateCoordinator />
+          <NotOnLensWindow>
+            <DebateCoordinator />
+          </NotOnLensWindow>
           {/* Suspense: the panel reads `useSearchParams` to tell a debates deep link apart from
               an ordinary navigation. */}
           <React.Suspense fallback={null}>
-            <DebatesHubGate />
+            <NotOnLensWindow>
+              <DebatesHubGate />
+            </NotOnLensWindow>
           </React.Suspense>
           <DebateRecordingUploadCoordinator />
           <Persistence />
