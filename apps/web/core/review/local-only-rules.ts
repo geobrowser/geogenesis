@@ -9,6 +9,8 @@ export type LocalOnlyRule = {
   entities?: readonly string[];
   /** Values of these properties, and relations of these types. */
   properties?: readonly string[];
+  /** Applies only while this returns true, checked on every filter run. Keep it cheap. */
+  when?: () => boolean;
 };
 
 export const localOnlyRules: LocalOnlyRule[] = [];

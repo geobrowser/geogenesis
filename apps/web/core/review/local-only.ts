@@ -5,21 +5,50 @@ import type { Relation, Value } from '~/core/types';
 
 import { type LocalOnlyRule, localOnlyRules } from './local-only-rules';
 
+type IdSets = { instanceTypes: Set<string>; entities: Set<string>; properties: Set<string> };
+
+const emptySets = (): IdSets => ({ instanceTypes: new Set(), entities: new Set(), properties: new Set() });
+
+function addRule(sets: IdSets, rule: LocalOnlyRule) {
+  rule.instancesOfTypes?.forEach(id => sets.instanceTypes.add(hex(id)));
+  rule.entities?.forEach(id => sets.entities.add(hex(id)));
+  rule.properties?.forEach(id => sets.properties.add(hex(id)));
+}
+
 /** The filter for `rules`, compiled on first use and again whenever a rule is added. */
 export function localOnlyFilter(rules: readonly LocalOnlyRule[]) {
   let compiled = 0;
-  const instanceTypes = new Set<string>();
-  const entities = new Set<string>();
-  const properties = new Set<string>();
+  const always = emptySets();
+  const conditional: { when: () => boolean; sets: IdSets }[] = [];
 
   function compile() {
     if (compiled === rules.length) return;
     for (const rule of rules.slice(compiled)) {
-      rule.instancesOfTypes?.forEach(id => instanceTypes.add(hex(id)));
-      rule.entities?.forEach(id => entities.add(hex(id)));
-      rule.properties?.forEach(id => properties.add(hex(id)));
+      if (rule.when) {
+        const sets = emptySets();
+        addRule(sets, rule);
+        conditional.push({ when: rule.when, sets });
+      } else addRule(always, rule);
     }
     compiled = rules.length;
+  }
+
+  /** The sets of the rules that apply right now: the unconditional ones plus conditional ones whose `when` holds. */
+  function active(): IdSets {
+    compile();
+    const on = conditional.filter(c => c.when());
+    if (on.length === 0) return always;
+    const sets: IdSets = {
+      instanceTypes: new Set(always.instanceTypes),
+      entities: new Set(always.entities),
+      properties: new Set(always.properties),
+    };
+    for (const c of on) {
+      c.sets.instanceTypes.forEach(id => sets.instanceTypes.add(id));
+      c.sets.entities.forEach(id => sets.entities.add(id));
+      c.sets.properties.forEach(id => sets.properties.add(id));
+    }
+    return sets;
   }
 
   /**
@@ -31,7 +60,7 @@ export function localOnlyFilter(rules: readonly LocalOnlyRule[]) {
     relations: readonly R[],
     context: readonly Relation[] = relations
   ): { values: V[]; relations: R[] } {
-    compile();
+    const { instanceTypes, entities, properties } = active();
     if (instanceTypes.size === 0 && entities.size === 0 && properties.size === 0) {
       return { values: [...values], relations: [...relations] };
     }

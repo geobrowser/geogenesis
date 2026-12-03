@@ -69,6 +69,20 @@ describe('compile', () => {
     expect(r.ok).toBe(false);
   });
 
+  it('warns once that new entities are not created on publish, without blocking it', async () => {
+    const r = await validateMarkdoc(
+      page(
+        '[Apptronik](graph://new/apptronik) and [Figure](graph://new/figure)\n\n{% new-entity "apptronik" label="Apptronik" /%}\n\n{% new-entity "figure" label="Figure" /%}'
+      ),
+      { online: false }
+    );
+    const warnings = r.warnings.filter(w => /will not be created when you publish/.test(w.message));
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].message).toMatch(/2 new entities \(Apptronik, Figure\)/);
+    expect(warnings[0].line).toBeGreaterThan(0);
+    expect(r.ok).toBe(true);
+  });
+
   it('turns an unclosed tag into an error rather than text', () => {
     const c = compile(page('{% section "x" %}\nhello'));
     expect(c.errors.length).toBeGreaterThan(0);

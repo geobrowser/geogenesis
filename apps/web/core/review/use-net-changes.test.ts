@@ -14,6 +14,9 @@ import { flowBarCounts } from '~/partials/review/flow-bar-visibility';
 import { pendingChanges, reviewableChanges } from './pending-changes';
 import { useNetChanges } from './use-net-changes';
 
+const flag = vi.hoisted(() => ({ on: false }));
+vi.mock('~/core/state/feature-flags', () => ({ readStoredFeatureFlag: () => flag.on }));
+
 // Match the store tests: avoid the provider's circular imports while exercising the real store.
 vi.mock('~/core/sync/use-sync-engine', () => ({}));
 vi.mock('~/core/sync/use-store', () => ({}));
@@ -227,7 +230,7 @@ describe('Explainer pages in review', () => {
     toEntity: { id: 'explainer', name: null, value: '' },
   };
 
-  it('leaves Explainers out of net changes and the flow bar counts', () => {
+  it('with the explainerPages flag off, leaves Explainers out of net changes and the flow bar counts', () => {
     reactiveValues.set([value, explainerValue, explainerName]);
     reactiveRelations.set([relation, explainerType, linkToExplainer]);
     const { result } = renderHook(useNetChanges);
@@ -243,6 +246,21 @@ describe('Explainer pages in review', () => {
 
     expect(result.current).toEqual({ values: [], relations: [], spaceIds: [] });
     expect(flowBarCounts(result.current).opsCount).toBe(0);
+  });
+
+  it('with the explainerPages flag on, shows the Explainer in review and counts it in the flow bar', () => {
+    flag.on = true;
+    try {
+      reactiveValues.set([value, explainerValue, explainerName]);
+      reactiveRelations.set([relation, explainerType, linkToExplainer]);
+      const { result } = renderHook(useNetChanges);
+
+      expect(result.current.values).toEqual([value, explainerValue, explainerName]);
+      expect(result.current.relations).toEqual([relation, explainerType, linkToExplainer]);
+      expect(flowBarCounts(result.current)).toMatchObject({ opsCount: 6, entitiesCount: 2 });
+    } finally {
+      flag.on = false;
+    }
   });
 
   it('leaves an ordinary edit set unchanged', () => {

@@ -621,7 +621,8 @@ describe.each(
 });
 
 /**
- * An Explainer is the whole page in both modes: its own view draws the editor, and nothing of the
+ * An Explainer is the whole page in both modes, for every viewer (the explainerPages flag is off in
+ * these mocks): its own view decides about the editor, and nothing of the
  * generic page (title, blocks, properties) renders around it.
  */
 describe('EntityPageBody explainer template', () => {
@@ -637,7 +638,7 @@ describe('EntityPageBody explainer template', () => {
       mocks.entity = { id: 'entity-1', types: [{ id: typeId }] };
     });
 
-    it.each([false, true])('renders only the explainer page (editing: %s)', editing => {
+    it.each([false, true])('renders only the explainer page, explainerPages flag off (editing: %s)', editing => {
       mocks.editing = editing;
       renderBody();
 

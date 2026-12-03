@@ -1,6 +1,8 @@
 # Markdoc pages in apps/web: design (first real-app version)
 
-Goal: create, edit and view an agent-style Markdoc page (GEO-3937 prototype) as a real Geo entity, locally. Nothing is published.
+Goal: create, edit, view and publish an agent-style Markdoc page (GEO-3937 prototype) as a real Geo entity.
+
+Revision 4 (2026-12-03): short-term, pages publish with placeholder ontology that Bryan published in the Brooklyn test space. Canonical naming and ontology are in the spec on GEO-3937 (Article reuse proposal). Old reserved-id drafts stay local. Viewing needs no flag; the editor and publishing Explainer changes need `explainerPages`.
 
 Revision 3 (2026-12-03): no-cost rule for pages that do not use Explainers (section 8). Explainer GraphQL documents generate into their own codegen output; editor CSS and creation code load lazily.
 
@@ -10,57 +12,59 @@ Lab sources ported: `geo-pages-lab/lab-base` (kit, runtime, geo client; newest, 
 
 ## 1. Type, property and template
 
-### Ontology (reserved ids, local only)
+### Ontology (placeholder, published in Brooklyn)
 
-`core/pages/ontology.ts` holds two reserved constants. They are the ids these will have if they are ever published canonically; until then they exist only in the browser's local store.
+`core/pages/ontology.ts` holds the ids. Short-term they point at placeholders Bryan published by hand in the Brooklyn test space (`b33584b4cf35f2e2a29d99f57cb4b526`). Canonical naming and ontology are in the spec on GEO-3937 (Article reuse proposal).
 
-| Id | Name | What |
-|---|---|---|
-| `EXPLAINER_TYPE_ID = 20f181d5ba6d4707b9161500370c8c7c` | **Explainer** | Entity type. An entity typed Explainer is a page. |
-| `MARKDOC_SOURCE_PROPERTY_ID = c40c2920e7f2489e803c0852d17e0375` | **Markdoc source** | Text property on an Explainer: the page's Markdoc source. |
+| Id                                                              | Name                                    | What                                                                            |
+| --------------------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------- |
+| `EXPLAINER_TYPE_ID = 5487cef970c54eb5b3d1c9385bf760b7`          | **Explainer (TBD Placeholder)**         | Entity type (`Types -> Type`). An entity typed with it is a page.               |
+| `MARKDOC_SOURCE_PROPERTY_ID = 410e110c325a41398c549870df6bc81a` | **Explainer content (TBD Placeholder)** | Text property (`Types -> Property`, Data type Text): the page's Markdoc source. |
 
-Name check: "Page" is taken by `SystemIds.PAGE_TYPE` (space tab pages) and by six graph entities named Page. "Article" is `TEMPLATE_ONTOLOGY.ARTICLE_TYPE_ID` in the Source template. "Report" names existing graph entities. No Geo entity is named "Explainer" (testnet search, 2026-12-03), and no template, `SystemIds` or `TEMPLATE_ONTOLOGY` entry uses it. "Explainer" also matches what the prototype pages are (the "Datacenters and Water" reference page).
+The app writes no ontology rows. Type relations and values reference global ids, so an Explainer works in any space, including spaces that do not hold the type. Creating one is ordinary local edits: a new entity, `Types -> Explainer (TBD Placeholder)`, Name, and the content value.
 
-Created locally the same way the app creates any property or type:
-- The property: `storage.properties.create({ entityId: MARKDOC_SOURCE_PROPERTY_ID, spaceId, name: 'Markdoc source', dataType: 'TEXT' })` (Name, Data Type relation, `Types -> Property`, `store.setDataType`). Only if the store does not already have it in that space.
-- The type: Name "Explainer", `Types -> Type` (`SystemIds.SCHEMA_TYPE`), and `Properties -> Markdoc source` so the type's schema lists it.
-- `ensureExplainerOntology({ storage, spaceId })` does both, idempotently. It runs when an Explainer is created.
+v1 used reserved ids (`LEGACY_EXPLAINER_TYPE_ID = 20f181d5…`, `LEGACY_MARKDOC_SOURCE_PROPERTY_ID = c40c2920…`) and wrote the type and property into the user's space locally. Drafts on those ids are not migrated: they stay local (below) and no longer render as Explainers.
 
-### Not publishable in v1
+### Review and publishing
 
-These ids must not reach a proposal until they are published canonically (otherwise several spaces could publish competing definitions of one global id).
+Explainer changes publish through the normal proposal flow, in any space the user can edit (no allow-list).
 
-`core/review` owns a small registry of local-only rules: `local-only-rules.ts` holds them (no imports, since every route loads it) and `local-only.ts`'s `withoutLocalOnly(values, relations, context)` applies them, loading only with review and publish. Review knows nothing about pages: `core/pages/local-only.ts` registers two separate rules, and `core/providers.tsx` imports it so they hold before any review or publish runs.
+`core/review` owns a small registry of local-only rules: `local-only-rules.ts` holds them (no imports, since every route loads it) and `local-only.ts`'s `withoutLocalOnly(values, relations, context)` applies them, loading only with review and publish. A rule can carry `when()`, checked on every filter run, so it applies only while that holds. Review knows nothing about pages: `core/pages/local-only.ts` registers two rules, and `core/providers.tsx` imports it so they hold before any review or publish runs.
 
-1. **Ontology not yet canonical** (`entities` + `properties`): the Explainer type and Markdoc source property entities' own rows (what `ensureExplainerOntology` writes into the user's space), relations to them, and every value of the source property.
-2. **Page instances not publishable** (`instancesOfTypes`): every value and relation of an entity typed Explainer, and every relation pointing at one. Explainers are found from local `Types -> Explainer` relations in `context` (the whole store, deleted ones included); the type is unpublished, so every Explainer has that relation locally, and synced relations are skipped before any id work.
+1. **Old reserved ids** (always): the v1 type and property entities' own rows, relations to them, every value of the v1 property, and every row of an entity typed with the v1 type. Zero-migration safety for drafts written before the placeholders.
+2. **Explainers without the flag** (`when` the `explainerPages` flag is off, read with `readStoredFeatureFlag`): every row of an entity locally typed with the placeholder type, relations pointing at one, and every value of the content property. Users without the flag cannot publish a half-made Explainer; with the flag on, Explainers publish like any entity.
 
-The filter is applied once, in `core/review/pending-changes.ts`, the one projection of pending local changes. Net changes (flow bar counts, review space list), the review panel's per-space rows (publish selection, discard) and `useLocalChanges` all read it. `usePublish` and `useBulkPublish` run the same filter on their input, so the empty check, the ops and `setAsPublished` cover one set. Filtering ops alone is not enough: `setAsPublished` would mark the Explainer rows published, and persistence deletes published rows.
+Explainers are found from local `Types` relations in `context` (the whole store, deleted ones included); synced relations are skipped, so a name edit on an already-published Explainer is not caught by rule 2 (its content edits still are, by property).
 
-**Path to publishing pages:** publish the type and property once, canonically; stop `ensureExplainerOntology` writing them into user spaces; then drop rule 2. Rule 1 then only matters for ontology rows already written locally, and can go once those are cleared. Instance detection would also need to accept synced `Types` relations by then (the `isLocal` shortcut assumes the type is unpublished), which stops mattering once rule 2 is gone.
+The filter is applied once, in `core/review/pending-changes.ts`, the one projection of pending local changes. Net changes (flow bar counts, review space list), the review panel's per-space rows (publish selection, discard) and `useLocalChanges` all read it. `usePublish` and `useBulkPublish` run the same filter on their input, so the empty check, the ops and `setAsPublished` cover one set. Filtering ops alone is not enough: `setAsPublished` would mark excluded rows published, and persistence deletes published rows. A flag toggle takes effect on the next recompute of pending changes (the next store change).
+
+`graph://new` links are not created on publish: they render as "new" chips, and the editor warns once per page. Publishing is not blocked.
 
 ### Template dispatch
 
 `core/templates/registry.ts` gets an `explainer` template:
+
 - `typeIds: [EXPLAINER_TYPE_ID]`, first in precedence (a product-owned record type that nothing else is co-typed with), not behind `entityTemplatesV2`, so `StableEntityTemplateId` includes it.
 - A new definition field `fullPage: true` (unset for every other template): the template is the whole page in both modes. `customBrowseView` keeps returning `'generic'` in edit mode for the others and returns `'explainer'` in edit mode too, and the sticky header reads the same field through `resolveEntityTemplateFromTypes` and draws nothing.
 
-No conflict with existing templates: claim, topic, person, and the v2 ones only match their own type ids; the server route (`page.tsx`) only branches on `person`, `topic`, debates, community calls, bounties and post-only entities, and an Explainer is none of those. Because the type is unpublished, the server never sees an Explainer (a locally created entity is not in the API); dispatch happens on the client in `EntityPageBody`, which reads types from the local store, as the other templates do.
+No conflict with existing templates: claim, topic, person, and the v2 ones only match their own type ids; the server route (`page.tsx`) only branches on `person`, `topic`, debates, community calls, bounties and post-only entities, and an Explainer is none of those, so it falls through to the default page. Dispatch happens on the client in `EntityPageBody`, which reads types from the store (published and local), as the other templates do. The template is not flag-gated: every viewer, signed out included, gets the full-screen page.
 
 `EntityPageBody` with `customView === 'explainer'` returns the explainer view and nothing else: no cover, heading, metadata header, tabs, block editor, properties sheet, backlinks or comments. The layout's `EntityStickyHeader` also draws nothing for an Explainer. The app's top navigation stays (it holds the edit toggle and the review/publish entry).
+
 - **Browse mode**: only the rendered page, full width.
-- **Edit mode**: full-screen split view: source editor (left), live preview (right), validation list under the source. Stacked on narrow screens.
+- **Edit mode**: with `explainerPages` on, a full-screen split view: source editor (left), live preview (right), validation list under the source; stacked on narrow screens. Without the flag, the rendered page (editing is not offered, and never the generic property sheet).
 - **Side panel**: the rendered page, read-only (no editor in the side panel in v1).
 
 ### Creating one locally
 
-The navbar "Create" menu (`create-entity-dropdown.tsx`) gets **New explainer**, next to New entity / New property, behind a new local feature flag `explainerPages` (off by default, so nobody else sees it). It follows the New property pattern: navigate to a new entity id with `?edit=true&type=explainer`. `AutomaticModeToggle` handles `type=explainer`: `ensureExplainerOntology`, a `Types -> Explainer` relation, Name "Untitled explainer", and a starter source (frontmatter title, links table, a heading, `{% references /%}`). The page opens in edit mode as an Explainer.
+The navbar "Create" menu (`create-entity-dropdown.tsx`) gets **New explainer**, next to New entity / New property, behind a new local feature flag `explainerPages` (off by default, so nobody else sees it). It follows the New property pattern: navigate to a new entity id with `?edit=true&type=explainer`. `AutomaticModeToggle` handles `type=explainer`: a `Types -> Explainer (TBD Placeholder)` relation, Name "Untitled explainer", and a starter source (frontmatter title, links table, a heading, `{% references /%}`). The page opens in edit mode as an Explainer.
 
 ## 2. Storage
 
 The source is one Text value: entity × `MARKDOC_SOURCE_PROPERTY_ID` × space (value ids are keyed by entity, property and space, `core/id/create-id.ts`). So it is **one page per entity per space**; the explainer view reads the value in the route's space.
+
 - The local store has no size guard; the editor enforces a **64 KB source limit** (lab pages are 8–20 KB): typing past it is refused with a message, and a longer pasted source is not saved.
-- Proposal review diffs values word by word over the whole string (`core/utils/diff/diff.ts`), not line by line. Fine for review of local changes; needs a look (and SDK/publish size limits tested) before pages are publishable.
+- Proposal review diffs values word by word over the whole string (`core/utils/diff/diff.ts`), not line by line. Readable for short pages; a long page's review diff is noisy. The 64 KB cap bounds what a proposal carries.
 - Dedicated Page entities are already the model here. Independent versioning, ownership, multiple pages per entity and links-as-relations (backlinks) are later work.
 
 ## 3. Rendering
@@ -69,7 +73,7 @@ Folder layout (non-React logic in `core`, React in `partials`):
 
 ```
 apps/web/core/pages/
-  ontology.ts, local-only.ts, ensure-ontology.ts, starter.ts
+  ontology.ts, local-only.ts, starter.ts
   graph-ref.ts                graph:// parser for all link kinds (section 4)
   markdoc/                    compile.ts, links.ts, validate.ts, didyoumean.ts   (from fmt-markdoc)
   runtime/                    schema.ts, validate.ts, refs.ts, provenance.ts, stance.ts,
@@ -86,13 +90,15 @@ apps/web/partials/pages/
 ```
 
 **Data access.** The lab queries are static selections with variable filters, so they become codegen documents (`graphql()` from `core/pages/geo/gql`, a second codegen output, so the app-wide `core/gql` documents map every route loads does not carry them) run through the app's `graphql()` client in `core/io/graphql-client.ts` (UUID normalization, deadlines, retry classification, request ids). The lab's row shaping (`toRow`, `runQuery`, `getClaim`, `getFact`, `searchEntities`) is kept on top of it.
+
 - Cache: React Query (`queryClient.fetchQuery`, keys `['explainer', kind, ...args]`, a few minutes' staleTime), shared by renderer, hover cards and validator.
 - Batching: page refs resolve in batches (one `entities(id in [...])` request per kind and chunk), not one request per link.
 - Cancellation: the validator never passes its `AbortSignal` into shared queries. It checks the signal between steps and drops stale results, so cancelling a validation can never abort a query the renderer or a hover card is waiting on.
 
-**Client vs server.** v1 renders on the client: the source is in the local store, the kit uses hooks, hover cards, sliders and lazy charts. `explainer-view.tsx` loads the kit with `next/dynamic`, so non-Explainer entity pages download nothing new. Server rendering is a follow-up (once Explainers can be published, the server can read them).
+**Client vs server.** v1 renders on the client: the source is in the local store, the kit uses hooks, hover cards, sliders and lazy charts. `explainer-view.tsx` loads the kit with `next/dynamic`, so non-Explainer entity pages download nothing new. Server rendering is a follow-up (published Explainers are in the API, so the server can read them).
 
 **Scoped CSS.** `theme.css` is ported as `page-kit.css`, imported only by the lazy kit chunk:
+
 - All rules inside `@layer components`, every selector prefixed with `.geo-page` (the RenderPage root). This beats Tailwind's preflight (`@layer base`) and still lets Tailwind utilities override where the app needs to.
 - `:root` variables move onto `.geo-page`; `html, body` rules dropped; `*` becomes `.geo-page *`; the Google Fonts import is dropped and `--font` uses the app's font.
 - A unit test parses `page-kit.css` and fails on any selector not scoped under `.geo-page` (keyframes excepted).
@@ -127,19 +133,21 @@ apps/web/partials/pages/
 ## 7. Risks, left out, build plan
 
 Risks:
+
 - Codegen uses the v2 staging schema (`codegen.ts`) while the app reads `api-testnet`. `core/gql` stays byte-identical to master; the Explainer output in `core/pages/geo/gql` was generated against today's schema.
 - Kit CSS vs app styles in corners (tables, headings): checked with headless screenshots of all eight eval pages.
 - Recharts 3 + React 19 in Next 16 Turbopack: lazy, behind an error boundary.
-- A reserved id published by accident would become a real ontology entry: blocked by the publish filter, with tests.
+- A v1 reserved id published by accident would become a real ontology entry: blocked by the publish filter (rule 1), with tests.
 
-Left out: publishing, SSR, links as relations/backlinks, JSON input, agent tools, dark mode, editing in the side panel, a rich source editor.
+Left out: canonical ontology (GEO-3937 spec), creating `graph://new` entities on publish, SSR, links as relations/backlinks, JSON input, agent tools, dark mode, editing in the side panel, a rich source editor.
 
 Build plan (one commit each):
+
 1. Dependencies; `core/pages/geo` (codegen documents, row shaping on the app client, React Query cache, batching); tests for row shaping.
 2. `graph-ref.ts` + tests; graph-link no-regression tests.
 3. `core/pages/runtime` and `core/pages/markdoc`; tests for compiler, links, validator (offline), eval pages compiling with 0 errors.
 4. Kit + `RenderPage` in `partials/pages`, scoped `page-kit.css` + selector test, app links.
-5. Ontology, `ensureExplainerOntology`, publish/review filter + tests.
+5. Ontology, publish/review filter + tests.
 6. Template: registry entry, `fullPage`, `EntityPageBody` branch, sticky header, explainer view (browse, edit split view, flush + test), New explainer action behind `explainerPages`.
 7. Typecheck, lint, tests; headless signed-out screenshots via a dev-only fixture route; bundle sizes; manual steps for Bryan.
 

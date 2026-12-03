@@ -15,7 +15,7 @@ import {
 } from './ontology';
 import { starterMarkdocSource } from './starter';
 
-/** Local store writes for Explainer pages. Nothing here is published (see `local-only.ts`). */
+/** Local store writes for Explainer pages. They publish like any other edit. */
 
 type Storage = Pick<Mutator, 'entities' | 'properties' | 'values' | 'relations'>;
 
@@ -52,44 +52,6 @@ function hasRelation(spaceId: string, fromId: string, typeId: string, toId: stri
   );
 }
 
-/**
- * Writes the Explainer type and its Markdoc source property into `spaceId`, the way the app creates
- * any type or property. Idempotent.
- */
-export function ensureExplainerOntology(storage: Storage, spaceId: string) {
-  if (!hasRelation(spaceId, MARKDOC_SOURCE_PROPERTY_ID, SystemIds.TYPES_PROPERTY, SystemIds.PROPERTY)) {
-    storage.properties.create({
-      entityId: MARKDOC_SOURCE_PROPERTY_ID,
-      spaceId,
-      name: MARKDOC_SOURCE_PROPERTY_NAME,
-      dataType: 'TEXT',
-      renderableTypeId: null,
-    });
-  } else {
-    // A reload drops the store's data-type registry; restore it so values read as text.
-    storage.properties.setDataType(MARKDOC_SOURCE_PROPERTY_ID, 'TEXT');
-  }
-
-  if (!hasRelation(spaceId, EXPLAINER_TYPE_ID, SystemIds.TYPES_PROPERTY, SystemIds.SCHEMA_TYPE)) {
-    storage.entities.name.set(EXPLAINER_TYPE_ID, spaceId, EXPLAINER_TYPE_NAME);
-    storage.relations.set(
-      relation(spaceId, EXPLAINER_TYPE_ID, SystemIds.TYPES_PROPERTY, 'Types', SystemIds.SCHEMA_TYPE, 'Type')
-    );
-  }
-  if (!hasRelation(spaceId, EXPLAINER_TYPE_ID, SystemIds.PROPERTIES, MARKDOC_SOURCE_PROPERTY_ID)) {
-    storage.relations.set(
-      relation(
-        spaceId,
-        EXPLAINER_TYPE_ID,
-        SystemIds.PROPERTIES,
-        'Properties',
-        MARKDOC_SOURCE_PROPERTY_ID,
-        MARKDOC_SOURCE_PROPERTY_NAME
-      )
-    );
-  }
-}
-
 export function markdocSourceValue(entityId: string, spaceId: string, source: string): Value {
   return {
     id: ID.createValueId({ entityId, propertyId: MARKDOC_SOURCE_PROPERTY_ID, spaceId }),
@@ -107,12 +69,14 @@ export function writeSource(storage: Storage, entityId: string, spaceId: string,
   if (title) storage.entities.name.set(entityId, spaceId, title);
 }
 
-/** Turn `entityId` into an Explainer in `spaceId`: ontology, type relation, name and starter source. */
+/**
+ * Turn `entityId` into an Explainer in `spaceId`: type relation, name and starter source. The type
+ * and property are already on the graph, so nothing is written for them.
+ */
 export function createExplainer(
   storage: Storage,
   { entityId, spaceId, name }: { entityId: string; spaceId: string; name?: string }
 ) {
-  ensureExplainerOntology(storage, spaceId);
   const title = name?.trim() || 'Untitled explainer';
   storage.entities.name.set(entityId, spaceId, title);
   if (!hasRelation(spaceId, entityId, SystemIds.TYPES_PROPERTY, EXPLAINER_TYPE_ID)) {

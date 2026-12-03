@@ -12,6 +12,7 @@ import { writeSource } from '~/core/pages/explainer-store';
 import { type MdResult, validateMarkdoc } from '~/core/pages/markdoc/validate';
 import { MARKDOC_SOURCE_PROPERTY_ID } from '~/core/pages/ontology';
 import { issuesText } from '~/core/pages/prompt/issues-text';
+import { useFeatureFlag } from '~/core/state/feature-flags';
 import { useMutate } from '~/core/sync/use-mutate';
 import { getRelations, getValues, useValues } from '~/core/sync/use-store';
 import { NavUtils } from '~/core/utils/utils';
@@ -29,15 +30,17 @@ type Props = { entityId: string; spaceId: string; variant: 'route' | 'sidePanel'
  */
 export function ExplainerView({ entityId, spaceId, variant }: Props) {
   const isEditing = useUserIsEditing(spaceId);
+  const canEdit = useFeatureFlag('explainerPages');
   const source = useStoredSource(entityId, spaceId);
 
-  if (isEditing && variant === 'route') {
+  // Without the flag, edit mode shows the rendered page: no editor, and never the generic property sheet.
+  if (isEditing && canEdit && variant === 'route') {
     return <ExplainerEditor entityId={entityId} spaceId={spaceId} stored={source ?? ''} />;
   }
   if (!source?.trim()) {
     return (
       <div className="explainer-empty mx-auto max-w-[640px] px-5 text-center text-body text-grey-04">
-        This explainer has no page in this space yet. Turn on edit mode to write one.
+        This explainer has no page in this space yet.{canEdit ? ' Turn on edit mode to write one.' : ''}
       </div>
     );
   }
@@ -170,12 +173,6 @@ function ExplainerEditor({ entityId, spaceId, stored }: { entityId: string; spac
       <section className="explainer-editor-source border-r border-divider bg-bg">
         <div className="flex flex-wrap items-center gap-2 border-b border-divider px-4 py-2">
           <span className="text-smallTitle text-text">Explainer source</span>
-          <span
-            className="rounded-full bg-grey-01 px-2 py-0.5 text-metadata text-grey-04"
-            title="Explainers are not published in this version"
-          >
-            Local only
-          </span>
           <span className="flex-1" />
           <button
             type="button"

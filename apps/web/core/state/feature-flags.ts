@@ -124,7 +124,7 @@ export const featureFlagDefinitions = [
     id: 'explainerPages',
     label: 'Explainer pages',
     description:
-      'Adds New explainer to the Create menu: an agent-style Markdoc page with Geo links (GEO-3937). Local only: explainers are never published in this version.',
+      'Adds New explainer to the Create menu: an agent-style Markdoc page with Geo links (GEO-3937). Also the editor and publishing Explainer changes. Viewing needs no flag.',
     enabledByDefault: false,
   },
   {

@@ -5,7 +5,12 @@ import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '~/core/pages/local-only';
-import { EXPLAINER_TYPE_ID, MARKDOC_SOURCE_PROPERTY_ID } from '~/core/pages/ontology';
+import {
+  EXPLAINER_TYPE_ID,
+  LEGACY_EXPLAINER_TYPE_ID,
+  LEGACY_MARKDOC_SOURCE_PROPERTY_ID,
+  MARKDOC_SOURCE_PROPERTY_ID,
+} from '~/core/pages/ontology';
 import { GeoStore, reactiveRelations, reactiveValues } from '~/core/sync/store';
 import { GeoEventStream } from '~/core/sync/stream';
 import type { Relation, Value } from '~/core/types';
@@ -17,6 +22,12 @@ const PERSONAL = '84a679ce188f061ac9a92380bac2bab5';
 const EXPLAINER = '11111111111111111111111111111111';
 const NORMAL = '22222222222222222222222222222222';
 const RELATED_TO = '44444444444444444444444444444444';
+
+const flag = vi.hoisted(() => ({ on: false }));
+vi.mock('~/core/state/feature-flags', async importOriginal => ({
+  ...(await importOriginal<object>()),
+  readStoredFeatureFlag: () => flag.on,
+}));
 
 const mocks = vi.hoisted(() => ({
   setAsPublished: vi.fn(),
@@ -105,6 +116,7 @@ function seed() {
 }
 
 beforeEach(() => {
+  flag.on = false;
   mocks.setAsPublished.mockReset();
   mocks.setAsPublished.mockImplementation((valueIds: string[], relationIds: string[]) =>
     store.setAsPublished(valueIds, relationIds)
@@ -115,7 +127,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe('publishing a space that holds an Explainer', () => {
+describe('publishing a space that holds an Explainer, explainerPages flag off', () => {
   it('marks only ordinary rows published, so the Explainer stays in the local store', async () => {
     const { explainerIds, normalValueIds, keptRelationIds, all } = seed();
     const { result } = renderHook(usePublish);
@@ -160,5 +172,50 @@ describe('publishing a space that holds an Explainer', () => {
 
     expect(onError).toHaveBeenCalled();
     expect(mocks.setAsPublished).not.toHaveBeenCalled();
+  });
+});
+
+describe('publishing a space that holds an Explainer, explainerPages flag on', () => {
+  it('publishes the type relation, name and content with the ordinary edit', async () => {
+    flag.on = true;
+    const { all } = seed();
+    const { result } = renderHook(usePublish);
+
+    void result.current.makeProposal({ ...all, spaceId: SPACE, name: 'Edit' });
+    await waitFor(() => expect(mocks.setAsPublished).toHaveBeenCalledTimes(1));
+
+    const [valueIds, relationIds] = mocks.setAsPublished.mock.calls[0];
+    const explainer = (id: string) => id === EXPLAINER;
+    expect(valueIds).toEqual(all.values.map(v => v.id));
+    expect(relationIds).toEqual(all.relations.map(r => r.id));
+    expect(all.values.filter(v => explainer(v.entity.id)).map(v => v.property.id)).toEqual([
+      SystemIds.NAME_PROPERTY,
+      MARKDOC_SOURCE_PROPERTY_ID,
+    ]);
+    expect(all.relations.some(r => explainer(r.fromEntity.id) && r.toEntity.id === EXPLAINER_TYPE_ID)).toBe(true);
+  });
+
+  it('still keeps a v1 draft on the old reserved ids local', async () => {
+    flag.on = true;
+    const LEGACY = '55555555555555555555555555555555';
+    const legacyValues = [
+      value(LEGACY, SystemIds.NAME_PROPERTY, 'Old draft'),
+      value(LEGACY, LEGACY_MARKDOC_SOURCE_PROPERTY_ID, '# old'),
+    ];
+    const legacyRelations = [relation(LEGACY, SystemIds.TYPES_PROPERTY, LEGACY_EXPLAINER_TYPE_ID)];
+    const normal = [value(NORMAL, SystemIds.NAME_PROPERTY, 'Ordinary edit')];
+    reactiveValues.set([...legacyValues, ...normal]);
+    reactiveRelations.set(legacyRelations);
+    const { result } = renderHook(usePublish);
+
+    void result.current.makeProposal({
+      values: reactiveValues.get(),
+      relations: reactiveRelations.get(),
+      spaceId: SPACE,
+      name: 'Edit',
+    });
+    await waitFor(() => expect(mocks.setAsPublished).toHaveBeenCalledTimes(1));
+
+    expect(mocks.setAsPublished.mock.calls[0]).toEqual([normal.map(v => v.id), []]);
   });
 });

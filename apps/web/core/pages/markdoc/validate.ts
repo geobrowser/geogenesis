@@ -287,6 +287,13 @@ export async function validateMarkdoc(source: string, opts: { online?: boolean }
       message:
         'no {% references /%} list: add one at the end so readers see every Geo thing the page links, with its space',
     });
+  // Publishing writes only the page: graph://new links stay "new" chips. A warning, not an error, for now.
+  const newEntities = compiled.doc.newEntities ?? [];
+  if (newEntities.length)
+    warnings.push({
+      ...compiled.where.get(newEntities[0].id),
+      message: `${newEntities.length} new entit${newEntities.length === 1 ? 'y' : 'ies'} (${newEntities.map(e => e.name).join(', ')}) will not be created when you publish: they show as "new" chips. Link an existing Geo entity where one fits.`,
+    });
   warnings.push(...mentions, ...valueIssues);
   errors.sort((a, b) => (a.line ?? 0) - (b.line ?? 0));
   warnings.sort((a, b) => (a.line ?? 0) - (b.line ?? 0));

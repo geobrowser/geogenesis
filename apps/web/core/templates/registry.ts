@@ -77,9 +77,9 @@ export const SOCIAL_POST_TEMPLATE_TYPE_IDS: readonly string[] = [
  */
 export const ENTITY_TEMPLATE_REGISTRY: readonly EntityTemplateDefinition[] = [
   {
-    // Agent-style Markdoc pages (GEO-3937). The type is reserved and local only for now (see
-    // core/pages/ontology.ts), so only entities created in this browser match. Nothing is co-typed
-    // Explainer, so its place at the top changes no other entity's template.
+    // Agent-style Markdoc pages (GEO-3937), on the placeholder type in core/pages/ontology.ts. Not
+    // flag-gated: every viewer gets the page. Nothing is co-typed Explainer, so its place at the top
+    // changes no other entity's template.
     id: 'explainer',
     label: 'Explainer',
     typeIds: [EXPLAINER_TYPE_ID],
