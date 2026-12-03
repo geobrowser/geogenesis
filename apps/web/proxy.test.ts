@@ -3,12 +3,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { publishedDebatePath } from '~/core/debates/server/published-debate-path';
+import { DEBATE_TYPE_ID } from '~/core/debates/ontology';
+import { fetchEntityFromGraph, publishedDebatePath } from '~/core/debates/server/published-debate-path';
 import { createShareLink } from '~/core/sharing/share-link';
 
 import proxy, { config } from './proxy';
 
-vi.mock('~/core/debates/server/published-debate-path', () => ({ publishedDebatePath: vi.fn() }));
+vi.mock('~/core/debates/server/published-debate-path', async importOriginal => ({
+  ...(await importOriginal<typeof import('~/core/debates/server/published-debate-path')>()),
+  publishedDebatePath: vi.fn(),
+  fetchEntityFromGraph: vi.fn(),
+}));
 
 /**
  * `proxy.ts` had no tests, which is part of why the cost of its 404 went
@@ -275,14 +280,23 @@ describe('short share links (GEO-3485)', () => {
 // link, a bookmark, a typed URL) on to debates.geobrowser.io; only Share and Copy link still point
 // there.
 describe('debate links opened from outside stay on geobrowser.io (GEO-3938)', () => {
-  const PAGE = `/space/${VALID_SPACE}/${VALID_ENTITY}`;
+  // A geo-chat debate id is a version-7 UUID, the only kind the old redirect looked up, and the
+  // graph answers that it is a visible Debate: everything the redirect needed to send it away.
+  const DEBATE = '019ae3c4b2a17c3e8f4d5a6b7c8d9e0f';
+  const PAGE = `/space/${VALID_SPACE}/${DEBATE}`;
   const lookup = vi.mocked(publishedDebatePath);
-  afterEach(() => lookup.mockReset());
+  const fetchEntity = vi.mocked(fetchEntityFromGraph);
+  afterEach(() => {
+    lookup.mockReset();
+    fetchEntity.mockReset();
+  });
 
   it.each([
     ['a link from another site', 'cross-site'],
     ['a typed URL or bookmark', 'none'],
   ])('renders the debate page for %s, without asking the graph', async (_, site) => {
+    fetchEntity.mockResolvedValue({ types: [{ id: DEBATE_TYPE_ID }], values: [] } as never);
+
     const response = await proxy(
       request(`${PAGE}?utm_source=x`, { headers: { ...NAVIGATION, 'sec-fetch-site': site } })
     );
@@ -290,6 +304,7 @@ describe('debate links opened from outside stay on geobrowser.io (GEO-3938)', ()
     expect(response.status).toBe(200);
     expect(response.headers.get('location')).toBeNull();
     expect(response.headers.get('x-middleware-next')).toBe('1');
+    expect(fetchEntity).not.toHaveBeenCalled();
     expect(lookup).not.toHaveBeenCalled();
   });
 
