@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AVATAR_PROPERTY_ID } from '~/core/constants';
 import { queryClient } from '~/core/query-client';
 
 import { getEntities, getFact, runQuery, toRow } from './client';
+import { FIXTURES_UNAVAILABLE, provideFixtureData } from './fixture-source';
+import { FIXTURES } from './fixtures';
 import { SystemIds } from './ids';
 import { geoQuery } from './transport';
 
@@ -25,7 +28,12 @@ function rawEntity(id: string, overrides: Record<string, unknown> = {}) {
     valuesList: [
       { spaceId: SPACE_A, propertyId: PAGES, property: { name: 'Pages', dataTypeName: 'Integer' }, integer: '480' },
       { spaceId: SPACE_B, propertyId: PAGES, property: { name: 'Pages', dataTypeName: 'Integer' }, integer: '500' },
-      { spaceId: SPACE_B, propertyId: SystemIds.NAME, property: { name: 'Name', dataTypeName: 'Text' }, text: 'x' },
+      {
+        spaceId: SPACE_B,
+        propertyId: SystemIds.NAME_PROPERTY,
+        property: { name: 'Name', dataTypeName: 'Text' },
+        text: 'x',
+      },
     ],
     relationsList: [
       {
@@ -36,7 +44,7 @@ function rawEntity(id: string, overrides: Record<string, unknown> = {}) {
       },
       {
         spaceId: SPACE_B,
-        typeId: SystemIds.AVATAR,
+        typeId: AVATAR_PROPERTY_ID,
         type: { name: 'Avatar' },
         toEntity: { id: 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', name: null, valuesList: [{ text: 'ipfs://abc' }] },
       },
@@ -92,8 +100,13 @@ describe('runQuery', () => {
     });
   });
 
+  it('refuses fixture queries unless fixture data was provided', async () => {
+    await expect(runQuery({ fixture: 'datacenters-water' })).rejects.toThrow(FIXTURES_UNAVAILABLE);
+  });
+
   it('evaluates fixture queries locally without a request', async () => {
-    const rows = await runQuery({ fixture: 'datacenters-water', limit: 3 });
+    provideFixtureData(FIXTURES);
+    const rows = await runQuery({ fixture: 'datacenters-water', limit: 3 }).finally(() => provideFixtureData(null));
     expect(rows.length).toBe(3);
     expect(geoQueryMock).not.toHaveBeenCalled();
   });

@@ -15,6 +15,7 @@ import {
   toNumber,
 } from '../geo';
 import type { Query, Row } from '../geo';
+import { FIXTURES_UNAVAILABLE, fixtureData } from '../geo/fixture-source';
 import { type Ambiguity, ambiguityMessage, findAmbiguities } from './ambiguity';
 import { compile } from './expr';
 import { collectRefs, refKey, refsInNode, resolveRefs } from './refs';
@@ -224,6 +225,15 @@ export function validateStatic(input: unknown) {
         errors.push({ path: at, message: `"${r.id}" is not declared in newEntities` });
     }
   });
+
+  if (!fixtureData()) {
+    for (const [name, q] of Object.entries(queries))
+      if ((q as Query).fixture) errors.push({ path: `queries.${name}`, message: FIXTURES_UNAVAILABLE });
+    for (const [key, q] of Object.entries(inlineQueries))
+      if ((q as Query).fixture) errors.push({ path: key.slice('inline:'.length), message: FIXTURES_UNAVAILABLE });
+    for (const [key, at] of refPaths)
+      if (key.includes('fixture:')) errors.push({ path: at, message: FIXTURES_UNAVAILABLE });
+  }
 
   return { doc, errors, warnings, fieldUses, inlineQueries, refPaths };
 }

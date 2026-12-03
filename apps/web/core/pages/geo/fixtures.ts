@@ -2,6 +2,7 @@
  * FIXTURE DATA, NOT FROM GEO: a simulated datacenter-water dataset for the eval pages. Every id starts
  * with "fixture:" and lives in space "fixture". Query it with `{ "fixture": "datacenters-water" }`.
  */
+import type { FixtureData } from './fixture-source';
 import type { EntityRef, Row, Scalar } from './types';
 
 export const FIXTURE_SPACE = 'fixture';
@@ -417,14 +418,6 @@ const measurements = M_.map(m =>
 
 const orgs = Object.values(org).map(o => row(o.id.slice(8), o.name!, T_ORG, {}, {}));
 
-export const FIXTURES: Record<string, Row[]> = {
+export const FIXTURES: FixtureData = {
   'datacenters-water': [...measurements, ...sources, ...orgs],
 };
-
-export function fixtureEntity(id: string): Row | undefined {
-  for (const rows of Object.values(FIXTURES)) {
-    const r = rows.find(x => x.id === id);
-    if (r) return r;
-  }
-  return undefined;
-}

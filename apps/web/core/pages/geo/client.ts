@@ -1,3 +1,4 @@
+import { AVATAR_PROPERTY_ID } from '~/core/constants';
 /**
  * Read-only Geo client for Explainer pages, ported from geo-pages-lab. Uses the app's GraphQL client
  * and React Query cache, shared by renderer, hover cards and validator; lookups batch per tick.
@@ -19,15 +20,17 @@ import {
   explainerTypeSchemaQuery,
 } from './documents';
 import { getField, toNumber } from './fields';
-import { FIXTURES } from './fixtures';
+import { FIXTURES_UNAVAILABLE, fixtureData } from './fixture-source';
 import { SystemIds, imageUrl, normalizeId } from './ids';
 import { EXPLAINER_STALE_MS, geoQuery } from './transport';
 import type { EntityRef, Filter, PropertyInfo, Query, Row, Scalar } from './types';
 
 /** Local evaluation of a Query over fixture rows (FIXTURE DATA, not Geo). */
 function runFixtureQuery(q: Query): Row[] {
-  const all = FIXTURES[q.fixture!];
-  if (!all) throw new GeoError(`unknown fixture "${q.fixture}" (known: ${Object.keys(FIXTURES).join(', ')})`);
+  const fixtures = fixtureData();
+  if (!fixtures) throw new GeoError(FIXTURES_UNAVAILABLE);
+  const all = fixtures[q.fixture!];
+  if (!all) throw new GeoError(`unknown fixture "${q.fixture}" (known: ${Object.keys(fixtures).join(', ')})`);
   const match = (r: Row, f: Filter): boolean => {
     if ('any' in f) return f.any.some(x => match(r, x));
     if ('not' in f) return !match(r, f.not);
@@ -73,7 +76,7 @@ function runFixtureQuery(q: Query): Row[] {
 
 export class GeoError extends Error {}
 
-const IMAGE_FILTER = { propertyId: { is: SystemIds.IMAGE_URL } };
+const IMAGE_FILTER = { propertyId: { is: SystemIds.IMAGE_URL_PROPERTY } };
 
 // Raw shapes of the ExplainerEntityFields selection (documents.tsx). The codegen types mask the
 // fragment, so results are read through these instead.
@@ -123,7 +126,7 @@ function scalarOf(v: RawValue): Scalar {
   return null;
 }
 
-const SKIP_VALUE_PROPS = new Set([SystemIds.NAME, SystemIds.DESCRIPTION]);
+const SKIP_VALUE_PROPS = new Set([SystemIds.NAME_PROPERTY, SystemIds.DESCRIPTION_PROPERTY]);
 
 /** The space holding the most data on an entity; ties keep the API's spaceIds order. Never random. */
 export function richestSpace(dataBySpace: Record<string, number>, spaceIds: string[]): string | undefined {
@@ -142,7 +145,7 @@ export function toRow(e: RawEntity, preferSpace?: string): Row {
   for (const v of e.valuesList)
     if (!SKIP_VALUE_PROPS.has(v.propertyId as never)) dataBySpace[v.spaceId] = (dataBySpace[v.spaceId] ?? 0) + 1;
   for (const r of e.relationsList)
-    if (r.typeId !== SystemIds.TYPES) dataBySpace[r.spaceId] = (dataBySpace[r.spaceId] ?? 0) + 1;
+    if (r.typeId !== SystemIds.TYPES_PROPERTY) dataBySpace[r.spaceId] = (dataBySpace[r.spaceId] ?? 0) + 1;
   const primarySpace = richestSpace(dataBySpace, e.spaceIds ?? []);
   // Prefer values from preferSpace, then from the space with the most data on this entity, then anything.
   const order = (s: string) => (s === preferSpace ? 0 : s === primarySpace ? 1 : 2);
@@ -169,7 +172,7 @@ export function toRow(e: RawEntity, preferSpace?: string): Row {
     (relationsById[r.typeId] ??= []).push(ref);
     (relations[r.type?.name ?? r.typeId] ??= []).push(ref);
     fieldNames[r.typeId] = r.type?.name ?? r.typeId;
-    if (!image && (r.typeId === SystemIds.AVATAR || r.typeId === SystemIds.COVER)) {
+    if (!image && (r.typeId === AVATAR_PROPERTY_ID || r.typeId === SystemIds.COVER_PROPERTY)) {
       image = imageUrl(r.toEntity.valuesList[0]?.text);
     }
   }
@@ -497,7 +500,7 @@ const loadSpace = createBatchLoader<SpaceInfo | null>({
     const data = await geoQuery(explainerSpacesQuery, {
       ids,
       valueFilter: {},
-      relationFilter: { typeId: { in: [SystemIds.AVATAR, SystemIds.COVER] } },
+      relationFilter: { typeId: { in: [AVATAR_PROPERTY_ID, SystemIds.COVER_PROPERTY] } },
       imageFilter: IMAGE_FILTER,
     });
     const out = new Map<string, SpaceInfo | null>();

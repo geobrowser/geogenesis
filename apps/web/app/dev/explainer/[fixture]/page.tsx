@@ -11,11 +11,16 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-/** Dev-only: renders one of the eval-r2 Markdoc pages (`core/pages/fixtures/t1..t8.mdoc`), signed out. */
+/**
+ * Renders one of the eval-r2 Markdoc pages (`core/pages/fixtures/t1..t8.mdoc`). Dev, Vercel previews and
+ * NEXT_PUBLIC_ENABLE_DEV_PREVIEWS only; the .mdoc files reach the server bundle via next.config's file tracing.
+ */
 export default async function DevExplainerFixturePage(props: { params: Promise<{ fixture: string }> }) {
-  if (process.env.NODE_ENV !== 'development' && process.env.NEXT_PUBLIC_ENABLE_DEV_PREVIEWS !== '1') {
-    notFound();
-  }
+  const enabled =
+    process.env.NODE_ENV === 'development' ||
+    process.env.VERCEL_ENV === 'preview' ||
+    process.env.NEXT_PUBLIC_ENABLE_DEV_PREVIEWS === '1';
+  if (!enabled) notFound();
   const { fixture } = await props.params;
   if (!/^t[1-8]$/.test(fixture)) notFound();
 

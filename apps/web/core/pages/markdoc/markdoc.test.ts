@@ -1,7 +1,9 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { FIXTURES_UNAVAILABLE, provideFixtureData } from '../geo/fixture-source';
+import { FIXTURES as FIXTURE_DATA } from '../geo/fixtures';
 import { collectRefs } from '../runtime/refs';
 import { compile } from './compile';
 import { formatIssue, validateMarkdoc } from './validate';
@@ -75,6 +77,9 @@ describe('compile', () => {
 
 describe('eval-r2 example pages', () => {
   const files = readdirSync(FIXTURES).filter(f => f.endsWith('.mdoc'));
+  // t1 queries the bundled fixture dataset, as the dev route does.
+  beforeEach(() => provideFixtureData(FIXTURE_DATA));
+  afterEach(() => provideFixtureData(null));
 
   it('has all eight pages', () => {
     expect(files).toHaveLength(8);
@@ -85,5 +90,21 @@ describe('eval-r2 example pages', () => {
     const r = await validateMarkdoc(source, { online: false });
     expect(r.errors.map(e => formatIssue('ERROR', e))).toEqual([]);
     expect(collectRefs(r.compiled.doc).length).toBeGreaterThan(0);
+  });
+});
+
+describe('fixture data in a real page', () => {
+  it('is an error at its line when no fixture data is provided', async () => {
+    const source = readFileSync(path.join(FIXTURES, 't1.mdoc'), 'utf8');
+    const r = await validateMarkdoc(source, { online: false });
+    const fixtureErrors = r.errors.filter(e => e.message === FIXTURES_UNAVAILABLE);
+    expect(fixtureErrors.length).toBeGreaterThan(0);
+    expect(fixtureErrors.every(e => typeof e.line === 'number')).toBe(true);
+  });
+
+  it('rejects a fixture query at its line', async () => {
+    const source = page('Text.\n\n{% query "water" fixture="datacenters-water" /%}');
+    const r = await validateMarkdoc(source, { online: false });
+    expect(r.errors).toContainEqual(expect.objectContaining({ message: FIXTURES_UNAVAILABLE, line: 7 }));
   });
 });
