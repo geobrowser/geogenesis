@@ -33,6 +33,11 @@ vi.mock('./delete-call-dialog', () => ({
   ),
   DeleteCallDialog: () => <div role="dialog" />,
 }));
+vi.mock('./calls-month', () => ({
+  SpaceCallsMonth: ({ listed }: { listed: { callId: string }[] }) => (
+    <div data-testid="calls-month">{listed.map(call => call.callId).join(',')}</div>
+  ),
+}));
 vi.mock('./call-remind', () => ({ CallRemind: () => <button type="button">Remind me</button> }));
 
 const { SpaceCallsTab } = await import('./space-calls-tab');
@@ -139,6 +144,24 @@ describe('SpaceCallsTab', () => {
       within(cards[2]).getByRole('link', { name: new RegExp(`^${callLongDateLabel(at)}:\\s?AMA$`) })
     ).toBeInTheDocument();
     expect(within(cards[2]).getByText('One-off')).toBeInTheDocument();
+  });
+
+  it('switches to a month of the live and upcoming calls, and back to the list', () => {
+    mocks.calls = {
+      space_id: 'space1',
+      supported: true,
+      viewer_can_start: null,
+      calls: [live, { ...live, call_id: 'next', status: 'scheduled', name: 'Next call', as_of: null }],
+      viewer: null,
+    };
+    render(<SpaceCallsTab spaceId="space1" />);
+    expect(screen.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Calendar' }));
+    expect(screen.getByTestId('calls-month')).toHaveTextContent('call1,next');
+    expect(screen.queryByRole('region', { name: 'Past' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'List' }));
+    expect(screen.queryByTestId('calls-month')).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Past' })).toBeInTheDocument();
   });
 
   it('offers an editor scheduling', () => {

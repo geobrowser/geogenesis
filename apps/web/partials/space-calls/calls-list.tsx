@@ -10,6 +10,7 @@ import { CallEntityLink } from '~/core/space-calls/call-entity-link';
 import { spaceCallPath } from '~/core/space-calls/routes';
 import type { CallListItem } from '~/core/space-calls/series/call-list';
 import { callDateLabel, callLongDateLabel, callTimeLabel, callTitle } from '~/core/space-calls/series/format';
+import { calendarCallName } from '~/core/space-calls/series/month';
 
 import { Text } from '~/design-system/text';
 
@@ -132,7 +133,7 @@ function CallDateBadge({ startsAt }: { startsAt: string }) {
 export function CallCard({ spaceId, call, action }: { spaceId: string; call: CallListItem; action?: React.ReactNode }) {
   const href = spaceCallPath(spaceId, call.callId);
   const live = call.status === 'live';
-  const name = call.recurring && call.seriesName ? call.seriesName : call.name;
+  const name = calendarCallName(call);
   const date = live ? null : callLongDateLabel(call.startsAt);
 
   return (

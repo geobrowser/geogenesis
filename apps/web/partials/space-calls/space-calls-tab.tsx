@@ -5,7 +5,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 
-import { hubPillClassName } from '~/core/debates/matchmaking/hub-pill-button';
+import { HubPillButton, hubPillClassName } from '~/core/debates/matchmaking/hub-pill-button';
 import { useSpaceCalls } from '~/core/space-calls/hooks';
 import { spaceCallScheduleNewPath } from '~/core/space-calls/routes';
 import { parseScheduledParams, seriesSynced } from '~/core/space-calls/series/after-publish';
@@ -17,6 +17,7 @@ import { Text } from '~/design-system/text';
 
 import { CallRemind } from './call-remind';
 import { CallCard, CallsSection } from './calls-list';
+import { SpaceCallsMonth } from './calls-month';
 import { CallManageMenu, DeleteCallDialog, type DeleteTarget } from './delete-call-dialog';
 import { GeoPublisherNotice } from './geo-publisher-notice';
 import { PastCallsSection } from './past-calls-section';
@@ -27,6 +28,8 @@ export const CALLS_TAB_COPY = {
   upcoming: 'Upcoming',
   noUpcoming: 'No calls scheduled.',
   schedule: 'Schedule a call',
+  list: 'List',
+  calendar: 'Calendar',
   unsupported: 'This space does not have calls.',
   loadFailed: 'Could not load calls.',
   off: 'Calls are not available yet.',
@@ -55,6 +58,7 @@ function SpaceCallsTabInner({ spaceId }: { spaceId: string }) {
   // Until geo-chat lists the published schedule; a governance proposal's note stays until it passes.
   const removed = useRemovedCallSeries();
   const [deleting, setDeleting] = React.useState<DeleteTarget | null>(null);
+  const [view, setView] = React.useState<'list' | 'calendar'>('list');
   const showScheduled =
     scheduled !== null &&
     !isSeriesRemoved(removed, data, { spaceId, seriesId: scheduled.seriesId, now: Date.now() }) &&
@@ -70,8 +74,21 @@ function SpaceCallsTabInner({ spaceId }: { spaceId: string }) {
 
   return (
     <div className="flex min-w-0 flex-col gap-8 pb-8" data-testid="space-calls-tab">
-      {data?.viewer_can_start ? (
-        <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5" role="group" aria-label="View">
+          {(['list', 'calendar'] as const).map(option => (
+            <HubPillButton
+              key={option}
+              analyticsLabel={`Calls tab ${option}`}
+              variant={view === option ? 'primary' : 'secondary'}
+              aria-pressed={view === option}
+              onClick={() => setView(option)}
+            >
+              {CALLS_TAB_COPY[option]}
+            </HubPillButton>
+          ))}
+        </div>
+        {data?.viewer_can_start ? (
           <Link
             href={spaceCallScheduleNewPath(spaceId)}
             className={hubPillClassName('primary')}
@@ -79,8 +96,8 @@ function SpaceCallsTabInner({ spaceId }: { spaceId: string }) {
           >
             {CALLS_TAB_COPY.schedule}
           </Link>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
 
       {showScheduled ? <ScheduledNotice spaceId={spaceId} outcome={scheduled.outcome} /> : null}
 
@@ -90,6 +107,8 @@ function SpaceCallsTabInner({ spaceId }: { spaceId: string }) {
         <Text as="p" variant="metadata" color="grey-04">
           {CALLS_TAB_COPY.loadFailed}
         </Text>
+      ) : data && view === 'calendar' ? (
+        <SpaceCallsMonth spaceId={spaceId} listed={[...live, ...upcoming]} />
       ) : data ? (
         <>
           <CallsSection
