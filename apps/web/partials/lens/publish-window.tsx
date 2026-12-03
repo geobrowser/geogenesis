@@ -108,8 +108,8 @@ function DraftPreview({ draft }: { draft: FlagDraft }) {
         ) : (
           <ul className="flex flex-col gap-1" data-testid="lens-sources">
             {draft.sources.map(source => (
-              <li key={source.entityId} className="text-metadata break-all">
-                {source.url}
+              <li key={source} className="text-metadata break-all">
+                {source}
               </li>
             ))}
           </ul>

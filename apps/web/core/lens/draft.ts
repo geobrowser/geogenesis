@@ -27,17 +27,17 @@ export type StoredAnchor = { v: typeof ANCHOR_VERSION; quote: StoredText; prefix
 
 export type FlagDraft = {
   v: typeof DRAFT_VERSION;
-  /** The extension's random key for this draft; every id below derives from it (./ids.ts). */
+  /** The extension's random key for this draft; the flag id derives from it (./ids.ts). */
   draftKey: string;
   flagId: string;
   label: FlagStance;
   /** The comment's text. */
   note: string;
   /** The address is shown and published as sent; canonical form is the extension's (GEO-3902). */
-  page: { url: string; title: string; entityId: string };
+  page: { url: string; title: string };
   anchor: StoredAnchor;
   /** Normalised links, one per source. */
-  sources: { url: string; entityId: string }[];
+  sources: string[];
   /** The claim the flag replies to; with none it replies to the page's Article. */
   claim: { entityId: string; spaceId: string; name: string } | null;
 };
@@ -52,6 +52,9 @@ const isObject = (raw: unknown): raw is Record<string, unknown> =>
   typeof raw === 'object' && raw !== null && !Array.isArray(raw);
 const isId = (raw: unknown): raw is string => typeof raw === 'string' && GEO_ID.test(raw);
 const isText = (raw: unknown, max: number): raw is string => typeof raw === 'string' && raw.length <= max;
+
+/** A link as Lens keys and publishes it: tracking parameters and anchors dropped, as Sources "+" does. */
+export const normaliseLink = (url: string): string => cleanSourceUrl(url) ?? url;
 
 export function isWebUrl(raw: unknown): raw is string {
   if (!isText(raw, DRAFT_LIMITS.url) || raw.length === 0) return false;
@@ -102,7 +105,7 @@ function parseClaim(raw: unknown): FlagDraft['claim'] | undefined {
   return { entityId: raw.entityId, spaceId: raw.spaceId, name: raw.name };
 }
 
-/** A draft from the extension, fully checked, with its entity ids derived. Null for anything else. */
+/** A draft from the extension, fully checked, with its flag id derived. Null for anything else. */
 export function parseFlagDraft(raw: unknown): FlagDraft | null {
   if (!isObject(raw) || raw.v !== DRAFT_VERSION) return null;
   const { draftKey, label, note, page, anchor: rawAnchor, sources: rawSources } = raw;
@@ -118,10 +121,9 @@ export function parseFlagDraft(raw: unknown): FlagDraft | null {
   const sources: FlagDraft['sources'] = [];
   for (const source of rawSources as unknown[]) {
     if (!isWebUrl(source)) return null;
-    const url = cleanSourceUrl(source) ?? source;
-    // Keyed by the normalised link, so a link sent twice is one source.
-    if (sources.some(s => s.url === url)) continue;
-    sources.push({ url, entityId: lensEntityId(draftKey, `source:${url}`) });
+    const url = normaliseLink(source);
+    // A link sent twice is one source.
+    if (!sources.includes(url)) sources.push(url);
   }
 
   const claim = parseClaim(raw.claim);
@@ -133,7 +135,7 @@ export function parseFlagDraft(raw: unknown): FlagDraft | null {
     flagId: lensEntityId(draftKey, 'flag'),
     label,
     note,
-    page: { url: page.url, title: page.title, entityId: lensEntityId(draftKey, 'page') },
+    page: { url: page.url, title: page.title },
     anchor,
     sources,
     claim,

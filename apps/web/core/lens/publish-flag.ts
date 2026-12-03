@@ -7,7 +7,7 @@ import { getCommentName } from '~/core/utils/comment-name';
 import { publishRetrySchedule } from '~/core/utils/publish-retry';
 
 import type { FlagDraft } from './draft';
-import { type ExistingEntity, type LinkTarget, buildFlagOps, flagReplyTarget } from './flag-edits';
+import { type ExistingEntity, buildFlagOps, flagReplyTarget } from './flag-edits';
 import { LENS_ONTOLOGY_READY } from './ontology';
 
 export class FlagOntologyNotReadyError extends Error {
@@ -18,8 +18,6 @@ export class FlagOntologyNotReadyError extends Error {
 }
 
 export type PublishFlagDeps = {
-  /** An existing reusable source for a link (the reader's space or a public one), or null. */
-  findSource: (url: string, viewerSpaceId: string) => Promise<ExistingEntity | null>;
   /** Uploads the edit and returns the transaction to send. */
   publishEdit: (edit: {
     name: string;
@@ -33,18 +31,13 @@ export type PublishFlagDeps = {
 };
 
 export type PublishedFlag = {
-  /** The flag entity, as minted by the extension. */
+  /** The flag entity, derived from the draft key. */
   id: string;
   /** The author's personal space, where the flag lives. */
   spaceId: string;
   /** What it replies to: its claim, or the page's Article. */
   replyTo: ExistingEntity;
 };
-
-async function target(url: string, personalSpaceId: string, deps: PublishFlagDeps): Promise<LinkTarget> {
-  const existing = await deps.findSource(url, personalSpaceId);
-  return existing ? { kind: 'existing', entity: existing } : { kind: 'new' };
-}
 
 /**
  * Publishes one flag to the reader's personal space. Every id comes from the draft, so calling this
@@ -57,12 +50,7 @@ export async function publishFlag(
 ): Promise<PublishedFlag> {
   if ((deps.requireOntology ?? true) && !LENS_ONTOLOGY_READY) throw new FlagOntologyNotReadyError();
 
-  // A lookup that fails throws: without its answer the publish could duplicate a source.
-  const [page, ...sources] = await Promise.all([
-    draft.claim ? Promise.resolve<LinkTarget>({ kind: 'new' }) : target(draft.page.url, personalSpaceId, deps),
-    ...draft.sources.map(source => target(source.url, personalSpaceId, deps)),
-  ]);
-  const ops = buildFlagOps({ draft, personalSpaceId, page: page!, sources });
+  const ops = buildFlagOps({ draft, personalSpaceId });
 
   const publish = Effect.gen(function* () {
     const edit = yield* Effect.retry(
@@ -83,5 +71,5 @@ export async function publishFlag(
   const result = await Effect.runPromise(Effect.either(publish));
   if (Either.isLeft(result)) throw result.left;
 
-  return { id: draft.flagId, spaceId: personalSpaceId, replyTo: flagReplyTarget(draft, page!, personalSpaceId) };
+  return { id: draft.flagId, spaceId: personalSpaceId, replyTo: flagReplyTarget(draft, personalSpaceId) };
 }

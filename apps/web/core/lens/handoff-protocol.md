@@ -10,7 +10,7 @@ The draft never goes in a URL, a referrer, or the page's DOM before the reader s
    - `nonce`: 32 random bytes, base64url without padding (43 characters).
    - `draftKey`: at least 16 random bytes (128 bits), as base64url without padding (22+ characters) or hex (32). It is kept with the draft and reused for every retry of it.
 
-   The extension sends no entity ids. The window derives every id from `draftKey` (`ids.ts`): uuidv5 under a fixed Lens namespace of `draftKey:flag`, `draftKey:page` and `draftKey:source:<normalised url>`. So a draft can't name an existing entity, a link sent twice is one source, and a retry from any window rewrites the same entities.
+   The extension sends no entity ids. The window derives them (`ids.ts`): the flag is uuidv5 of `draftKey:flag` under the Lens entity namespace. The Articles for the page and each source are keyed by the reader's personal space and the normalised link, so a draft can't name an existing entity, and a retry from any window writes the same entities and relations. The window looks up no address before publishing.
 
 2. It stores `{ nonce, draft, windowId, tabId, expiresAt: now + 10 min, deliveries: 0, done: false }` in `chrome.storage.session`.
 3. It opens:

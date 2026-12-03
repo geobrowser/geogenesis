@@ -2,6 +2,7 @@ import { RevertedUserOperationError } from '@geogenesis/auth/account';
 
 import { describe, expect, it, vi } from 'vitest';
 
+import { readerLinkId } from './ids';
 import { FlagOntologyNotReadyError, type PublishFlagDeps, publishFlag } from './publish-flag';
 import { CLAIM, testDraft } from './test-draft';
 
@@ -10,7 +11,6 @@ const TX = { to: '0x00000000000000000000000000000000000000aa' as const, calldata
 
 function deps(overrides: Partial<PublishFlagDeps> = {}) {
   return {
-    findSource: vi.fn(async () => null),
     publishEdit: vi.fn(async () => TX),
     send: vi.fn(async () => '0xhash'),
     requireOntology: false,
@@ -32,7 +32,7 @@ describe('publishFlag', () => {
     expect(result).toEqual({
       id: testDraft().flagId,
       spaceId: SPACE,
-      replyTo: { entityId: testDraft().page.entityId, spaceId: SPACE },
+      replyTo: { entityId: readerLinkId(SPACE, 'page', testDraft().page.url), spaceId: SPACE },
     });
     expect(d.publishEdit).toHaveBeenCalledTimes(1);
     expect(vi.mocked(d.publishEdit).mock.calls[0]![0]).toMatchObject({
@@ -42,34 +42,13 @@ describe('publishFlag', () => {
     expect(d.send).toHaveBeenCalledWith({ to: TX.to, data: TX.calldata });
   });
 
-  it('looks up the page and every source with no claim, and only the sources with one', async () => {
-    const without = deps();
-    await publishFlag(testDraft(), SPACE, without);
-    expect(vi.mocked(without.findSource).mock.calls).toEqual([
-      [testDraft().page.url, SPACE],
-      [testDraft().sources[0]!.url, SPACE],
-    ]);
-
-    const withClaim = deps();
-    const result = await publishFlag(testDraft({ claim: CLAIM }), SPACE, withClaim);
-    expect(vi.mocked(withClaim.findSource).mock.calls).toEqual([[testDraft().sources[0]!.url, SPACE]]);
+  it('replies to the claim when there is one', async () => {
+    const result = await publishFlag(testDraft({ claim: CLAIM }), SPACE, deps());
     expect(result.replyTo).toEqual({ entityId: CLAIM.entityId, spaceId: CLAIM.spaceId });
   });
 
-  it('replies to the page’s existing Article when the graph has one', async () => {
-    const existing = { entityId: '77777777777777777777777777777777', spaceId: '88888888888888888888888888888888' };
-    const d = deps({ findSource: vi.fn(async (url: string) => (url === testDraft().page.url ? existing : null)) });
-    expect((await publishFlag(testDraft(), SPACE, d)).replyTo).toEqual(existing);
-  });
-
-  it('publishes nothing when a lookup fails', async () => {
-    const d = deps({
-      findSource: vi.fn(async () => {
-        throw new Error('graph down');
-      }),
-    });
-    await expect(publishFlag(testDraft(), SPACE, d)).rejects.toThrow('graph down');
-    expect(d.publishEdit).not.toHaveBeenCalled();
+  it('takes nothing but the edit and the send: no address lookup before publishing', () => {
+    expect(Object.keys(deps()).sort()).toEqual(['publishEdit', 'requireOntology', 'send']);
   });
 
   it('sends the same ops on a retry', async () => {

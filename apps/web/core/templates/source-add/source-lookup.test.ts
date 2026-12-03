@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { sourcesIngestionLink, topicCoverageIngestionLink } from '../adapters/source-ingestion-links';
 import { TEMPLATE_ONTOLOGY } from '../ontology';
-import { findPublisher, findReusableSource, lookUpSource } from './source-lookup';
+import { findPublisher, lookUpSource } from './source-lookup';
 
 const graphql = vi.hoisted(() => vi.fn());
 vi.mock('~/core/io/graphql-client', () => ({ graphql }));
@@ -215,23 +215,5 @@ describe('findPublisher', () => {
     expect(await find()).toBeNull();
     graphql.mockReturnValue(Effect.fail(new Error('down')));
     expect(await find()).toBeNull();
-  });
-});
-
-describe('findReusableSource', () => {
-  it('is null for a link nobody has published, after one query', async () => {
-    answer({});
-    expect(await findReusableSource({ url, viewerSpaceId: MINE })).toBeNull();
-    expect(graphql).toHaveBeenCalledTimes(1);
-  });
-  it("prefers the viewer's own copy, then a public one", async () => {
-    answer({ values: [value(S1, FAR), value(S2, MINE)] });
-    expect(await findReusableSource({ url, viewerSpaceId: MINE })).toMatchObject({ id: S2, spaceId: MINE });
-    answer({ values: [value(S1, FAR)] });
-    expect(await findReusableSource({ url, viewerSpaceId: MINE })).toMatchObject({ id: S1, spaceId: FAR });
-  });
-  it("never reuses a stranger's personal-space copy", async () => {
-    answer({ values: [value(S1, STRANGER)] });
-    expect(await findReusableSource({ url, viewerSpaceId: MINE })).toBeNull();
   });
 });

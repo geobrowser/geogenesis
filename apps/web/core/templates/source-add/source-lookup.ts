@@ -147,9 +147,36 @@ export async function lookUpSource({
   /** Rows the section shows. Not all come from the link relation (a Topic also lists its Stories). */
   listedIds?: readonly string[];
 } & OwnSpaces): Promise<SourceLookup> {
-  const candidates = await sourceCandidates(url);
-  if (candidates.length === 0) return { kind: 'new' };
+  const rows = await Effect.runPromise(
+    graphql({
+      query: SOURCES_BY_URL,
+      decoder: data => data.values ?? [],
+      variables: {
+        propertyId: TEMPLATE_ONTOLOGY.WEB_URL_PROPERTY_ID,
+        urls: sourceUrlVariants(url),
+        typeIds: COVERAGE_TYPE_IDS.map(ID.uuidToHex),
+      },
+    })
+  );
+  if (rows.length === 0) return { kind: 'new' };
+
+  // One entity has a row per space its Web URL was written in.
+  const byId = new Map<string, Candidate>();
+  for (const row of rows) {
+    const key = ID.uuidToHex(row.entityId);
+    const entry = byId.get(key);
+    if (entry) entry.spaces.push(row.spaceId);
+    else {
+      byId.set(key, {
+        id: row.entityId,
+        name: row.entity?.name?.trim() || sourceHostname(url),
+        spaceId: row.spaceId,
+        spaces: [row.spaceId],
+      });
+    }
+  }
   const own = { pageSpaceId, viewerSpaceId };
+  const candidates = [...byId.values()];
 
   const page = candidates.find(candidate => ID.equals(candidate.id, link.targetEntityId));
   if (page) return { kind: 'duplicate', match: home(page, own), isPage: true };
@@ -176,59 +203,6 @@ export async function lookUpSource({
   });
   if (linked) return { kind: 'duplicate', match: home(linked, own), isPage: false };
 
-  const existing = await reusableCandidate(candidates, own);
-  return existing ? { kind: 'existing', match: existing } : { kind: 'new' };
-}
-
-/**
- * An existing source for a link with no page around it: from the viewer's own space or a public one.
- * Throws when the graph can't be read, as {@link lookUpSource} does.
- */
-export async function findReusableSource({
-  url,
-  viewerSpaceId,
-}: {
-  url: string;
-  viewerSpaceId: string;
-}): Promise<SourceMatch | null> {
-  const candidates = await sourceCandidates(url);
-  if (candidates.length === 0) return null;
-  return reusableCandidate(candidates, { pageSpaceId: viewerSpaceId, viewerSpaceId });
-}
-
-/** Source entities whose Web URL is this link, each with every space it was written in. */
-async function sourceCandidates(url: string): Promise<Candidate[]> {
-  const rows = await Effect.runPromise(
-    graphql({
-      query: SOURCES_BY_URL,
-      decoder: data => data.values ?? [],
-      variables: {
-        propertyId: TEMPLATE_ONTOLOGY.WEB_URL_PROPERTY_ID,
-        urls: sourceUrlVariants(url),
-        typeIds: COVERAGE_TYPE_IDS.map(ID.uuidToHex),
-      },
-    })
-  );
-
-  // One entity has a row per space its Web URL was written in.
-  const byId = new Map<string, Candidate>();
-  for (const row of rows) {
-    const key = ID.uuidToHex(row.entityId);
-    const entry = byId.get(key);
-    if (entry) entry.spaces.push(row.spaceId);
-    else {
-      byId.set(key, {
-        id: row.entityId,
-        name: row.entity?.name?.trim() || sourceHostname(url),
-        spaceId: row.spaceId,
-        spaces: [row.spaceId],
-      });
-    }
-  }
-  return [...byId.values()];
-}
-
-async function reusableCandidate(candidates: readonly Candidate[], own: OwnSpaces): Promise<SourceMatch | null> {
   const isReusable = await reusableSpaces(
     candidates.flatMap(candidate => candidate.spaces),
     own
@@ -237,7 +211,8 @@ async function reusableCandidate(candidates: readonly Candidate[], own: OwnSpace
     const spaces = candidate.spaces.filter(isReusable);
     return spaces[0] ? [{ ...candidate, spaceId: spaces[0], spaces }] : [];
   });
-  return preferred(reusable, own);
+  const existing = preferred(reusable, own);
+  return existing ? { kind: 'existing', match: existing } : { kind: 'new' };
 }
 
 function sameSite(candidate: string | null | undefined, url: string): boolean {

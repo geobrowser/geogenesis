@@ -24,7 +24,7 @@ export function testWire(overrides: Record<string, unknown> = {}): Record<string
   };
 }
 
-/** {@link testWire} as the parser returns it, with every id derived from the draft key. */
+/** {@link testWire} as the parser returns it, with the flag id derived from the draft key. */
 export function testDraft(overrides: Partial<FlagDraft> = {}): FlagDraft {
   return {
     v: 1,
@@ -32,18 +32,14 @@ export function testDraft(overrides: Partial<FlagDraft> = {}): FlagDraft {
     flagId: lensEntityId(DRAFT_KEY, 'flag'),
     label: 'Dispute',
     note: 'The figure is for 2019, not 2024.',
-    page: {
-      url: 'https://news.example.com/story?id=7',
-      title: 'Wages rose last year',
-      entityId: lensEntityId(DRAFT_KEY, 'page'),
-    },
+    page: { url: 'https://news.example.com/story?id=7', title: 'Wages rose last year' },
     anchor: {
       v: 1,
       quote: { text: 'government raised wages by 10', raised: [[27, 29, 'sup']] },
       prefix: { text: 'In its report the ', raised: [] },
       suffix: { text: ' percent.\nThe next paragraph', raised: [] },
     },
-    sources: [{ url: SOURCE_URL, entityId: lensEntityId(DRAFT_KEY, `source:${SOURCE_URL}`) }],
+    sources: [SOURCE_URL],
     claim: null,
     ...overrides,
   };

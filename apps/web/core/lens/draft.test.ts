@@ -16,14 +16,9 @@ describe('parseFlagDraft', () => {
     expect(parseFlagDraft(raw({ extra: '<script>' }))).not.toHaveProperty('extra');
   });
 
-  it('derives every entity id from the draft key, never from the extension', () => {
-    const draft = parseFlagDraft(
-      raw({ flagId: '11111111111111111111111111111111', page: { ...(testWire().page as object), entityId: 'x' } })
-    )!;
+  it('derives the flag id from the draft key, never from the extension', () => {
+    const draft = parseFlagDraft(raw({ flagId: '11111111111111111111111111111111' }))!;
     expect(draft.flagId).toBe(lensEntityId(DRAFT_KEY, 'flag'));
-    expect(draft.page.entityId).toBe(lensEntityId(DRAFT_KEY, 'page'));
-    expect(draft.sources[0]!.entityId).toBe(lensEntityId(DRAFT_KEY, 'source:https://stats.example.org/wages'));
-    expect(new Set([draft.flagId, draft.page.entityId, draft.sources[0]!.entityId]).size).toBe(3);
   });
 
   it('gives another draft key other ids', () => {
@@ -40,8 +35,7 @@ describe('parseFlagDraft', () => {
         ],
       })
     )!;
-    expect(draft.sources.map(s => s.url)).toEqual(['https://stats.example.org/wages', 'https://other.example.org/a']);
-    expect(draft.sources[0]!.entityId).toBe(testDraft().sources[0]!.entityId);
+    expect(draft.sources).toEqual(['https://stats.example.org/wages', 'https://other.example.org/a']);
   });
 
   it.each([

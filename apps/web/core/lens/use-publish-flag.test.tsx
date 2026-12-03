@@ -12,7 +12,7 @@ import { FlagSignedOutError, FlagSpaceNotReadyError, usePublishFlag } from './us
 
 const mocks = vi.hoisted(() => ({
   account: null as { account: { address: string }; sendUserOperation: () => Promise<string> } | null,
-  publishFlag: vi.fn(),
+  publishEdit: vi.fn(),
 }));
 
 vi.mock('~/core/hooks/use-smart-account', () => ({ useSmartAccount: () => ({ smartAccount: null }) }));
@@ -20,7 +20,11 @@ vi.mock('~/core/hooks/cached-write-identity', async importOriginal => ({
   ...(await importOriginal<typeof import('~/core/hooks/cached-write-identity')>()),
   awaitSigningAccount: async () => mocks.account,
 }));
-vi.mock('./publish-flag', () => ({ publishFlag: mocks.publishFlag }));
+vi.mock('~/core/sdk/geo-client', () => ({ geo: { personalSpaces: { publishEdit: mocks.publishEdit } } }));
+vi.mock('./ontology', async importOriginal => ({
+  ...(await importOriginal<typeof import('./ontology')>()),
+  LENS_ONTOLOGY_READY: true,
+}));
 
 const SIGNER = '0x1111111111111111111111111111111111111111';
 const OTHER = '0x2222222222222222222222222222222222222222';
@@ -35,7 +39,7 @@ function setup() {
 
 beforeEach(() => {
   mocks.account = { account: { address: SIGNER }, sendUserOperation: async () => '0x' };
-  mocks.publishFlag.mockReset().mockResolvedValue({ id: 'f', spaceId: 's', replyTo: { entityId: 'e', spaceId: 's' } });
+  mocks.publishEdit.mockReset().mockResolvedValue({ to: `0x${'a'.repeat(40)}`, calldata: '0x12' });
 });
 
 describe('usePublishFlag', () => {
@@ -44,14 +48,29 @@ describe('usePublishFlag', () => {
     queryClient.setQueryData(personalSpaceIdQueryKey(SIGNER), { isRegistered: true, personalSpaceId: 'a'.repeat(32) });
     queryClient.setQueryData(personalSpaceIdQueryKey(OTHER), { isRegistered: true, personalSpaceId: 'b'.repeat(32) });
     await publish(testDraft());
-    expect(mocks.publishFlag).toHaveBeenCalledWith(testDraft(), 'a'.repeat(32), expect.anything());
+    expect(mocks.publishEdit.mock.calls[0]![0]).toMatchObject({ spaceId: 'a'.repeat(32), author: 'a'.repeat(32) });
+  });
+
+  it('publishes identical ops on a retry, whatever else the cache holds, and fetches nothing', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const { queryClient, publish } = setup();
+    queryClient.setQueryData(personalSpaceIdQueryKey(SIGNER), { isRegistered: true, personalSpaceId: 'a'.repeat(32) });
+    await publish(testDraft());
+    queryClient.setQueryData(personalSpaceIdQueryKey(OTHER), { isRegistered: true, personalSpaceId: 'b'.repeat(32) });
+    queryClient.setQueryData(['personal-space-id', undefined], { isRegistered: true, personalSpaceId: 'c'.repeat(32) });
+    await publish(testDraft());
+
+    const [first, second] = mocks.publishEdit.mock.calls.map(([edit]) => edit as { ops: unknown[]; spaceId: string });
+    expect(second).toEqual(first);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
   });
 
   it('refuses when the signing account has no registered personal space', async () => {
     const { queryClient, publish } = setup();
     queryClient.setQueryData(personalSpaceIdQueryKey(SIGNER), { isRegistered: false, personalSpaceId: null });
     await expect(publish(testDraft())).rejects.toBeInstanceOf(FlagSpaceNotReadyError);
-    expect(mocks.publishFlag).not.toHaveBeenCalled();
+    expect(mocks.publishEdit).not.toHaveBeenCalled();
   });
 
   it('refuses when signed out', async () => {

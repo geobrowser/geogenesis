@@ -73,7 +73,7 @@ describe('PublishWindow', () => {
       'In its report the government raised wages by 10 percent.'
     );
     expect(screen.getByTestId('lens-page-url').textContent).toContain(testDraft().page.url);
-    expect(screen.getByTestId('lens-sources').textContent).toContain(testDraft().sources[0]!.url);
+    expect(screen.getByTestId('lens-sources').textContent).toContain(testDraft().sources[0]!);
     expect(screen.getByTestId('lens-author').textContent).toContain('Ada');
     expect(screen.getByTestId('lens-quote').querySelector('sup')?.textContent).toBe('10');
     expect(ext.channelFor).toHaveBeenCalledWith(EXT);

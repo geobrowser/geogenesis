@@ -1,7 +1,7 @@
 import { v5 as uuidv5 } from 'uuid';
 
-// Every id a flag writes is derived here, never taken from the extension, so a draft cannot name an
-// existing entity. Changing either namespace re-derives every id and breaks retries of older drafts.
+// Every id a flag writes is derived here, never taken from the extension or a lookup, so a retry from
+// any window writes the same entities. Changing a namespace re-derives every id.
 const LENS_ENTITY_NAMESPACE = '836f1782-ac87-4171-bc06-7254f05c3fd7';
 const LENS_RELATION_NAMESPACE = '5b7e2c1d-9f4a-4e83-b6d0-3c8a1f27e945';
 
@@ -10,6 +10,13 @@ const hex = (id: string) => id.replaceAll('-', '').toLowerCase();
 /** The entity a draft names by purpose: `flag`, `page`, or `source:<normalised url>`. */
 export const lensEntityId = (draftKey: string, purpose: string): string =>
   hex(uuidv5(`${draftKey}:${purpose}`, LENS_ENTITY_NAMESPACE));
+
+/**
+ * The Article for a page or source link in one reader's personal space: every flag by that reader
+ * on that link shares it. `url` must already be normalised.
+ */
+export const readerLinkId = (personalSpaceId: string, kind: 'page' | 'source', url: string): string =>
+  hex(uuidv5(`${hex(personalSpaceId)}:${kind}:${url}`, LENS_ENTITY_NAMESPACE));
 
 /** A relation's ids from its endpoints, so a retry rewrites it instead of adding a copy. */
 export function lensRelationIds(fromId: string, propertyId: string, toId: string): { id: string; entityId: string } {

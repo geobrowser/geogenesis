@@ -4,8 +4,8 @@ import { parseXPostUrl, sourceHostname } from '~/core/templates/source-add/sourc
 import { TWEET_TYPE_ID } from '~/core/topics/ontology';
 import { getCommentName } from '~/core/utils/comment-name';
 
-import type { FlagDraft } from './draft';
-import { lensRelationIds } from './ids';
+import { type FlagDraft, normaliseLink } from './draft';
+import { lensRelationIds, readerLinkId } from './ids';
 import {
   COMMENT_TYPE_ID,
   MARKDOWN_CONTENT_PROPERTY_ID,
@@ -23,10 +23,8 @@ import {
   stanceEdit,
 } from './ontology';
 
-/** An entity a flag points at that the graph already has, and the space it lives in. */
+/** An entity a flag points at, and the space it lives in. */
 export type ExistingEntity = { entityId: string; spaceId: string };
-/** A page or source link: reuse what the graph has, or create an Article under the draft's id. */
-export type LinkTarget = { kind: 'existing'; entity: ExistingEntity } | { kind: 'new' };
 
 function relation(fromId: string, propertyId: string, toId: string, toSpace?: string, position?: string): Op[] {
   return Ops.relations.create({
@@ -56,44 +54,31 @@ function articleOps(entityId: string, url: string, title: string): Op[] {
   ];
 }
 
-/** Resolve a link to the entity id and space a relation should point at, adding ops to create it if new. */
-function linkTo(
-  target: LinkTarget,
-  minted: { entityId: string; url: string; title: string },
-  personalSpaceId: string,
-  ops: Op[]
-): ExistingEntity {
-  if (target.kind === 'existing') return target.entity;
-  ops.push(...articleOps(minted.entityId, minted.url, minted.title));
-  return { entityId: minted.entityId, spaceId: personalSpaceId };
-}
-
 export type FlagEditInput = {
   draft: FlagDraft;
+  /** The signing account's personal space: the flag, and the Articles for its links, live there. */
   personalSpaceId: string;
-  /** Only read when the draft has no claim: the page's Article is then the reply target. */
-  page: LinkTarget;
-  /** One per draft source, in order. */
-  sources: LinkTarget[];
 };
 
-/** Every op one flag publishes, plus an Article per new page or source link. Same input, same ops and ids. */
-export function buildFlagOps({ draft, personalSpaceId, page, sources }: FlagEditInput): Op[] {
-  if (sources.length !== draft.sources.length) throw new Error('One target is needed per source');
+const pageArticleId = (draft: FlagDraft, personalSpaceId: string) =>
+  readerLinkId(personalSpaceId, 'page', normaliseLink(draft.page.url));
+
+/**
+ * Every op one flag publishes, with an Article in the reader's space for the page (when there is no
+ * claim) and for each source. Targets come from the reader's space and the link, never a lookup, so
+ * the same input gives the same ops and ids: gaia keeps a relation's first target on a rewrite.
+ */
+export function buildFlagOps({ draft, personalSpaceId }: FlagEditInput): Op[] {
   const ops: Op[] = [];
 
-  const replyTo: ExistingEntity = draft.claim
-    ? { entityId: draft.claim.entityId, spaceId: draft.claim.spaceId }
-    : linkTo(
-        page,
-        { entityId: draft.page.entityId, url: draft.page.url, title: draft.page.title },
-        personalSpaceId,
-        ops
-      );
+  const replyTo = flagReplyTarget(draft, personalSpaceId);
+  if (!draft.claim) ops.push(...articleOps(replyTo.entityId, draft.page.url, draft.page.title));
 
-  const sourceEntities = draft.sources.map((source, i) =>
-    linkTo(sources[i]!, { entityId: source.entityId, url: source.url, title: '' }, personalSpaceId, ops)
-  );
+  const sourceIds = draft.sources.map(url => {
+    const id = readerLinkId(personalSpaceId, 'source', url);
+    ops.push(...articleOps(id, url, ''));
+    return id;
+  });
 
   const stance = stanceEdit(draft.label);
   const values = [
@@ -115,18 +100,12 @@ export function buildFlagOps({ draft, personalSpaceId, page, sources }: FlagEdit
   ops.push(...relation(draft.flagId, REPLY_TO_PROPERTY_ID, replyTo.entityId, replyTo.spaceId, REPLY_TO_POSITION));
   if (stance.kind === 'relation') ops.push(...relation(draft.flagId, stance.propertyId, stance.toEntityId));
 
-  // The same source linked twice is one relation.
-  const linked = new Set<string>();
-  for (const source of sourceEntities) {
-    if (linked.has(source.entityId)) continue;
-    linked.add(source.entityId);
-    ops.push(...relation(draft.flagId, SOURCES_PROPERTY_ID, source.entityId, source.spaceId));
-  }
+  for (const id of sourceIds) ops.push(...relation(draft.flagId, SOURCES_PROPERTY_ID, id, personalSpaceId));
   return ops;
 }
 
-/** Where the published flag opens in Geo web: its claim, or the page's Article. */
-export function flagReplyTarget(draft: FlagDraft, page: LinkTarget, personalSpaceId: string): ExistingEntity {
+/** What the flag replies to: its claim, or the page's Article in the reader's space. */
+export function flagReplyTarget(draft: FlagDraft, personalSpaceId: string): ExistingEntity {
   if (draft.claim) return { entityId: draft.claim.entityId, spaceId: draft.claim.spaceId };
-  return page.kind === 'existing' ? page.entity : { entityId: draft.page.entityId, spaceId: personalSpaceId };
+  return { entityId: pageArticleId(draft, personalSpaceId), spaceId: personalSpaceId };
 }

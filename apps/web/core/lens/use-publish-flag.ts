@@ -7,7 +7,6 @@ import * as React from 'react';
 import { awaitSigningAccount, readCachedPersonalSpace } from '~/core/hooks/cached-write-identity';
 import { useSmartAccount } from '~/core/hooks/use-smart-account';
 import { geo } from '~/core/sdk/geo-client';
-import { findReusableSource } from '~/core/templates/source-add/source-lookup';
 
 import type { FlagDraft } from './draft';
 import { type PublishedFlag, publishFlag } from './publish-flag';
@@ -40,10 +39,6 @@ export function usePublishFlag() {
       if (!personalSpaceId || !isRegistered) throw new FlagSpaceNotReadyError();
 
       return publishFlag(draft, personalSpaceId, {
-        findSource: async (url, viewerSpaceId) => {
-          const match = await findReusableSource({ url, viewerSpaceId });
-          return match ? { entityId: match.id, spaceId: match.spaceId } : null;
-        },
         publishEdit: ({ name, spaceId, ops }) =>
           geo.personalSpaces.publishEdit({ name, spaceId, ops, author: spaceId }),
         send: call => account.sendUserOperation({ calls: [{ to: call.to, value: 0n, data: call.data }] }),
