@@ -8,7 +8,7 @@ import { usePathname, useRouter } from 'next/navigation';
 
 import { featureFlagDefinitions, useFeatureFlags } from '~/core/state/feature-flags';
 import { NavUtils } from '~/core/utils/utils';
-import { FEATURE_FLAGS_DIALOG_Z_CLASS } from '~/core/z-layers';
+import { GLOBAL_MODAL_Z_CLASS } from '~/core/z-layers';
 
 import { SquareButton } from '~/design-system/button';
 import { Checkbox } from '~/design-system/checkbox';
@@ -49,10 +49,10 @@ export function FeatureFlagsDialog({ defaultShortcutOpen = false }: { defaultSho
   return (
     <Root open={open} onOpenChange={onOpenChange}>
       <Portal>
-        <Overlay className={`fixed inset-0 ${FEATURE_FLAGS_DIALOG_Z_CLASS.backdrop} bg-text/20`} />
+        <Overlay className={`fixed inset-0 ${GLOBAL_MODAL_Z_CLASS.backdrop} bg-text/20`} />
 
         <Content
-          className={`fixed inset-0 ${FEATURE_FLAGS_DIALOG_Z_CLASS.dialog} flex items-center justify-center px-4 py-8 focus:outline-hidden`}
+          className={`fixed inset-0 ${GLOBAL_MODAL_Z_CLASS.dialog} flex items-center justify-center px-4 py-8 focus:outline-hidden`}
         >
           {/* Capped to the viewport; the list scrolls and the header stays put. */}
           <div className="flex max-h-full w-[420px] max-w-full flex-col gap-4 rounded-xl bg-white p-4 shadow-lg">

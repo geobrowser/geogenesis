@@ -4,7 +4,7 @@ import { Provider, createStore } from 'jotai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { featureFlagDefinitions, featureFlagsStorageKey } from '~/core/state/feature-flags';
-import { FEATURE_FLAGS_DIALOG_Z_CLASS } from '~/core/z-layers';
+import { GLOBAL_MODAL_Z_CLASS } from '~/core/z-layers';
 
 import { FeatureFlagsDialog } from './feature-flags-dialog';
 
@@ -66,7 +66,7 @@ describe('FeatureFlagsDialog', () => {
     });
   });
 
-  it('renders on the shared feature-flags layer, above the debate surfaces', async () => {
+  it('renders on the global modal layer, above the debate surfaces', async () => {
     render(
       <Provider store={createStore()}>
         <FeatureFlagsDialog defaultShortcutOpen />
@@ -74,7 +74,7 @@ describe('FeatureFlagsDialog', () => {
     );
 
     const dialog = await screen.findByRole('dialog');
-    expect(dialog.className).toContain(FEATURE_FLAGS_DIALOG_Z_CLASS.dialog);
+    expect(dialog.className).toContain(GLOBAL_MODAL_Z_CLASS.dialog);
   });
 
   it('opens when visiting the hidden flags route', async () => {

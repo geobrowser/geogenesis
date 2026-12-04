@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-import { FEATURE_FLAGS_DIALOG_Z, FEATURE_FLAGS_DIALOG_Z_CLASS, Z_LAYERS, Z_LAYER_CLASS } from './z-layers';
+import { GLOBAL_MODAL_Z, GLOBAL_MODAL_Z_CLASS, Z_LAYERS, Z_LAYER_CLASS } from './z-layers';
 
 const styles = readFileSync('styles/styles.css', 'utf8');
 
@@ -35,12 +35,12 @@ describe('Z_LAYERS', () => {
 
   // A Radix modal under another layer still takes focus and every click, so the page stops
   // responding with the dialog out of sight (it opened behind the debate room at z-1000).
-  it('puts the feature-flags dialog above every app layer and the sign-in pending overlay', () => {
+  it('puts shortcut-opened modals above every app layer and the sign-in pending overlay', () => {
     const block = styles.match(/html\[data-sign-in-pending\] #sign-in-pending \{[^}]*\}/)?.[0] ?? '';
     const signInPending = Number(block.match(/z-index:\s*(\d+)/)?.[1]);
-    expect(FEATURE_FLAGS_DIALOG_Z.backdrop).toBeGreaterThan(Math.max(signInPending, ...Object.values(Z_LAYERS)));
-    expect(FEATURE_FLAGS_DIALOG_Z.dialog).toBeGreaterThan(FEATURE_FLAGS_DIALOG_Z.backdrop);
-    expect(FEATURE_FLAGS_DIALOG_Z_CLASS.backdrop).toBe(`z-[${FEATURE_FLAGS_DIALOG_Z.backdrop}]`);
-    expect(FEATURE_FLAGS_DIALOG_Z_CLASS.dialog).toBe(`z-[${FEATURE_FLAGS_DIALOG_Z.dialog}]`);
+    expect(GLOBAL_MODAL_Z.backdrop).toBeGreaterThan(Math.max(signInPending, ...Object.values(Z_LAYERS)));
+    expect(GLOBAL_MODAL_Z.dialog).toBeGreaterThan(GLOBAL_MODAL_Z.backdrop);
+    expect(GLOBAL_MODAL_Z_CLASS.backdrop).toBe(`z-[${GLOBAL_MODAL_Z.backdrop}]`);
+    expect(GLOBAL_MODAL_Z_CLASS.dialog).toBe(`z-[${GLOBAL_MODAL_Z.dialog}]`);
   });
 });
