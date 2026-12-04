@@ -32,6 +32,8 @@ Listen with `chrome.runtime.onMessageExternal`. Answer with `{ type: 'error', v:
 - `sender.tab?.id === record.tabId`, and `sender.frameId === 0`.
 - The nonce is known, `Date.now() < expiresAt`, and `done` is false.
 
+One exception: a `published` report is accepted up to 30 minutes after `expiresAt`, if the nonce isn't done and `id` equals the flag id derived from the draft's `draftKey`. A slow sign-in can outlast the 10 minutes, and the flag is already in the graph by then. The extension accepts `id` and `spaceId` as 32 hex digits or a dashed UUID, in any case.
+
 Error codes the page understands: `expired`, `used`, `unknown`, `wrong-tab`. Any other code is shown as "refused".
 
 | Page sends                                        | Extension does                                                                                                                                                          |
