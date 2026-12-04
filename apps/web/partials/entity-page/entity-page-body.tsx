@@ -243,7 +243,7 @@ export function EntityPageBody(props: EntityPageBodyProps) {
   // makes both custom routes self-blocking. Side panels own their edit intent and do not use this.
   const routeEditInitializer = props.variant === 'route' ? <AutomaticModeToggle /> : null;
 
-  // An Explainer is the whole page in both modes: no cover, title, blocks, properties or comments.
+  // An Explainer is the whole page in both modes. Its entity fields are edited in its own Properties tab.
   if (customView === 'explainer') {
     return (
       <>

@@ -15,6 +15,7 @@ import {
 
 const flag = vi.hoisted(() => ({ on: false }));
 vi.mock('~/core/state/feature-flags', () => ({ readStoredFeatureFlag: () => flag.on }));
+vi.mock('~/core/sync/store', () => ({ reactiveValues: { get: () => [] }, reactiveRelations: { get: () => [] } }));
 afterEach(() => {
   flag.on = false;
 });
@@ -140,6 +141,37 @@ describe('withoutLocalOnlyPages, explainerPages flag on', () => {
     flag.on = true;
     const { values, relations } = changes();
     expect(withoutLocalOnlyPages(values, relations)).toEqual({ values, relations });
+  });
+});
+
+describe('an Explainer edited from Properties', () => {
+  const TAGS = '66666666666666666666666666666666';
+  const TAG = '77777777777777777777777777777777';
+  const edits = () => {
+    const { values, relations } = changes();
+    return {
+      values: [...values, value(PAGE, SystemIds.DESCRIPTION_PROPERTY, 'What it explains')],
+      relations: [
+        ...relations,
+        relation(PAGE, TAGS, TAG),
+        { ...relation(PAGE, SystemIds.TYPES_PROPERTY, '88888888888888888888888888888888'), hasBeenPublished: false },
+      ],
+    };
+  };
+
+  it('sends its relation and property edits to review with the flag on', async () => {
+    flag.on = true;
+    const { reviewableChanges } = await import('~/core/review/pending-changes');
+    const { values, relations } = edits();
+    expect(reviewableChanges(values, relations)).toEqual({ values, relations });
+  });
+
+  it('keeps them local with the flag off, as before', async () => {
+    const { reviewableChanges } = await import('~/core/review/pending-changes');
+    const { values, relations } = edits();
+    const out = reviewableChanges(values, relations);
+    expect(out.values.map(v => v.entity.id)).toEqual([OTHER]);
+    expect(out.relations.map(r => r.fromEntity.id)).toEqual([OTHER]);
   });
 });
 

@@ -3,10 +3,10 @@ import { Position, SystemIds } from '@geoprotocol/geo-sdk/lite';
 import { ID } from '~/core/id';
 import { EntityId } from '~/core/io/substream-schema';
 import type { Mutator } from '~/core/sync/use-mutate';
-import { getRelations } from '~/core/sync/use-store';
+import { getRelations, getValues } from '~/core/sync/use-store';
 import type { Relation, Value } from '~/core/types';
 
-import { compile } from './markdoc/compile';
+import { frontMatterTitle, withFrontMatterTitle } from './front-matter';
 import {
   EXPLAINER_TYPE_ID,
   EXPLAINER_TYPE_NAME,
@@ -62,11 +62,39 @@ export function markdocSourceValue(entityId: string, spaceId: string, source: st
   };
 }
 
-/** Store a page's source, and its frontmatter title as the entity's name (what search, review and tabs read). */
+export function storedSource(entityId: string, spaceId: string): string | null {
+  return (
+    getValues({
+      selector: v =>
+        ID.equals(v.entity.id, entityId) &&
+        ID.equals(v.spaceId, spaceId) &&
+        ID.equals(v.property.id, MARKDOC_SOURCE_PROPERTY_ID),
+    })[0]?.value ?? null
+  );
+}
+
+/**
+ * Store a page's source. The front matter title owns the entity's name: an edited title is written
+ * to the name, but an unchanged title leaves a name that was changed elsewhere alone.
+ */
 export function writeSource(storage: Storage, entityId: string, spaceId: string, source: string) {
+  const before = storedSource(entityId, spaceId);
   storage.values.set(markdocSourceValue(entityId, spaceId, source));
-  const title = compile(source).doc.title?.trim();
-  if (title) storage.entities.name.set(entityId, spaceId, title);
+  const title = frontMatterTitle(source);
+  if (title && (before === null || title !== frontMatterTitle(before))) {
+    storage.entities.name.set(entityId, spaceId, title);
+  }
+}
+
+/** Set the name and keep the front matter title in step. False when the title can't be rewritten. */
+export function writeName(storage: Storage, entityId: string, spaceId: string, name: string): boolean {
+  storage.entities.name.set(entityId, spaceId, name);
+  const source = storedSource(entityId, spaceId);
+  if (source === null) return true;
+  const next = withFrontMatterTitle(source, name);
+  if (next === null) return false;
+  if (next !== source) storage.values.set(markdocSourceValue(entityId, spaceId, next));
+  return true;
 }
 
 /**

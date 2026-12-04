@@ -13,11 +13,14 @@ export function EditableHeading({
   spaceId,
   entityId,
   fallbackName,
+  onChange,
 }: {
   spaceId: string;
   entityId: string;
   /** Shown in browse mode when the scoped store has no name yet (e.g. ranking row preview). */
   fallbackName?: string | null;
+  /** Replaces the plain name write, for pages that keep the name in step with something else. */
+  onChange?: (value: string) => void;
 }) {
   const { values } = useSyncEngine();
 
@@ -32,7 +35,8 @@ export function EditableHeading({
   const { storage } = useMutate();
 
   const onNameChange = (value: string) => {
-    storage.entities.name.set(entityId, spaceId, value);
+    if (onChange) onChange(value);
+    else storage.entities.name.set(entityId, spaceId, value);
   };
 
   return (

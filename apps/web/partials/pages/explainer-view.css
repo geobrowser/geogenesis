@@ -3,8 +3,11 @@
   .explainer-editor {
     display: flex;
     width: 100%;
-    height: calc(100vh - 44px);
+    height: calc(100vh - 44px - 40px);
     min-height: 560px;
+  }
+  .explainer-edit-bar {
+    min-height: 40px;
   }
   .explainer-editor-source {
     display: flex;
