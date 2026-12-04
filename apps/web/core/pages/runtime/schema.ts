@@ -364,6 +364,10 @@ export const components: Record<string, Spec> = {
       })
       .strict(),
   },
+  ClaimVote: {
+    doc: "A claim with the app's agree/disagree vote controls: the page's only write component. Shows the statement, its space and its supporting/opposing argument counts; a reader's vote is the same vote as on the claim's page. At most one or two per page, next to the claim it asks about.",
+    props: z.object({ claim: geoId }).strict(),
+  },
   FactCard: {
     doc: 'Big-number card for one fact (entity.property in a space) with label and provenance link.',
     props: z

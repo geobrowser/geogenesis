@@ -38,6 +38,7 @@ export const TAGS: Record<string, TagDef> = {
   'entity-card': { component: 'EntityCard', body: 'none', primary: 'entity' },
   'space-card': { component: 'SpaceCard', body: 'none', primary: 'space' },
   'claim-card': { component: 'ClaimCard', body: 'none', primary: 'claim' },
+  'claim-vote': { component: 'ClaimVote', body: 'none', primary: 'claim' },
   'fact-card': { component: 'FactCard', body: 'description', primary: 'fact' },
   references: { component: 'References', body: 'none', primary: 'title' },
   sources: { component: 'Sources', body: 'none', primary: 'title' },

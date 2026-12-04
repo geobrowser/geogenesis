@@ -375,6 +375,18 @@ export async function validateTree(input: unknown, opts: { online?: boolean } = 
   const ambiguous = await findAmbiguities(ambItems).catch(() => [] as Ambiguity[]);
   for (const a of ambiguous) warnings.push({ path: a.path, message: ambiguityMessage(a) });
 
+  // a vote card writes a claim response, so its target must be typed Claim
+  walk(doc.tree, 'tree', (node, path) => {
+    if (node.type !== 'ClaimVote') return;
+    const id = (node.props as { claim?: string } | undefined)?.claim;
+    const c = id ? resolved.claims.get(normalizeId(id) ?? '') : undefined;
+    if (c && !c.isClaim)
+      errors.push({
+        path: `${path}<ClaimVote>.props.claim`,
+        message: `"${c.statement}" is not typed Claim, so it cannot be voted on; claim-vote needs a claim`,
+      });
+  });
+
   // ClaimCard stance must match Geo's Supports/Opposes relations
   const pageClaims = refs
     .filter(r => r.kind === 'claim')

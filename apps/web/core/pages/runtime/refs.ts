@@ -75,6 +75,7 @@ export function refsInNode(node: PageNode): Ref[] {
       break;
     case 'ClaimCite':
     case 'ClaimCard':
+    case 'ClaimVote':
       if (str('claim')) out.push({ kind: 'claim', id: str('claim')!, label: str('label') });
       if (node.type === 'ClaimCard' && str('of')) out.push({ kind: 'claim', id: str('of')! });
       break;

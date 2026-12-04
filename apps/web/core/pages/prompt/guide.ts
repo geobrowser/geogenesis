@@ -51,6 +51,7 @@ A \`graph://…\` link also works directly in the body. \`geo:ID@SPACE\`, \`geo:
 \`\`\`
 {% entity-card "@musk" /%}
 {% claim-card "@c1" of="@motion" /%}        stance toward the motion is read from Geo
+{% claim-vote "@motion" /%}                 readers vote agree/disagree on the claim (see below)
 {% space-card "@ai" /%}
 {% fact-card "@webAI" label="Website" %}optional note{% /fact-card %}
 {% references /%}                           numbered citations, then everything else linked. Put it last.
@@ -63,6 +64,9 @@ A new entity gets a declaration anywhere in the file:
 a claim too. Claims that back or attack it point to it with a Supports (\`81faa4adafad4009b1061374c1219f04\`) or Opposes
 (\`71d1bcd5f1cf487fb9a3c7b1d53803eb\`) relation. If something is not typed Claim, link it as an entity, not \`graph://claim/\`.
 \`stance="supports"|"opposes"\` on a claim-card is checked against Geo; give \`of="@motion"\` and leave stance out to have it read from Geo.
+\`claim-vote\` is the only component that writes to Geo: a reader's vote is their agree/disagree response on the claim,
+the same as on the claim's own page. Use at most one or two per page, right next to the claim it asks about (usually the
+motion). It needs a claim typed Claim.
 
 **Spaces.** Most spaces are community spaces (AI, Places, US Politics…). A *personal* space belongs to one person. The same
 real thing can exist as separate entities in different spaces: link the entity that actually holds each fact. An unpinned

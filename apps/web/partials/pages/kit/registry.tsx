@@ -9,6 +9,8 @@ import * as numbers from './numbers';
 
 const LazyChart = lazy(() => import('./Chart'));
 const LazyGraph = lazy(() => import('./Graph'));
+// the vote controls and their account hooks load only on pages that ask for a vote
+const LazyClaimVote = lazy(() => import('./ClaimVote'));
 
 type AnyC = ComponentType<any>;
 const withSuspense =
@@ -46,6 +48,7 @@ export const registry: Record<string, AnyC> = {
   EntityCard: cards.EntityCard,
   SpaceCard: cards.SpaceCard,
   ClaimCard: cards.ClaimCard,
+  ClaimVote: withSuspense(LazyClaimVote, 150),
   FactCard: cards.FactCard,
   References: cards.References,
   Sources: cards.Sources,
