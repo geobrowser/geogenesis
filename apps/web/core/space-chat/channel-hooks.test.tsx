@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SpaceChatRoom } from './api';
 import { READ_CURSOR_DELAY_MS, useMarkChannelRead, withWrittenRoom } from './channel-hooks';
 import { getShownChatRoom } from './shown-room';
+import { type SpaceChatRoomsData, spaceChatQueryKeys } from './state';
 
 const mocks = vi.hoisted(() => ({ markRead: vi.fn() }));
 vi.mock('./api', async importOriginal => ({
@@ -104,6 +105,33 @@ describe('useMarkChannelRead', () => {
     unmount();
     expect(mocks.markRead).toHaveBeenCalledTimes(2);
     expect(mocks.markRead).toHaveBeenLastCalledWith('r1', '02', expect.anything());
+  });
+});
+
+describe('useMarkChannelRead with replies past the newest root (GEO-3885)', () => {
+  function renderCounted(lastRead: string | null, newestId: string) {
+    const counted = { ...room, unread_count: 2, last_read_message_id: lastRead };
+    const client = new QueryClient();
+    const key = spaceChatQueryKeys.rooms('s', 'acct', true);
+    client.setQueryData(key, { supported: true, rooms: [counted], channelsEnabled: true, canManageChannels: false });
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    renderHook(() => useMarkChannelRead(counted, newestId, true), { wrapper });
+    act(() => {
+      vi.advanceTimersByTime(READ_CURSOR_DELAY_MS);
+    });
+    return client.getQueryData<SpaceChatRoomsData>(key)!.rooms[0];
+  }
+
+  it.each(['05', '09'])('clears a badge with the cursor at %s, and never moves the cursor back', lastRead => {
+    expect(renderCounted(lastRead, '05')).toMatchObject({ unread_count: 0, last_read_message_id: lastRead });
+    expect(mocks.markRead).not.toHaveBeenCalled();
+  });
+
+  it('still moves the cursor to a newer root', () => {
+    expect(renderCounted('03', '05')).toMatchObject({ unread_count: 0, last_read_message_id: '05' });
+    expect(mocks.markRead).toHaveBeenCalledWith('r1', '05', expect.anything());
   });
 });
 

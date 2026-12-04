@@ -15,7 +15,7 @@ import { useIsPhoneLayout } from '~/core/hooks/use-is-phone-layout';
 import { useFeatureFlag } from '~/core/state/feature-flags';
 
 import { PreJoinDeviceCheck } from '~/partials/community-calls/pre-join';
-import { SpaceChatAlsoPostsTo, SpaceChatPanel } from '~/partials/space-chat/space-chat-panel';
+import { CallChatPanel } from '~/partials/space-chat/call-chat-panel';
 
 import { CallScreenStage } from './call-screen-stage';
 import { useChatUnreadMark } from './chat-unread';
@@ -56,7 +56,8 @@ export function CallRoom({
     (viewer.hosting || viewer.role === 'host' || viewer.role === 'speaker');
   const stageNotice = useStageRecordingNotice(lobby.lobby_id, recording, onStage);
   // A phone shows the chat only on its tab; a desktop keeps it beside the people.
-  const chatUnread = useChatUnreadMark(!phone || tab === 'aside');
+  const chatShown = !phone || tab === 'aside';
+  const chatUnread = useChatUnreadMark(chatShown);
 
   return (
     <LobbyRoomShell
@@ -85,11 +86,12 @@ export function CallRoom({
               label: 'Space chat',
               mark: chatUnread.mark,
               content: (
-                <SpaceChatPanel
+                <CallChatPanel
+                  callId={lobby.lobby_id}
                   spaceId={chatSpaceId}
                   roomId={lobby.call?.chat_room_id ?? null}
-                  subtitle={<SpaceChatAlsoPostsTo spaceId={chatSpaceId} />}
                   onArrival={chatUnread.onArrival}
+                  shown={chatShown}
                   className="max-md:h-[60dvh] min-h-0 flex-1"
                 />
               ),
