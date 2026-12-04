@@ -30,6 +30,17 @@ export function pastCallDateLabel(iso: string): string | null {
   return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(ms);
 }
 
+/** An ended call's length: its recording's, once published and ready, else the call's. */
+export function pastCallLengthLabel({
+  recording,
+  duration_seconds,
+}: {
+  recording: { duration_seconds: number | null } | null;
+  duration_seconds: number | null;
+}) {
+  return pastCallDurationLabel(recording?.duration_seconds ?? duration_seconds);
+}
+
 /**
  * A published past call on Explore (GEO-3421): its space, title, date and the recording. Nothing
  * is signed or fetched until the play button is tapped; the list's thumbnail is the poster.
@@ -37,7 +48,7 @@ export function pastCallDateLabel(iso: string): string | null {
 export function PastCallCard({ call }: { call: PastCall }) {
   const { ref, nearViewport } = useNearViewport();
   const date = pastCallDateLabel(call.ended_at);
-  const duration = pastCallDurationLabel(call.recording?.duration_seconds ?? call.duration_seconds);
+  const duration = pastCallLengthLabel(call);
   const meta = [PAST_CALL_CARD_COPY.kind, date, duration].filter(Boolean).join(' · ');
 
   return (

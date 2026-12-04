@@ -49,7 +49,7 @@ vi.mock('./api', () => ({
   setSpaceChatReaction: mocks.setSpaceChatReaction,
 }));
 
-const { useSpaceChatRoom, useSpaceChatRooms } = await import('./hooks');
+const { useCallChatReplyCount, useSpaceChatRoom, useSpaceChatRooms } = await import('./hooks');
 const { GeoChatRequestError } = await import('~/core/debates/api');
 const {
   listedMessages,
@@ -837,5 +837,50 @@ describe('useSpaceChatRoom call chat (GEO-3885)', () => {
       await poll();
       expect(listed(result.current)).toEqual(range(241, 260));
     });
+  });
+});
+
+describe('useCallChatReplyCount (GEO-3885)', () => {
+  const call = { call_id: 'ca11', name: 'Call', status: 'ended', starts_at: '', ended_at: null };
+  const counted = (count: number) => ({
+    root_message_id: message(1).id,
+    call_id: 'ca11',
+    reply_count: count,
+    last_reply_at: null,
+    recent_replier_ids: [],
+    version: count,
+  });
+  const reply = (n: number) => ({ ...message(n), reply_to_message_id: message(1).id, thread_root_id: message(1).id });
+
+  beforeEach(() => {
+    mocks.authenticated = true;
+    mocks.gateway = 'ready';
+  });
+
+  it('counts the replies the call’s chat reads, and reads nothing itself', async () => {
+    mocks.getSpaceChatThread.mockResolvedValue({
+      room_id: 'room1',
+      root: { ...message(1), call, thread: counted(2) },
+      messages: [reply(3), reply(2)],
+      next_before: null,
+    });
+    const count = renderHook(() => useCallChatReplyCount('room1', 'CA-11'), { wrapper });
+    expect(count.result.current).toBeNull();
+    const chat = renderHook(
+      () => useSpaceChatRoom(ROOM, true, { thread: { kind: 'call', callId: 'ca11' }, listWanted: false }),
+      {
+        wrapper,
+      }
+    );
+    await waitFor(() => expect(count.result.current).toBe(2));
+    chat.unmount();
+    expect(mocks.getSpaceChatThread).toHaveBeenCalledTimes(1);
+    expect(mocks.getSpaceChatMessages).not.toHaveBeenCalled();
+  });
+
+  it('has no count without a room', () => {
+    const { result } = renderHook(() => useCallChatReplyCount(null, 'ca11'), { wrapper });
+    expect(result.current).toBeNull();
+    expect(mocks.getSpaceChatThread).not.toHaveBeenCalled();
   });
 });

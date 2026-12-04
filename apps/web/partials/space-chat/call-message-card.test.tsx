@@ -254,10 +254,48 @@ describe('CallMessageCard length', () => {
     expect(screen.getByTestId('space-chat-call-card')).toHaveTextContent(/ended · \w{3}, Nov 11 · 52m/);
   });
 
+  it('prefers the published recording’s length, as the ended page does', () => {
+    mocks.past = {
+      data: pastList(
+        pastCall({ started_by: person(1), duration_seconds: 52 * 60, recording: { duration_seconds: 45 * 60 } })
+      ),
+      isPending: false,
+    };
+    render(card(ended));
+    expect(screen.getByTestId('space-chat-call-card')).toHaveTextContent(/ended · .*45m/);
+    expect(screen.getByTestId('space-chat-call-card')).not.toHaveTextContent('52m');
+  });
+
   it('leaves it out while unknown', () => {
     mocks.past = { data: pastList(pastCall({ started_by: person(1) })), isPending: false };
     render(card(ended));
     expect(screen.getByTestId('space-chat-call-card')).toHaveTextContent(`Weekly · ${CALL_CARD_COPY.ended}`);
     expect(screen.getByTestId('space-chat-call-card')).not.toHaveTextContent(/·\s*\d+m/);
+  });
+});
+
+describe('CallMessageCard title', () => {
+  const series = { series_id: 'ser1', name: 'Community call' };
+  const listWithSeries = (oneOff: boolean) => ({
+    ...listOf(),
+    series: [{ series_id: 'ser1', name: 'Community call', schedule: '', one_off: oneOff, description: null }],
+  });
+  const dated = { ...ended, starts_at: '2026-12-02T16:00:00Z' };
+
+  it('titles a recurring series’ call by its date under the series, as the Calls tab does', () => {
+    client.setQueryData(spaceCallKeys.viewerList('s', null), listWithSeries(false));
+    mocks.past = { data: pastList(pastCall({ started_by: person(1), series })), isPending: false };
+    render(card(dated));
+    const text = screen.getByTestId('space-chat-call-card').textContent!;
+    expect(text).toMatch(/^Community call · \w+day, Dec 2 · ended(?! ·)/);
+  });
+
+  it('keeps the name of a one-off series’ call, with its series beside it', () => {
+    client.setQueryData(spaceCallKeys.viewerList('s', null), listWithSeries(true));
+    mocks.past = { data: pastList(pastCall({ started_by: person(1), series })), isPending: false };
+    render(card(dated));
+    expect(screen.getByTestId('space-chat-call-card')).toHaveTextContent(
+      /^Community call · Weekly · ended · \w{3}, Dec 2/
+    );
   });
 });

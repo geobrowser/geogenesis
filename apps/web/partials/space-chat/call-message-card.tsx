@@ -9,12 +9,14 @@ import type { DebateLobbyPerson, SpaceCallStatus } from '~/core/debates/api';
 import { HostName } from '~/core/debates/lobbies/lobby-host-names';
 import { hubPillClassName } from '~/core/debates/matchmaking/hub-pill-button';
 import { useNearViewport } from '~/core/hooks/use-near-viewport';
-import type { SpaceCallSummary } from '~/core/space-calls/api';
+import type { SpaceCallSummary, SpaceCallsResponse } from '~/core/space-calls/api';
 import { useCallCardView } from '~/core/space-calls/call-card-view';
 import { useSpaceCalls } from '~/core/space-calls/hooks';
+import { pastCallLengthLabel } from '~/core/space-calls/recording/past-call-card';
 import { spaceCallPath } from '~/core/space-calls/routes';
-import { callDateLabel, pastCallDurationLabel } from '~/core/space-calls/series/format';
+import { callDateLabel, callTitle } from '~/core/space-calls/series/format';
 import { useSpacePastCalls } from '~/core/space-calls/series/past-calls';
+import { listedSeries } from '~/core/space-calls/series/series-calls';
 import type { SpaceChatCall } from '~/core/space-chat/api';
 import { sameMessageId } from '~/core/space-chat/state';
 
@@ -40,7 +42,15 @@ export const CALL_LIST_RECHECK_JITTER_MS = 5_000;
  * The call's status, and its row in the space's list while live. A list read before the message may
  * predate the call, so only a read started after it can end a call the message has live.
  */
-function useCallNow(spaceId: string, call: SpaceChatCall): { row: SpaceCallSummary | null; status: SpaceCallStatus } {
+function useCallNow(
+  spaceId: string,
+  call: SpaceChatCall
+): {
+  row: SpaceCallSummary | null;
+  status: SpaceCallStatus;
+  list: SpaceCallsResponse | undefined;
+  listed: SpaceCallSummary | undefined;
+} {
   const messageLive = call.status === 'live';
   const { data, refetch } = useSpaceCalls(spaceId, messageLive);
   const listed = data?.calls.find(item => sameMessageId(item.call_id, call.call_id));
@@ -62,7 +72,7 @@ function useCallNow(spaceId: string, call: SpaceChatCall): { row: SpaceCallSumma
   }, [call, data, refetch, unconfirmed]);
 
   const ended = messageLive && data?.supported === true && !listed && checked === call;
-  return { row: messageLive ? row : null, status: ended ? 'ended' : call.status };
+  return { row: messageLive ? row : null, status: ended ? 'ended' : call.status, list: data, listed };
 }
 
 /** A call's message in #general: the call itself, whoever the message names as its author. */
@@ -77,7 +87,7 @@ export function CallMessageCard({
 }) {
   // The space's lists, shared by every card and the rest of the page; the message has no headcount
   // or recording.
-  const { row, status } = useCallNow(spaceId, call);
+  const { row, status, list, listed } = useCallNow(spaceId, call);
   const live = status === 'live';
   const past = useSpacePastCalls(spaceId, status === 'ended');
   const pastRow = past.data?.pages.flatMap(page => page.calls).find(item => sameMessageId(item.call_id, call.call_id));
@@ -91,6 +101,15 @@ export function CallMessageCard({
     : status === 'ended'
       ? (pastRow?.started_by ?? view?.call?.started_by ?? view?.hosts?.[0] ?? null)
       : null;
+  // As on the Calls tab: a recurring series' call goes by its date, under the series' name.
+  const series = listed?.series ?? pastRow?.series ?? view?.call?.series ?? null;
+  const oneOff = view?.call?.series?.one_off ?? (series ? listedSeries(list, series.series_id)?.one_off : undefined);
+  const titled = callTitle(
+    call.name,
+    call.starts_at,
+    series && { name: series.name, recurring: oneOff === false && !live }
+  );
+  const datedTitle = titled.series !== null && titled.title !== call.name;
   const state =
     status === 'live'
       ? row
@@ -100,7 +119,11 @@ export function CallMessageCard({
         ? CALL_CARD_COPY.cancelled
         : status === 'scheduled'
           ? CALL_CARD_COPY.scheduled
-          : [CALL_CARD_COPY.ended, callDateLabel(call.starts_at), pastCallDurationLabel(pastRow?.duration_seconds)]
+          : [
+              CALL_CARD_COPY.ended,
+              datedTitle ? null : callDateLabel(call.starts_at),
+              pastRow ? pastCallLengthLabel(pastRow) : null,
+            ]
               .filter(Boolean)
               .join(' · ');
 
@@ -116,7 +139,8 @@ export function CallMessageCard({
       >
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <p className="min-w-0 text-metadataMedium wrap-break-word text-text">
-            {call.name} · <span className="text-grey-04">{state}</span>
+            {titled.series ? `${titled.series} · ` : null}
+            {titled.title} · <span className="text-grey-04">{state}</span>
           </p>
           {status === 'cancelled' ? null : (
             <Link

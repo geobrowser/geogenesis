@@ -7,6 +7,7 @@ import {
   type SpaceChatState,
   UNREAD_CHAT_STATE,
   callRootId,
+  callThreadReplyCount,
   listedMessages,
   parseSpaceChatRoomEvent,
   threadOf,
@@ -964,4 +965,40 @@ describe('space chat threads', () => {
       ).toEqual(total(1));
     }
   );
+});
+
+describe('callThreadReplyCount (GEO-3885)', () => {
+  const call = { call_id: 'ca11', name: 'Call', status: 'ended' as const, starts_at: '', ended_at: null };
+
+  it('is unknown until a read has the call', () => {
+    expect(callThreadReplyCount(undefined, 'ca11')).toBeNull();
+    expect(callThreadReplyCount(withChatPage(undefined, roots([message(1)])), 'ca11')).toBeNull();
+  });
+
+  it('is 0 for a call read with nobody having chatted', () => {
+    expect(callThreadReplyCount(withThreadPage(undefined, threadPage(null, []), { callId: 'CA-11' }), 'ca11')).toBe(0);
+  });
+
+  it('is the thread’s reply count, as the chat’s thread line has it', () => {
+    let state = withThreadPage(
+      undefined,
+      threadPage(message(1, { call, thread: thread(1, 2) }), [reply(3, 1), reply(2, 1)]),
+      {
+        callId: 'ca11',
+      }
+    );
+    expect(callThreadReplyCount(state, 'CA-11')).toBe(2);
+    state = withRoomEvent(state, created(reply(4, 1, { thread: null })), null);
+    expect(callThreadReplyCount(state, 'ca11')).toBe(
+      threadOf(
+        state,
+        state.messages.find(m => n(m) === 1)!
+      )!.reply_count
+    );
+  });
+
+  it('is 0 for a held root with no replies', () => {
+    const state = withThreadPage(undefined, threadPage(message(1, { call }), []), { callId: 'ca11' });
+    expect(callThreadReplyCount(state, 'ca11')).toBe(0);
+  });
 });
