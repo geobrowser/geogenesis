@@ -94,6 +94,8 @@ type EntityVoteButtonsProps = {
   hideClaimShare?: boolean;
   /** Drop a claim's responder faces too, for list rows that keep only the thumbs (GEO-3850). */
   hideResponderAvatars?: boolean;
+  /** 44px pill buttons with visible Agree/Disagree text, for a call to action (the Explainer vote card). */
+  labeled?: boolean;
 };
 
 /**
@@ -127,6 +129,7 @@ function EntityResponseButtons({
   hideEmptyClaimShare = false,
   hideClaimShare = false,
   hideResponderAvatars = false,
+  labeled = false,
 }: EntityVoteButtonsProps) {
   const getContext = useActionContext('entity_vote_buttons', 'entity', entityId);
   const responseBatch = useClaimResponseBatchState();
@@ -513,13 +516,21 @@ function EntityResponseButtons({
   // `isSubmittingResponse` clears once the bundler has the write.
   // The ::after pads the 20px thumb to a 24x32 tap target without changing how it looks or
   // reaching the count beside it.
-  const thumbClassName = cx(
-    'group/vote relative flex h-5 w-5 items-center justify-center rounded transition-colors after:absolute after:-inset-x-0.5 after:-inset-y-1.5',
-    VOTE_BUTTON_RESTING_CLASS
-  );
+  // labeled: outlined at rest, filled with text colour when picked
+  const thumbClassName = labeled
+    ? 'vote-cta group/vote flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border-[1.5px] border-grey-04 px-4 text-button text-text transition-colors aria-pressed:border-text aria-pressed:bg-text aria-pressed:text-white'
+    : cx(
+        'group/vote relative flex h-5 w-5 items-center justify-center rounded transition-colors after:absolute after:-inset-x-0.5 after:-inset-y-1.5',
+        VOTE_BUTTON_RESTING_CLASS
+      );
 
   return (
-    <div className="flex items-center gap-1 text-metadataMedium text-text">
+    <div
+      className={cx(
+        'flex items-center text-metadataMedium text-text',
+        labeled ? 'vote-cta-row flex-wrap gap-2' : 'gap-1'
+      )}
+    >
       {claimResponderAvatarsPosition === 'leading' ? claimResponderAvatarsTrigger('leading') : null}
       <ResponseButton
         selected={positiveActive}
@@ -530,9 +541,10 @@ function EntityResponseButtons({
         tooltip
         onPress={handlePositiveResponse}
         className={thumbClassName}
-        hoverClassName={VOTE_BUTTON_HOVER_CLASS}
+        hoverClassName={labeled ? 'hover:border-text' : VOTE_BUTTON_HOVER_CLASS}
       >
         <ResponsePositionIcon responseKind={queryResponseKind} position selected={positiveActive} />
+        {labeled && <span>{responseCopy.positiveAction}</span>}
       </ResponseButton>
       {hideLabel ? null : (
         <RespondersPopover entityId={entityId} spaceId={spaceId} responseKind={queryResponseKind}>
@@ -554,9 +566,10 @@ function EntityResponseButtons({
         tooltip
         onPress={handleNegativeResponse}
         className={thumbClassName}
-        hoverClassName={VOTE_BUTTON_HOVER_CLASS}
+        hoverClassName={labeled ? 'hover:border-text' : VOTE_BUTTON_HOVER_CLASS}
       >
         <ResponsePositionIcon responseKind={queryResponseKind} position={false} selected={negativeActive} />
+        {labeled && <span>{responseCopy.negativeAction}</span>}
       </ResponseButton>
       {claimResponderAvatarsPosition === 'trailing' ? claimResponderAvatarsTrigger('trailing') : null}
       {responseError ? (

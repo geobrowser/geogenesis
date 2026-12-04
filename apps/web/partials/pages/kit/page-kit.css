@@ -79,6 +79,9 @@
     --dk-lede: #cfe9f1;
     --dk-pill: #9fe3ea;
     --dk-seg-on: #062433; /* selected segment text on --dk-accent */
+    /* text on a picked vote button, which is filled with --ink */
+    --vote-on: var(--bg);
+    --dk-vote-on: #0b1116;
     --h-weight: 800;
     --h2-weight: 700;
     --num-weight: 800;
@@ -169,6 +172,7 @@
     --aqua: var(--dk-accent);
     --red: var(--dk-highlight);
     --seg-on: var(--dk-seg-on);
+    --vote-on: var(--dk-vote-on);
   }
   /* sections sharing a band get the same air as a band edge */
   .geo-page .g-wrap > .g-section + *,
@@ -1106,6 +1110,22 @@
     /* the responder faces' ring and "+N" chip sit on the card */
     --avatar-group-ring: var(--card);
     --color-grey-02: var(--card);
+    /* a picked labeled vote button: --ink fill, --vote-on text */
+    --color-white: var(--vote-on);
+  }
+  /* the inert preview copies the app's labeled vote buttons */
+  .geo-page .g-vote .inert .vote-cta {
+    border: 1.5px solid var(--mute);
+    color: var(--ink);
+  }
+  .geo-page .g-vote .inert .vote-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 16px;
+    border-radius: 999px;
+    font-weight: 500;
   }
   .geo-page .g-vote .controls :focus-visible {
     outline: 2px solid var(--link);

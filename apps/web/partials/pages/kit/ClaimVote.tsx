@@ -44,14 +44,20 @@ export default function ClaimVote({ claim }: { claim: string }) {
         {draft ? (
           <>
             <span className="inert" aria-hidden="true">
-              <ResponsePositionIcon responseKind="stance" position selected={false} />
-              <ResponsePositionIcon responseKind="stance" position={false} selected={false} />
+              <span className="vote-cta">
+                <ResponsePositionIcon responseKind="stance" position selected={false} />
+                Agree
+              </span>
+              <span className="vote-cta">
+                <ResponsePositionIcon responseKind="stance" position={false} selected={false} />
+                Disagree
+              </span>
             </span>
             <span className="note">Preview: votes work on the published page.</span>
           </>
         ) : (
           <div className="g-app">
-            <EntityVoteButtons entityId={c.id} spaceId={space} showInlineError />
+            <EntityVoteButtons entityId={c.id} spaceId={space} showInlineError labeled />
           </div>
         )}
       </div>

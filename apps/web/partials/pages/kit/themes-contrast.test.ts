@@ -91,6 +91,10 @@ function measure(theme: string, scheme: Scheme) {
   // claim-vote: thumbs rest at --mute and hover to --ink on the card; non-text controls need 3:1, the tally 4.5
   check('--mute vote thumbs on card', '--mute', card, 3);
   check('--ink vote tally on card', '--ink', card, 4.5);
+  // vote buttons: --mute outline (3:1); picked, an --ink fill (3:1 on the card) holding --vote-on text (4.5)
+  check('--mute vote button outline on card', '--mute', card, 3);
+  check('--ink picked vote fill on card', '--ink', card, 3);
+  check('--vote-on label on picked vote fill', '--vote-on', parse(col('--ink')), 4.5);
   // split bar: each side's fill is a non-text graphic, 3:1 on the page and on a card; the 50% tick is --ink
   for (const side of ['--supports', '--opposes']) {
     check(`${side} split fill on bg`, side, bg, 3);
@@ -108,6 +112,8 @@ function measure(theme: string, scheme: Scheme) {
     check(`--dk-mute vote thumbs on dark-band card ${i}`, '--dk-mute', dkCard, 3);
     check(`--dk-ink vote tally on dark-band card ${i}`, '--dk-ink', dkCard, 4.5);
     for (const side of ['--dk-supports', '--dk-opposes']) check(`${side} split fill on dark band ${i}`, side, band, 3);
+    check(`--dk-ink picked vote fill on dark-band card ${i}`, '--dk-ink', dkCard, 3);
+    check(`--dk-vote-on label on dark-band picked vote fill ${i}`, '--dk-vote-on', parse(col('--dk-ink')), 4.5);
   });
   // big numbers (stats, 30px+): large text, 3:1
   for (const t of ['--num', '--aqua', '--red', '--c-positive']) check(`${t} big number on card`, t, card, 3);
