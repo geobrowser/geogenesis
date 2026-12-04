@@ -7,8 +7,6 @@ import type { ReactNode } from 'react';
 import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ResponseKind } from '~/core/responses/entity-response';
-
 import { EntityVoteButtons } from './entity-vote-buttons';
 
 const SPACE = '41e851610e13a19441c4d980f2f2ce6b';
