@@ -58,7 +58,7 @@ import { debateRoomIdFromPath } from './rooms/room-routes';
 import { SocialVideoCaptionChoiceRows, useSocialVideoCaptionChoice } from './social-video-caption-choice';
 import {
   type PreparedSocialVideo,
-  type SocialVideoCaptions,
+  type SocialVideoVariant,
   getPreparedSocialVideoHandoffMethod,
   handoffPreparedSocialVideo,
   isAbortError,
@@ -743,7 +743,7 @@ function DebateSharePromptDialog({
     finishPrompt(handoffCompleted ? 'shared' : 'dismissed');
   };
   // Called from the caption row's click, so the system share sheet still has its gesture.
-  const shareVideo = async (video: PreparedSocialVideo, captions: SocialVideoCaptions) => {
+  const shareVideo = async (video: PreparedSocialVideo, variant: SocialVideoVariant) => {
     if (!video.file || !video.downloadUrl) return;
     if (sharingRef.current) return;
     sharingRef.current = true;
@@ -755,7 +755,7 @@ function DebateSharePromptDialog({
         title: prompt.claim,
         file: video.file,
         downloadUrl: video.downloadUrl,
-        captions,
+        variant,
       });
       setChoosingCaptions(false);
       setHandoffCompleted(true);
@@ -773,7 +773,8 @@ function DebateSharePromptDialog({
     media: media.data,
     enabled: true,
     includePreview: true,
-    handoff: (video, captions) => void shareVideo(video, captions),
+    handoff: (video, variant) => void shareVideo(video, variant),
+    refetchMedia: () => void media.refetch(),
     // A file that finishes after the tap may still download, but must not open the share sheet:
     // browsers refuse that outside a gesture. The ready row then asks for one more tap.
     canHandoffWithoutGesture: video =>
@@ -914,6 +915,7 @@ function DebateSharePromptDialog({
           <div className="mt-5">
             <SocialVideoCaptionChoiceRows
               options={captionChoice.options}
+              moments={captionChoice.moments}
               onChoose={captionChoice.choose}
               readyAction={handoffMethod === 'native_share' ? 'share' : 'download'}
               disabled={isSharing || isUpdatingPrompt || handlePrompt.isPending}
