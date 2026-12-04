@@ -85,9 +85,8 @@ export function pieSlices(data: Datum[], x: string, key: string, max = PALETTE.l
 export const labelWidth = (s: string) => Math.ceil(s.length * 7.2) + 6;
 
 /**
- * Whether a bar chart keeps its value axis. Labeled bars drop it (and its gridlines) when every label fits:
- * beside each bar for horizontal charts, above it within its slot for vertical ones. Unmeasured (width 0)
- * counts as fitting; the chart re-checks once it knows its width.
+ * Labeled bars drop the value axis when every label fits (vertical: within its slot). Width 0 = not yet
+ * measured, treated as fitting.
  */
 export function showValueAxis(o: {
   axis?: boolean;
