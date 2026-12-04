@@ -53,7 +53,7 @@ const communityCallsCache = createPromiseTtlCache<ExploreCall[]>({ ttlMs: SHARED
  */
 export const RANKINGS_BUDGET_MS = 3_500;
 
-/** `spaceIds` in display order; the cache key ignores order. */
+/** `spaceIds` in display order, which the result follows, so the key keeps it. */
 function fetchRankingsForSpaces(
   rankingsCache: typeof featuredRankingsCache,
   spaceIds: string[],
@@ -61,7 +61,7 @@ function fetchRankingsForSpaces(
 ): Promise<FeaturedRanking[]> {
   const ids = [...new Set(spaceIds.map(normId))];
   if (ids.length === 0) return Promise.resolve([]);
-  const key = [...ids].sort().join(',');
+  const key = ids.join(',');
   return rankingsCache.get(key, () => fetchFeaturedRankings(ids, options)).catch(() => [] as FeaturedRanking[]);
 }
 
@@ -144,7 +144,11 @@ export const fetchExploreSidePanelData = cache(async (): Promise<ExploreSidePane
 
   return {
     featuredSpaces,
-    featuredRankings: mergeFeaturedRankings(featuredRankings, memberRankings),
+    // Rankings may have started from the previous walk's list; keep only spaces still featured.
+    featuredRankings: mergeFeaturedRankings(
+      featuredRankings.filter(ranking => featuredSpaceIdSet.has(normId(ranking.spaceId))),
+      memberRankings
+    ),
     pendingMembershipSpaceIds,
     memberOrEditorSpaceIds,
     communityCalls,

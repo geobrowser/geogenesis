@@ -120,12 +120,30 @@ describe('fetchExploreSidePanelData featured rankings', () => {
     peekFeaturedSpacesMock.mockReturnValue([{ spaceId: EDITOR_SPACE }]);
     let finishWalk: (spaces: { spaceId: string }[]) => void = () => {};
     featuredSpacesMock.mockReturnValue(new Promise(resolve => (finishWalk = resolve)));
-    fetchFeaturedRankingsMock.mockResolvedValue([]);
+    fetchFeaturedRankingsMock.mockResolvedValue([ranking('e'.repeat(32), EDITOR_SPACE)]);
 
     const pending = load();
     await vi.waitFor(() => expect(fetchFeaturedRankingsMock).toHaveBeenCalledWith([EDITOR_SPACE], { reportCap: true }));
     finishWalk([{ spaceId: FEATURED_SPACE }]);
-    await pending;
+
+    // The refreshed walk dropped that space, so its rankings are not shown.
+    expect((await pending).featuredRankings).toEqual([]);
+  });
+
+  it('keeps one cache entry per display order of the same spaces', async () => {
+    const { fetchExploreSidePanelData } = await loadModule();
+    readWalletSessionMock.mockResolvedValue(null);
+    fetchFeaturedRankingsMock.mockResolvedValue([]);
+
+    featuredSpacesMock.mockResolvedValue([{ spaceId: FEATURED_SPACE }, { spaceId: EDITOR_SPACE }]);
+    await fetchExploreSidePanelData();
+    featuredSpacesMock.mockResolvedValue([{ spaceId: EDITOR_SPACE }, { spaceId: FEATURED_SPACE }]);
+    await fetchExploreSidePanelData();
+
+    expect(fetchFeaturedRankingsMock.mock.calls.map(([ids]) => ids)).toEqual([
+      [FEATURED_SPACE, EDITOR_SPACE],
+      [EDITOR_SPACE, FEATURED_SPACE],
+    ]);
   });
 
   it('resolves the rest of the panel with no rankings when rankings are slow', async () => {
