@@ -8,7 +8,12 @@ import {
   RANKING_START_TIME_PROPERTY_ID,
 } from '~/core/ranking-block-ids';
 
-import { fetchFeaturedRankings } from './fetch-featured-rankings';
+import {
+  type FeaturedRanking,
+  MAX_FEATURED_RANKINGS,
+  fetchFeaturedRankings,
+  mergeFeaturedRankings,
+} from './fetch-featured-rankings';
 
 const getAllEntitiesMock = vi.fn();
 const getBatchEntitiesMock = vi.fn();
@@ -18,6 +23,7 @@ const getSubmitterRefsMock = vi.fn();
 const getSubmissionCountMock = vi.fn();
 const getOrderedRelationTargetIdsMock = vi.fn();
 const reportErrorMock = vi.fn();
+const reportEventMock = vi.fn();
 
 vi.mock('~/core/io/queries', () => ({
   getAllEntities: (...args: unknown[]) => getAllEntitiesMock(...args),
@@ -28,6 +34,7 @@ vi.mock('~/core/io/queries', () => ({
 
 vi.mock('~/core/telemetry/logger', () => ({
   reportError: (...args: unknown[]) => reportErrorMock(...args),
+  reportEvent: (...args: unknown[]) => reportEventMock(...args),
 }));
 
 vi.mock('~/core/blocks/ranking/ranking-block-relations', () => ({
@@ -43,6 +50,7 @@ const RELATION = 'rel1cb5afff8d4f04436ab8110c2380089';
 const SUBMITTER_SPACE = '41e851610e13a19441c4d980f2f2ce6b';
 const RANK_ENTITY = 'r1c9f267dcb0d270718c2a3c45a64afd3';
 const HOME_SPACE = 'c9f267dcb0d270718c2a3c45a64afd32';
+const OTHER_SPACE = '52c7ae149838b6d47ce0f3b2a5974546';
 
 // Far outside any real "now" so getRankingPeriodState is deterministic.
 const PAST = '2000-01-01';
@@ -88,6 +96,7 @@ describe('fetchFeaturedRankings', () => {
     getSubmissionCountMock.mockReset();
     getOrderedRelationTargetIdsMock.mockReset();
     reportErrorMock.mockReset();
+    reportEventMock.mockReset();
 
     // Sensible happy-path defaults; individual tests override as needed.
     getAllEntitiesMock.mockReturnValue(Effect.succeed({ entities: [{ id: BLOCK, spaces: [SPACE] }] }));
@@ -101,7 +110,7 @@ describe('fetchFeaturedRankings', () => {
   it('keeps a live ranking and resolves its space/block/parent coordinates and submitters', async () => {
     getBatchEntitiesMock.mockReturnValue(Effect.succeed([blockEntity({ startDate: PAST, endDate: FUTURE })]));
 
-    const result = await fetchFeaturedRankings();
+    const result = await fetchFeaturedRankings([SPACE]);
 
     expect(result).toEqual([
       {
@@ -143,7 +152,7 @@ describe('fetchFeaturedRankings', () => {
       Effect.succeed([{ id: SPACE, entity: { name: 'Travel', image: 'ipfs://space-image' } }])
     );
 
-    const result = await fetchFeaturedRankings();
+    const result = await fetchFeaturedRankings([SPACE]);
 
     expect(result).toHaveLength(1);
     expect(result[0].topEntries).toEqual([
@@ -164,7 +173,7 @@ describe('fetchFeaturedRankings', () => {
       return Effect.succeed({ entities: [{ id: BLOCK, spaces: [SPACE] }] });
     });
 
-    const result = await fetchFeaturedRankings();
+    const result = await fetchFeaturedRankings([SPACE]);
 
     expect(result).toHaveLength(1);
     expect(result[0].topEntries).toEqual([]);
@@ -174,7 +183,7 @@ describe('fetchFeaturedRankings', () => {
     getBatchEntitiesMock.mockReturnValue(Effect.succeed([blockEntity({ startDate: PAST, endDate: FUTURE })]));
     getSpacesMock.mockImplementation(() => Effect.die(new Error('boom')));
 
-    const result = await fetchFeaturedRankings();
+    const result = await fetchFeaturedRankings([SPACE]);
 
     expect(result).toHaveLength(1);
     expect(result[0].spaceName).toBeNull();
@@ -186,7 +195,7 @@ describe('fetchFeaturedRankings', () => {
       Effect.succeed([blockEntity({ startDate: PAST, endDate: FUTURE, legacy: true })])
     );
 
-    const result = await fetchFeaturedRankings();
+    const result = await fetchFeaturedRankings([SPACE]);
 
     expect(result).toHaveLength(1);
     expect(result[0].rankingStartDate).toBe(PAST);
@@ -196,7 +205,7 @@ describe('fetchFeaturedRankings', () => {
   it('treats a ranking with no date window as live', async () => {
     getBatchEntitiesMock.mockReturnValue(Effect.succeed([blockEntity({})]));
 
-    const result = await fetchFeaturedRankings();
+    const result = await fetchFeaturedRankings([SPACE]);
 
     expect(result).toHaveLength(1);
     expect(result[0].rankingStartDate).toBe('');
@@ -206,14 +215,14 @@ describe('fetchFeaturedRankings', () => {
   it('drops a ranking whose voting window has already ended', async () => {
     getBatchEntitiesMock.mockReturnValue(Effect.succeed([blockEntity({ startDate: PAST, endDate: PAST })]));
 
-    expect(await fetchFeaturedRankings()).toEqual([]);
+    expect(await fetchFeaturedRankings([SPACE])).toEqual([]);
   });
 
   it('drops a live ranking whose block placement cannot be resolved', async () => {
     getBatchEntitiesMock.mockReturnValue(Effect.succeed([blockEntity({ startDate: PAST, endDate: FUTURE })]));
     getRelationsByToEntityIdsMock.mockReturnValue(Effect.succeed([]));
 
-    expect(await fetchFeaturedRankings()).toEqual([]);
+    expect(await fetchFeaturedRankings([SPACE])).toEqual([]);
   });
 
   it('falls back to the rank entity home space when a submitter ref lacks a space', async () => {
@@ -227,7 +236,7 @@ describe('fetchFeaturedRankings', () => {
       return Effect.succeed({ entities: [{ id: BLOCK, spaces: [SPACE] }] });
     });
 
-    const result = await fetchFeaturedRankings();
+    const result = await fetchFeaturedRankings([SPACE]);
 
     expect(result).toHaveLength(1);
     expect(result[0].submitterSpaceIds).toEqual([HOME_SPACE]);
@@ -236,7 +245,7 @@ describe('fetchFeaturedRankings', () => {
   it('returns [] when there are no featured candidates', async () => {
     getAllEntitiesMock.mockReturnValue(Effect.succeed({ entities: [] }));
 
-    expect(await fetchFeaturedRankings()).toEqual([]);
+    expect(await fetchFeaturedRankings([SPACE])).toEqual([]);
     expect(getBatchEntitiesMock).not.toHaveBeenCalled();
   });
   // ---------------------------------------------------------------------------------------
@@ -276,7 +285,7 @@ describe('fetchFeaturedRankings', () => {
   it('resolves placements for every block in a single query', async () => {
     twoBlocksInDifferentSpaces();
 
-    const result = await fetchFeaturedRankings();
+    const result = await fetchFeaturedRankings([SPACE, SPACE_B]);
 
     expect(result.map(r => r.blockEntityId)).toEqual([BLOCK, BLOCK_B]);
     expect(result.map(r => r.parentEntityId)).toEqual([PARENT, PARENT_B]);
@@ -300,7 +309,7 @@ describe('fetchFeaturedRankings', () => {
     );
     getBatchEntitiesMock.mockReturnValue(Effect.succeed([blockEntity({})]));
 
-    const result = await fetchFeaturedRankings();
+    const result = await fetchFeaturedRankings([SPACE]);
 
     expect(result).toHaveLength(1);
     expect(result[0].parentEntityId).toBe(PARENT);
@@ -313,7 +322,7 @@ describe('fetchFeaturedRankings', () => {
     );
     getBatchEntitiesMock.mockReturnValue(Effect.succeed([blockEntity({})]));
 
-    expect(await fetchFeaturedRankings()).toEqual([]);
+    expect(await fetchFeaturedRankings([SPACE])).toEqual([]);
   });
 
   it("keeps one space's entity lookup failing from dropping another space's rankings", async () => {
@@ -323,7 +332,7 @@ describe('fetchFeaturedRankings', () => {
       spaceId === SPACE_B ? Effect.die(new Error('space B is down')) : Effect.succeed([blockEntity({})])
     );
 
-    const result = await fetchFeaturedRankings();
+    const result = await fetchFeaturedRankings([SPACE]);
 
     expect(result.map(r => r.blockEntityId)).toEqual([BLOCK]);
   });
@@ -334,7 +343,7 @@ describe('fetchFeaturedRankings', () => {
     getBatchEntitiesMock.mockReturnValue(Effect.succeed([blockEntity({})]));
     getRelationsByToEntityIdsMock.mockImplementation(() => Effect.die(new Error('relations down')));
 
-    expect(await fetchFeaturedRankings()).toEqual([]);
+    expect(await fetchFeaturedRankings([SPACE])).toEqual([]);
   });
 
   it('still returns rankings when the shared submitter-home-space lookup fails', async () => {
@@ -347,7 +356,7 @@ describe('fetchFeaturedRankings', () => {
       return Effect.succeed({ entities: [{ id: BLOCK, spaces: [SPACE] }] });
     });
 
-    const result = await fetchFeaturedRankings();
+    const result = await fetchFeaturedRankings([SPACE]);
 
     expect(result).toHaveLength(1);
     expect(result[0].submitterSpaceIds).toEqual([]);
@@ -384,7 +393,7 @@ describe('fetchFeaturedRankings', () => {
       )
     );
 
-    const result = await fetchFeaturedRankings();
+    const result = await fetchFeaturedRankings(SPACES);
 
     expect(result).toHaveLength(10); // MAX_FEATURED_RANKINGS
     expect(peak).toBeLessThanOrEqual(6);
@@ -403,7 +412,7 @@ describe('fetchFeaturedRankings', () => {
       return Effect.succeed({ entities: [{ id: BLOCK, spaces: [SPACE] }] });
     });
 
-    const result = await fetchFeaturedRankings();
+    const result = await fetchFeaturedRankings([SPACE]);
 
     // Still degrades rather than dropping the card...
     expect(result).toHaveLength(1);
@@ -420,7 +429,7 @@ describe('fetchFeaturedRankings', () => {
       return Effect.succeed({ entities: [{ id: BLOCK, spaces: [SPACE] }] });
     });
 
-    const result = await fetchFeaturedRankings();
+    const result = await fetchFeaturedRankings([SPACE]);
 
     expect(result[0].topEntries).toEqual([]);
     expect(reportErrorMock).toHaveBeenCalled();
@@ -430,15 +439,92 @@ describe('fetchFeaturedRankings', () => {
     getBatchEntitiesMock.mockReturnValue(Effect.succeed([blockEntity({})]));
     getRelationsByToEntityIdsMock.mockImplementation(() => Effect.die(new Error('relations down')));
 
-    expect(await fetchFeaturedRankings()).toEqual([]);
+    expect(await fetchFeaturedRankings([SPACE])).toEqual([]);
     expect(reportErrorMock).toHaveBeenCalledTimes(1);
   });
 
   it('reports nothing on the happy path', async () => {
     getBatchEntitiesMock.mockReturnValue(Effect.succeed([blockEntity({})]));
 
-    await fetchFeaturedRankings();
+    await fetchFeaturedRankings([SPACE]);
 
     expect(reportErrorMock).not.toHaveBeenCalled();
+  });
+
+  it('scopes the candidate query to the Featured tag in the given spaces', async () => {
+    getBatchEntitiesMock.mockReturnValue(Effect.succeed([blockEntity({})]));
+
+    await fetchFeaturedRankings(['12197ff1-db64-96c2-e817-149a7413f7c9', OTHER_SPACE]);
+
+    const { filter, limit } = getAllEntitiesMock.mock.calls[0][0];
+    expect(limit).toBe(25);
+    expect(filter.and[1]).toEqual({
+      relations: {
+        some: {
+          typeId: { is: '257090341ba5406f94e4d4af90042fba' },
+          toEntityId: { is: 'ec3086a54ddf43d8aaefd6cc6e1b0556' },
+          spaceId: { in: [SPACE, OTHER_SPACE] },
+        },
+      },
+    });
+  });
+
+  it('queries nothing when there are no spaces to show', async () => {
+    expect(await fetchFeaturedRankings([])).toEqual([]);
+    expect(getAllEntitiesMock).not.toHaveBeenCalled();
+  });
+
+  it('resolves a multi-space block in the space it was allowed through', async () => {
+    getAllEntitiesMock.mockReturnValue(Effect.succeed({ entities: [{ id: BLOCK, spaces: [OTHER_SPACE, SPACE] }] }));
+    getBatchEntitiesMock.mockReturnValue(Effect.succeed([blockEntity({})]));
+
+    const result = await fetchFeaturedRankings([SPACE]);
+
+    expect(getBatchEntitiesMock).toHaveBeenCalledWith([BLOCK], SPACE);
+    expect(result[0].spaceId).toBe(SPACE);
+  });
+
+  it('warns when the candidate cap is hit', async () => {
+    getAllEntitiesMock.mockReturnValue(
+      Effect.succeed({ entities: [{ id: BLOCK, spaces: [SPACE] }], hasNextPage: true })
+    );
+    getBatchEntitiesMock.mockReturnValue(Effect.succeed([blockEntity({})]));
+
+    await fetchFeaturedRankings([SPACE]);
+
+    expect(reportEventMock).toHaveBeenCalledWith({
+      name: 'featured-rankings-candidates-capped',
+      level: 'warning',
+      extra: { cap: 25, spaces: 1 },
+    });
+  });
+
+  it('does not warn below the cap', async () => {
+    getBatchEntitiesMock.mockReturnValue(Effect.succeed([blockEntity({})]));
+
+    await fetchFeaturedRankings([SPACE]);
+
+    expect(reportEventMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('mergeFeaturedRankings', () => {
+  const ranking = (blockEntityId: string) => ({ blockEntityId }) as FeaturedRanking;
+
+  it('dedupes across lists and orders by block id', () => {
+    const merged = mergeFeaturedRankings(
+      [ranking('c'.repeat(32)), ranking('a'.repeat(32))],
+      [ranking('b'.repeat(32)), ranking('a'.repeat(32))]
+    );
+
+    expect(merged.map(r => r.blockEntityId)).toEqual(['a'.repeat(32), 'b'.repeat(32), 'c'.repeat(32)]);
+  });
+
+  it('caps the merged list', () => {
+    const ids = Array.from({ length: MAX_FEATURED_RANKINGS + 3 }, (_, i) => i.toString(16).padStart(32, '0'));
+
+    expect(mergeFeaturedRankings(ids.slice(0, 6).map(ranking), ids.slice(6).map(ranking))).toHaveLength(
+      MAX_FEATURED_RANKINGS
+    );
   });
 });

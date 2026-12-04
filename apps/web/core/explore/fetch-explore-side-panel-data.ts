@@ -3,7 +3,11 @@ import { cache } from 'react';
 import { readWalletSession } from '~/core/auth/server/wallet-session';
 import { resolveMemberSpaceFromWalletSafe } from '~/core/browse/resolve-member-space-from-wallet';
 import { type ExploreCall, fetchCommunityCallsForExplore } from '~/core/community-calls/fetch-community-calls';
-import { type FeaturedRanking, fetchFeaturedRankings } from '~/core/io/subgraph/fetch-featured-rankings';
+import {
+  type FeaturedRanking,
+  fetchFeaturedRankings,
+  mergeFeaturedRankings,
+} from '~/core/io/subgraph/fetch-featured-rankings';
 import { type FeaturedSpace, fetchFeaturedSpacesShared } from '~/core/io/subgraph/fetch-featured-spaces';
 import { fetchActiveMemberRequest } from '~/core/io/subgraph/fetch-proposed-members';
 import { mapWithConcurrency } from '~/core/utils/map-with-concurrency';
@@ -30,14 +34,32 @@ const featuredRankingsCache = createPromiseTtlCache<FeaturedRanking[]>({
   ttlMs: SHARED_SIDE_PANEL_TTL_MS,
   maxEntries: 1,
 });
+// Rankings in the reader's own spaces outside the featured set, keyed by that space set.
+const memberRankingsCache = createPromiseTtlCache<FeaturedRanking[]>({
+  ttlMs: SHARED_SIDE_PANEL_TTL_MS,
+  maxEntries: 100,
+});
 const communityCallsCache = createPromiseTtlCache<ExploreCall[]>({ ttlMs: SHARED_SIDE_PANEL_TTL_MS, maxEntries: 1 });
+
+function fetchRankingsForSpaces(
+  rankingsCache: typeof featuredRankingsCache,
+  spaceIds: string[]
+): Promise<FeaturedRanking[]> {
+  const ids = [...new Set(spaceIds.map(normId))].sort();
+  if (ids.length === 0) return Promise.resolve([]);
+  return rankingsCache.get(ids.join(','), () => fetchFeaturedRankings(ids)).catch(() => [] as FeaturedRanking[]);
+}
 
 export const fetchExploreSidePanelData = cache(async (): Promise<ExploreSidePanelData> => {
   // Started before the wallet lookup, which they don't depend on.
   const featuredSpacesPromise = fetchFeaturedSpacesShared().catch(() => [] as FeaturedSpace[]);
-  const featuredRankingsPromise = featuredRankingsCache
-    .get('featured', fetchFeaturedRankings)
-    .catch(() => [] as FeaturedRanking[]);
+  // Rankings only surface from spaces the panel shows: featured spaces, plus the reader's own below.
+  const featuredRankingsPromise = featuredSpacesPromise.then(spaces =>
+    fetchRankingsForSpaces(
+      featuredRankingsCache,
+      spaces.map(space => space.spaceId)
+    )
+  );
   const communityCallsPromise = communityCallsCache
     .get('explore', fetchCommunityCallsForExplore)
     .catch(() => [] as ExploreCall[]);
@@ -53,9 +75,8 @@ export const fetchExploreSidePanelData = cache(async (): Promise<ExploreSidePane
     ? getGovernanceHomeSpaceContext(memberSpaceId).catch(() => null)
     : Promise.resolve(null);
 
-  const [featuredSpaces, featuredRankings, communityCalls, governance] = await Promise.all([
+  const [featuredSpaces, communityCalls, governance] = await Promise.all([
     featuredSpacesPromise,
-    featuredRankingsPromise,
     communityCallsPromise,
     governancePromise,
   ]);
@@ -65,6 +86,12 @@ export const fetchExploreSidePanelData = cache(async (): Promise<ExploreSidePane
       ? [...new Set([...governance.editorIds, ...governance.myProposalSpaceIds, memberSpaceId])]
       : [memberSpaceId]
     : [];
+
+  const featuredSpaceIdSet = new Set(featuredSpaces.map(space => normId(space.spaceId)));
+  const memberRankingsPromise = fetchRankingsForSpaces(
+    memberRankingsCache,
+    memberOrEditorSpaceIds.filter(id => !featuredSpaceIdSet.has(normId(id)))
+  );
 
   let pendingMembershipSpaceIds: string[] = [];
   if (memberSpaceId) {
@@ -86,17 +113,11 @@ export const fetchExploreSidePanelData = cache(async (): Promise<ExploreSidePane
     pendingMembershipSpaceIds = checks.filter((id): id is string => id !== null);
   }
 
-  const rankingSpaceAllowlist = new Set([
-    ...featuredSpaces.map(space => normId(space.spaceId)),
-    ...memberOrEditorSpaceIds.map(normId),
-  ]);
-  const visibleFeaturedRankings = featuredRankings.filter(ranking =>
-    rankingSpaceAllowlist.has(normId(ranking.spaceId))
-  );
+  const [featuredRankings, memberRankings] = await Promise.all([featuredRankingsPromise, memberRankingsPromise]);
 
   return {
     featuredSpaces,
-    featuredRankings: visibleFeaturedRankings,
+    featuredRankings: mergeFeaturedRankings(featuredRankings, memberRankings),
     pendingMembershipSpaceIds,
     memberOrEditorSpaceIds,
     communityCalls,

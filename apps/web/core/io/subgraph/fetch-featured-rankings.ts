@@ -19,7 +19,7 @@ import { MAX_FEATURED_RANKING_ENTRIES } from '~/core/explore/featured-rankings-c
 import type { EntityFilter } from '~/core/gql/graphql';
 import { getAllEntities, getBatchEntities, getRelationsByToEntityIds, getSpaces } from '~/core/io/queries';
 import { RANKING_BLOCK_TYPE_ID, RANK_POSITION_PROPERTY_ID } from '~/core/ranking-block-ids';
-import { reportError } from '~/core/telemetry/logger';
+import { reportError, reportEvent } from '~/core/telemetry/logger';
 import type { Entity } from '~/core/types';
 import { Entities } from '~/core/utils/entity';
 import { mapWithConcurrency } from '~/core/utils/map-with-concurrency';
@@ -55,11 +55,11 @@ export interface FeaturedRanking {
   topEntries: FeaturedRankingEntry[];
 }
 
-// Pull a small window of candidates, then keep only the live ones. A handful of
-// featured rankings is expected, so these caps are comfortably above real usage
-// while bounding SSR cost.
+// Pull a small window of candidates, then keep only the live ones. The query is
+// scoped to the spaces the panel can show, so the caps apply after scoping.
+// Each space template adds two Featured rolling rankings, so 25 covers ~12 spaces.
 const MAX_CANDIDATES = 25;
-const MAX_FEATURED_RANKINGS = 10;
+export const MAX_FEATURED_RANKINGS = 10;
 
 /**
  * How many per-space queries are in flight at once.
@@ -76,13 +76,21 @@ const MAX_FEATURED_RANKINGS = 10;
  */
 const SPACE_QUERY_CONCURRENCY = 6;
 
-// Entities that are Ranking Blocks AND tagged Featured.
-const FEATURED_RANKINGS_FILTER: EntityFilter = {
-  and: [
-    { relations: { some: { typeId: { is: SystemIds.TYPES_PROPERTY }, toEntityId: { is: RANKING_BLOCK_TYPE_ID } } } },
-    { relations: { some: { typeId: { is: TAG_PROPERTY_ID }, toEntityId: { is: FEATURED_TAG_ID } } } },
-  ],
-};
+// Ranking Blocks tagged Featured in one of `spaceIds`. Scoping the tag relation
+// rather than the entity (top-level `spaceIds`) keeps the query fast: the latter
+// took ~8 s cold on testnet against ~0.1 s for this.
+function featuredRankingsFilter(spaceIds: string[]): EntityFilter {
+  return {
+    and: [
+      { relations: { some: { typeId: { is: SystemIds.TYPES_PROPERTY }, toEntityId: { is: RANKING_BLOCK_TYPE_ID } } } },
+      {
+        relations: {
+          some: { typeId: { is: TAG_PROPERTY_ID }, toEntityId: { is: FEATURED_TAG_ID }, spaceId: { in: spaceIds } },
+        },
+      },
+    ],
+  };
+}
 
 // Raw shape of the BLOCKS relations returned by getRelationsByToEntityIds
 // (undecoded — mirrors resolve-ranking-share's placement resolution).
@@ -305,21 +313,35 @@ async function resolveBlockPlacements(
 
 /**
  * Builds the explore panel's "Featured rankings" list: Ranking Blocks tagged
- * Featured whose voting window is currently open. Each entry is resolved down to
- * the space/block/parent coordinates and the aggregated-submitter data the card
- * needs. Best-effort per ranking — a block that fails to resolve is skipped.
+ * Featured in one of `spaceIds` whose voting window is currently open. Each entry
+ * is resolved down to the space/block/parent coordinates and the
+ * aggregated-submitter data the card needs. Best-effort per ranking — a block
+ * that fails to resolve is skipped.
  */
-export async function fetchFeaturedRankings(): Promise<FeaturedRanking[]> {
-  // 1. Candidate featured ranking blocks (unscoped — we only need id + owning
-  //    space here; the scoped values/relations come from the batched fetch below).
-  const { entities } = await Effect.runPromise(
-    getAllEntities({ filter: FEATURED_RANKINGS_FILTER, limit: MAX_CANDIDATES })
+export async function fetchFeaturedRankings(spaceIds: readonly string[]): Promise<FeaturedRanking[]> {
+  const allowedSpaceIds = dedupePreserveOrder(spaceIds.map(normId));
+  if (allowedSpaceIds.length === 0) return [];
+  const allowed = new Set(allowedSpaceIds);
+
+  // 1. Candidate featured ranking blocks (only id + owning space here; the scoped
+  //    values/relations come from the batched fetch below).
+  const { entities, hasNextPage } = await Effect.runPromise(
+    getAllEntities({ filter: featuredRankingsFilter(allowedSpaceIds), limit: MAX_CANDIDATES })
   );
+
+  // Candidates past the cap are never read, so a live one among them is silently missing.
+  if (hasNextPage) {
+    reportEvent({
+      name: 'featured-rankings-candidates-capped',
+      level: 'warning',
+      extra: { cap: MAX_CANDIDATES, spaces: allowedSpaceIds.length },
+    });
+  }
 
   const seen = new Set<string>();
   const candidates: { blockEntityId: string; spaceId: string }[] = [];
   for (const entity of entities) {
-    const spaceId = entity.spaces?.[0];
+    const spaceId = entity.spaces?.find(id => allowed.has(normId(id)));
     if (!spaceId || seen.has(entity.id)) continue;
     seen.add(entity.id);
     candidates.push({ blockEntityId: entity.id, spaceId });
@@ -432,4 +454,21 @@ export async function fetchFeaturedRankings(): Promise<FeaturedRanking[]> {
   }
 
   return attachSpaceMetadata(rankings);
+}
+
+/**
+ * Merges rankings fetched for different space sets into one panel list: deduped,
+ * capped, and in block-id order so the order doesn't depend on which fetch a
+ * ranking came from.
+ */
+export function mergeFeaturedRankings(...lists: FeaturedRanking[][]): FeaturedRanking[] {
+  const byId = new Map<string, FeaturedRanking>();
+  for (const ranking of lists.flat()) {
+    const key = normId(ranking.blockEntityId);
+    if (!byId.has(key)) byId.set(key, ranking);
+  }
+  return [...byId.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([, ranking]) => ranking)
+    .slice(0, MAX_FEATURED_RANKINGS);
 }
