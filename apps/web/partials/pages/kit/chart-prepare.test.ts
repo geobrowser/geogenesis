@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Row } from '~/core/pages/geo';
 
-import { categoryAxisWidth, logDomain, pieSlices, prepare } from './Chart';
+import { categoryAxisWidth, logDomain, pieSlices, prepare, showValueAxis, sliceLegend } from './Chart';
 
 const row = (name: string, values: Record<string, string | number>, relations: Row['relations'] = {}): Row => ({
   id: name,
@@ -103,5 +103,28 @@ describe('pie slices', () => {
     const out = pieSlices(slices(9), 'k', 'v');
     expect(out.map(d => d.k)).toEqual(['s0', 's1', 's2', 's3', 's4', 'Other']);
     expect(out[5].v).toBe(4 + 3 + 2 + 1);
+  });
+});
+
+describe('value axis on bar charts', () => {
+  const base = { labeled: true, labels: ['116', '118'], barsPerSlot: 1, width: 500 };
+  it('is dropped when every bar is labeled and the labels fit', () => {
+    expect(showValueAxis(base)).toBe(false);
+    expect(showValueAxis({ ...base, horizontal: true })).toBe(false);
+  });
+  it('stays when asked for, when bars are unlabeled, or when labels would not fit their slots', () => {
+    expect(showValueAxis({ ...base, axis: true })).toBe(true);
+    expect(showValueAxis({ ...base, labeled: false })).toBe(true);
+    expect(showValueAxis({ ...base, labels: Array(20).fill('1.2M'), width: 360 })).toBe(true);
+  });
+  it('counts as fitting before the chart is measured', () => {
+    expect(showValueAxis({ ...base, width: 0, labels: Array(20).fill('1.2M') })).toBe(false);
+  });
+});
+
+describe('donut legend', () => {
+  it('shows each slice value', () => {
+    expect(sliceLegend('Tweet', 1200)).toBe('Tweet 1.2K');
+    expect(sliceLegend('Book', 4, 'number')).toBe('Book 4');
   });
 });

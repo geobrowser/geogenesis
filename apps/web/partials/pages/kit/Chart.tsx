@@ -48,6 +48,8 @@ export type ChartProps = {
   color?: string;
   /** value labels on bars (default on when there are 24 bars or fewer) */
   labels?: boolean;
+  /** true keeps the value axis on a labeled bar chart (by default it is dropped when every bar has a label) */
+  axis?: boolean;
 };
 
 const FONT = 'Inter, system-ui, -apple-system, sans-serif';
@@ -79,6 +81,34 @@ export function pieSlices(data: Datum[], x: string, key: string, max = PALETTE.l
 }
 
 /** Width of a category axis: fits the longest label at 12px, within [60, 200]; longer labels wrap. */
+/** Rough width of a bar label in px (12px semibold). */
+export const labelWidth = (s: string) => Math.ceil(s.length * 7.2) + 6;
+
+/**
+ * Whether a bar chart keeps its value axis. Labeled bars drop it (and its gridlines) when every label fits:
+ * beside each bar for horizontal charts, above it within its slot for vertical ones. Unmeasured (width 0)
+ * counts as fitting; the chart re-checks once it knows its width.
+ */
+export function showValueAxis(o: {
+  axis?: boolean;
+  labeled: boolean;
+  horizontal?: boolean;
+  labels: string[];
+  barsPerSlot: number;
+  width: number;
+}): boolean {
+  if (o.axis) return true;
+  if (!o.labeled) return true;
+  if (o.horizontal || !o.width || !o.labels.length) return false;
+  const slot = (o.width - 64) / (o.labels.length / o.barsPerSlot);
+  const widest = Math.max(...o.labels.map(labelWidth));
+  return widest * o.barsPerSlot > slot * 0.95;
+}
+
+/** A donut or pie legend entry: the slice name and its formatted value. */
+export const sliceLegend = (name: string, value: unknown, format = 'compact') =>
+  `${name} ${formatNumber(Number(value), format)}`;
+
 export function categoryAxisWidth(labels: unknown[]): number {
   const longest = labels.reduce<number>((m, l) => Math.max(m, String(l ?? '').length), 0);
   return Math.min(200, Math.max(60, Math.ceil(longest * 6.8) + 12));
@@ -303,6 +333,8 @@ function Bubbles({
 
 export default function Chart(p: ChartProps) {
   const { colors } = usePage();
+  const fmt = (v: number) => formatNumber(v, p.format ?? 'compact');
+  const fmtLabel = fmt;
   const prepared = prepare(p);
   const { keys } = prepared;
   const data =
@@ -322,6 +354,33 @@ export default function Chart(p: ChartProps) {
   const timeAxis = (p.kind === 'line' || p.kind === 'area') && data.length > 1 && data.every(d => d.__t != null);
   const labelOf = new Map(data.map(d => [Number(d.__t), String(d[p.x])]));
   const showLabels = p.kind === 'bar' && (p.labels ?? (!p.stacked && data.length * keys.length <= 24));
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(e => setWidth(Math.round(e[0].contentRect.width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const barLabels = showLabels
+    ? data
+        .flatMap(d => keys.map(k => d[k]))
+        .filter(v => typeof v === 'number')
+        .map(v => fmtLabel(v as number))
+    : [];
+  const valueAxis =
+    p.kind !== 'bar' ||
+    showValueAxis({
+      axis: p.axis,
+      labeled: showLabels && !p.stacked,
+      horizontal: p.horizontal,
+      labels: barLabels,
+      barsPerSlot: keys.length,
+      width,
+    });
+  // horizontal labels sit past the bar end: leave room for the widest
+  const labelRoom = barLabels.length ? Math.max(...barLabels.map(labelWidth)) + 8 : 52;
   const barLabel =
     (k: string) =>
     (props: {
@@ -365,7 +424,6 @@ export default function Chart(p: ChartProps) {
         </text>
       );
     };
-  const fmt = (v: number) => formatNumber(v, p.format ?? 'compact');
   const tip = (
     <Tooltip
       content={<Tip format={p.format} x={p.x} />}
@@ -424,15 +482,16 @@ export default function Chart(p: ChartProps) {
             layout={p.horizontal ? 'vertical' : 'horizontal'}
             margin={{
               top: showLabels && !p.horizontal ? 22 : 4,
-              right: showLabels && p.horizontal ? 52 : 8,
+              right: showLabels && p.horizontal ? labelRoom : 8,
               left: 0,
               bottom: 4,
             }}
           >
-            {p.horizontal ? <CartesianGrid stroke="var(--line)" horizontal={false} /> : grid}
+            {valueAxis && (p.horizontal ? <CartesianGrid stroke="var(--line)" horizontal={false} /> : grid)}
             {p.horizontal ? (
               <XAxis
                 type="number"
+                hide={!valueAxis}
                 tick={tick}
                 tickFormatter={fmt}
                 axisLine={false}
@@ -453,8 +512,10 @@ export default function Chart(p: ChartProps) {
                 axisLine={false}
                 tickLine={false}
               />
-            ) : (
+            ) : valueAxis ? (
               yAxis
+            ) : (
+              <YAxis hide scale={log ? 'log' : 'auto'} domain={log ?? undefined} allowDataOverflow={!!log} />
             )}
             {tip}
             {keys.map((k, i) => (
@@ -559,7 +620,7 @@ export default function Chart(p: ChartProps) {
     );
   const legend =
     p.kind === 'pie' || p.kind === 'donut'
-      ? data.map((d, i) => ({ n: String(d[p.x]), c: colorOf(String(d[p.x]), i) }))
+      ? data.map((d, i) => ({ n: sliceLegend(String(d[p.x]), d[keys[0]], p.format), c: colorOf(String(d[p.x]), i) }))
       : keys.length > 1
         ? keys.map((k, i) => ({ n: k, c: colorOf(k, i) }))
         : [];
@@ -575,7 +636,9 @@ export default function Chart(p: ChartProps) {
           ))}
         </div>
       )}
-      <div className="g-chart-body">{body}</div>
+      <div className="g-chart-body" ref={bodyRef}>
+        {body}
+      </div>
       {p.caption && (
         <figcaption className="g-caption">
           <Markdown text={p.caption} />
