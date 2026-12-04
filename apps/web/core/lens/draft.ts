@@ -4,7 +4,7 @@ import { lensEntityId } from './ids';
 import type { FlagStance } from './ontology';
 
 // The draft Geo Lens hands the window; nothing from the extension is drawn or published unparsed.
-// Limits match the extension's (src/background/messages.ts, src/anchoring/stored.ts).
+// Limits match the extension's (src/flags/draft.ts, src/anchoring/stored.ts).
 
 export const DRAFT_VERSION = 1;
 export const ANCHOR_VERSION = 1;
