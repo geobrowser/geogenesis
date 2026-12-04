@@ -1,6 +1,7 @@
 import { Effect } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { FEATURED_TAG_ID, TAG_PROPERTY_ID } from '~/core/constants';
 import {
   LEGACY_RANKING_END_DATE_PROPERTY_ID,
   LEGACY_RANKING_START_DATE_PROPERTY_ID,
@@ -283,6 +284,21 @@ describe('fetchFeaturedRankings', () => {
       ])
     );
   }
+
+  it('credits a block in several allowed spaces to the space holding its Featured tag', async () => {
+    getAllEntitiesMock.mockImplementation((opts: { filter?: { id?: { in?: string[] } } }) => {
+      if (opts.filter?.id?.in) return Effect.succeed({ entities: [] });
+      const tag = { type: { id: TAG_PROPERTY_ID }, toEntity: { id: FEATURED_TAG_ID }, spaceId: SPACE };
+      return Effect.succeed({ entities: [{ id: BLOCK, spaces: [SPACE_B, SPACE], relations: [tag] }] });
+    });
+    getBatchEntitiesMock.mockImplementation((ids: string[], spaceId?: string) =>
+      Effect.succeed(spaceId === SPACE ? [blockEntity({ startDate: PAST, endDate: FUTURE })] : [])
+    );
+
+    const result = await fetchFeaturedRankings([SPACE_B, SPACE]);
+
+    expect(result.map(r => r.spaceId)).toEqual([SPACE]);
+  });
 
   it('resolves placements for every block in a single query', async () => {
     twoBlocksInDifferentSpaces();

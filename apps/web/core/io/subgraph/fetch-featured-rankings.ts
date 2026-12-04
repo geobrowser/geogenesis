@@ -365,7 +365,15 @@ export async function fetchFeaturedRankings(
   const seen = new Set<string>();
   const candidates: { blockEntityId: string; spaceId: string }[] = [];
   for (const entity of entities) {
-    const spaceId = entity.spaces?.find(id => spaceRank.has(normId(id)));
+    // The space holding the Featured tag; the first allowed space when the tag isn't in the
+    // returned relations (they can be truncated).
+    const taggedSpaceId = entity.relations?.find(
+      relation =>
+        relation.type.id === TAG_PROPERTY_ID &&
+        relation.toEntity.id === FEATURED_TAG_ID &&
+        spaceRank.has(normId(relation.spaceId))
+    )?.spaceId;
+    const spaceId = taggedSpaceId ?? entity.spaces?.find(id => spaceRank.has(normId(id)));
     if (!spaceId || seen.has(entity.id)) continue;
     seen.add(entity.id);
     candidates.push({ blockEntityId: entity.id, spaceId });
