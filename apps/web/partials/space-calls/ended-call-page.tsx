@@ -23,6 +23,7 @@ import {
 import { pastCallDateLabel, pastCallLengthLabel } from '~/core/space-calls/recording/past-call-card';
 import { spaceCallSeriesPath, spaceCallsTabPath } from '~/core/space-calls/routes';
 import { callTimeLabel, callTitle } from '~/core/space-calls/series/format';
+import { useCallChatReplyCount } from '~/core/space-chat/hooks';
 import { renderMarkdownDocument } from '~/core/state/editor/markdown-render';
 import { useFeatureFlag } from '~/core/state/feature-flags';
 import { NavUtils } from '~/core/utils/utils';
@@ -60,18 +61,17 @@ export function EndedCallPage({
   lobby,
   past,
   chat,
-  messageCount,
 }: {
   lobby: LobbyPageView;
   past: DebateCallPast;
   chat?: (context: EndedCallChatContext) => React.ReactNode;
-  /** Replies in the call's chat thread, from where the chat is mounted; no stat without it. */
-  messageCount?: number | null;
 }) {
   const recording = useEndedCallRecording(lobby);
   const call = lobby.call;
+  const roomId = call?.chat_room_id ?? null;
+  // From the chat's own reads; no stat without a chat.
+  const messageCount = useCallChatReplyCount(chat ? roomId : null, lobby.lobby_id);
   if (!call) return null;
-  const roomId = call.chat_room_id ?? null;
   const description = call.series?.description?.trim() ?? '';
 
   return (
@@ -96,7 +96,7 @@ export function EndedCallPage({
             <EndedRecordingBody callId={lobby.lobby_id} recording={recording.recording} />
           </section>
         ) : null}
-        <EndedCallPeople past={past} messageCount={roomId ? (messageCount ?? null) : null} />
+        <EndedCallPeople past={past} messageCount={messageCount} />
         {/* Hosts can still look up who was banned and what was done. */}
         {isMemberView(lobby) && lobby.viewer.role === 'host' ? <LobbyHostLists lobby={lobby} /> : null}
       </div>

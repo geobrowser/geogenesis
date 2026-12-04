@@ -19,6 +19,7 @@ import { Text } from '~/design-system/text';
 
 import { CallPreOpen } from '~/partials/space-calls/call-pre-open';
 import { EndedCallPage } from '~/partials/space-calls/ended-call-page';
+import { CallChatPanel } from '~/partials/space-chat/call-chat-panel';
 
 import { type DebateLobbyView, isLobbyNotFound } from '../api';
 import { useDebateActivity, useGeoChatAuth } from '../hooks';
@@ -240,11 +241,13 @@ function LobbyAccess({
   onEdit: () => void;
 }) {
   const guest = useIsLobbyGuest();
-  const { noun, space, recording } = useRoomCapabilities();
+  const { noun, space, recording, spaceChat } = useRoomCapabilities();
   // Scheduled calls (GEO-3420) are the community calls feature; off, a call page reads as before.
   const spaceCalls = useFeatureFlag('spaceCalls');
   // Whatever gates the recording gates the page it is on.
   const endedCallPage = useCallRecordingEnabled() && recording;
+  // As on the live call page.
+  const callChat = useFeatureFlag('spaceChat') && spaceChat;
   // A call gone from geo-chat leaves quietly, never showing a cached copy.
   if (missing && space && spaceCalls) {
     return (
@@ -272,7 +275,21 @@ function LobbyAccess({
     case 'closed': {
       // No `past` (never held, or an older geo-chat): the closed card, as before.
       const past = lobby.access.reason === 'cancelled' ? null : (lobby.call?.past ?? null);
-      if (endedCallPage && past) return <EndedCallPage lobby={lobby} past={past} />;
+      if (endedCallPage && past) {
+        return (
+          <EndedCallPage
+            lobby={lobby}
+            past={past}
+            chat={
+              callChat
+                ? ({ callId, spaceId, roomId }) => (
+                    <CallChatPanel callId={callId} spaceId={spaceId} roomId={roomId} className="min-h-0 flex-1" />
+                  )
+                : undefined
+            }
+          />
+        );
+      }
       return (
         <LobbyClosedCard
           lobby={lobby}

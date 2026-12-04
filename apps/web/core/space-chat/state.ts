@@ -445,6 +445,16 @@ export function callRootId(state: SpaceChatState | undefined, callId: string): s
   return state?.callRoots?.[dashlessId(callId)] ?? null;
 }
 
+/** Replies in a call's thread: 0 once a read found none, `null` while nothing read has it. */
+export function callThreadReplyCount(state: SpaceChatState | undefined, callId: string): number | null {
+  if (!state) return null;
+  const root = callRootId(state, callId);
+  if (!root) return state.openCalls?.[dashlessId(callId)] ? 0 : null;
+  const message = state.messages.find(held => dashlessId(held.id) === root);
+  if (!message) return state.threadTotals?.[root]?.reply_count ?? null;
+  return threadOf(state, message)?.reply_count ?? 0;
+}
+
 /** The viewer's own post in a call: it may name the call's thread before any event does. */
 export function withCallReply(current: SpaceChatState, callId: string, message: SpaceChatMessage): SpaceChatState {
   const id = dashlessId(callId);

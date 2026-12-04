@@ -31,6 +31,7 @@ import {
   type SpaceChatState,
   UNREAD_CHAT_STATE,
   callRootId,
+  callThreadReplyCount,
   parseReactionCounts,
   spaceChatQueryKeys,
   withCallReply,
@@ -149,6 +150,28 @@ export type SpaceChatRoomView = {
   react: (id: string, value: string, added: boolean) => Promise<void>;
 };
 
+/** Where a room's state is held for this viewer. */
+function roomQueryKey(auth: SpaceChatAuth | null, roomId: string | null): QueryKey | null {
+  if (roomId === null) return null;
+  return auth ? spaceChatQueryKeys.account(auth.accountKey, roomId) : spaceChatQueryKeys.public(roomId);
+}
+
+/** Replies in a call's chat thread, from the room state a mounted chat keeps; it reads nothing itself. */
+export function useCallChatReplyCount(roomId: string | null, callId: string): number | null {
+  const { auth } = useSpaceChatAuth();
+  const queryClient = useQueryClient();
+  const queryKey = roomQueryKey(auth, roomId);
+  const subscribe = React.useCallback(
+    (onChange: () => void) => queryClient.getQueryCache().subscribe(onChange),
+    [queryClient]
+  );
+  return React.useSyncExternalStore(
+    subscribe,
+    () => (queryKey ? callThreadReplyCount(queryClient.getQueryData<SpaceChatState>(queryKey), callId) : null),
+    () => null
+  );
+}
+
 /**
  * One room's messages (GEO-3422). Signed in, the gateway's room events patch the cache; signed
  * out, or while the room is not confirmed on a ready gateway, it polls while the page is visible.
@@ -172,15 +195,7 @@ export function useSpaceChatRoom(
   // A hidden tab lets the signed-out connection go after the same grace presence has.
   const visible = useDebateVisibility();
   const roomId = room?.id ?? null;
-  const queryKey = React.useMemo(
-    () =>
-      roomId === null
-        ? ['space-chat-none']
-        : auth
-          ? spaceChatQueryKeys.account(auth.accountKey, roomId)
-          : spaceChatQueryKeys.public(roomId),
-    [auth, roomId]
-  );
+  const queryKey = React.useMemo(() => roomQueryKey(auth, roomId) ?? ['space-chat-none'], [auth, roomId]);
   // Live only once this room is confirmed: a refused or pending room polls like a dropped socket.
   const live = useSpaceChatRoomScope(
     room,

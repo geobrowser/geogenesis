@@ -20,6 +20,13 @@ vi.mock('~/core/space-calls/recording/hooks', () => ({
   usePublishCallRecording: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
   usePollWhileProcessing: () => undefined,
 }));
+const replies = vi.hoisted(() => ({ count: null as number | null, read: vi.fn() }));
+vi.mock('~/core/space-chat/hooks', () => ({
+  useCallChatReplyCount: (roomId: string | null, callId: string) => {
+    replies.read(roomId, callId);
+    return roomId ? replies.count : null;
+  },
+}));
 vi.mock('~/core/space-calls/recording/call-recording-player', () => ({
   CallRecordingPlayer: () => <div data-testid="player" />,
 }));
@@ -205,15 +212,20 @@ describe('EndedCallPage', () => {
     expect(chat).not.toHaveBeenCalled();
   });
 
-  it('shows the thread’s message count only when given one, and only for a call with a room', () => {
+  it('shows the thread’s message count from the mounted chat’s reads, only with a chat and a room', () => {
     const stats = () => within(screen.getByTestId('ended-call-stats'));
+    const chat = () => <div>the chat</div>;
+    replies.count = 0;
     const { rerender } = render(<EndedCallPage lobby={lobby()} past={past} />);
+    expect(replies.read).toHaveBeenLastCalledWith(null, 'call1');
     expect(stats().queryByText('Messages in thread')).not.toBeInTheDocument();
-    rerender(<EndedCallPage lobby={lobby()} past={past} messageCount={0} />);
+    rerender(<EndedCallPage lobby={lobby()} past={past} chat={chat} />);
+    expect(replies.read).toHaveBeenLastCalledWith('room1', 'call1');
     expect(stats().getByText('Messages in thread').nextSibling).toHaveTextContent('0');
+    replies.count = 12;
     const view = lobby();
     view.call!.chat_room_id = null;
-    rerender(<EndedCallPage lobby={view} past={past} messageCount={12} />);
+    rerender(<EndedCallPage lobby={view} past={past} chat={chat} />);
     expect(stats().queryByText('Messages in thread')).not.toBeInTheDocument();
   });
 });
