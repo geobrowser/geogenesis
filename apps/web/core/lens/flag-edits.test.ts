@@ -20,8 +20,8 @@ import { CLAIM, EXACT_ANCHOR, testDraft, testWire } from './test-draft';
 
 const SPACE = '66666666666666666666666666666666';
 const OTHER_SPACE = '88888888888888888888888888888888';
-const PAGE_ID = readerLinkId(SPACE, 'page', 'https://news.example.com/story?id=7');
-const SOURCE_ID = readerLinkId(SPACE, 'source', 'https://stats.example.org/wages');
+const PAGE_ID = readerLinkId(SPACE, 'https://news.example.com/story?id=7');
+const SOURCE_ID = readerLinkId(SPACE, 'https://stats.example.org/wages');
 const build = (draft = testDraft(), personalSpaceId = SPACE) => readable(buildFlagOps({ draft, personalSpaceId }));
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
@@ -122,7 +122,7 @@ describe('buildFlagOps', () => {
 
   it('links each source to an Article in the reader’s space, named by its host', () => {
     const draft = testDraft({ sources: ['https://stats.example.org/wages', 'https://other.example.org/a'] });
-    const other = readerLinkId(SPACE, 'source', 'https://other.example.org/a');
+    const other = readerLinkId(SPACE, 'https://other.example.org/a');
     const ops = build(draft);
 
     expect(relations(ops, ContentIds.SOURCES_PROPERTY, draft.flagId)).toMatchObject([
@@ -155,11 +155,22 @@ describe('buildFlagOps', () => {
     expect(relations(otherReader, SystemIds.REPLY_TO_PROPERTY)[0]!.to).not.toBe(PAGE_ID);
   });
 
-  it('keys the page Article by its normalised address', () => {
-    const tracked = testDraft({
-      page: { ...testDraft().page, url: 'https://news.example.com/story?id=7&utm_source=x' },
-    });
-    expect(relations(build(tracked), SystemIds.REPLY_TO_PROPERTY)[0]!.to).toBe(PAGE_ID);
+  it('writes one Article for a link that is both the page and a source', () => {
+    const draft = testDraft({ sources: ['https://news.example.com/story?id=7'] });
+    const ops = build(draft);
+    expect(relations(ops, ContentIds.SOURCES_PROPERTY)[0]!.to).toBe(PAGE_ID);
+    expect(ops.filter(op => op.type === 'entity' && op.id === PAGE_ID)).toHaveLength(1);
+    expect(relations(ops, SystemIds.TYPES_PROPERTY, PAGE_ID)).toHaveLength(1);
+    expect(entity(ops, PAGE_ID)!.values[SystemIds.NAME_PROPERTY]).toBe(draft.page.title);
+  });
+
+  it('keys the page Article by its normalised address, and gives it that address; the flag keeps the page’s', () => {
+    const sent = 'https://news.example.com/story?id=7&utm_source=x';
+    const tracked = testDraft({ page: { ...testDraft().page, url: sent } });
+    const ops = build(tracked);
+    expect(relations(ops, SystemIds.REPLY_TO_PROPERTY)[0]!.to).toBe(PAGE_ID);
+    expect(entity(ops, PAGE_ID)!.values[ContentIds.WEB_URL_PROPERTY]).toBe('https://news.example.com/story?id=7');
+    expect(entity(ops, tracked.flagId)!.values[ContentIds.WEB_URL_PROPERTY]).toBe(sent);
   });
 
   it('leaves the page title out when there is none', () => {
@@ -179,12 +190,12 @@ describe('buildFlagOps, as Geo writes comments and sources', () => {
   it('types an X post source as a Tweet and anything else as an Article', () => {
     const tweet = 'https://x.com/geo/status/123';
     const ops = build(testDraft({ sources: [tweet, 'https://a.example/1'] }));
-    expect(relations(ops, SystemIds.TYPES_PROPERTY, readerLinkId(SPACE, 'source', tweet)).map(r => r.to)).toEqual([
+    expect(relations(ops, SystemIds.TYPES_PROPERTY, readerLinkId(SPACE, tweet)).map(r => r.to)).toEqual([
       TWEET_TYPE_ID,
     ]);
-    expect(
-      relations(ops, SystemIds.TYPES_PROPERTY, readerLinkId(SPACE, 'source', 'https://a.example/1')).map(r => r.to)
-    ).toEqual([ARTICLE_TYPE_ID]);
+    expect(relations(ops, SystemIds.TYPES_PROPERTY, readerLinkId(SPACE, 'https://a.example/1')).map(r => r.to)).toEqual(
+      [ARTICLE_TYPE_ID]
+    );
   });
 
   it('names the flag as Geo names comments', () => {

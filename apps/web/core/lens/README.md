@@ -4,7 +4,7 @@ The `/lens/publish` window publishes a Geo Lens flag to the reader's personal sp
 
 A flag is a Comment entity. It holds the page's Web URL, the quote and its context, the stance, Sources, and a Reply to relation to the claim, or to the page's Article when there is no claim. Quote, Text before and Text after are the page's exact words (dashes, curly quotes and ligatures kept); the extension folds them only when matching. Text anchor holds the same anchor as JSON.
 
-The page and source Articles live in the reader's personal space, with ids from the reader's space and the normalised link (`ids.ts`). There is no lookup at publish time: gaia keeps a relation's first target when the same relation id is written again, so a target found by lookup could leave a retry pointing at the wrong entity. One reader shares one Article per link across all their flags. The cost:
+Each link a flag uses, as its page or as a source, has one Article in the reader's personal space. Its id comes from the reader's space and the normalised link (`ids.ts`), and its Web URL is that normalised link. A link that is both a flag's page and its source is one Article; it is named after the page's title, and after the link's host when used only as a source. The flag's own Web URL is the page address as sent. There is no lookup at publish time: gaia keeps a relation's first target when the same relation id is written again, so a target found by lookup could leave a retry pointing at the wrong entity. One reader shares one Article per link across all their flags. The cost:
 
 - A flag never reuses an Article from a DAO space.
 - It never reuses one the reader made with Sources "+", whose ids are random.

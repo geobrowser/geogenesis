@@ -13,11 +13,11 @@ export const lensEntityId = (draftKey: string, purpose: string): string =>
   hex(uuidv5(`${draftKey}:${purpose}`, LENS_ENTITY_NAMESPACE));
 
 /**
- * The Article for a page or source link in one reader's personal space: every flag by that reader
- * on that link shares it. `url` must already be normalised.
+ * The Article for a link in one reader's personal space, the same whether it is a flag's page or a
+ * source: every flag by that reader on that link shares it. `url` must already be normalised.
  */
-export const readerLinkId = (personalSpaceId: string, kind: 'page' | 'source', url: string): string =>
-  hex(uuidv5(`${hex(personalSpaceId)}:${kind}:${url}`, LENS_ENTITY_NAMESPACE));
+export const readerLinkId = (personalSpaceId: string, url: string): string =>
+  hex(uuidv5(`${hex(personalSpaceId)}:link:${url}`, LENS_ENTITY_NAMESPACE));
 
 /** A relation's ids from its endpoints, so a retry rewrites it instead of adding a copy. */
 export function lensRelationIds(fromId: string, propertyId: string, toId: string): { id: string; entityId: string } {

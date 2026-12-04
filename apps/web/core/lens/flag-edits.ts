@@ -60,11 +60,11 @@ export type FlagEditInput = {
   personalSpaceId: string;
 };
 
-function pageArticleId(draft: FlagDraft, personalSpaceId: string): string {
+function pageLink(draft: FlagDraft): string {
   // parseFlagDraft refuses a page link that can't be normalised.
   const link = normaliseLink(draft.page.url);
   if (!link) throw new Error('The page link was not normalised');
-  return readerLinkId(personalSpaceId, 'page', link);
+  return link;
 }
 
 /**
@@ -75,11 +75,17 @@ export function buildFlagOps({ draft, personalSpaceId }: FlagEditInput): Op[] {
   const ops: Op[] = [];
 
   const replyTo = flagReplyTarget(draft, personalSpaceId);
-  if (!draft.claim) ops.push(...articleOps(replyTo.entityId, draft.page.url, draft.page.title));
+  // One Article per link: a source that is also the page is written once, under the page's title.
+  const written = new Set<string>();
+  if (!draft.claim) {
+    ops.push(...articleOps(replyTo.entityId, pageLink(draft), draft.page.title));
+    written.add(replyTo.entityId);
+  }
 
   const sourceIds = draft.sources.map(url => {
-    const id = readerLinkId(personalSpaceId, 'source', url);
-    ops.push(...articleOps(id, url, ''));
+    const id = readerLinkId(personalSpaceId, url);
+    if (!written.has(id)) ops.push(...articleOps(id, url, ''));
+    written.add(id);
     return id;
   });
 
@@ -110,5 +116,5 @@ export function buildFlagOps({ draft, personalSpaceId }: FlagEditInput): Op[] {
 /** What the flag replies to: its claim, or the page's Article in the reader's space. */
 export function flagReplyTarget(draft: FlagDraft, personalSpaceId: string): ExistingEntity {
   if (draft.claim) return { entityId: draft.claim.entityId, spaceId: draft.claim.spaceId };
-  return { entityId: pageArticleId(draft, personalSpaceId), spaceId: personalSpaceId };
+  return { entityId: readerLinkId(personalSpaceId, pageLink(draft)), spaceId: personalSpaceId };
 }
