@@ -3,6 +3,7 @@ import { Effect, Either } from 'effect';
 import { FEATURED_TAG_ID, ROOT_SPACE, SUBTOPIC_RELATION_TYPE_ID, TAG_PROPERTY_ID } from '~/core/constants';
 import { Environment } from '~/core/environment';
 import { reportEvent } from '~/core/telemetry/logger';
+import { normId } from '~/core/utils/norm-id';
 import { CANONICAL_FALLBACK_SPACE_IDS, getSpaceRank, getTopRankedSpaceId } from '~/core/utils/space/space-ranking';
 
 import { isAbortError } from './errors';
@@ -414,14 +415,20 @@ async function fetchCanonicalSpaces(reason: string): Promise<FeaturedSpace[]> {
   reportEvent({ name: 'featured-spaces-canonical-fallback', level: 'error', tags: { reason } });
 
   const result = await runQuery<CanonicalResult>(canonicalSpacesQuery(CANONICAL_FALLBACK_SPACE_IDS));
+  // The ids are the fallback; the query only decorates them. A space the index omits still scopes
+  // the feed, so a gap in the index cannot empty the list the fallback exists to fill.
+  const byId = new Map((result.spaces ?? []).map(space => [normId(space.id), space]));
   return sortByRank(
-    (result.spaces ?? []).map(space => ({
-      spaceId: space.id,
-      curated: false,
-      name: space.page?.name?.trim() || space.id.slice(0, 8),
-      image: resolveSpaceImage(space.page?.relationsList ?? [], space.id),
-      memberCount: space.members?.totalCount ?? 0,
-    }))
+    CANONICAL_FALLBACK_SPACE_IDS.map(id => {
+      const space = byId.get(id);
+      return {
+        spaceId: space?.id ?? id,
+        curated: false,
+        name: space?.page?.name?.trim() || id.slice(0, 8),
+        image: resolveSpaceImage(space?.page?.relationsList ?? [], id),
+        memberCount: space?.members?.totalCount ?? 0,
+      };
+    })
   );
 }
 

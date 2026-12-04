@@ -2,6 +2,7 @@ import { Effect } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DOCUMENTATION_SPACE_ID, FEATURED_TAG_ID, ROOT_SPACE, TAG_PROPERTY_ID } from '~/core/constants';
+import { CANONICAL_FALLBACK_SPACE_IDS } from '~/core/utils/space/space-ranking';
 
 import { clearFeaturedSpacesCache, fetchFeaturedSpaces, fetchFeaturedSpacesShared } from './fetch-featured-spaces';
 
@@ -263,7 +264,10 @@ describe('fetchFeaturedSpaces', () => {
       });
     });
 
-    expect(await fetchFeaturedSpaces()).toEqual([]);
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    // Root features nothing, so only the uncurated fallback comes back.
+    expect((await fetchFeaturedSpaces()).filter(r => r.curated)).toEqual([]);
+    consoleWarn.mockRestore();
   });
 
   /**
@@ -298,10 +302,11 @@ describe('fetchFeaturedSpaces', () => {
 
       const result = await fetchFeaturedSpaces();
 
-      expect(result.map(r => [r.spaceId, r.name, r.curated])).toEqual([
-        [CRYPTO_SPACE, 'Crypto', false],
-        [AI_SPACE, 'AI', false],
-      ]);
+      // Every canonical space, rank order; the two the index returned carry their names.
+      expect(result.map(r => r.spaceId)).toEqual(CANONICAL_FALLBACK_SPACE_IDS);
+      expect(result.every(r => !r.curated)).toBe(true);
+      expect(result.find(r => r.spaceId === AI_SPACE)?.name).toBe('AI');
+      expect(result.find(r => r.spaceId === CRYPTO_SPACE)?.name).toBe('Crypto');
       expect(reportEventMock).toHaveBeenCalledWith(
         expect.objectContaining({ name: 'featured-spaces-canonical-fallback', level: 'error' })
       );
@@ -319,7 +324,23 @@ describe('fetchFeaturedSpaces', () => {
         isCanonicalQuery(query(arg)) ? Effect.succeed(CANONICAL_ANSWER) : Effect.succeed({ space: { topicId: null } })
       );
 
-      expect((await fetchFeaturedSpaces()).map(r => r.spaceId)).toEqual([CRYPTO_SPACE, AI_SPACE]);
+      expect((await fetchFeaturedSpaces()).map(r => r.spaceId)).toEqual(CANONICAL_FALLBACK_SPACE_IDS);
+      consoleWarn.mockRestore();
+    });
+
+    // An index gap must not empty the list the fallback exists to fill.
+    it('keeps every canonical space when the index returns none of them', async () => {
+      const consoleWarn = warn();
+      untaggedTree();
+      const walk = graphqlMock.getMockImplementation()!;
+      graphqlMock.mockImplementation((arg: unknown) =>
+        isCanonicalQuery(query(arg)) ? Effect.succeed({ spaces: [] }) : walk(arg)
+      );
+
+      const result = await fetchFeaturedSpaces();
+
+      expect(result.map(r => r.spaceId)).toEqual(CANONICAL_FALLBACK_SPACE_IDS);
+      expect(result.find(r => r.spaceId === AI_SPACE)?.name).toBe(AI_SPACE.slice(0, 8));
       consoleWarn.mockRestore();
     });
 
