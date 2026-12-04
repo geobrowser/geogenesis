@@ -65,6 +65,28 @@ const PUBLIC_FEED_CACHE_CONTROL = 'public, s-maxage=60, stale-while-revalidate=6
  */
 export const FEED_TIME_BUDGET_MS = 20_000;
 
+const EMPTY_PUBLIC_FEED_STAND_IN_CACHE_CONTROL = 'public, s-maxage=30';
+
+/**
+ * Once an outage outlasts the CDN's copy, every signed-out visit reaches the origin with the page
+ * still empty; one event a minute per instance is enough to alert on without spending Sentry quota
+ * per visit.
+ */
+const EMPTY_PUBLIC_FEED_REPORT_INTERVAL_MS = 60_000;
+let lastEmptyPublicFeedReportMs = -Infinity;
+
+function reportEmptyPublicFeed(servedKept: boolean): void {
+  const now = Date.now();
+  if (now - lastEmptyPublicFeedReportMs < EMPTY_PUBLIC_FEED_REPORT_INTERVAL_MS) return;
+  lastEmptyPublicFeedReportMs = now;
+  reportEvent({ name: 'explore-public-feed-empty', level: 'error', extra: { servedKept } });
+}
+
+/** Exported for tests. */
+export function resetEmptyPublicFeedReportForTests(): void {
+  lastEmptyPublicFeedReportMs = -Infinity;
+}
+
 /** Only exactly `?sort=best&public=1` is cached, so arbitrary query strings cannot fill the cache. */
 function isCacheablePublicFirstPage(searchParams: URLSearchParams): boolean {
   const keys = [...searchParams.keys()].sort();
@@ -94,11 +116,11 @@ async function lastGoodOrUnavailable(searchParams: URLSearchParams) {
   return feedUnavailableResponse();
 }
 
-function lastGoodResponse(kept: LastGoodPublicFeed<Record<string, unknown>>) {
+/** Never kept anywhere by default: the next request should try for a fresh page. */
+function lastGoodResponse(kept: LastGoodPublicFeed<Record<string, unknown>>, cacheControl = 'private, no-store') {
   return NextResponse.json(kept.body, {
     headers: {
-      // Never kept anywhere: the next request should try for a fresh page.
-      'cache-control': 'private, no-store',
+      'cache-control': cacheControl,
       'x-feed-stale-age': String(Math.round((Date.now() - kept.asOfMs) / 1000)),
     },
   });
@@ -235,9 +257,11 @@ async function buildFeedResponse(request: Request, searchParams: URLSearchParams
     // The page every signed-out visitor lands on should never be empty (GEO-3953 left it empty for
     // six hours unnoticed). Alert, and serve the last good page if one is kept; an empty page is
     // never kept, as it is as likely a dependency hiccup as a truth.
-    reportEvent({ name: 'explore-public-feed-empty', level: 'error' });
     const kept = await readLastGoodPublicFeed<Record<string, unknown>>();
-    if (kept) return lastGoodResponse(kept);
+    reportEmptyPublicFeed(kept !== null);
+    // The same page for every reader, so the CDN may hold it briefly and spare the origin a rebuild
+    // per visit; short, so a recovered feed replaces it quickly.
+    if (kept) return lastGoodResponse(kept, EMPTY_PUBLIC_FEED_STAND_IN_CACHE_CONTROL);
   }
   return NextResponse.json(body);
 }

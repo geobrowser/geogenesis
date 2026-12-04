@@ -1,6 +1,12 @@
 import { Effect, Either } from 'effect';
 
-import { FEATURED_TAG_ID, ROOT_SPACE, SUBTOPIC_RELATION_TYPE_ID, TAG_PROPERTY_ID } from '~/core/constants';
+import {
+  DOCUMENTATION_SPACE_ID,
+  FEATURED_TAG_ID,
+  ROOT_SPACE,
+  SUBTOPIC_RELATION_TYPE_ID,
+  TAG_PROPERTY_ID,
+} from '~/core/constants';
 import { Environment } from '~/core/environment';
 import { reportEvent } from '~/core/telemetry/logger';
 import { RANKED_SPACE_IDS, getSpaceRank, getTopRankedSpaceId } from '~/core/utils/space/space-ranking';
@@ -39,8 +45,11 @@ const BATCH_SIZE = 200;
 const MAX_NODES = 2500;
 const MAX_FEATURED = 60;
 
-/** The fallback when Root features nothing; Root itself is never featured. */
-const CANONICAL_SPACE_IDS = RANKED_SPACE_IDS.filter(id => id !== ROOT_SPACE);
+/**
+ * The fallback when Root features nothing. Root is never featured, and Documentation already has
+ * its own place in the sidebar.
+ */
+const CANONICAL_SPACE_IDS = RANKED_SPACE_IDS.filter(id => id !== ROOT_SPACE && id !== DOCUMENTATION_SPACE_ID);
 
 export interface FeaturedSpace {
   spaceId: string;

@@ -5,7 +5,7 @@ import { DEBATE_TYPE_ID } from '~/core/debates/ontology';
 import { NEWS_STORY_TYPE_ID } from '~/core/explore/explore-constants';
 import { resetLastGoodPublicFeedForTests } from '~/core/explore/last-good-public-feed';
 
-import { FEED_TIME_BUDGET_MS, GET } from './route';
+import { FEED_TIME_BUDGET_MS, GET, resetEmptyPublicFeedReportForTests } from './route';
 
 const mocks = vi.hoisted(() => ({
   fetchFeed: vi.fn(),
@@ -42,6 +42,7 @@ beforeEach(() => {
   mocks.fetchFeed.mockResolvedValue({ items: [], nextCursor: null });
   mocks.context.mockReset();
   mocks.reportEvent.mockReset();
+  resetEmptyPublicFeedReportForTests();
   mocks.viewer.mockReset();
   mocks.viewer.mockResolvedValue(null);
   mocks.freshState.mockReset();
@@ -353,10 +354,28 @@ describe('GET /api/explore/feed', () => {
         const response = await GET(new Request(url));
 
         expect((await response.json()).items).toEqual([]);
-        expect(mocks.reportEvent).toHaveBeenCalledWith({ name: 'explore-public-feed-empty', level: 'error' });
+        expect(mocks.reportEvent).toHaveBeenCalledWith({
+          name: 'explore-public-feed-empty',
+          level: 'error',
+          extra: { servedKept: false },
+        });
       });
 
-      it('serves the last good page instead, kept by no cache', async () => {
+      // Past the CDN's copy every visit reaches the origin; an event per visit would spend the quota.
+      it('reports at most once a minute', async () => {
+        vi.useFakeTimers();
+        mocks.fetchFeed.mockResolvedValue({ items: [], nextCursor: null });
+
+        await GET(new Request(url));
+        await GET(new Request(url));
+        expect(mocks.reportEvent).toHaveBeenCalledTimes(1);
+
+        vi.advanceTimersByTime(60_000);
+        await GET(new Request(url));
+        expect(mocks.reportEvent).toHaveBeenCalledTimes(2);
+      });
+
+      it('serves the last good page instead, briefly cacheable as the same page for everyone', async () => {
         mocks.fetchFeed.mockResolvedValueOnce(page);
         await GET(new Request(url));
         mocks.fetchFeed.mockResolvedValue({ items: [], nextCursor: null });
@@ -364,8 +383,8 @@ describe('GET /api/explore/feed', () => {
         const response = await GET(new Request(url));
 
         expect((await response.json()).items).toEqual([{ entityId: 'e1', ranking: { version: 'best-1' } }]);
-        expect(response.headers.get('cache-control')).toBe('private, no-store');
-        expect(mocks.reportEvent).toHaveBeenCalledTimes(1);
+        expect(response.headers.get('cache-control')).toBe('public, s-maxage=30');
+        expect(mocks.reportEvent).toHaveBeenCalledWith(expect.objectContaining({ extra: { servedKept: true } }));
       });
 
       it.each([

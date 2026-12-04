@@ -1,7 +1,7 @@
 import { Effect } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { FEATURED_TAG_ID, ROOT_SPACE, TAG_PROPERTY_ID } from '~/core/constants';
+import { DOCUMENTATION_SPACE_ID, FEATURED_TAG_ID, ROOT_SPACE, TAG_PROPERTY_ID } from '~/core/constants';
 
 import { clearFeaturedSpacesCache, fetchFeaturedSpaces, fetchFeaturedSpacesShared } from './fetch-featured-spaces';
 
@@ -311,6 +311,7 @@ describe('fetchFeaturedSpaces', () => {
       // Root is never featured, the fallback included.
       const canonicalQuery = graphqlMock.mock.calls.map(c => query(c[0])).find(isCanonicalQuery)!;
       expect(canonicalQuery).not.toContain(ROOT_SPACE);
+      expect(canonicalQuery).not.toContain(DOCUMENTATION_SPACE_ID);
       consoleWarn.mockRestore();
     });
 
@@ -591,6 +592,27 @@ describe('fetchFeaturedSpacesShared', () => {
     });
 
     consoleError.mockRestore();
+  });
+
+  // GEO-3953: Root untagged, and the canonical query itself shed. The curated list from before the
+  // edit is a better answer than none.
+  it('serves the last list it walked in full when the canonical fallback fails', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    AI_ONLY();
+    await fetchFeaturedSpacesShared();
+
+    await withStaleCache(async () => {
+      graphqlMock.mockImplementation((arg: unknown) => {
+        const q = query(arg);
+        if (q.includes('space(id:')) return Effect.succeed({ space: { topicId: null } });
+        return Effect.fail({ _tag: 'GraphqlRuntimeError' });
+      });
+      await expect(fetchFeaturedSpacesShared()).resolves.toEqual([expect.objectContaining({ spaceId: AI_SPACE })]);
+    });
+
+    consoleError.mockRestore();
+    consoleWarn.mockRestore();
   });
 
   // Only a complete walk is ever kept, so the fallback above can serve an old list but never a
