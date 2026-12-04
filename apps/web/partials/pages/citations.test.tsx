@@ -339,3 +339,51 @@ values:
     expect(computeValues(compile(page).doc, {}, {}, new Map([[C1, c]]))).toMatchObject({ forN: 4, againstN: 1 });
   });
 });
+
+describe('references on phones', () => {
+  const narrow = (on: boolean) => {
+    const had = window.matchMedia;
+    window.matchMedia = (q: string) => ({ matches: on && q.includes('max-width'), media: q }) as MediaQueryList;
+    return () => void (window.matchMedia = had);
+  };
+
+  it('collapse "Also linked" behind a count; the numbered list stays open', async () => {
+    const restore = narrow(true);
+    try {
+      const { container } = await renderPage();
+      const also = container.querySelector<HTMLDetailsElement>('details.g-also')!;
+      expect(also.open).toBe(false);
+      expect(also.querySelector('summary')?.textContent).toMatch(/Also linked \(\d+\)/);
+      expect(container.querySelector('#ref-1')?.closest('details.g-also')).toBeNull();
+    } finally {
+      restore();
+    }
+  });
+
+  it('open a collapsed group when a link points into it', async () => {
+    const restore = narrow(true);
+    try {
+      const { container } = await renderPage();
+      const also = container.querySelector<HTMLDetailsElement>('details.g-also')!;
+      also.querySelector('li')!.id = 'linked-musk';
+      const a = document.createElement('a');
+      a.href = '#linked-musk';
+      container.appendChild(a);
+      fireEvent.click(a);
+      expect(also.open).toBe(true);
+    } finally {
+      restore();
+    }
+  });
+
+  it('keep the plain heading on wider screens', async () => {
+    const restore = narrow(false);
+    try {
+      const { container } = await renderPage();
+      expect(container.querySelector('details.g-also')).toBeNull();
+      expect(container.querySelector('h4.g-refs-also')?.textContent).toBe('Also linked');
+    } finally {
+      restore();
+    }
+  });
+});

@@ -1301,6 +1301,29 @@
     letter-spacing: 0.06em;
     color: var(--mute);
   }
+  /* "Also linked" on phones: a disclosure with a count (RefBlock renders a plain heading on wider screens) */
+  .geo-page .g-refs .g-also > summary {
+    list-style: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+  }
+  .geo-page .g-refs .g-also > summary::-webkit-details-marker {
+    display: none;
+  }
+  .geo-page .g-refs .g-also > summary::after {
+    content: 'Show';
+    margin-left: auto;
+    color: var(--faint);
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .geo-page .g-refs .g-also[open] > summary::after {
+    content: 'Hide';
+  }
   .geo-page .g-refs .groups {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));

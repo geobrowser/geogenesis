@@ -1,5 +1,5 @@
 /** Block embeds for linked Geo things + the auto-built References and Sources lists. */
-import { type CSSProperties, type ReactNode, useEffect, useRef } from 'react';
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { COLORS, color, focusPos, formatValue, isUrl } from '~/core/pages/format';
 import { entityUrl, getField, normalizeId } from '~/core/pages/geo';
@@ -328,13 +328,24 @@ export function RefBlock({ title, include, open = true }: { title?: string; incl
   const { refs, resolved, refNumber, newEntities, refBlock, pageRows, root, draft } = usePage();
   const pick = usePick();
   const det = useRef<HTMLDetailsElement>(null);
+  // "Also linked" starts collapsed on phones; the numbered list stays open because cites jump to it
+  const narrow = useNarrow();
+  const [alsoOpen, setAlsoOpen] = useState(false);
   useEffect(() => {
-    // a citation number or a #ref- link opens the block
+    // a link to anything in the block (a cite's #ref-N, any other anchor) opens every disclosure around it
     const openIfRef = (h: string) => {
-      if (h.startsWith('#ref-') && det.current) det.current.open = true;
+      if (!h.startsWith('#') || !det.current) return;
+      const target = h.startsWith('#ref-') ? det.current : document.getElementById(decodeURIComponent(h.slice(1)));
+      if (!target || !det.current.contains(target)) return;
+      for (
+        let d = target.closest('details');
+        d && det.current.contains(d);
+        d = d.parentElement?.closest('details') ?? null
+      )
+        d.open = true;
     };
     const onClick = (ev: MouseEvent) => {
-      const a = (ev.target as HTMLElement).closest?.('a[href^="#ref-"]');
+      const a = (ev.target as HTMLElement).closest?.('a[href^="#"]');
       if (a) openIfRef(a.getAttribute('href')!);
     };
     openIfRef(location.hash);
@@ -546,6 +557,7 @@ export function RefBlock({ title, include, open = true }: { title?: string; incl
     mark.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
     focusWithoutPopover(mark);
   };
+  const groupList = <RefGroups list={list} />;
   return (
     <section className="g-refs" aria-label={heading}>
       <details ref={det} open={open}>
@@ -605,36 +617,70 @@ export function RefBlock({ title, include, open = true }: { title?: string; incl
             })}
           </ol>
         )}
-        {list.length > 0 && (
+        {list.length > 0 && entries.length > 0 && !narrow && (
           <>
-            {entries.length > 0 && <h4 className="g-refs-also">Also linked</h4>}
-            <div className="groups">
-              {list.map(g => (
-                <div key={g.key} className="group">
-                  <h4>
-                    {g.image && <img src={g.image} alt="" />}
-                    {g.label}
-                  </h4>
-                  <ol>
-                    {g.items.length ? (
-                      g.items.map(it => (
-                        <li key={it.key}>
-                          <span className="x">{it.body}</span>
-                        </li>
-                      ))
-                    ) : (
-                      <li>
-                        <span className="x">linked as a space</span>
-                      </li>
-                    )}
-                  </ol>
-                </div>
-              ))}
-            </div>
+            <h4 className="g-refs-also">Also linked</h4>
+            {groupList}
           </>
         )}
+        {list.length > 0 && entries.length > 0 && narrow && (
+          <details className="g-also" open={alsoOpen} onToggle={e => setAlsoOpen(e.currentTarget.open)}>
+            <summary className="g-refs-also">
+              Also linked <span className="count">({linked})</span>
+            </summary>
+            {groupList}
+          </details>
+        )}
+        {list.length > 0 && !entries.length && groupList}
       </details>
     </section>
+  );
+}
+
+const NARROW = '(max-width: 599px)';
+
+/** Below 600px, following the viewport as it changes. */
+function useNarrow(): boolean {
+  const [narrow, setNarrow] = useState(() => !!window.matchMedia?.(NARROW).matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.(NARROW);
+    if (!mq) return;
+    const on = () => setNarrow(mq.matches);
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, []);
+  return narrow;
+}
+
+function RefGroups({
+  list,
+}: {
+  list: { key: string; label: ReactNode; image?: string | null; items: { key: string; body: ReactNode }[] }[];
+}) {
+  return (
+    <div className="groups">
+      {list.map(g => (
+        <div key={g.key} className="group">
+          <h4>
+            {g.image && <img src={g.image} alt="" />}
+            {g.label}
+          </h4>
+          <ol>
+            {g.items.length ? (
+              g.items.map(it => (
+                <li key={it.key}>
+                  <span className="x">{it.body}</span>
+                </li>
+              ))
+            ) : (
+              <li>
+                <span className="x">linked as a space</span>
+              </li>
+            )}
+          </ol>
+        </div>
+      ))}
+    </div>
   );
 }
 
