@@ -1,4 +1,4 @@
-import { cleanSourceUrl } from '~/core/templates/source-add/source-url';
+import { MAX_SOURCE_URL_CHARS, cleanSourceUrl } from '~/core/templates/source-add/source-url';
 
 import { lensEntityId } from './ids';
 import type { FlagStance } from './ontology';
@@ -12,7 +12,8 @@ export const ANCHOR_VERSION = 1;
 export const DRAFT_LIMITS = {
   note: 2_000,
   sources: 20,
-  url: 8_192,
+  /** Page and source links, as Sources "+" takes them. */
+  url: MAX_SOURCE_URL_CHARS,
   title: 1_000,
   claimName: 1_000,
   quote: 5_000,
@@ -53,8 +54,8 @@ const isObject = (raw: unknown): raw is Record<string, unknown> =>
 const isId = (raw: unknown): raw is string => typeof raw === 'string' && GEO_ID.test(raw);
 const isText = (raw: unknown, max: number): raw is string => typeof raw === 'string' && raw.length <= max;
 
-/** A link as Lens keys and publishes it: tracking parameters and anchors dropped, as Sources "+" does. */
-export const normaliseLink = (url: string): string => cleanSourceUrl(url) ?? url;
+/** A link as Lens keys and publishes it: tracking parameters and anchors dropped, as Sources "+" does. Null if it can't be. */
+export const normaliseLink = (url: string): string | null => cleanSourceUrl(url);
 
 export function isWebUrl(raw: unknown): raw is string {
   if (!isText(raw, DRAFT_LIMITS.url) || raw.length === 0) return false;
@@ -113,6 +114,7 @@ export function parseFlagDraft(raw: unknown): FlagDraft | null {
   if (label !== 'Context' && label !== 'Dispute') return null;
   if (!isText(note, DRAFT_LIMITS.note) || !note.trim()) return null;
   if (!isObject(page) || !isWebUrl(page.url) || !isText(page.title, DRAFT_LIMITS.title)) return null;
+  if (!normaliseLink(page.url)) return null;
 
   const anchor = parseStoredAnchor(rawAnchor);
   if (!anchor) return null;
@@ -122,6 +124,7 @@ export function parseFlagDraft(raw: unknown): FlagDraft | null {
   for (const source of rawSources as unknown[]) {
     if (!isWebUrl(source)) return null;
     const url = normaliseLink(source);
+    if (!url) return null;
     // A link sent twice is one source.
     if (!sources.includes(url)) sources.push(url);
   }

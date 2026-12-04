@@ -60,8 +60,12 @@ export type FlagEditInput = {
   personalSpaceId: string;
 };
 
-const pageArticleId = (draft: FlagDraft, personalSpaceId: string) =>
-  readerLinkId(personalSpaceId, 'page', normaliseLink(draft.page.url));
+function pageArticleId(draft: FlagDraft, personalSpaceId: string): string {
+  // parseFlagDraft refuses a page link that can't be normalised.
+  const link = normaliseLink(draft.page.url);
+  if (!link) throw new Error('The page link was not normalised');
+  return readerLinkId(personalSpaceId, 'page', link);
+}
 
 /**
  * Every op one flag publishes, plus reader-space Articles for its page (no claim) and sources.
