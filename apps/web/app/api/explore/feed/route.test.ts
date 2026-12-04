@@ -434,10 +434,12 @@ describe('GET /api/explore/feed', () => {
       vi.spyOn(console, 'error').mockImplementation(() => {});
     });
 
+    // Briefly cacheable on the public URL, the same page for everyone; never on the personal URL,
+    // where the CDN (which ignores cookies) would keep handing it to signed-in readers.
     it.each([
-      ['the public first page', publicUrl],
-      ['the signed-in first page of Best', 'https://example.com/api/explore/feed?sort=best'],
-    ])('serves the last good public page for %s, kept by no cache', async (_name, url) => {
+      ['the public first page', publicUrl, 'public, s-maxage=30'],
+      ['the signed-in first page of Best', 'https://example.com/api/explore/feed?sort=best', 'private, no-store'],
+    ])('serves the last good public page for %s', async (_name, url, cacheControl) => {
       await rememberPublicPage();
       mocks.fetchFeed.mockRejectedValue(new Error('gaia 503'));
 
@@ -445,7 +447,7 @@ describe('GET /api/explore/feed', () => {
 
       expect(response.status).toBe(200);
       expect((await response.json()).items).toEqual([{ entityId: 'e1', ranking: { version: 'best-1' } }]);
-      expect(response.headers.get('cache-control')).toBe('private, no-store');
+      expect(response.headers.get('cache-control')).toBe(cacheControl);
       expect(response.headers.get('x-feed-stale-age')).toBe('0');
     });
 

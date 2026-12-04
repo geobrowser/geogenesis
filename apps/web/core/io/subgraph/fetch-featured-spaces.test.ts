@@ -42,10 +42,7 @@ function isCanonicalQuery(q: string): boolean {
 }
 
 const CANONICAL_ANSWER = {
-  spaces: [
-    { ...spaceNode(AI_SPACE, 'AI'), topicId: 'ai-topic' },
-    { ...spaceNode(CRYPTO_SPACE, 'Crypto'), topicId: null },
-  ],
+  spaces: [spaceNode(AI_SPACE, 'AI'), spaceNode(CRYPTO_SPACE, 'Crypto')],
 };
 
 // Root (t0) with one Featured subtopic (t1) claimed by the AI space, answered in one round.
@@ -301,17 +298,18 @@ describe('fetchFeaturedSpaces', () => {
 
       const result = await fetchFeaturedSpaces();
 
-      expect(result.map(r => [r.spaceId, r.name, r.topicId])).toEqual([
-        [CRYPTO_SPACE, 'Crypto', null],
-        [AI_SPACE, 'AI', 'ai-topic'],
+      expect(result.map(r => [r.spaceId, r.name, r.curated])).toEqual([
+        [CRYPTO_SPACE, 'Crypto', false],
+        [AI_SPACE, 'AI', false],
       ]);
       expect(reportEventMock).toHaveBeenCalledWith(
-        expect.objectContaining({ name: 'featured-spaces-canonical-fallback', level: 'warning' })
+        expect.objectContaining({ name: 'featured-spaces-canonical-fallback', level: 'error' })
       );
       // Root is never featured, the fallback included.
       const canonicalQuery = graphqlMock.mock.calls.map(c => query(c[0])).find(isCanonicalQuery)!;
       expect(canonicalQuery).not.toContain(ROOT_SPACE);
       expect(canonicalQuery).not.toContain(DOCUMENTATION_SPACE_ID);
+      expect(canonicalQuery).toContain(AI_SPACE);
       consoleWarn.mockRestore();
     });
 
@@ -350,6 +348,43 @@ describe('fetchFeaturedSpaces', () => {
       expect(graphqlMock.mock.calls.some(c => isCanonicalQuery(query(c[0])))).toBe(false);
       expect(reportEventMock).not.toHaveBeenCalled();
     });
+  });
+
+  it('marks curated spaces as curated', async () => {
+    graphqlMock.mockImplementation((arg: unknown) => {
+      const q = query(arg);
+      if (q.includes('space(id:')) return Effect.succeed({ space: { topicId: 't0' } });
+      return Effect.succeed(AI_UNDER_ROOT_TREE);
+    });
+
+    expect((await fetchFeaturedSpaces()).map(r => r.curated)).toEqual([true]);
+  });
+
+  // Production already visits more topics than the cap; a Featured one past it is silently dropped.
+  it('reports a walk that stops at the node cap with topics unread', async () => {
+    graphqlMock.mockImplementation((arg: unknown) => {
+      const q = query(arg);
+      if (q.includes('space(id:')) return Effect.succeed({ space: { topicId: 't0' } });
+      // Root has 3000 children: discovering them crosses the cap before any is read.
+      return Effect.succeed({
+        entities: [
+          {
+            id: 't0',
+            name: 'Root',
+            spacesByTopicIdConnection: { totalCount: 1, nodes: [] },
+            featuredTags: [],
+            subtopics: Array.from({ length: 3000 }, (_, i) => ({ toEntity: { id: `c${i}` } })),
+          },
+          ...AI_UNDER_ROOT_TREE.entities.slice(1),
+        ],
+      });
+    });
+
+    await fetchFeaturedSpaces();
+
+    expect(reportEventMock).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'featured-spaces-walk-capped', level: 'warning' })
+    );
   });
 
   // The API pages lists at 100 unless asked for more: a 200-id round used to come back half empty.
@@ -502,8 +537,67 @@ describe('fetchFeaturedSpacesShared', () => {
 
   beforeEach(() => {
     graphqlMock.mockReset();
+    reportEventMock.mockReset();
     clearFeaturedSpacesCache();
     vi.useRealTimers();
+  });
+
+  /** Root featuring `count` topics, each claimed by its own space. */
+  function featuring(count: number) {
+    const topics = Array.from({ length: count }, (_, i) => ({
+      id: `t${i + 1}`,
+      name: `Topic ${i + 1}`,
+      spacesByTopicIdConnection: {
+        totalCount: 1,
+        nodes: [spaceNode(`space${i + 1}`.padEnd(32, '0'), `Space ${i + 1}`)],
+      },
+      featuredTags: featuredTags(),
+      subtopics: [],
+    }));
+    graphqlMock.mockImplementation((arg: unknown) => {
+      if (query(arg).includes('space(id:')) return Effect.succeed({ space: { topicId: 't0' } });
+      return Effect.succeed({
+        entities: [
+          {
+            id: 't0',
+            name: 'Root',
+            spacesByTopicIdConnection: { totalCount: 0, nodes: [] },
+            featuredTags: featuredTags(false),
+            subtopics: topics.map(t => ({ toEntity: { id: t.id } })),
+          },
+          ...topics,
+        ],
+      });
+    });
+  }
+
+  // A curation edit that leaves one or two topics shrinks the feed without emptying it.
+  it('reports curation that shrank to under half of the last full walk', async () => {
+    featuring(4);
+    await fetchFeaturedSpacesShared();
+
+    await withStaleCache(async () => {
+      featuring(1);
+      expect(await fetchFeaturedSpacesShared()).toHaveLength(1);
+    });
+
+    expect(reportEventMock).toHaveBeenCalledWith({
+      name: 'featured-spaces-shrank',
+      level: 'error',
+      extra: { before: 4, after: 1 },
+    });
+  });
+
+  it('stays quiet when curation changes by less than half', async () => {
+    featuring(4);
+    await fetchFeaturedSpacesShared();
+
+    await withStaleCache(async () => {
+      featuring(2);
+      await fetchFeaturedSpacesShared();
+    });
+
+    expect(reportEventMock).not.toHaveBeenCalled();
   });
 
   it('walks the tree once and reuses the answer', async () => {

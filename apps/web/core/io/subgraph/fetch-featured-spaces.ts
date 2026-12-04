@@ -1,15 +1,9 @@
 import { Effect, Either } from 'effect';
 
-import {
-  DOCUMENTATION_SPACE_ID,
-  FEATURED_TAG_ID,
-  ROOT_SPACE,
-  SUBTOPIC_RELATION_TYPE_ID,
-  TAG_PROPERTY_ID,
-} from '~/core/constants';
+import { FEATURED_TAG_ID, ROOT_SPACE, SUBTOPIC_RELATION_TYPE_ID, TAG_PROPERTY_ID } from '~/core/constants';
 import { Environment } from '~/core/environment';
 import { reportEvent } from '~/core/telemetry/logger';
-import { RANKED_SPACE_IDS, getSpaceRank, getTopRankedSpaceId } from '~/core/utils/space/space-ranking';
+import { CANONICAL_FALLBACK_SPACE_IDS, getSpaceRank, getTopRankedSpaceId } from '~/core/utils/space/space-ranking';
 
 import { isAbortError } from './errors';
 import { graphql } from './graphql';
@@ -45,16 +39,13 @@ const BATCH_SIZE = 200;
 const MAX_NODES = 2500;
 const MAX_FEATURED = 60;
 
-/**
- * The fallback when Root features nothing. Root is never featured, and Documentation already has
- * its own place in the sidebar.
- */
-const CANONICAL_SPACE_IDS = RANKED_SPACE_IDS.filter(id => id !== ROOT_SPACE && id !== DOCUMENTATION_SPACE_ID);
-
 export interface FeaturedSpace {
   spaceId: string;
-  /** The featured topic; for a canonical fallback space, the space's own topic, if it has one. */
-  topicId: string | null;
+  /**
+   * Whether Root's curation put the space here. `false` for the canonical spaces offered when Root
+   * features none, so a surface can tell an emptied curation from a populated one.
+   */
+  curated: boolean;
   name: string;
   image: string;
   memberCount: number;
@@ -62,7 +53,6 @@ export interface FeaturedSpace {
 
 interface SpaceNode {
   id: string;
-  topicId?: string | null;
   page: {
     id: string;
     name: string | null;
@@ -162,7 +152,6 @@ function canonicalSpacesQuery(ids: readonly string[]): string {
   return `
   {
     spaces(first: ${ids.length}, filter: { id: { in: ${JSON.stringify(ids)} } }) {
-      topicId
       ${SPACE_NODE_FIELDS}
     }
   }
@@ -251,6 +240,18 @@ let resolvedAt: number | null = null;
 let lastResolved: FeaturedSpace[] | null = null;
 
 /**
+ * A curation edit that leaves Root featuring one or two spaces shrinks every signed-out surface to
+ * them without emptying anything, so the canonical fallback never runs. Compared against the last
+ * full walk on this instance; an emptied curation is reported by the fallback itself.
+ */
+function reportIfCurationShrank(previous: FeaturedSpace[] | null, next: FeaturedSpace[]): void {
+  const before = previous?.filter(space => space.curated).length ?? 0;
+  const after = next.filter(space => space.curated).length;
+  if (after === 0 || before < 2 || after * 2 >= before) return;
+  reportEvent({ name: 'featured-spaces-shrank', level: 'error', extra: { before, after } });
+}
+
+/**
  * Drops the shared promise so the next caller starts a traversal, leaving `lastResolved` alone.
  *
  * The distinction matters for the one rejection that reaches here with a good list already in
@@ -295,6 +296,7 @@ export function fetchFeaturedSpacesShared(): Promise<FeaturedSpace[]> {
   // cancelled request install an answer for everyone else.
   const started = traversal.then(
     featured => {
+      reportIfCurationShrank(lastResolved, featured);
       lastResolved = featured;
       return featured;
     },
@@ -374,6 +376,15 @@ export async function fetchFeaturedSpaces(): Promise<FeaturedSpace[]> {
     frontier = [...overflow, ...nextFrontier];
   }
 
+  // Topics found but never read: a Featured one among them is silently missing from the list.
+  if (frontier.length > 0 && visited.size >= MAX_NODES) {
+    reportEvent({
+      name: 'featured-spaces-walk-capped',
+      level: 'warning',
+      extra: { visited: visited.size, unread: frontier.length, featured: featured.length },
+    });
+  }
+
   if (featured.length === 0) return fetchCanonicalSpaces('no featured topics');
 
   return sortByRank(featured).slice(0, MAX_FEATURED);
@@ -392,19 +403,21 @@ function sortByRank(spaces: FeaturedSpace[]): FeaturedSpace[] {
 /**
  * The canonical spaces as pills, for when the walk completed and Root features nothing.
  *
- * Reported as a warning so a curation gap is noticed and fixed rather than hidden: this runs once
+ * Reported so a curation gap is noticed and fixed rather than hidden: this runs once
  * per walk, so at most once per instance per {@link FEATURED_SPACES_TTL_MS}. A failed query rejects
  * like a failed round, so the shared traversal can still serve the last full list.
  */
 async function fetchCanonicalSpaces(reason: string): Promise<FeaturedSpace[]> {
   console.warn(`Featured spaces: Root features none (${reason}); offering the canonical spaces`);
-  reportEvent({ name: 'featured-spaces-canonical-fallback', level: 'warning', tags: { reason } });
+  // An error, not a warning: readers are covered, but nothing else tells Root's editors that
+  // curation is empty, and on 2026-12-04 it went unnoticed for six hours.
+  reportEvent({ name: 'featured-spaces-canonical-fallback', level: 'error', tags: { reason } });
 
-  const result = await runQuery<CanonicalResult>(canonicalSpacesQuery(CANONICAL_SPACE_IDS));
+  const result = await runQuery<CanonicalResult>(canonicalSpacesQuery(CANONICAL_FALLBACK_SPACE_IDS));
   return sortByRank(
     (result.spaces ?? []).map(space => ({
       spaceId: space.id,
-      topicId: space.topicId ?? null,
+      curated: false,
       name: space.page?.name?.trim() || space.id.slice(0, 8),
       image: resolveSpaceImage(space.page?.relationsList ?? [], space.id),
       memberCount: space.members?.totalCount ?? 0,
@@ -434,7 +447,7 @@ function addFeaturedFromTopic(topic: TopicNode, seenSpaceIds: Set<string>, featu
 
   featured.push({
     spaceId: space.id,
-    topicId: topic.id,
+    curated: true,
     name,
     image,
     memberCount: space.members?.totalCount ?? 0,

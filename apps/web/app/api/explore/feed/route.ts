@@ -65,7 +65,7 @@ const PUBLIC_FEED_CACHE_CONTROL = 'public, s-maxage=60, stale-while-revalidate=6
  */
 export const FEED_TIME_BUDGET_MS = 20_000;
 
-const EMPTY_PUBLIC_FEED_STAND_IN_CACHE_CONTROL = 'public, s-maxage=30';
+const LAST_GOOD_STAND_IN_CACHE_CONTROL = 'public, s-maxage=30';
 
 /**
  * Once an outage outlasts the CDN's copy, every signed-out visit reaches the origin with the page
@@ -111,16 +111,25 @@ function lastGoodMayStandIn(searchParams: URLSearchParams): boolean {
 async function lastGoodOrUnavailable(searchParams: URLSearchParams) {
   if (lastGoodMayStandIn(searchParams)) {
     const kept = await readLastGoodPublicFeed<Record<string, unknown>>();
-    if (kept) return lastGoodResponse(kept);
+    if (kept) return lastGoodResponse(kept, searchParams);
   }
   return feedUnavailableResponse();
 }
 
-/** Never kept anywhere by default: the next request should try for a fresh page. */
-function lastGoodResponse(kept: LastGoodPublicFeed<Record<string, unknown>>, cacheControl = 'private, no-store') {
+/**
+ * The last good public page standing in for one that could not be built, or came back empty.
+ *
+ * On the public URL it is the same page for every reader, so the CDN may hold it briefly and spare
+ * the origin a rebuild per visit during an outage; short, so a recovered feed replaces it quickly.
+ * Anywhere else it is never kept: the CDN ignores cookies, so caching it on the personal URL would
+ * hand signed-in readers the public page after their own feed is back.
+ */
+function lastGoodResponse(kept: LastGoodPublicFeed<Record<string, unknown>>, searchParams: URLSearchParams) {
   return NextResponse.json(kept.body, {
     headers: {
-      'cache-control': cacheControl,
+      'cache-control': isCacheablePublicFirstPage(searchParams)
+        ? LAST_GOOD_STAND_IN_CACHE_CONTROL
+        : 'private, no-store',
       'x-feed-stale-age': String(Math.round((Date.now() - kept.asOfMs) / 1000)),
     },
   });
@@ -259,9 +268,7 @@ async function buildFeedResponse(request: Request, searchParams: URLSearchParams
     // never kept, as it is as likely a dependency hiccup as a truth.
     const kept = await readLastGoodPublicFeed<Record<string, unknown>>();
     reportEmptyPublicFeed(kept !== null);
-    // The same page for every reader, so the CDN may hold it briefly and spare the origin a rebuild
-    // per visit; short, so a recovered feed replaces it quickly.
-    if (kept) return lastGoodResponse(kept, EMPTY_PUBLIC_FEED_STAND_IN_CACHE_CONTROL);
+    if (kept) return lastGoodResponse(kept, searchParams);
   }
   return NextResponse.json(body);
 }
