@@ -72,8 +72,11 @@ export type TextIssue = { path: string; message: string };
 
 const show = (s: string) => (s.length > 60 ? s.slice(0, 59) + '…' : s);
 
+/** Inline code spans and fenced blocks: shown literally, so never checked for links. */
+const CODE = /(`+)[\s\S]*?\1/g;
+
 function badHrefs(s: string): string[] {
-  return [...s.matchAll(MD_LINK)].map(m => m[2]).filter(h => !OK_HREF.test(h));
+  return [...s.replace(CODE, '').matchAll(MD_LINK)].map(m => m[2]).filter(h => !OK_HREF.test(h));
 }
 function hrefHint(h: string) {
   return h.startsWith('@') || h.startsWith('graph://')

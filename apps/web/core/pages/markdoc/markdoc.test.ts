@@ -56,6 +56,14 @@ describe('compile', () => {
     expect(c.errors[0]?.message).toMatch(/is a space link, but this place needs a claim/);
   });
 
+  it('does not check inline code for links: the starter page validates clean', async () => {
+    const { starterMarkdocSource } = await import('../starter');
+    const r = await validateMarkdoc(starterMarkdocSource({ title: 'T', spaceId: S }), { online: false });
+    expect(r.errors).toEqual([]);
+    const bad = await validateMarkdoc(page('Use `[x](@nope)` like [this](@nope).'), { online: false });
+    expect(bad.errors.length).toBeGreaterThan(0);
+  });
+
   it('suggests the right tag and attribute names', async () => {
     const r = await validateMarkdoc(
       page('{% stat "12" colour="primary" /%}\n\n{% sectoin "x" %}\nhi\n{% /sectoin %}'),
