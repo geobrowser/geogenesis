@@ -37,7 +37,7 @@ links:
 | Fact (a value) | \`[](@webAI)\` | the value itself + a citation number |
 | Fact with your words | \`[his site](@webAI)\` | your label + a citation number |
 | Cite a source | \`…as the report found.[^](@report)\` | only the citation number |
-| New entity (not in Geo) | \`[Acme Robotics](graph://new/acme-robotics)\` | marked as *new* |
+| New entity (not in Geo) | \`[Acme Robotics](graph://new/acme-robotics)\` | plain text for readers; a *new* chip in the editor |
 
 **Citations.** Claims and facts are always cited: each gets a superscript number, in order of first use (a repeat
 reuses its number), and a popover with what it points to. Claim-cards, fact-cards and stats with \`fact=\` are numbered
@@ -166,9 +166,13 @@ values:
   prompts: 20                         # an input/choice can change it
   litres: ml * prompts * 365 / 1000   # expression over other values
   total: { query: reports, field: Value, aggregate: sum }   # sum|avg|min|max|count over the rows
+  forN: { claim: "@motion", count: supporting }   # supporting|opposing, counted as the claim card counts
 colors:
   US datacenters: accent              # series/category -> color role, shared by all charts
 \`\`\`
+
+For a motion's for/against numbers, use the \`claim\`/\`count\` form, not a query over Supports/Opposes relations:
+it counts the motion's own argument lists and incoming stance links together, the same numbers its claim card shows.
 
 Colors are roles: \`primary\`, \`accent\`, \`highlight\`, \`secondary\`, \`positive\`, \`muted\`, \`supports\`, \`opposes\`.
 

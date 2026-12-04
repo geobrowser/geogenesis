@@ -11,6 +11,14 @@ export type StanceCheck = {
   allOpposes: EntityRef[];
 };
 
+/**
+ * A claim's supporting or opposing count: its own argument lists plus incoming Supports/Opposes and
+ * quote evidence, deduplicated (ClaimInfo). Claim cards, cites and stance values all count with this.
+ */
+export function stanceCount(c: ClaimInfo, side: 'supporting' | 'opposing'): number {
+  return c[side].length;
+}
+
 export function claimStance(c: ClaimInfo, targets: (ClaimInfo | null | undefined)[]): StanceCheck {
   const ts = targets.filter((t): t is ClaimInfo => !!t && t.id !== c.id);
   const has = (list: EntityRef[], id: string) => list.some(x => x.id === id);

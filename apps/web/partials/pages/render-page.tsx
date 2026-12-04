@@ -22,8 +22,10 @@ import {
   refKey,
   resolveRefs,
 } from '~/core/pages/runtime/refs';
-import type { PageDoc, PageNode, ValueDef } from '~/core/pages/runtime/schema';
+import type { PageDoc, PageNode } from '~/core/pages/runtime/schema';
+import { isStanceValue } from '~/core/pages/runtime/schema';
 import { components } from '~/core/pages/runtime/schema';
+import { stanceCount } from '~/core/pages/runtime/stance';
 import { nodeQueryKey, validateStatic, walk } from '~/core/pages/runtime/validate';
 import { pageTheme } from '~/core/pages/themes';
 
@@ -36,10 +38,11 @@ import { registry } from './kit/registry';
 
 type QState = { rows?: Row[]; error?: string };
 
-function computeValues(
+export function computeValues(
   doc: PageDoc,
   rows: Record<string, QState>,
-  overrides: Record<string, number>
+  overrides: Record<string, number>,
+  claims: Resolved['claims'] = new Map()
 ): Record<string, number | null> {
   const out: Record<string, number | null> = {};
   const defs = doc.values ?? {};
@@ -53,7 +56,12 @@ function computeValues(
         if (typeof def === 'number') out[k] = def;
         else if (typeof def === 'string') out[k] = evaluate(def, { values: out });
         else {
-          const d = def as ValueDef;
+          if (isStanceValue(def)) {
+            const c = claims.get(normalizeId(def.claim) ?? def.claim);
+            out[k] = c ? stanceCount(c, def.count) : null;
+            continue;
+          }
+          const d = def;
           let rs = rows[d.query]?.rows ?? [];
           if (d.row) rs = rs.filter(r => r.id === d.row || normalizeId(d.row!) === r.id || r.name === d.row);
           out[k] = rs.length ? aggregate(rs, (d.aggregate ?? (d.row ? 'max' : 'sum')) as AggOp, d.field) : null;
@@ -153,7 +161,10 @@ export function RenderPage({ doc, onReady, draft = false }: { doc: PageDoc; onRe
     router.push(href);
   };
 
-  const values = useMemo(() => computeValues(doc, rows, overrides), [doc, rows, overrides]);
+  const values = useMemo(
+    () => computeValues(doc, rows, overrides, resolved.claims),
+    [doc, rows, overrides, resolved.claims]
+  );
   // initialise Input/Choice defaults from values
   const ctx: PageContextValue = useMemo(() => {
     const scales: Record<string, number> = {};
@@ -171,7 +182,7 @@ export function RenderPage({ doc, onReady, draft = false }: { doc: PageDoc; onRe
       if (k) pageRows.push(...(rows[k]?.rows ?? []));
     });
     for (const v of Object.values(doc.values ?? {}))
-      if (typeof v === 'object') pageRows.push(...(rows[v.query]?.rows ?? []));
+      if (typeof v === 'object' && !isStanceValue(v)) pageRows.push(...(rows[v.query]?.rows ?? []));
     // fixture rows are their own "resolved entities" (Sources list needs their urls)
     for (const r of pageRows)
       if (r.id.startsWith('fixture:') && !resolved.entities.has(r.id)) resolved.entities.set(r.id, r);

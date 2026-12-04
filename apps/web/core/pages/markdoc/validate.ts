@@ -2,12 +2,13 @@
  * Compile .mdoc, run the runtime validator and report each issue at its source line and tag. Adds
  * warnings for unlinked mentions of Geo things, untitled charts and a missing references list.
  */
-import { aggregate, normalizeId, runQuery, searchEntities, searchSpaces } from '../geo';
+import { aggregate, getClaim, normalizeId, runQuery, searchEntities, searchSpaces } from '../geo';
 import type { AggOp, Query } from '../geo';
 import type { Ambiguity } from '../runtime/ambiguity';
 import { compile as compileExpr, evaluate } from '../runtime/expr';
 import { collectRefs } from '../runtime/refs';
-import { components } from '../runtime/schema';
+import { components, isStanceValue } from '../runtime/schema';
+import { stanceCount } from '../runtime/stance';
 import { validateTree, walk } from '../runtime/validate';
 import { type Compiled, type Issue, TAGS, allowedAttrs, compile, didYouMean, tagOf } from './compile';
 
@@ -136,6 +137,11 @@ async function checkValues(c: Compiled): Promise<Issue[]> {
   const issues: Issue[] = [];
   for (const [k, def] of Object.entries(defs)) {
     if (typeof def !== 'object') continue;
+    if (isStanceValue(def)) {
+      const claim = await getClaim(def.claim).catch(() => null);
+      out[k] = claim ? stanceCount(claim, def.count) : null;
+      continue;
+    }
     const q = queries[def.query];
     if (!q) continue;
     try {
@@ -164,6 +170,14 @@ async function checkValues(c: Compiled): Promise<Issue[]> {
     }
   for (const [k, def] of Object.entries(defs)) {
     const v = out[k];
+    if (typeof def === 'object' && isStanceValue(def)) {
+      if (v == null)
+        issues.push({
+          ...c.where.get(`values.${k}`),
+          message: `value "${k}": claim ${def.claim} was not found in Geo`,
+        });
+      continue;
+    }
     if (v == null || !Number.isFinite(v))
       issues.push({
         ...c.where.get(`values.${k}`),
@@ -292,7 +306,7 @@ export async function validateMarkdoc(source: string, opts: { online?: boolean }
   if (newEntities.length)
     warnings.push({
       ...compiled.where.get(newEntities[0].id),
-      message: `${newEntities.length} new entit${newEntities.length === 1 ? 'y' : 'ies'} (${newEntities.map(e => e.name).join(', ')}) will not be created when you publish: they show as "new" chips. Link an existing Geo entity where one fits.`,
+      message: `${newEntities.length} new entit${newEntities.length === 1 ? 'y' : 'ies'} (${newEntities.map(e => e.name).join(', ')}) will not be created when you publish: readers see plain, unlinked text. Link an existing Geo entity where one fits.`,
     });
   warnings.push(...mentions, ...valueIssues);
   errors.sort((a, b) => (a.line ?? 0) - (b.line ?? 0));

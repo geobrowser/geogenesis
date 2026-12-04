@@ -8,6 +8,7 @@ import { formatValue } from '~/core/pages/format';
 import { entityUrl, getField, normalizeId, spaceUrl, toLabel } from '~/core/pages/geo';
 import type { EntityRef, Row } from '~/core/pages/geo';
 import { type Ref, refKey } from '~/core/pages/runtime/refs';
+import { stanceCount } from '~/core/pages/runtime/stance';
 
 import { RelationSmall } from '~/design-system/icons/relation-small';
 
@@ -77,7 +78,7 @@ export function CitationCard({ r }: { r: Ref }) {
     if (!c) return null;
     const sp = pick(c.row).primary;
     const counts = [
-      `${c.supporting.length} for · ${c.opposing.length} against`,
+      `${stanceCount(c, 'supporting')} for · ${stanceCount(c, 'opposing')} against`,
       c.sources.length ? plural(c.sources.length, 'source') : '',
     ].filter(Boolean);
     return (

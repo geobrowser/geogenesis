@@ -1,7 +1,7 @@
 /** Collect every Geo link on a page in document order and resolve them in parallel. */
 import { fixtureEntity, getClaim, getEntities, getFact, getSpaces, normalizeId } from '../geo';
 import type { ClaimInfo, FactInfo, Row, SpaceInfo } from '../geo';
-import type { PageDoc, PageNode } from './schema';
+import { type PageDoc, type PageNode, isStanceValue } from './schema';
 
 export type Ref =
   | { kind: 'entity'; id: string; space?: string; label?: string }
@@ -113,6 +113,12 @@ export function collectRefs(doc: PageDoc): Ref[] {
     n.children?.forEach(visit);
   };
   visit(doc.tree);
+  // stance values count from the resolved claim
+  for (const v of Object.values(doc.values ?? {}))
+    if (typeof v === 'object' && isStanceValue(v)) {
+      const r: Ref = { kind: 'claim', id: v.claim };
+      if (!seen.has(refKey(r))) seen.set(refKey(r), r);
+    }
   return [...seen.values()];
 }
 

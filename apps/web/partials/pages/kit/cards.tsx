@@ -5,7 +5,7 @@ import { COLORS, color, focusPos, formatValue, isUrl } from '~/core/pages/format
 import { entityUrl, getField, normalizeId } from '~/core/pages/geo';
 import type { EntityRef, Row } from '~/core/pages/geo';
 import { type Ref, refKey } from '~/core/pages/runtime/refs';
-import { claimStance } from '~/core/pages/runtime/stance';
+import { claimStance, stanceCount } from '~/core/pages/runtime/stance';
 
 import { Markdown } from './Markdown';
 import { Cite, sourceFields } from './cite';
@@ -191,8 +191,8 @@ export function ClaimCard({
   const plural = (k: number, w: string) => `${k} ${w}${k === 1 ? '' : 's'}`;
   const counts = [
     c.sources.length ? plural(c.sources.length, 'source') : '',
-    c.supporting.length ? `${c.supporting.length} supporting` : '',
-    c.opposing.length ? `${c.opposing.length} opposing` : '',
+    stanceCount(c, 'supporting') ? `${stanceCount(c, 'supporting')} supporting` : '',
+    stanceCount(c, 'opposing') ? `${stanceCount(c, 'opposing')} opposing` : '',
   ].filter(Boolean);
   const evidence = (
     <div className="evidence">

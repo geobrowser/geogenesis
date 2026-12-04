@@ -5,8 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ClaimInfo, FactInfo, Row, SpaceInfo } from '~/core/pages/geo';
 import { compile } from '~/core/pages/markdoc/compile';
 import { citationNumbers } from '~/core/pages/runtime/citations';
+import { stanceCount } from '~/core/pages/runtime/stance';
 
-import { RenderPage } from './render-page';
+import { RenderPage, computeValues } from './render-page';
 
 const id = (c: string) => c.repeat(32);
 const S = id('5');
@@ -280,5 +281,61 @@ Made by [Acme](graph://new/acme).
     const { container } = render(<RenderPage doc={compile(page).doc} draft />);
     await screen.findByText('Acme');
     expect(container.querySelector('.g-new')?.textContent).toBe('Acme');
+  });
+});
+
+describe('motion counts', () => {
+  // C1 has 3 supporting and 2 opposing (outgoing argument lists and incoming stance links, merged)
+  const page = `---
+title: Counts
+links:
+  motion: graph://claim/${C1}
+---
+
+{% value "forN" claim="@motion" count="supporting" /%}
+{% value "againstN" claim="@motion" count="opposing" /%}
+
+{% chart "bar" title="Claims filed" %}
+| Side | Claims |
+|---|---:|
+| For | {{forN}} |
+| Against | {{againstN}} |
+{% /chart %}
+
+For: {{forN}}. Against: {{againstN}}.
+
+{% claim-card "@motion" /%}
+`;
+
+  it('compile a stance value from claim + count', () => {
+    const { doc, errors } = compile(page);
+    expect(errors).toEqual([]);
+    expect(doc.values?.forN).toEqual({ claim: C1, count: 'supporting' });
+  });
+
+  it('take the same form in frontmatter values, with a links alias', () => {
+    const { doc, errors } = compile(`---
+links:
+  motion: graph://claim/${C1}
+values:
+  forN: { claim: "@motion", count: supporting }
+---
+
+{{forN}} for.
+`);
+    expect(errors).toEqual([]);
+    expect(doc.values?.forN).toEqual({ claim: C1, count: 'supporting' });
+  });
+
+  it('give values the same numbers the claim card shows', async () => {
+    const { container } = render(<RenderPage doc={compile(page).doc} />);
+    await screen.findByText('For: 3. Against: 2.');
+    expect(container.textContent).toMatch(/3 supporting.*2 opposing/);
+  });
+
+  it('count with stanceCount, which the card and cite also use', () => {
+    const c = claim(C1, 'x', [4, 1]);
+    expect(stanceCount(c, 'supporting')).toBe(4);
+    expect(computeValues(compile(page).doc, {}, {}, new Map([[C1, c]]))).toMatchObject({ forN: 4, againstN: 1 });
   });
 });

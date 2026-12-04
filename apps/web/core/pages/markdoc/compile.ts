@@ -11,7 +11,7 @@ import type { NewEntity, PageDoc, PageNode } from '../runtime/schema';
 import { cardIssues } from '../share-meta';
 import { THEME_NAMES, isThemeName, pageTheme } from '../themes';
 import { didYouMean } from './didyoumean';
-import { type LinkTable, linkTable, resolveLinks } from './links';
+import { type LinkTable, linkTable, parseRef, resolveLinks } from './links';
 
 export type Issue = { line?: number; tag?: string; message: string };
 
@@ -395,6 +395,17 @@ export function compile(source: string): Compiled {
     doc.values = {};
     for (const [k, v] of Object.entries(fm.values as Record<string, unknown>)) {
       doc.values[k] = v as never;
+      // { claim: "@motion", count: supporting }: the claim takes a links alias like tag attributes do
+      const c = v && typeof v === 'object' ? (v as { claim?: unknown }).claim : undefined;
+      if (typeof c === 'string') {
+        const alias = /^@([A-Za-z][\w-]*)$/.exec(c.trim());
+        const e = alias ? links.entries.get(alias[1]) : null;
+        if (alias && !e)
+          errors.push({ line: 1, message: `values.${k}: @${alias[1]} is not in the frontmatter links table` });
+        else if (e) links.used.add(alias![1]);
+        const id = e ? e.ref.id : (parseRef(c)?.id ?? c);
+        doc.values[k] = { ...(v as object), claim: id } as never;
+      }
       where.set(`values.${k}`, { line: 1, tag: 'frontmatter values' });
     }
   }
@@ -518,11 +529,13 @@ export function compile(source: string): Compiled {
       if ('expr' in a) doc.values[name] = String(a.expr);
       else if ('value' in a) doc.values[name] = a.value as number;
       else if ('query' in a) doc.values[name] = a as never;
+      else if ('claim' in a) doc.values[name] = { claim: String(a.claim), count: a.count as never };
       else {
         errors.push({
           line: l,
           tag: 'value',
-          message: 'needs value=NUMBER, expr="a / b", or query="name" field="Field" [row="ID"] [aggregate="sum"]',
+          message:
+            'needs value=NUMBER, expr="a / b", query="name" field="Field" [row="ID"] [aggregate="sum"], or claim="@motion" count="supporting|opposing"',
         });
         return;
       }

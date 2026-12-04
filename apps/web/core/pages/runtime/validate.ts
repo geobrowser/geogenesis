@@ -19,7 +19,7 @@ import { FIXTURES_UNAVAILABLE, fixtureData } from '../geo/fixture-source';
 import { type Ambiguity, ambiguityMessage, findAmbiguities } from './ambiguity';
 import { compile } from './expr';
 import { collectRefs, refKey, refsInNode, resolveRefs } from './refs';
-import { PageDocSchema, QuerySchema, componentNames, components } from './schema';
+import { PageDocSchema, QuerySchema, componentNames, components, isStanceValue } from './schema';
 import type { PageDoc, PageNode } from './schema';
 import { stanceProblem } from './stance';
 import { checkRenderedText } from './textcheck';
@@ -116,7 +116,11 @@ export function validateStatic(input: unknown) {
   };
   for (const [k, v] of Object.entries(doc.values ?? {})) {
     if (typeof v === 'string') checkExpr(`values.${k}`, v);
-    else if (typeof v === 'object' && !(v.query in queries))
+    else if (typeof v === 'object' && isStanceValue(v)) {
+      if (!normalizeId(v.claim)) errors.push({ path: `values.${k}`, message: `claim "${v.claim}" is not a claim id` });
+      if (v.count !== 'supporting' && v.count !== 'opposing')
+        errors.push({ path: `values.${k}`, message: `count must be "supporting" or "opposing"` });
+    } else if (typeof v === 'object' && !(v.query in queries))
       errors.push({ path: `values.${k}`, message: `query "${v.query}" is not defined` });
   }
   const declaredNew = new Set((doc.newEntities ?? []).map(e => e.id));
@@ -256,7 +260,7 @@ export async function validateTree(input: unknown, opts: { online?: boolean } = 
     const k = nodeQueryKey(n, p);
     if (k) used.add(k);
   });
-  for (const v of Object.values(doc.values ?? {})) if (typeof v === 'object') used.add(v.query);
+  for (const v of Object.values(doc.values ?? {})) if (typeof v === 'object' && !isStanceValue(v)) used.add(v.query);
   for (const name of Object.keys(doc.queries ?? {}))
     if (!used.has(name)) warnings.push({ path: `queries.${name}`, message: 'query is never used' });
 

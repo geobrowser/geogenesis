@@ -69,19 +69,23 @@ export type NewEntity = {
   relations?: Record<string, string[]>;
 };
 
-export type ValueDef = {
+export type QueryValueDef = {
   query: string;
   field: string;
   aggregate?: 'sum' | 'avg' | 'min' | 'max' | 'count' | 'median';
   row?: string;
 };
+/** A claim's supporting or opposing count, as its claim card shows it (runtime/stance.ts stanceCount). */
+export type StanceValueDef = { claim: string; count: 'supporting' | 'opposing' };
+export type ValueDef = QueryValueDef | StanceValueDef;
+export const isStanceValue = (v: ValueDef): v is StanceValueDef => 'claim' in v;
 
 export type PageDoc = {
   title?: string;
   /** Page theme (core/pages/themes.ts); absent for the default look. */
   theme?: string;
   queries?: Record<string, Record<string, unknown>>;
-  /** Named derived numbers: an expression string ("power / onsite") or {query, field, aggregate?, row?}. Use in Stat/Meter value props and {{name | format}} in text. */
+  /** Named derived numbers: an expression string ("power / onsite"), {query, field, aggregate?, row?} or {claim, count: supporting|opposing}. Use in Stat/Meter value props and {{name | format}} in text. */
   values?: Record<string, string | number | ValueDef>;
   /** Page-level series/category -> color map, shared by all charts, meters and stats. */
   colors?: Record<string, string>;
@@ -130,6 +134,7 @@ export const PageDocSchema = z
               row: z.string().optional(),
             })
             .strict(),
+          z.object({ claim: z.string(), count: z.enum(['supporting', 'opposing']) }).strict(),
         ])
       )
       .optional(),
