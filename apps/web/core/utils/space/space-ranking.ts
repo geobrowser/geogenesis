@@ -1,6 +1,8 @@
 // Mirrors ROOT_SPACE in ~/core/constants; kept local so this module stays
 // free of imports (it is pulled into partially-mocked test environments).
 const ROOT_SPACE = 'a19c345ab9866679b001d7d2138d88a1';
+// Mirrors DOCUMENTATION_SPACE_ID, kept local for the same reason.
+const DOCUMENTATION_SPACE = '784bfddae3f3976118c561bf28195b44';
 
 // Hard-coded space rankings. Replace SPACE_RANK with a dynamic source
 // when true ranking is implemented.
@@ -35,6 +37,15 @@ export const RANKED_SPACE_IDS: readonly string[] = Object.entries(SPACE_RANK)
  * bytes either way (`core/io/rest/validation.ts`) — so without this a dashed or uppercase id looks
  * unranked, and Root silently loses to whatever happens to be first in the array.
  */
+/**
+ * The spaces offered to everyone when Root features none (GEO-3953): the canonical spaces, less
+ * Root, which is never featured, and Documentation, which has its own place in the sidebar.
+ * Replace alongside SPACE_RANK.
+ */
+export const CANONICAL_FALLBACK_SPACE_IDS: readonly string[] = RANKED_SPACE_IDS.filter(
+  id => id !== ROOT_SPACE && id !== DOCUMENTATION_SPACE
+);
+
 function normalizeSpaceId(spaceId: string): string {
   return spaceId.replace(/-/g, '').toLowerCase();
 }

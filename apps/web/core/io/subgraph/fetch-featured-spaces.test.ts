@@ -1,7 +1,8 @@
 import { Effect } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { FEATURED_TAG_ID, ROOT_SPACE, TAG_PROPERTY_ID } from '~/core/constants';
+import { DOCUMENTATION_SPACE_ID, FEATURED_TAG_ID, ROOT_SPACE, TAG_PROPERTY_ID } from '~/core/constants';
+import { CANONICAL_FALLBACK_SPACE_IDS } from '~/core/utils/space/space-ranking';
 
 import { clearFeaturedSpacesCache, fetchFeaturedSpaces, fetchFeaturedSpacesShared } from './fetch-featured-spaces';
 
@@ -16,6 +17,9 @@ vi.mock('~/core/environment', () => ({
 vi.mock('./graphql', () => ({
   graphql: (...args: unknown[]) => graphqlMock(...args),
 }));
+
+const reportEventMock = vi.hoisted(() => vi.fn());
+vi.mock('~/core/telemetry/logger', () => ({ reportEvent: reportEventMock }));
 
 // Curated rank ids (from space-ranking): Crypto=2, AI=3.
 const AI_SPACE = '41e851610e13a19441c4d980f2f2ce6b';
@@ -33,8 +37,40 @@ function query(arg: unknown): string {
   return (arg as { query?: string } | undefined)?.query ?? '';
 }
 
+/** The canonical-spaces query, asked only when Root features nothing. */
+function isCanonicalQuery(q: string): boolean {
+  return q.includes('spaces(first:');
+}
+
+const CANONICAL_ANSWER = {
+  spaces: [spaceNode(AI_SPACE, 'AI'), spaceNode(CRYPTO_SPACE, 'Crypto')],
+};
+
+// Root (t0) with one Featured subtopic (t1) claimed by the AI space, answered in one round.
+const AI_UNDER_ROOT_TREE = {
+  entities: [
+    {
+      id: 't0',
+      name: 'Root',
+      spacesByTopicIdConnection: { totalCount: 0, nodes: [] },
+      featuredTags: [],
+      subtopics: [{ toEntity: { id: 't1' } }],
+    },
+    {
+      id: 't1',
+      name: 'AI',
+      spacesByTopicIdConnection: { totalCount: 1, nodes: [spaceNode(AI_SPACE, 'AI')] },
+      featuredTags: featuredTags(),
+      subtopics: [],
+    },
+  ],
+};
+
 describe('fetchFeaturedSpaces', () => {
-  beforeEach(() => graphqlMock.mockReset());
+  beforeEach(() => {
+    graphqlMock.mockReset();
+    reportEventMock.mockReset();
+  });
 
   it('walks the subtopic tree, excludes the root topic, and orders by space rank', async () => {
     // Tree: root t0 -> [t1 (AI space), t2 (no space) -> t3 (Crypto space)].
@@ -98,7 +134,7 @@ describe('fetchFeaturedSpaces', () => {
 
     const frontierQueries = graphqlMock.mock.calls
       .map(([arg]) => query(arg))
-      .filter(q => q.includes('entities(filter:'));
+      .filter(q => q.includes('entities(first:'));
     expect(frontierQueries[0]).toContain(TAG_PROPERTY_ID);
     expect(frontierQueries[0]).toContain(FEATURED_TAG_ID);
     expect(frontierQueries[0]).toContain(`spaceId: { is: "${ROOT_SPACE}" }`);
@@ -201,6 +237,7 @@ describe('fetchFeaturedSpaces', () => {
     graphqlMock.mockImplementation((arg: unknown) => {
       const q = query(arg);
       if (q.includes('space(id:')) return Effect.succeed({ space: { topicId: 'root' } });
+      if (isCanonicalQuery(q)) return Effect.succeed({ spaces: [] });
       if (q.includes('"topic"')) {
         return Effect.succeed({
           entities: [
@@ -227,12 +264,162 @@ describe('fetchFeaturedSpaces', () => {
       });
     });
 
-    expect(await fetchFeaturedSpaces()).toEqual([]);
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    // Root features nothing, so only the uncurated fallback comes back.
+    expect((await fetchFeaturedSpaces()).filter(r => r.curated)).toEqual([]);
+    consoleWarn.mockRestore();
   });
 
-  it('returns [] when the root space has no topic', async () => {
-    graphqlMock.mockImplementation(() => Effect.succeed({ space: { topicId: null } }));
-    expect(await fetchFeaturedSpaces()).toEqual([]);
+  /**
+   * GEO-3953. One Root edit untagged every Featured topic, the walk completed with nothing, and the
+   * signed-out feed (whose whole scope is this list) was empty for six hours with no alert.
+   */
+  describe('when Root features nothing', () => {
+    const warn = () => vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    function untaggedTree() {
+      graphqlMock.mockImplementation((arg: unknown) => {
+        const q = query(arg);
+        if (q.includes('space(id:')) return Effect.succeed({ space: { topicId: 't0' } });
+        if (isCanonicalQuery(q)) return Effect.succeed(CANONICAL_ANSWER);
+        return Effect.succeed({
+          entities: [
+            {
+              id: 't0',
+              name: 'Root',
+              spacesByTopicIdConnection: { totalCount: 0, nodes: [] },
+              featuredTags: featuredTags(false),
+              subtopics: [],
+            },
+          ],
+        });
+      });
+    }
+
+    it('offers the canonical spaces, in rank order, and reports it', async () => {
+      const consoleWarn = warn();
+      untaggedTree();
+
+      const result = await fetchFeaturedSpaces();
+
+      // Every canonical space, rank order; the two the index returned carry their names.
+      expect(result.map(r => r.spaceId)).toEqual(CANONICAL_FALLBACK_SPACE_IDS);
+      expect(result.every(r => !r.curated)).toBe(true);
+      expect(result.find(r => r.spaceId === AI_SPACE)?.name).toBe('AI');
+      expect(result.find(r => r.spaceId === CRYPTO_SPACE)?.name).toBe('Crypto');
+      expect(reportEventMock).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'featured-spaces-canonical-fallback', level: 'error' })
+      );
+      // Root is never featured, the fallback included.
+      const canonicalQuery = graphqlMock.mock.calls.map(c => query(c[0])).find(isCanonicalQuery)!;
+      expect(canonicalQuery).not.toContain(ROOT_SPACE);
+      expect(canonicalQuery).not.toContain(DOCUMENTATION_SPACE_ID);
+      expect(canonicalQuery).toContain(AI_SPACE);
+      consoleWarn.mockRestore();
+    });
+
+    it('offers them when the root space has no topic', async () => {
+      const consoleWarn = warn();
+      graphqlMock.mockImplementation((arg: unknown) =>
+        isCanonicalQuery(query(arg)) ? Effect.succeed(CANONICAL_ANSWER) : Effect.succeed({ space: { topicId: null } })
+      );
+
+      expect((await fetchFeaturedSpaces()).map(r => r.spaceId)).toEqual(CANONICAL_FALLBACK_SPACE_IDS);
+      consoleWarn.mockRestore();
+    });
+
+    // An index gap must not empty the list the fallback exists to fill.
+    it('keeps every canonical space when the index returns none of them', async () => {
+      const consoleWarn = warn();
+      untaggedTree();
+      const walk = graphqlMock.getMockImplementation()!;
+      graphqlMock.mockImplementation((arg: unknown) =>
+        isCanonicalQuery(query(arg)) ? Effect.succeed({ spaces: [] }) : walk(arg)
+      );
+
+      const result = await fetchFeaturedSpaces();
+
+      expect(result.map(r => r.spaceId)).toEqual(CANONICAL_FALLBACK_SPACE_IDS);
+      expect(result.find(r => r.spaceId === AI_SPACE)?.name).toBe(AI_SPACE.slice(0, 8));
+      consoleWarn.mockRestore();
+    });
+
+    it('rejects when the canonical query fails, so the last full list can be served', async () => {
+      const consoleWarn = warn();
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      untaggedTree();
+      const walk = graphqlMock.getMockImplementation()!;
+      graphqlMock.mockImplementation((arg: unknown) =>
+        isCanonicalQuery(query(arg)) ? Effect.fail({ _tag: 'GraphqlRuntimeError' }) : walk(arg)
+      );
+
+      await expect(fetchFeaturedSpaces()).rejects.toThrow();
+      consoleWarn.mockRestore();
+      consoleError.mockRestore();
+    });
+
+    it('does not run, or report, when any topic is featured', async () => {
+      graphqlMock.mockImplementation((arg: unknown) => {
+        const q = query(arg);
+        if (q.includes('space(id:')) return Effect.succeed({ space: { topicId: 't0' } });
+        return Effect.succeed(AI_UNDER_ROOT_TREE);
+      });
+
+      expect((await fetchFeaturedSpaces()).map(r => r.spaceId)).toEqual([AI_SPACE]);
+      expect(graphqlMock.mock.calls.some(c => isCanonicalQuery(query(c[0])))).toBe(false);
+      expect(reportEventMock).not.toHaveBeenCalled();
+    });
+  });
+
+  it('marks curated spaces as curated', async () => {
+    graphqlMock.mockImplementation((arg: unknown) => {
+      const q = query(arg);
+      if (q.includes('space(id:')) return Effect.succeed({ space: { topicId: 't0' } });
+      return Effect.succeed(AI_UNDER_ROOT_TREE);
+    });
+
+    expect((await fetchFeaturedSpaces()).map(r => r.curated)).toEqual([true]);
+  });
+
+  // Production already visits more topics than the cap; a Featured one past it is silently dropped.
+  it('reports a walk that stops at the node cap with topics unread', async () => {
+    graphqlMock.mockImplementation((arg: unknown) => {
+      const q = query(arg);
+      if (q.includes('space(id:')) return Effect.succeed({ space: { topicId: 't0' } });
+      // Root has 3000 children: discovering them crosses the cap before any is read.
+      return Effect.succeed({
+        entities: [
+          {
+            id: 't0',
+            name: 'Root',
+            spacesByTopicIdConnection: { totalCount: 1, nodes: [] },
+            featuredTags: [],
+            subtopics: Array.from({ length: 3000 }, (_, i) => ({ toEntity: { id: `c${i}` } })),
+          },
+          ...AI_UNDER_ROOT_TREE.entities.slice(1),
+        ],
+      });
+    });
+
+    await fetchFeaturedSpaces();
+
+    expect(reportEventMock).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'featured-spaces-walk-capped', level: 'warning' })
+    );
+  });
+
+  // The API pages lists at 100 unless asked for more: a 200-id round used to come back half empty.
+  it('asks for every topic in a round', async () => {
+    graphqlMock.mockImplementation((arg: unknown) => {
+      const q = query(arg);
+      if (q.includes('space(id:')) return Effect.succeed({ space: { topicId: 't0' } });
+      return Effect.succeed(AI_UNDER_ROOT_TREE);
+    });
+
+    await fetchFeaturedSpaces();
+
+    const round = graphqlMock.mock.calls.map(c => query(c[0])).find(q => q.includes('entities('))!;
+    expect(round).toContain('entities(first: 1,');
   });
 
   it('throws when the root query fails, so a failure is not indistinguishable from no featured spaces', async () => {
@@ -371,8 +558,67 @@ describe('fetchFeaturedSpacesShared', () => {
 
   beforeEach(() => {
     graphqlMock.mockReset();
+    reportEventMock.mockReset();
     clearFeaturedSpacesCache();
     vi.useRealTimers();
+  });
+
+  /** Root featuring `count` topics, each claimed by its own space. */
+  function featuring(count: number) {
+    const topics = Array.from({ length: count }, (_, i) => ({
+      id: `t${i + 1}`,
+      name: `Topic ${i + 1}`,
+      spacesByTopicIdConnection: {
+        totalCount: 1,
+        nodes: [spaceNode(`space${i + 1}`.padEnd(32, '0'), `Space ${i + 1}`)],
+      },
+      featuredTags: featuredTags(),
+      subtopics: [],
+    }));
+    graphqlMock.mockImplementation((arg: unknown) => {
+      if (query(arg).includes('space(id:')) return Effect.succeed({ space: { topicId: 't0' } });
+      return Effect.succeed({
+        entities: [
+          {
+            id: 't0',
+            name: 'Root',
+            spacesByTopicIdConnection: { totalCount: 0, nodes: [] },
+            featuredTags: featuredTags(false),
+            subtopics: topics.map(t => ({ toEntity: { id: t.id } })),
+          },
+          ...topics,
+        ],
+      });
+    });
+  }
+
+  // A curation edit that leaves one or two topics shrinks the feed without emptying it.
+  it('reports curation that shrank to under half of the last full walk', async () => {
+    featuring(4);
+    await fetchFeaturedSpacesShared();
+
+    await withStaleCache(async () => {
+      featuring(1);
+      expect(await fetchFeaturedSpacesShared()).toHaveLength(1);
+    });
+
+    expect(reportEventMock).toHaveBeenCalledWith({
+      name: 'featured-spaces-shrank',
+      level: 'error',
+      extra: { before: 4, after: 1 },
+    });
+  });
+
+  it('stays quiet when curation changes by less than half', async () => {
+    featuring(4);
+    await fetchFeaturedSpacesShared();
+
+    await withStaleCache(async () => {
+      featuring(2);
+      await fetchFeaturedSpacesShared();
+    });
+
+    expect(reportEventMock).not.toHaveBeenCalled();
   });
 
   it('walks the tree once and reuses the answer', async () => {
@@ -461,6 +707,27 @@ describe('fetchFeaturedSpacesShared', () => {
     });
 
     consoleError.mockRestore();
+  });
+
+  // GEO-3953: Root untagged, and the canonical query itself shed. The curated list from before the
+  // edit is a better answer than none.
+  it('serves the last list it walked in full when the canonical fallback fails', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    AI_ONLY();
+    await fetchFeaturedSpacesShared();
+
+    await withStaleCache(async () => {
+      graphqlMock.mockImplementation((arg: unknown) => {
+        const q = query(arg);
+        if (q.includes('space(id:')) return Effect.succeed({ space: { topicId: null } });
+        return Effect.fail({ _tag: 'GraphqlRuntimeError' });
+      });
+      await expect(fetchFeaturedSpacesShared()).resolves.toEqual([expect.objectContaining({ spaceId: AI_SPACE })]);
+    });
+
+    consoleError.mockRestore();
+    consoleWarn.mockRestore();
   });
 
   // Only a complete walk is ever kept, so the fallback above can serve an old list but never a
