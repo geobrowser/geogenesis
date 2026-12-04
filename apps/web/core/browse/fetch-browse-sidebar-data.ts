@@ -66,7 +66,7 @@ function featuredFallbackMap(featuredSpaces: FeaturedSpace[]): Map<string, Brows
   return new Map(featuredSpaces.map(space => [normId(space.spaceId), toBrowseSpaceRow(space)]));
 }
 
-async function fetchSpaceRows(
+export async function fetchSpaceRows(
   ids: string[],
   featuredFallbacks: Map<string, BrowseSpaceRow> = new Map()
 ): Promise<Map<string, BrowseSpaceRow>> {
