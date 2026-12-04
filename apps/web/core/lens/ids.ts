@@ -2,6 +2,7 @@ import { v5 as uuidv5 } from 'uuid';
 
 // Every id a flag writes is derived here, never taken from the extension or a lookup, so a retry from
 // any window writes the same entities. Changing a namespace re-derives every id.
+// The extension derives flag ids under this namespace too (geo-lens src/flags/ids.ts); ids.test.ts pins both.
 const LENS_ENTITY_NAMESPACE = '836f1782-ac87-4171-bc06-7254f05c3fd7';
 const LENS_RELATION_NAMESPACE = '5b7e2c1d-9f4a-4e83-b6d0-3c8a1f27e945';
 
