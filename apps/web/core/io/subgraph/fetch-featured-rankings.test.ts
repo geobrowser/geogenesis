@@ -13,6 +13,7 @@ import {
   MAX_FEATURED_RANKINGS,
   fetchFeaturedRankings,
   mergeFeaturedRankings,
+  resetCandidatesCappedReport,
 } from './fetch-featured-rankings';
 
 const getAllEntitiesMock = vi.fn();
@@ -97,6 +98,7 @@ describe('fetchFeaturedRankings', () => {
     getOrderedRelationTargetIdsMock.mockReset();
     reportErrorMock.mockReset();
     reportEventMock.mockReset();
+    resetCandidatesCappedReport();
 
     // Sensible happy-path defaults; individual tests override as needed.
     getAllEntitiesMock.mockReturnValue(Effect.succeed({ entities: [{ id: BLOCK, spaces: [SPACE] }] }));
@@ -457,7 +459,7 @@ describe('fetchFeaturedRankings', () => {
     await fetchFeaturedRankings(['12197ff1-db64-96c2-e817-149a7413f7c9', OTHER_SPACE]);
 
     const { filter, limit } = getAllEntitiesMock.mock.calls[0][0];
-    expect(limit).toBe(25);
+    expect(limit).toBe(9); // two per space plus five
     expect(filter.and[1]).toEqual({
       relations: {
         some: {
@@ -484,7 +486,61 @@ describe('fetchFeaturedRankings', () => {
     expect(result[0].spaceId).toBe(SPACE);
   });
 
-  it('warns when the candidate cap is hit', async () => {
+  it('caps the candidate limit at 100', async () => {
+    const spaces = Array.from({ length: 60 }, (_, i) => i.toString(16).padStart(32, '0'));
+
+    await fetchFeaturedRankings(spaces);
+
+    expect(getAllEntitiesMock.mock.calls[0][0].limit).toBe(100);
+  });
+
+  it('orders live rankings by the given space order, then block id', async () => {
+    const BLOCK_C = 'c'.repeat(32);
+    const BLOCK_A = 'a'.repeat(32);
+    getAllEntitiesMock.mockImplementation((opts: { filter?: { id?: { in?: string[] } } }) => {
+      if (opts.filter?.id?.in) return Effect.succeed({ entities: [] });
+      return Effect.succeed({
+        entities: [
+          { id: BLOCK, spaces: [SPACE] },
+          { id: BLOCK_C, spaces: [OTHER_SPACE] },
+          { id: BLOCK_A, spaces: [OTHER_SPACE] },
+        ],
+      });
+    });
+    getBatchEntitiesMock.mockImplementation((ids: string[], spaceId?: string) =>
+      Effect.succeed(ids.map(id => ({ id, name: id, values: [], relations: [], spaces: [spaceId] })))
+    );
+    getRelationsByToEntityIdsMock.mockReturnValue(
+      Effect.succeed([
+        { id: 'r1', fromEntityId: PARENT, toEntityId: BLOCK, spaceId: SPACE },
+        { id: 'r2', fromEntityId: PARENT, toEntityId: BLOCK_C, spaceId: OTHER_SPACE },
+        { id: 'r3', fromEntityId: PARENT, toEntityId: BLOCK_A, spaceId: OTHER_SPACE },
+      ])
+    );
+
+    const result = await fetchFeaturedRankings([OTHER_SPACE, SPACE]);
+
+    expect(result.map(r => r.blockEntityId)).toEqual([BLOCK_A, BLOCK_C, BLOCK]);
+  });
+
+  it('warns once per interval when the featured path hits the candidate limit', async () => {
+    getAllEntitiesMock.mockReturnValue(
+      Effect.succeed({ entities: [{ id: BLOCK, spaces: [SPACE] }], hasNextPage: true })
+    );
+    getBatchEntitiesMock.mockReturnValue(Effect.succeed([blockEntity({})]));
+
+    await fetchFeaturedRankings([SPACE], { reportCap: true });
+    await fetchFeaturedRankings([SPACE], { reportCap: true });
+
+    expect(reportEventMock).toHaveBeenCalledTimes(1);
+    expect(reportEventMock).toHaveBeenCalledWith({
+      name: 'featured-rankings-candidates-capped',
+      level: 'warning',
+      extra: { limit: 7, spaces: 1 },
+    });
+  });
+
+  it('does not warn from the member path', async () => {
     getAllEntitiesMock.mockReturnValue(
       Effect.succeed({ entities: [{ id: BLOCK, spaces: [SPACE] }], hasNextPage: true })
     );
@@ -492,17 +548,13 @@ describe('fetchFeaturedRankings', () => {
 
     await fetchFeaturedRankings([SPACE]);
 
-    expect(reportEventMock).toHaveBeenCalledWith({
-      name: 'featured-rankings-candidates-capped',
-      level: 'warning',
-      extra: { cap: 25, spaces: 1 },
-    });
+    expect(reportEventMock).not.toHaveBeenCalled();
   });
 
-  it('does not warn below the cap', async () => {
+  it('does not warn below the limit', async () => {
     getBatchEntitiesMock.mockReturnValue(Effect.succeed([blockEntity({})]));
 
-    await fetchFeaturedRankings([SPACE]);
+    await fetchFeaturedRankings([SPACE], { reportCap: true });
 
     expect(reportEventMock).not.toHaveBeenCalled();
   });
@@ -511,20 +563,19 @@ describe('fetchFeaturedRankings', () => {
 describe('mergeFeaturedRankings', () => {
   const ranking = (blockEntityId: string) => ({ blockEntityId }) as FeaturedRanking;
 
-  it('dedupes across lists and orders by block id', () => {
+  it('keeps list order, featured first, and dedupes', () => {
     const merged = mergeFeaturedRankings(
       [ranking('c'.repeat(32)), ranking('a'.repeat(32))],
       [ranking('b'.repeat(32)), ranking('a'.repeat(32))]
     );
 
-    expect(merged.map(r => r.blockEntityId)).toEqual(['a'.repeat(32), 'b'.repeat(32), 'c'.repeat(32)]);
+    expect(merged.map(r => r.blockEntityId)).toEqual(['c'.repeat(32), 'a'.repeat(32), 'b'.repeat(32)]);
   });
 
-  it('caps the merged list', () => {
+  it('fills only leftover slots from later lists', () => {
     const ids = Array.from({ length: MAX_FEATURED_RANKINGS + 3 }, (_, i) => i.toString(16).padStart(32, '0'));
+    const featured = ids.slice(0, MAX_FEATURED_RANKINGS).map(ranking);
 
-    expect(mergeFeaturedRankings(ids.slice(0, 6).map(ranking), ids.slice(6).map(ranking))).toHaveLength(
-      MAX_FEATURED_RANKINGS
-    );
+    expect(mergeFeaturedRankings(featured, ids.slice(MAX_FEATURED_RANKINGS).map(ranking))).toEqual(featured);
   });
 });

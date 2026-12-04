@@ -240,6 +240,11 @@ let resolvedAt: number | null = null;
  */
 let lastResolved: FeaturedSpace[] | null = null;
 
+/** The last list a walk resolved on this instance, without starting one. */
+export function peekLastFeaturedSpaces(): FeaturedSpace[] | null {
+  return lastResolved;
+}
+
 /**
  * A curation edit that leaves Root featuring one or two spaces shrinks every signed-out surface to
  * them without emptying anything, so the canonical fallback never runs. Compared against the last

@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { FeaturedRanking } from '~/core/io/subgraph/fetch-featured-rankings';
 
@@ -6,6 +6,8 @@ const fetchFeaturedRankingsMock = vi.fn();
 const readWalletSessionMock = vi.fn();
 const resolveMemberSpaceMock = vi.fn();
 const governanceMock = vi.fn();
+const featuredSpacesMock = vi.fn();
+const peekFeaturedSpacesMock = vi.fn();
 
 vi.mock('~/core/auth/server/wallet-session', () => ({
   readWalletSession: () => readWalletSessionMock(),
@@ -17,7 +19,8 @@ vi.mock('~/core/community-calls/fetch-community-calls', () => ({
   fetchCommunityCallsForExplore: async () => [],
 }));
 vi.mock('~/core/io/subgraph/fetch-featured-spaces', () => ({
-  fetchFeaturedSpacesShared: async () => [{ spaceId: FEATURED_SPACE }],
+  fetchFeaturedSpacesShared: () => featuredSpacesMock(),
+  peekLastFeaturedSpaces: () => peekFeaturedSpacesMock(),
 }));
 vi.mock('~/core/io/subgraph/fetch-proposed-members', () => ({
   fetchActiveMemberRequest: async () => null,
@@ -37,9 +40,13 @@ const EDITOR_SPACE = '12197ff1db6496c2e817149a7413f7c9';
 const ranking = (blockEntityId: string, spaceId: string) => ({ blockEntityId, spaceId }) as FeaturedRanking;
 
 // Fresh module per test: the shared rankings caches live at module scope.
-async function load() {
+async function loadModule() {
   vi.resetModules();
-  const { fetchExploreSidePanelData } = await import('./fetch-explore-side-panel-data');
+  return import('./fetch-explore-side-panel-data');
+}
+
+async function load() {
+  const { fetchExploreSidePanelData } = await loadModule();
   return fetchExploreSidePanelData();
 }
 
@@ -54,6 +61,14 @@ describe('fetchExploreSidePanelData featured rankings', () => {
     readWalletSessionMock.mockReset();
     resolveMemberSpaceMock.mockReset();
     governanceMock.mockReset();
+    featuredSpacesMock.mockReset();
+    featuredSpacesMock.mockResolvedValue([{ spaceId: FEATURED_SPACE }]);
+    peekFeaturedSpacesMock.mockReset();
+    peekFeaturedSpacesMock.mockReturnValue(null);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('scopes rankings to the featured spaces when signed out', async () => {
@@ -63,7 +78,7 @@ describe('fetchExploreSidePanelData featured rankings', () => {
     const data = await load();
 
     expect(fetchFeaturedRankingsMock).toHaveBeenCalledTimes(1);
-    expect(fetchFeaturedRankingsMock).toHaveBeenCalledWith([FEATURED_SPACE]);
+    expect(fetchFeaturedRankingsMock).toHaveBeenCalledWith([FEATURED_SPACE], { reportCap: true });
     expect(data.featuredRankings.map(r => r.blockEntityId)).toEqual(['b'.repeat(32)]);
   });
 
@@ -79,10 +94,11 @@ describe('fetchExploreSidePanelData featured rankings', () => {
 
     const data = await load();
 
-    expect(fetchFeaturedRankingsMock).toHaveBeenCalledWith([FEATURED_SPACE]);
+    expect(fetchFeaturedRankingsMock).toHaveBeenCalledWith([FEATURED_SPACE], { reportCap: true });
     // Featured spaces are already covered by the shared fetch.
-    expect(fetchFeaturedRankingsMock).toHaveBeenCalledWith([EDITOR_SPACE, MEMBER_SPACE]);
-    expect(data.featuredRankings.map(r => r.blockEntityId)).toEqual(['a'.repeat(32), 'c'.repeat(32)]);
+    expect(fetchFeaturedRankingsMock).toHaveBeenCalledWith([EDITOR_SPACE, MEMBER_SPACE], {});
+    // Featured first; the reader's own fill leftover slots.
+    expect(data.featuredRankings.map(r => r.blockEntityId)).toEqual(['c'.repeat(32), 'a'.repeat(32)]);
   });
 
   it('keeps the featured rankings when the reader fetch fails', async () => {
@@ -97,5 +113,32 @@ describe('fetchExploreSidePanelData featured rankings', () => {
     const data = await load();
 
     expect(data.featuredRankings.map(r => r.blockEntityId)).toEqual(['c'.repeat(32)]);
+  });
+
+  it('starts rankings from the last walked list without waiting on a refreshing walk', async () => {
+    readWalletSessionMock.mockResolvedValue(null);
+    peekFeaturedSpacesMock.mockReturnValue([{ spaceId: EDITOR_SPACE }]);
+    let finishWalk: (spaces: { spaceId: string }[]) => void = () => {};
+    featuredSpacesMock.mockReturnValue(new Promise(resolve => (finishWalk = resolve)));
+    fetchFeaturedRankingsMock.mockResolvedValue([]);
+
+    const pending = load();
+    await vi.waitFor(() => expect(fetchFeaturedRankingsMock).toHaveBeenCalledWith([EDITOR_SPACE], { reportCap: true }));
+    finishWalk([{ spaceId: FEATURED_SPACE }]);
+    await pending;
+  });
+
+  it('resolves the rest of the panel with no rankings when rankings are slow', async () => {
+    const { fetchExploreSidePanelData, RANKINGS_BUDGET_MS } = await loadModule();
+    vi.useFakeTimers();
+    readWalletSessionMock.mockResolvedValue(null);
+    fetchFeaturedRankingsMock.mockReturnValue(new Promise(() => {}));
+
+    const pending = fetchExploreSidePanelData();
+    await vi.advanceTimersByTimeAsync(RANKINGS_BUDGET_MS);
+    const data = await pending;
+
+    expect(data.featuredRankings).toEqual([]);
+    expect(data.featuredSpaces).toEqual([{ spaceId: FEATURED_SPACE }]);
   });
 });

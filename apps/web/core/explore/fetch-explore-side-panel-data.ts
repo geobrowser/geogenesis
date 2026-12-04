@@ -8,11 +8,16 @@ import {
   fetchFeaturedRankings,
   mergeFeaturedRankings,
 } from '~/core/io/subgraph/fetch-featured-rankings';
-import { type FeaturedSpace, fetchFeaturedSpacesShared } from '~/core/io/subgraph/fetch-featured-spaces';
+import {
+  type FeaturedSpace,
+  fetchFeaturedSpacesShared,
+  peekLastFeaturedSpaces,
+} from '~/core/io/subgraph/fetch-featured-spaces';
 import { fetchActiveMemberRequest } from '~/core/io/subgraph/fetch-proposed-members';
 import { mapWithConcurrency } from '~/core/utils/map-with-concurrency';
 import { normId } from '~/core/utils/norm-id';
 import { createPromiseTtlCache } from '~/core/utils/promise-ttl-cache';
+import { resolveWithin } from '~/core/utils/resolve-within';
 
 import { getGovernanceHomeSpaceContext } from '~/app/home/governance-home-space-ids';
 
@@ -41,25 +46,45 @@ const memberRankingsCache = createPromiseTtlCache<FeaturedRanking[]>({
 });
 const communityCallsCache = createPromiseTtlCache<ExploreCall[]>({ ttlMs: SHARED_SIDE_PANEL_TTL_MS, maxEntries: 1 });
 
+/**
+ * Rankings get this long from the start of the panel load, then resolve empty so the rest of the
+ * rail lands inside the containers' 5 s bound. The shared fetch keeps running and fills the cache
+ * for the next view.
+ */
+export const RANKINGS_BUDGET_MS = 3_500;
+
+/** `spaceIds` in display order; the cache key ignores order. */
 function fetchRankingsForSpaces(
   rankingsCache: typeof featuredRankingsCache,
-  spaceIds: string[]
+  spaceIds: string[],
+  options: { reportCap?: boolean } = {}
 ): Promise<FeaturedRanking[]> {
-  const ids = [...new Set(spaceIds.map(normId))].sort();
+  const ids = [...new Set(spaceIds.map(normId))];
   if (ids.length === 0) return Promise.resolve([]);
-  return rankingsCache.get(ids.join(','), () => fetchFeaturedRankings(ids)).catch(() => [] as FeaturedRanking[]);
+  const key = [...ids].sort().join(',');
+  return rankingsCache.get(key, () => fetchFeaturedRankings(ids, options)).catch(() => [] as FeaturedRanking[]);
+}
+
+// No signal is passed: the promise is shared through the cache.
+function withinRankingsBudget(startedAt: number, run: () => Promise<FeaturedRanking[]>): Promise<FeaturedRanking[]> {
+  return resolveWithin(run, Math.max(0, RANKINGS_BUDGET_MS - (Date.now() - startedAt)), []);
 }
 
 export const fetchExploreSidePanelData = cache(async (): Promise<ExploreSidePanelData> => {
+  const startedAt = Date.now();
   // Started before the wallet lookup, which they don't depend on.
   const featuredSpacesPromise = fetchFeaturedSpacesShared().catch(() => [] as FeaturedSpace[]);
   // Rankings only surface from spaces the panel shows: featured spaces, plus the reader's own below.
-  const featuredRankingsPromise = featuredSpacesPromise.then(spaces =>
-    fetchRankingsForSpaces(
+  // The last walked list lets them start without waiting on a refreshing walk.
+  const lastFeaturedSpaces = peekLastFeaturedSpaces();
+  const featuredRankingsPromise = withinRankingsBudget(startedAt, async () => {
+    const spaces = lastFeaturedSpaces ?? (await featuredSpacesPromise);
+    return fetchRankingsForSpaces(
       featuredRankingsCache,
-      spaces.map(space => space.spaceId)
-    )
-  );
+      spaces.map(space => space.spaceId),
+      { reportCap: true }
+    );
+  });
   const communityCallsPromise = communityCallsCache
     .get('explore', fetchCommunityCallsForExplore)
     .catch(() => [] as ExploreCall[]);
@@ -88,9 +113,11 @@ export const fetchExploreSidePanelData = cache(async (): Promise<ExploreSidePane
     : [];
 
   const featuredSpaceIdSet = new Set(featuredSpaces.map(space => normId(space.spaceId)));
-  const memberRankingsPromise = fetchRankingsForSpaces(
-    memberRankingsCache,
-    memberOrEditorSpaceIds.filter(id => !featuredSpaceIdSet.has(normId(id)))
+  const memberRankingsPromise = withinRankingsBudget(startedAt, () =>
+    fetchRankingsForSpaces(
+      memberRankingsCache,
+      memberOrEditorSpaceIds.filter(id => !featuredSpaceIdSet.has(normId(id)))
+    )
   );
 
   let pendingMembershipSpaceIds: string[] = [];
