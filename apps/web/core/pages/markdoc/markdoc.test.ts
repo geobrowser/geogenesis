@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FIXTURES_UNAVAILABLE, provideFixtureData } from '../geo/fixture-source';
 import { FIXTURES as FIXTURE_DATA } from '../geo/fixtures';
 import { collectRefs } from '../runtime/refs';
+import { validateStatic } from '../runtime/validate';
 import { compile } from './compile';
 import { formatIssue, validateMarkdoc } from './validate';
 
@@ -170,5 +171,73 @@ describe('fixture data in a real page', () => {
     const source = page('Text.\n\n{% query "water" fixture="datacenters-water" /%}');
     const r = await validateMarkdoc(source, { online: false });
     expect(r.errors).toContainEqual(expect.objectContaining({ message: FIXTURES_UNAVAILABLE, line: 7 }));
+  });
+});
+
+describe('layout warnings', () => {
+  const C = 'c'.repeat(32);
+  const layout = `---
+title: Layout
+links:
+  m: graph://claim/${C}
+---
+
+{% band %}
+{% hero "Title" %}
+Lede.
+{% image src="https://example.org/a.png" /%}
+{% /hero %}
+{% /band %}
+
+{% band %}
+{% stat-row %}
+{% stat value=1 label="One" /%}
+{% /stat-row %}
+
+{% stat-row %}
+{% stat value=2 label="Two" /%}
+{% /stat-row %}
+
+{% columns %}
+Left.
+---
+{% /columns %}
+
+{% claim-vote "@m" /%}
+{% claim-vote "@m" /%}
+{% claim-vote "@m" /%}
+{% /band %}
+`;
+
+  it('warn, with a fix, about same-tone bands, an empty column, a hero image with no height, a second stat-row and a third vote', () => {
+    const { doc, errors } = compile(layout);
+    expect(errors).toEqual([]);
+    const messages = validateStatic(doc).warnings.map(w => w.message);
+    expect(messages).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/same tone \("light"\).*merge them/),
+        expect.stringMatching(/column is empty/),
+        expect.stringMatching(/image in the hero with no height.*height=/),
+        expect.stringMatching(/second stat-row/),
+        expect.stringMatching(/third claim-vote/),
+      ])
+    );
+    expect(validateStatic(doc).errors).toEqual([]);
+  });
+
+  it('stay quiet on a page that follows the layout rules', () => {
+    const { doc } = compile(`---
+title: Fine
+---
+
+{% band "dark" %}
+{% hero "Title" %}Lede.{% /hero %}
+{% /band %}
+
+{% band %}
+Text.
+{% /band %}
+`);
+    expect(validateStatic(doc).warnings).toEqual([]);
   });
 });

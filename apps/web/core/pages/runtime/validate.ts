@@ -79,6 +79,51 @@ export function walk(
   node.children?.forEach((c, i) => walk(c, `${path}.children[${i}]`, fn, node));
 }
 
+/** Layout advice shown as warnings, never errors; each message says how to fix it. */
+export function layoutWarnings(doc: PageDoc): Issue[] {
+  const out: Issue[] = [];
+  let prevTone: string | null = null;
+  doc.tree.children?.forEach((n, i) => {
+    if (n.type !== 'Band') {
+      prevTone = null;
+      return;
+    }
+    const tone = (n.props as { tone?: string } | undefined)?.tone ?? 'light';
+    if (tone === prevTone)
+      out.push({
+        path: `tree.children[${i}]`,
+        message: `this band has the same tone ("${tone}") as the band before it, so the two read as one: merge them, or give one a different tone (light, muted, dark)`,
+      });
+    prevTone = tone;
+  });
+  let statRows = 0;
+  let votes = 0;
+  walk(doc.tree, 'tree', (n, path) => {
+    if (n.type === 'Column' && !n.children?.length)
+      out.push({
+        path,
+        message: 'this column is empty, leaving a gap beside the other: add content to it or remove the columns',
+      });
+    if (n.type === 'StatRow' && ++statRows === 2)
+      out.push({
+        path,
+        message: 'a second stat-row: keep one per page, and turn the other numbers into prose or a single stat',
+      });
+    if (n.type === 'ClaimVote' && ++votes === 3)
+      out.push({ path, message: 'a third claim-vote: use one or two per page, each next to the claim it asks about' });
+    if (n.type === 'Hero')
+      walk(n, path, (c, at) => {
+        if (c.type === 'Image' && (c.props as { height?: number } | undefined)?.height == null)
+          out.push({
+            path: at,
+            message:
+              "an image in the hero with no height: the page jumps when it loads. Give it height=… (e.g. 320), or use the hero's own image= / entity=",
+          });
+      });
+  });
+  return out;
+}
+
 type FieldUse = { path: string; queryKey: string; fields: string[]; numeric: string[]; exprs: string[] };
 
 export function validateStatic(input: unknown) {
@@ -239,6 +284,7 @@ export function validateStatic(input: unknown) {
       if (key.includes('fixture:')) errors.push({ path: at, message: FIXTURES_UNAVAILABLE });
   }
 
+  warnings.push(...layoutWarnings(doc));
   return { doc, errors, warnings, fieldUses, inlineQueries, refPaths };
 }
 

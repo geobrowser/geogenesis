@@ -216,7 +216,9 @@ Check each point, fix what fails, then return the file:
 5. No paragraph over 4 sentences; 600-1,200 words of prose.
 6. Every number is rounded for reading and is a fact link, a \`fact=\` stat, or cited.
 7. No "according to…" where a \`[^]\` citation would do.
-8. Every \`@name\` is in the links table, every link is used, and the page ends with \`{% references /%}\`.`;
+8. Every \`@name\` is in the links table, every link is used, and the page ends with \`{% references /%}\`.
+9. No layout warnings: neighbouring bands differ in tone, no column is empty, a hero image has a \`height\`, at most
+   one stat-row and two claim-votes.`;
 
 export const GUIDE_ISSUES = `## The editor's checks
 
