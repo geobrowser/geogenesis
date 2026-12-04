@@ -464,7 +464,8 @@ function EntityResponseButtons({
   const claimResponderAvatarsTrigger = (position: 'leading' | 'trailing') => {
     if (!claimResponderAvatars) return null;
 
-    const spacing = position === 'leading' ? 'mr-1' : 'ml-1';
+    // labeled on phones: the faces take their own line so Agree, the share and Disagree share one row
+    const spacing = cx(position === 'leading' ? 'mr-1' : 'ml-1', labeled && 'mobile:basis-full');
 
     if (totalResponders === 0) {
       return <span className={cx(claimResponderAvatarsClassName, spacing)}>{claimResponderAvatars}</span>;
@@ -518,7 +519,7 @@ function EntityResponseButtons({
   // reaching the count beside it.
   // labeled: outlined at rest, filled with text colour when picked
   const thumbClassName = labeled
-    ? 'vote-cta group/vote flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border-[1.5px] border-grey-04 px-4 text-button text-text transition-colors aria-pressed:border-text aria-pressed:bg-text aria-pressed:text-white'
+    ? 'vote-cta group/vote flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border-[1.5px] border-grey-04 px-4 text-button mobile:gap-1.5 mobile:px-3 text-text transition-colors aria-pressed:border-text aria-pressed:bg-text aria-pressed:text-white'
     : cx(
         'group/vote relative flex h-5 w-5 items-center justify-center rounded transition-colors after:absolute after:-inset-x-0.5 after:-inset-y-1.5',
         VOTE_BUTTON_RESTING_CLASS
@@ -528,7 +529,7 @@ function EntityResponseButtons({
     <div
       className={cx(
         'flex items-center text-metadataMedium text-text',
-        labeled ? 'vote-cta-row flex-wrap gap-2' : 'gap-1'
+        labeled ? 'vote-cta-row flex-wrap gap-2 mobile:gap-x-1.5' : 'gap-1'
       )}
     >
       {claimResponderAvatarsPosition === 'leading' ? claimResponderAvatarsTrigger('leading') : null}

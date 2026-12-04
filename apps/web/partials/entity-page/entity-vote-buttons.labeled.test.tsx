@@ -91,6 +91,8 @@ describe('labeled vote buttons (the Explainer vote card)', () => {
     expect(up).toHaveTextContent('Agree');
     expect(down).toHaveTextContent('Disagree');
     for (const b of [up, down]) expect(b).toHaveClass('vote-cta', 'min-h-11', 'min-w-11');
+    // narrower padding and gap on phones keep both buttons and the share on one row at 390px
+    for (const b of [up, down]) expect(b).toHaveClass('px-4', 'mobile:px-3', 'mobile:gap-1.5');
     expect(await screen.findByText('67%')).toBeInTheDocument();
   });
 

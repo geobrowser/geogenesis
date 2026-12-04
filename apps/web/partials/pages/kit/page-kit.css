@@ -1118,6 +1118,12 @@
     border: 1.5px solid var(--mute);
     color: var(--ink);
   }
+  @media (max-width: 639px) {
+    .geo-page .g-vote .inert .vote-cta {
+      padding: 0 12px;
+      gap: 6px;
+    }
+  }
   .geo-page .g-vote .inert .vote-cta {
     display: inline-flex;
     align-items: center;
