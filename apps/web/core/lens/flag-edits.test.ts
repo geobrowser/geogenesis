@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { ARTICLE_TYPE_ID, TWEET_TYPE_ID } from '~/core/topics/ontology';
 import { getCommentName } from '~/core/utils/comment-name';
 
+import { parseFlagDraft } from './draft';
 import { REPLY_TO_POSITION, buildFlagOps, flagReplyTarget } from './flag-edits';
 import { lensRelationIds, readerLinkId } from './ids';
 import {
@@ -15,7 +16,7 @@ import {
   TEXT_ANCHOR_PROPERTY_ID,
   TEXT_BEFORE_PROPERTY_ID,
 } from './ontology';
-import { CLAIM, testDraft } from './test-draft';
+import { CLAIM, EXACT_ANCHOR, testDraft, testWire } from './test-draft';
 
 const SPACE = '66666666666666666666666666666666';
 const OTHER_SPACE = '88888888888888888888888888888888';
@@ -200,5 +201,18 @@ describe('flagReplyTarget', () => {
       spaceId: CLAIM.spaceId,
     });
     expect(flagReplyTarget(testDraft(), SPACE)).toEqual({ entityId: PAGE_ID, spaceId: SPACE });
+  });
+});
+
+describe('the page’s exact words', () => {
+  it('publish Quote, Text before and Text after unchanged, and Text anchor holds the same anchor', () => {
+    const draft = parseFlagDraft(testWire({ anchor: EXACT_ANCHOR }))!;
+    expect(draft.anchor).toEqual(EXACT_ANCHOR);
+
+    const flag = entity(build(draft), draft.flagId)!;
+    expect(flag.values[QUOTE_PROPERTY_ID]).toBe('January 2025 \u2014 while x2');
+    expect(flag.values[TEXT_BEFORE_PROPERTY_ID]).toBe('The \u201coffice\u201d \ufb01gures, caf\u00e9 notes, ');
+    expect(flag.values[TEXT_AFTER_PROPERTY_ID]).toBe(' ministers said \ufffd.\nNext block');
+    expect(JSON.parse(flag.values[TEXT_ANCHOR_PROPERTY_ID] as string)).toEqual(EXACT_ANCHOR);
   });
 });

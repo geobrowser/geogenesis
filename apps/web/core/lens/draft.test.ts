@@ -2,11 +2,16 @@ import { describe, expect, it } from 'vitest';
 
 import { DRAFT_LIMITS, parseFlagDraft, parseStoredAnchor } from './draft';
 import { lensEntityId } from './ids';
-import { CLAIM, DRAFT_KEY, testDraft, testWire } from './test-draft';
+import { CLAIM, DRAFT_KEY, EXACT_ANCHOR, testDraft, testWire } from './test-draft';
 
 const raw = (overrides: Record<string, unknown> = {}) => testWire(overrides);
 
 describe('parseFlagDraft', () => {
+  it('keeps an exact-form anchor as sent: dashes, curly quotes, ligatures, NFC, block edges', () => {
+    expect(parseFlagDraft(raw({ anchor: EXACT_ANCHOR }))!.anchor).toEqual(EXACT_ANCHOR);
+    expect(parseStoredAnchor(EXACT_ANCHOR)).toEqual(EXACT_ANCHOR);
+  });
+
   it('accepts a valid draft, with or without a claim', () => {
     expect(parseFlagDraft(raw())).toEqual(testDraft());
     expect(parseFlagDraft(raw({ claim: CLAIM }))).toEqual(testDraft({ claim: CLAIM }));

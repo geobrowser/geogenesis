@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { LensChannel, PageMessage } from '~/core/lens/handoff';
-import { CLAIM, testDraft, testWire } from '~/core/lens/test-draft';
+import { CLAIM, EXACT_ANCHOR, testDraft, testWire } from '~/core/lens/test-draft';
 
 import { PublishWindow } from './publish-window';
 
@@ -79,6 +79,19 @@ describe('PublishWindow', () => {
     expect(ext.channelFor).toHaveBeenCalledWith(EXT);
     expect(ext.sent).toEqual([{ type: 'hello', v: 1, nonce: NONCE }]);
     expect(window.location.hash).toBe('');
+  });
+
+  it('previews the page’s exact words, raised runs included', async () => {
+    openWindow();
+    render(
+      <PublishWindow
+        channelFor={extension({ type: 'draft', v: 1, draft: testWire({ anchor: EXACT_ANCHOR }) }).channelFor}
+      />
+    );
+    const quote = await screen.findByTestId('lens-quote');
+    expect(quote.textContent).toBe(EXACT_ANCHOR.prefix.text + EXACT_ANCHOR.quote.text + EXACT_ANCHOR.suffix.text);
+    expect(quote.querySelector('mark')?.textContent).toBe(EXACT_ANCHOR.quote.text);
+    expect(quote.querySelector('sup')?.textContent).toBe('2');
   });
 
   it('publishes only on confirm, then reports the flag id', async () => {
