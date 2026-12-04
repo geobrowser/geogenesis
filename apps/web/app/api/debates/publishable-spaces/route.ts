@@ -49,6 +49,9 @@ let cached: PublishableSpacesCacheEntry | null = null;
 const UNTRUSTED_REFRESH_BACKOFF_MS = 30_000;
 let lastUntrustedRefreshMs = -Infinity;
 
+/** Start of the current unbroken run of empty refreshes; a failed refresh neither starts nor ends it. */
+let emptySinceMs: number | null = null;
+
 /**
  * A suspect answer is refetched every 30s per instance until it clears, so one event a minute per
  * instance is enough to alert on without spending Sentry quota per visit.
@@ -79,6 +82,7 @@ export function resetPublishableSpacesForTests(): void {
   cached = null;
   lastSuspectReportMs = -Infinity;
   lastUntrustedRefreshMs = -Infinity;
+  emptySinceMs = null;
 }
 
 export async function GET() {
@@ -113,7 +117,9 @@ export async function GET() {
     }
   }
 
-  const { spaceIds, cacheable, suspect } = resolvePublishableSpaces({ entry: cached, refreshed, nowMs });
+  if (refreshed) emptySinceMs = refreshed.length === 0 ? (emptySinceMs ?? nowMs) : null;
+
+  const { spaceIds, cacheable, suspect } = resolvePublishableSpaces({ entry: cached, refreshed, nowMs, emptySinceMs });
   if (suspect) {
     reportSuspectPublishableSpaces({
       suspect,

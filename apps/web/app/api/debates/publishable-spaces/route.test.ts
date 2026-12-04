@@ -110,6 +110,24 @@ describe('publishable spaces route', () => {
     expect(mocks.reportEvent).toHaveBeenCalledTimes(2);
   });
 
+  it('accepts an empty list after 6h of empty refreshes, and a non-empty one restarts the clock', async () => {
+    mocks.listEditorSpaceIds.mockResolvedValue([]);
+    expect((await get()).spaceIds).toBeNull();
+
+    vi.advanceTimersByTime(6 * 60 * 60_000 - 1);
+    expect((await get()).spaceIds).toBeNull();
+
+    vi.advanceTimersByTime(30_000);
+    expect(await get()).toEqual({ spaceIds: [], cacheControl: 'public, max-age=300' });
+
+    // A list in between resets the run, so a later empty refresh is suspect again.
+    vi.advanceTimersByTime(TTL_MS + 1);
+    mocks.listEditorSpaceIds.mockResolvedValueOnce(['a']);
+    expect((await get()).spaceIds).toEqual(['a']);
+    vi.advanceTimersByTime(TTL_MS + 1);
+    expect(await get()).toEqual({ spaceIds: ['a'], cacheControl: 'no-store' });
+  });
+
   it('recovers once a trusted list comes back', async () => {
     mocks.listEditorSpaceIds.mockResolvedValueOnce([]);
     await get();

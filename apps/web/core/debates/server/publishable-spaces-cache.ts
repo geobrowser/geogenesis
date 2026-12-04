@@ -59,15 +59,23 @@ export function isServableWhenStale(entry: PublishableSpacesCacheEntry | null, n
  * A real removal of that size is held back until the last good list passes the stale limit (6h),
  * with an event every minute meanwhile. If it was intentional, a redeploy clears every instance's
  * last good list and the new one is accepted at once.
+ *
+ * An empty list gets the same limit: once every refresh has come back empty for the stale limit,
+ * it is taken as real (the acceptor edits nothing), so the endpoint stops answering unknown forever.
  */
 export type SuspectPublishableSpaces = 'empty' | 'sharp-drop';
 
 export function suspectPublishableSpaces(
   entry: PublishableSpacesCacheEntry | null,
   refreshed: string[],
-  nowMs: number
+  nowMs: number,
+  /** When the current unbroken run of empty refreshes began; `null` if the last one was not empty. */
+  emptySinceMs: number | null = null
 ): SuspectPublishableSpaces | null {
-  if (refreshed.length === 0) return 'empty';
+  if (refreshed.length === 0) {
+    const confirmed = emptySinceMs !== null && nowMs - emptySinceMs >= PUBLISHABLE_SPACES_STALE_LIMIT_MS;
+    return confirmed ? null : 'empty';
+  }
   // A drop is only measured against a list that could still be served in its place.
   if (isServableWhenStale(entry, nowMs) && refreshed.length * 2 < entry!.spaceIds.length) return 'sharp-drop';
   return null;
@@ -84,8 +92,11 @@ export function resolvePublishableSpaces(args: {
   entry: PublishableSpacesCacheEntry | null;
   refreshed: string[] | null;
   nowMs: number;
+  emptySinceMs?: number | null;
 }): { spaceIds: string[] | null; cacheable: boolean; suspect: SuspectPublishableSpaces | null } {
-  const suspect = args.refreshed ? suspectPublishableSpaces(args.entry, args.refreshed, args.nowMs) : null;
+  const suspect = args.refreshed
+    ? suspectPublishableSpaces(args.entry, args.refreshed, args.nowMs, args.emptySinceMs ?? null)
+    : null;
   if (args.refreshed && !suspect) {
     return { spaceIds: args.refreshed, cacheable: true, suspect: null };
   }

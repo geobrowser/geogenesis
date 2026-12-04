@@ -41,6 +41,17 @@ describe('publishable spaces cache', () => {
     });
   });
 
+  // A real loss of the last editor role must not answer unknown (unfiltered) forever.
+  it('takes an empty list as real once every refresh has been empty for the stale limit', () => {
+    const since = NOW - PUBLISHABLE_SPACES_STALE_LIMIT_MS;
+    expect(suspectPublishableSpaces(null, [], NOW, since + 1)).toBe('empty');
+    expect(resolvePublishableSpaces({ entry: null, refreshed: [], nowMs: NOW, emptySinceMs: since })).toEqual({
+      spaceIds: [],
+      cacheable: true,
+      suspect: null,
+    });
+  });
+
   it('keeps serving the last good list over an empty refresh', () => {
     expect(
       resolvePublishableSpaces({ entry: entry(PUBLISHABLE_SPACES_TTL_MS + 1), refreshed: [], nowMs: NOW })
