@@ -1,5 +1,6 @@
 import { type ComponentType, Suspense, lazy } from 'react';
 
+import { Split } from './Split';
 import * as cards from './cards';
 import { ChartSkeleton } from './chart-skeleton';
 import * as data from './data';
@@ -49,6 +50,7 @@ export const registry: Record<string, AnyC> = {
   SpaceCard: cards.SpaceCard,
   ClaimCard: cards.ClaimCard,
   ClaimVote: withSuspense(LazyClaimVote, 150),
+  Split,
   FactCard: cards.FactCard,
   References: cards.References,
   Sources: cards.Sources,

@@ -3,10 +3,14 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { ClaimInfo, FactInfo, Row, SpaceInfo } from '~/core/pages/geo';
+import { normalizeId } from '~/core/pages/geo';
 import { compile } from '~/core/pages/markdoc/compile';
 import { citationNumbers } from '~/core/pages/runtime/citations';
+import { collectRefs } from '~/core/pages/runtime/refs';
 import { stanceCount } from '~/core/pages/runtime/stance';
+import { validateStatic } from '~/core/pages/runtime/validate';
 
+import { splitHeadline } from './kit/Split';
 import { RenderPage, computeValues } from './render-page';
 
 const id = (c: string) => c.repeat(32);
@@ -410,5 +414,52 @@ Right.
     expect(container.querySelector<HTMLElement>('.g-columns')!.style.gridTemplateColumns).toBe(
       'minmax(0, 2fr) minmax(0, 1fr)'
     );
+  });
+});
+
+describe('split bar', () => {
+  // C1 has 3 supporting and 2 opposing, as in the motion counts above
+  const page = (attrs = '') => `---
+title: Split
+links:
+  motion: graph://claim/${C1}
+---
+
+{% split "@motion" ${attrs} /%}
+
+{% claim-card "@motion" /%}
+`;
+
+  it('shows the same counts as the claim card, split at the supporting share', async () => {
+    const { container } = render(<RenderPage doc={compile(page()).doc} />);
+    const bar = await screen.findByRole('img', { name: '3 supporting, 2 opposing' });
+    expect(bar.querySelector<HTMLElement>('.for')!.style.width).toBe('60%');
+    expect(container.querySelector('.g-split .ends')?.textContent).toBe('3 SupportingOpposing 2');
+    expect(container.querySelector('.g-claim')?.textContent ?? container.textContent).toMatch(
+      /3 supporting.*2 opposing/
+    );
+  });
+
+  it('adds the margin as a headline and renames the sides', async () => {
+    const { container } = render(<RenderPage doc={compile(page('margin=true for="For" against="Against"')).doc} />);
+    await screen.findByRole('img', { name: '3 for, 2 against' });
+    expect(container.querySelector('.g-split .headline')?.textContent).toBe('For ahead by 1');
+  });
+
+  it('words ties and empty claims', () => {
+    expect(splitHeadline(4, 4, 'Supporting', 'Opposing')).toBe('Evenly split, 4 each');
+    expect(splitHeadline(0, 0, 'Supporting', 'Opposing')).toBe('No arguments yet');
+    expect(splitHeadline(2, 7, 'Supporting', 'Opposing')).toBe('Opposing ahead by 5');
+  });
+
+  it('validates: needs a claim, takes only its own attributes, and joins the page refs', () => {
+    const ok = compile(page());
+    expect(ok.errors).toEqual([]);
+    expect(validateStatic(ok.doc).errors).toEqual([]);
+    expect(collectRefs(ok.doc).some(r => r.kind === 'claim' && normalizeId(r.id) === C1)).toBe(true);
+    const bad = compile(page('colour="red"'));
+    expect([...bad.errors, ...validateStatic(bad.doc).errors].map(e => e.message).join()).toMatch(/colour/);
+    const missing = compile('{% split /%}');
+    expect([...missing.errors, ...validateStatic(missing.doc).errors].length).toBeGreaterThan(0);
   });
 });

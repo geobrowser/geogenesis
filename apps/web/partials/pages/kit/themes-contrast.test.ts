@@ -91,6 +91,11 @@ function measure(theme: string, scheme: Scheme) {
   // claim-vote: thumbs rest at --mute and hover to --ink on the card; non-text controls need 3:1, the tally 4.5
   check('--mute vote thumbs on card', '--mute', card, 3);
   check('--ink vote tally on card', '--ink', card, 4.5);
+  // split bar: each side's fill is a non-text graphic, 3:1 on the page and on a card; the 50% tick is --ink
+  for (const side of ['--supports', '--opposes']) {
+    check(`${side} split fill on bg`, side, bg, 3);
+    check(`${side} split fill on card`, side, card, 3);
+  }
   bands.forEach((band, i) => {
     const dkCard = over(parse(col('--dk-card')), band);
     for (const t of ['--dk-ink', '--dk-mute', '--dk-faint', '--dk-lede', '--dk-link']) {
@@ -102,6 +107,7 @@ function measure(theme: string, scheme: Scheme) {
     check(`--dk-mute badge on dark band ${i}`, '--dk-mute', over(parse(col('--dk-card')), band), 4.5);
     check(`--dk-mute vote thumbs on dark-band card ${i}`, '--dk-mute', dkCard, 3);
     check(`--dk-ink vote tally on dark-band card ${i}`, '--dk-ink', dkCard, 4.5);
+    for (const side of ['--dk-supports', '--dk-opposes']) check(`${side} split fill on dark band ${i}`, side, band, 3);
   });
   // big numbers (stats, 30px+): large text, 3:1
   for (const t of ['--num', '--aqua', '--red', '--c-positive']) check(`${t} big number on card`, t, card, 3);

@@ -570,6 +570,63 @@
     color: var(--mute);
   }
 
+  /* split: one claim's two sides on one bar, tick at 50% */
+  .geo-page .g-split {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .geo-page .g-split .t {
+    font: 600 14px/1.4 var(--font);
+    color: var(--ink);
+  }
+  .geo-page .g-split .headline {
+    font: 700 22px/1.2 var(--font);
+    color: var(--ink);
+  }
+  .geo-page .g-split .bar {
+    position: relative;
+    display: flex;
+    gap: 2px;
+    height: 18px;
+    border-radius: 9px;
+    overflow: hidden;
+    background: var(--line);
+  }
+  .geo-page .g-split .bar i {
+    display: block;
+    height: 100%;
+  }
+  .geo-page .g-split .bar .for {
+    background: var(--supports);
+  }
+  .geo-page .g-split .bar .against {
+    background: var(--opposes);
+  }
+  .geo-page .g-split .bar.empty i {
+    background: none;
+  }
+  .geo-page .g-split .bar .mid {
+    position: absolute;
+    left: calc(50% - 1px);
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--ink);
+  }
+  .geo-page .g-split .ends {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 13.5px;
+    color: var(--mute);
+  }
+  .geo-page .g-split .ends strong {
+    font-size: 18px;
+    color: var(--ink);
+  }
+
   /* ---------- linking */
   .geo-page .g-link {
     color: var(--link);

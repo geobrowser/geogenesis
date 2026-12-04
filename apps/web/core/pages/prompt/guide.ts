@@ -52,6 +52,7 @@ A \`graph://…\` link also works directly in the body. \`geo:ID@SPACE\`, \`geo:
 {% entity-card "@musk" /%}
 {% claim-card "@c1" of="@motion" /%}        stance toward the motion is read from Geo
 {% claim-vote "@motion" /%}                 readers vote agree/disagree on the claim (see below)
+{% split "@motion" margin=true /%}          one bar: supporting vs opposing arguments, tick at 50%
 {% space-card "@ai" /%}
 {% fact-card "@webAI" label="Website" %}optional note{% /fact-card %}
 {% references /%}                           numbered citations, then everything else linked. Put it last.
@@ -67,6 +68,9 @@ a claim too. Claims that back or attack it point to it with a Supports (\`81faa4
 \`claim-vote\` is the only component that writes to Geo: a reader's vote is their agree/disagree response on the claim,
 the same as on the claim's own page. Use at most one or two per page, right next to the claim it asks about (usually the
 motion). It needs a claim typed Claim.
+To show a motion's two sides, use \`split\` rather than two meters: one bar split at the supporting share, counts at
+each end, the same counts the claim card shows. \`margin=true\` adds "Supporting ahead by N"; \`for=\`/\`against=\` rename
+the sides.
 
 **Spaces.** Most spaces are community spaces (AI, Places, US Politics…). A *personal* space belongs to one person. The same
 real thing can exist as separate entities in different spaces: link the entity that actually holds each fact. An unpinned

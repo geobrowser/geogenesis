@@ -374,6 +374,18 @@ export const components: Record<string, Spec> = {
     doc: "A claim with the app's agree/disagree vote controls: the page's only write component. Shows the statement, its space and its supporting/opposing argument counts; a reader's vote is the same vote as on the claim's page. At most one or two per page, next to the claim it asks about.",
     props: z.object({ claim: geoId }).strict(),
   },
+  Split: {
+    doc: 'One claim\'s supporting and opposing arguments as a single bar split at the supporting share, tick at 50%, counts at each end (the same counts as claim-card). margin adds a headline ("Supporting ahead by 4"); for/against rename the sides.',
+    props: z
+      .object({
+        claim: geoId,
+        title: z.string().optional(),
+        for: z.string().optional(),
+        against: z.string().optional(),
+        margin: z.boolean().optional(),
+      })
+      .strict(),
+  },
   FactCard: {
     doc: 'Big-number card for one fact (entity.property in a space) with label and provenance link.',
     props: z
