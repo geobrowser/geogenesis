@@ -58,6 +58,11 @@ export const Z_LAYERS = {
   // sheet over the prompt, which is modal. Privy's own dialog (z-index 999999, set by Privy) and the
   // "Opening sign-in" overlay (`#sign-in-pending` in styles.css, 10011) stay above it.
   saveVotesDialog: 10010,
+
+  // The developer feature-flags dialog (Cmd/Ctrl+Shift+F). Above every app layer and the sign-in
+  // pending overlay: it is a Radix modal, so anything over it would leave a page that ignores input.
+  featureFlagsDialogBackdrop: 10012,
+  featureFlagsDialog: 10013,
 } as const;
 
 export const Z_LAYER_CLASS = {
@@ -82,4 +87,6 @@ export const Z_LAYER_CLASS = {
   bottomSheetBackdrop: 'z-[10008]',
   bottomSheet: 'z-[10009]',
   saveVotesDialog: 'z-[10010]',
+  featureFlagsDialogBackdrop: 'z-[10012]',
+  featureFlagsDialog: 'z-[10013]',
 } as const;
