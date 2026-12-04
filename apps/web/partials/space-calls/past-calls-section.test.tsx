@@ -57,7 +57,9 @@ describe('PastCallsSection', () => {
     );
     render(<PastCallsSection spaceId="space1" />);
     expect(screen.getByRole('link', { name: 'Weekly call' })).toHaveAttribute('href', '/space/space1/calls/c1');
-    expect(screen.getAllByText(/1h 32m/)).toHaveLength(2);
+    expect(screen.getAllByText(/1h 32m/)).toHaveLength(1);
+    // A recorded call is as long as its recording, as on its card and page.
+    expect(screen.getAllByText(/1h 29m/)).toHaveLength(1);
     expect(screen.getAllByText('Recording')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
     expect(mocks.fetchNextPage).toHaveBeenCalled();

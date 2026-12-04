@@ -147,6 +147,7 @@ export function useMarkChannelRead(room: SpaceChatRoom | null, newestId: string 
   const roomId = room?.id ?? null;
   const spaceId = room?.space_id ?? null;
   const lastRead = room?.last_read_message_id ?? null;
+  const unread = (room?.unread_count ?? 0) > 0;
 
   const flush = React.useCallback(() => {
     if (timer.current !== null) clearTimeout(timer.current);
@@ -159,7 +160,10 @@ export function useMarkChannelRead(room: SpaceChatRoom | null, newestId: string 
 
   React.useEffect(() => {
     if (!auth || !roomId || !spaceId || !newestId || !showing || !visible) return;
-    if (lastRead && dashlessId(lastRead) >= dashlessId(newestId)) return;
+    const cursorAhead = lastRead !== null && dashlessId(lastRead) >= dashlessId(newestId);
+    // Ahead, yet unread: replies an older replica counted, past the newest root. Nothing to write.
+    if (cursorAhead && !unread) return;
+    const cursor = cursorAhead ? lastRead : newestId;
     queryClient.setQueriesData<SpaceChatRoomsData>(
       { queryKey: spaceChatQueryKeys.roomsRoot(spaceId, auth.accountKey) },
       current =>
@@ -167,14 +171,15 @@ export function useMarkChannelRead(room: SpaceChatRoom | null, newestId: string 
           ? {
               ...current,
               rooms: current.rooms.map(held =>
-                sameMessageId(held.id, roomId) ? { ...held, unread_count: 0, last_read_message_id: newestId } : held
+                sameMessageId(held.id, roomId) ? { ...held, unread_count: 0, last_read_message_id: cursor } : held
               ),
             }
           : current
     );
+    if (cursorAhead) return;
     pending.current = { roomId, messageId: newestId, auth };
     timer.current ??= setTimeout(flush, READ_CURSOR_DELAY_MS);
-  }, [auth, flush, lastRead, newestId, queryClient, roomId, showing, spaceId, visible]);
+  }, [auth, flush, lastRead, newestId, queryClient, roomId, showing, spaceId, unread, visible]);
 
   // While shown in a visible tab, `space.channel_activity` leaves this channel's badge alone.
   React.useEffect(() => {

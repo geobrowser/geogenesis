@@ -2,28 +2,47 @@
 
 import * as React from 'react';
 
+import cx from 'classnames';
 import Link from 'next/link';
 
 import type { GeoChatRequestError } from '~/core/debates/api';
 import { useGeoChatAuth } from '~/core/debates/hooks';
 import { useAccessControl } from '~/core/hooks/use-access-control';
+import { useIsMobileLayout } from '~/core/hooks/use-is-mobile-layout';
 import { useJoinSpace } from '~/core/hooks/use-join-space';
 import { useIsMembershipPending } from '~/core/hooks/use-pending-memberships';
 import { usePrivySignIn } from '~/core/hooks/use-privy-sign-in';
 import { useSpace } from '~/core/hooks/use-space';
-import type { SpaceChatMessage, SpaceChatRoom } from '~/core/space-chat/api';
+import type { SpaceChatMessage, SpaceChatRoom, SpaceChatThreadTarget } from '~/core/space-chat/api';
 import { useMarkChannelRead } from '~/core/space-chat/channel-hooks';
-import { channelName, postPolicy } from '~/core/space-chat/channels';
+import { GENERAL_CHANNEL, channelName, postPolicy } from '~/core/space-chat/channels';
 import { isSlowModeError, retryAfterSeconds, spaceChatErrorMessage } from '~/core/space-chat/errors';
-import { useChatViewer, useSpaceChatAuth, useSpaceChatRoom, useSpaceChatRooms } from '~/core/space-chat/hooks';
+import {
+  type SpaceChatSendTarget,
+  useChatViewer,
+  useSpaceChatAuth,
+  useSpaceChatRoom,
+  useSpaceChatRooms,
+} from '~/core/space-chat/hooks';
 import { mentionedIds } from '~/core/space-chat/mentions';
 import { type ChatPerson, unknownPerson, useChatPeople, useSpaceChatParticipants } from '~/core/space-chat/people';
-import { spaceChatTabPath } from '~/core/space-chat/routes';
-import { type SpaceChatState, shownReactions } from '~/core/space-chat/state';
+import { spaceChatMessagePath, spaceChatTabPath } from '~/core/space-chat/routes';
+import {
+  type PendingSpaceChatMessage,
+  type SpaceChatState,
+  listedMessages,
+  sameMessageId,
+  shownReactions,
+  threadOf,
+  threadReplies,
+} from '~/core/space-chat/state';
 import { type ChatViewer, isViewerId, viewerPersonId } from '~/core/space-chat/viewer';
 import { normId } from '~/core/utils/norm-id';
 
-import { SpaceChatView } from './space-chat-view';
+import { CloseSmall } from '~/design-system/icons/close-small';
+
+import { CallMessageCard } from './call-message-card';
+import { SPACE_CHAT_VIEW_COPY, SpaceChatView } from './space-chat-view';
 import type { ChatViewAuthor, ChatViewComposer, ChatViewMessage } from './types';
 
 export const SPACE_CHAT_COPY = {
@@ -31,8 +50,7 @@ export const SPACE_CHAT_COPY = {
   title: 'Chat',
   /** The member room's access, as geo-chat grants it. */
   access: 'Everyone can read. Members can post.',
-  alsoPostsTo: 'Also posts to the space’s',
-  alsoPostsToLink: 'Chat',
+  alsoPostsTo: 'Also posts to',
   empty: 'No messages yet. Say hello.',
   signedOut: (spaceName: string | null) => `Log in and join ${spaceName ?? 'this space'} to chat.`,
   nonMember: (spaceName: string | null) => `Members of ${spaceName ?? 'this space'} can post here. Anyone can read.`,
@@ -44,6 +62,15 @@ export const SPACE_CHAT_COPY = {
   emptyChannel: (name: string) => `No messages in #${name} yet. Say hello.`,
   repliesOnly: (name: string) => `Editors post in # ${name}. Members can reply to a message.`,
   archived: 'This channel is archived. You can read it, but no one can post.',
+  threadIn: (name: string) => `# ${name}`,
+  emptyThread: 'No replies yet.',
+  replyInThread: 'Reply…',
+  threadGone: 'That message is gone.',
+  emptyCall: 'No messages in this call yet. Say hello.',
+  messageCall: 'Message the call',
+  callGone: 'Chat isn’t available for this call.',
+  /** A geo-chat without call chat: the list shows, and posting there would land outside the call. */
+  callReadOnly: 'Call chat isn’t available right now. You can post in',
   signedOutAnyone: 'Log in to chat.',
   /** Well under geo-chat's 16 KiB body limit; a chat line, not a document. */
   maxLength: 4000,
@@ -61,6 +88,11 @@ export function SpaceChatPanel({
   subtitle = SPACE_CHAT_COPY.access,
   actions,
   onArrival,
+  openMessageId = null,
+  onOpenThread,
+  onThreadRoom,
+  callId = null,
+  shown = true,
   className,
 }: {
   spaceId: string;
@@ -74,21 +106,31 @@ export function SpaceChatPanel({
   actions?: React.ReactNode;
   /** Called when someone else's message arrives after the first load. */
   onArrival?: () => void;
+  /** The thread open beside the list, by its root or any reply in it (GEO-3885). */
+  openMessageId?: string | null;
+  /** Opens a message's thread, or closes it with `null`. Without it the list draws no threads. */
+  onOpenThread?: (messageId: string | null) => void;
+  /** The open message belongs to another channel. */
+  onThreadRoom?: (roomId: string) => void;
+  /** Shows this call's chat alone, in place of the room's list. */
+  callId?: string | null;
+  /** Whether the panel can be seen: false while mounted on a tab that is not open. */
+  shown?: boolean;
   className?: string;
 }) {
   const { ready: authReady, authenticated } = useGeoChatAuth();
   const { settingUp } = useSpaceChatAuth();
   const viewer = useChatViewer();
   const rooms = useSpaceChatRooms(spaceId, true);
-  const listed = channel ?? rooms.memberRoom;
+  const row = channel ?? rooms.memberRoom;
   // The room's own rules (replies-only, slow mode, archived), on the Chat tab and in calls alike. A
   // geo-chat without channels sends none of them, and `can_reply` falls back to `can_post`.
-  const rules = listed;
-  const mayWrite = listed?.can_post === true || rules?.can_reply === true;
+  const rules = row;
+  const mayWrite = row?.can_post === true || rules?.can_reply === true;
   const membership = useChatMembership(spaceId, mayWrite, settingUp, rooms.refetch);
   const room = React.useMemo(
-    () => listed ?? (knownRoomId ? { id: knownRoomId, space_id: spaceId, kind: 'member' as const } : null),
-    [knownRoomId, listed, spaceId]
+    () => row ?? (knownRoomId ? { id: knownRoomId, space_id: spaceId, kind: 'member' as const } : null),
+    [knownRoomId, row, spaceId]
   );
   // Slow mode: an editor is exempt; anyone else waits after each send, or as long as a refusal says.
   const [cooldownUntil, setCooldownUntil] = React.useState<number | null>(null);
@@ -96,11 +138,23 @@ export function SpaceChatPanel({
   const onSent = React.useCallback(() => {
     if (slowed) setCooldownUntil(Date.now() + SLOW_MODE_MS);
   }, [slowed]);
-  const chat = useSpaceChatRoom(room, room !== null, { onSent });
+  const target = React.useMemo<SpaceChatThreadTarget | null>(
+    () =>
+      callId
+        ? { kind: 'call', callId }
+        : openMessageId && onOpenThread
+          ? { kind: 'message', messageId: openMessageId }
+          : null,
+    [callId, onOpenThread, openMessageId]
+  );
+  const chat = useSpaceChatRoom(room, room !== null, { onSent, thread: target, listWanted: !callId });
+  const { state, thread } = chat;
+  const callMissing = callId !== null && thread?.status === 'unsupported';
+  const callMode = callId !== null && !callMissing;
   const send = React.useCallback(
-    async (body: string, replyTo: string | null) => {
+    async (body: string, replyTo: string | null, to: SpaceChatSendTarget) => {
       try {
-        await chat.send(body, replyTo);
+        await chat.send(body, replyTo, to);
       } catch (error) {
         if (isSlowModeError(error)) {
           setCooldownUntil(Date.now() + retryAfterSeconds(error as GeoChatRequestError) * 1000);
@@ -110,8 +164,18 @@ export function SpaceChatPanel({
     },
     [chat]
   );
-  const newestId = chat.state?.messages[0]?.id ?? null;
-  useMarkChannelRead(channel, newestId, channel !== null);
+  const listed = React.useMemo(() => listedMessages(state), [state]);
+  const threadRootId = thread?.rootId ?? null;
+  const replies = React.useMemo(() => threadReplies(state, threadRootId), [state, threadRootId]);
+  const drawn = callMode ? replies : listed;
+  const newestId = listed[0]?.id ?? null;
+  const threaded = state?.threaded === true && onOpenThread !== undefined && !callId;
+  const threadOpen = threaded || (target !== null && (state === undefined || state.partial === true));
+  const pane = !callId && target !== null && thread && thread.status !== 'unsupported' && threadOpen ? thread : null;
+  const narrow = useIsMobileLayout();
+  // What can be seen now: a narrow screen's open thread covers the list.
+  const onScreen = { list: shown && !(pane && narrow), thread: shown && (callMode || pane !== null) };
+  useMarkChannelRead(channel, newestId, channel !== null && onScreen.list);
   const participants = useSpaceChatParticipants(spaceId, true);
 
   const selfId = viewerPersonId(viewer);
@@ -121,12 +185,40 @@ export function SpaceChatPanel({
     () => (selfId ? (people.get(normId(selfId)) ?? unknownPerson(selfId)) : null),
     [people, selfId]
   );
+  const draw = React.useMemo(() => messageDrawer(state, people, self, viewer), [people, self, state, viewer]);
   const messages = React.useMemo(
-    () => viewMessages(chat.state, people, self, viewer),
-    [chat.state, people, self, viewer]
+    () =>
+      draw(
+        drawn,
+        callMode
+          ? entry => Boolean(entry.call_id && callId && sameMessageId(entry.call_id, callId))
+          : entry => !entry.call_id && !entry.thread_root_id,
+        callMode ? threadRootId : null
+      ),
+    [callId, callMode, draw, drawn, threadRootId]
   );
-  const recentAuthors = React.useMemo(() => recentPeople(chat.state, people), [chat.state, people]);
-  useArrivals(chat.state, viewer, onArrival);
+  const threadMessages = React.useMemo(
+    () =>
+      draw(
+        replies,
+        entry => Boolean(entry.thread_root_id && threadRootId && sameMessageId(entry.thread_root_id, threadRootId)),
+        threadRootId
+      ),
+    [draw, replies, threadRootId]
+  );
+  const threadRoot = React.useMemo(() => {
+    const root = threadRootId ? state?.messages.find(message => sameMessageId(message.id, threadRootId)) : undefined;
+    return root ? (draw([root], () => false, null)[0] ?? null) : null;
+  }, [draw, state, threadRootId]);
+  const recentAuthors = React.useMemo(() => recentPeople(drawn, people), [drawn, people]);
+  const drawnLoaded = callMode ? thread?.status === 'ready' : chat.status === 'ready';
+  useArrivals(drawn, drawnLoaded, JSON.stringify([room?.id, callMode ? callId : null]), viewer, onArrival);
+
+  const threadRoomId = callId ? null : (thread?.roomId ?? null);
+  const roomId = room?.id ?? null;
+  React.useEffect(() => {
+    if (threadRoomId && roomId && !sameMessageId(threadRoomId, roomId)) onThreadRoom?.(threadRoomId);
+  }, [onThreadRoom, roomId, threadRoomId]);
   const signIn = usePrivySignIn(undefined, {
     analytics: {
       component: 'space_chat',
@@ -146,7 +238,7 @@ export function SpaceChatPanel({
   // An account geo-chat is still setting up reads the public way and writes nothing.
   const archived = rules?.archived === true;
   const writer = authenticated && !settingUp && !archived;
-  const canPost = writer && listed?.can_post === true;
+  const canPost = writer && row?.can_post === true;
   // Replying and reacting: `can_reply` from a geo-chat with channels, else the same as posting.
   const canReply = writer && (rules?.can_reply ?? rules?.can_post) === true;
   // Named copy (placeholder, empty line) is the Chat tab's; the in-call chat keeps its own.
@@ -154,7 +246,7 @@ export function SpaceChatPanel({
   const ruleName = rules ? channelName(rules) : null;
   const postComposer = {
     kind: 'post' as const,
-    onSend: send,
+    onSend: (body: string, replyTo: string | null) => send(body, replyTo, { kind: 'room' }),
     maxLength: SPACE_CHAT_COPY.maxLength,
     mentionCandidates: participants,
     cooldownUntil: slowed ? cooldownUntil : null,
@@ -162,11 +254,36 @@ export function SpaceChatPanel({
   };
   const composer: ChatViewComposer = archived
     ? { kind: 'closed', reason: SPACE_CHAT_COPY.archived }
-    : canPost
-      ? postComposer
-      : canReply && ruleName
-        ? { ...postComposer, repliesOnly: SPACE_CHAT_COPY.repliesOnly(ruleName) }
-        : composerWithoutPosting();
+    : callMode
+      ? thread?.status === 'gone'
+        ? { kind: 'closed', reason: SPACE_CHAT_COPY.callGone }
+        : thread?.status !== 'ready'
+          ? { kind: 'none' }
+          : canReply
+            ? {
+                ...postComposer,
+                placeholder: SPACE_CHAT_COPY.messageCall,
+                onSend: (body, replyTo) => send(body, replyTo, { kind: 'call', callId: callId! }),
+              }
+            : composerWithoutPosting()
+      : callMissing
+        ? {
+            kind: 'closed',
+            reason: (
+              <>
+                {SPACE_CHAT_COPY.callReadOnly}{' '}
+                <Link href={spaceChatTabPath(spaceId)} className="text-text underline">
+                  {ALSO_POSTS_TO_CHANNEL}
+                </Link>
+                .
+              </>
+            ),
+          }
+        : canPost
+          ? postComposer
+          : canReply && ruleName
+            ? { ...postComposer, repliesOnly: SPACE_CHAT_COPY.repliesOnly(ruleName) }
+            : composerWithoutPosting();
   function composerWithoutPosting(): ChatViewComposer {
     return !authReady
       ? { kind: 'none' }
@@ -181,7 +298,7 @@ export function SpaceChatPanel({
                   : SPACE_CHAT_COPY.signedOut(membership.spaceName),
               onSignIn: () => void signIn(),
             }
-          : !listed || membership.access.isLoading
+          : !row || membership.access.isLoading
             ? { kind: 'none' }
             : membership.access.isMember || membership.access.isEditor
               ? { kind: 'closed', reason: SPACE_CHAT_COPY.joining }
@@ -193,70 +310,160 @@ export function SpaceChatPanel({
                 };
   }
 
-  return (
+  const threadComposer: ChatViewComposer = archived
+    ? { kind: 'closed', reason: SPACE_CHAT_COPY.archived }
+    : pane?.status !== 'ready' || !threadRootId
+      ? { kind: 'none' }
+      : canReply
+        ? {
+            ...postComposer,
+            placeholder: SPACE_CHAT_COPY.replyInThread,
+            onSend: (body, replyTo) => send(body, replyTo, { kind: 'thread', rootId: threadRootId }),
+          }
+        : composerWithoutPosting();
+  const shared = {
+    viewer,
+    // geo-chat gates edits, own deletes and reactions on the right to reply (GEO-3818).
+    onEdit: canReply ? chat.edit : undefined,
+    onDelete: writer ? chat.remove : undefined,
+    canDeleteOwn: canReply,
+    canDeleteAny: writer && row?.can_moderate === true,
+    onReact: canReply ? chat.react : undefined,
+    canReply,
+    mentionName,
+    errorMessage: spaceChatErrorMessage,
+    renderCall: (message: ChatViewMessage, threadLine: React.ReactNode) =>
+      message.call ? <CallMessageCard spaceId={spaceId} call={message.call} threadLine={threadLine} /> : null,
+  };
+  const listStatus = callMode ? (thread?.status ?? 'loading') : chat.status;
+  const list = (
     <SpaceChatView
-      className={className}
-      header={{ title, subtitle, people: recentAuthors, actions }}
+      {...shared}
+      className={
+        pane
+          ? // Under the thread, still laid out, so closing it finds the list where it was.
+            'min-h-0 min-w-0 flex-1 lg:invisible lg:absolute lg:inset-0'
+          : onOpenThread
+            ? 'min-h-0 min-w-0 flex-1'
+            : className
+      }
+      header={{
+        title,
+        subtitle: callId ? <SpaceChatAlsoPostsTo spaceId={spaceId} rootId={threadRootId} /> : subtitle,
+        people: recentAuthors,
+        actions,
+      }}
       label={name ? `# ${name}` : SPACE_CHAT_COPY.label}
-      emptyLabel={name ? SPACE_CHAT_COPY.emptyChannel(name) : SPACE_CHAT_COPY.empty}
+      emptyLabel={
+        callMode ? SPACE_CHAT_COPY.emptyCall : name ? SPACE_CHAT_COPY.emptyChannel(name) : SPACE_CHAT_COPY.empty
+      }
       messages={messages}
-      status={room === null ? (rooms.isError ? 'error' : 'loading') : chat.status}
-      onRetry={room === null ? () => void rooms.refetch() : chat.refetch}
-      onLoadOlder={chat.loadOlder}
-      loadingOlder={chat.loadingOlder}
+      status={
+        room === null
+          ? rooms.isError
+            ? 'error'
+            : 'loading'
+          : listStatus === 'gone' || listStatus === 'unsupported'
+            ? 'ready'
+            : listStatus
+      }
+      onRetry={room === null ? () => void rooms.refetch() : callMode ? thread?.refetch : chat.refetch}
+      onLoadOlder={callMode ? thread?.loadOlder : chat.loadOlder}
+      loadingOlder={callMode ? thread?.loadingOlder : chat.loadingOlder}
       composer={composer}
-      viewer={viewer}
-      // geo-chat requires write access for edits and deletes: own messages need posting rights,
-      // other people's need moderation.
-      // geo-chat gates edits, own deletes and reactions on the right to reply (GEO-3818).
-      onEdit={canReply ? chat.edit : undefined}
-      onDelete={writer ? chat.remove : undefined}
-      canDeleteOwn={canReply}
-      canDeleteAny={writer && listed?.can_moderate === true}
-      onReact={canReply ? chat.react : undefined}
-      canReply={canReply}
-      mentionName={mentionName}
-      errorMessage={spaceChatErrorMessage}
+      onOpenThread={threaded ? onOpenThread : undefined}
     />
+  );
+  if (!onOpenThread) return list;
+
+  return (
+    <div className={cx('relative flex', className)}>
+      {list}
+      {pane ? (
+        <SpaceChatView
+          key={openMessageId}
+          {...shared}
+          className="min-h-0 w-[340px] shrink-0 border-l border-grey-02 lg:w-full lg:border-l-0"
+          header={{
+            title: SPACE_CHAT_VIEW_COPY.thread,
+            subtitle: [threadRoot?.call?.name, ruleName ? SPACE_CHAT_COPY.threadIn(ruleName) : null]
+              .filter(Boolean)
+              .join(' · '),
+            people: [],
+            actions: (
+              <button
+                type="button"
+                onClick={() => onOpenThread(null)}
+                aria-label={SPACE_CHAT_VIEW_COPY.closeThread}
+                className="flex size-8 items-center justify-center rounded text-grey-04 hover:bg-grey-01 hover:text-text"
+              >
+                <CloseSmall />
+              </button>
+            ),
+          }}
+          label={SPACE_CHAT_VIEW_COPY.thread}
+          emptyLabel={pane.status === 'gone' ? SPACE_CHAT_COPY.threadGone : SPACE_CHAT_COPY.emptyThread}
+          root={threadRoot}
+          messages={threadMessages}
+          status={pane.status === 'gone' || pane.status === 'unsupported' ? 'ready' : pane.status}
+          onRetry={pane.refetch}
+          onLoadOlder={pane.loadOlder}
+          loadingOlder={pane.loadingOlder}
+          composer={threadComposer}
+          focusComposer
+        />
+      ) : null}
+    </div>
   );
 }
 
-/** The in-call chat's header line: the call's messages are the space's chat. */
-export function SpaceChatAlsoPostsTo({ spaceId }: { spaceId: string }) {
+const ALSO_POSTS_TO_CHANNEL = `# ${GENERAL_CHANNEL}`;
+
+/** A call chat's header line: its messages are a thread in #general, once there are any. */
+export function SpaceChatAlsoPostsTo({ spaceId, rootId = null }: { spaceId: string; rootId?: string | null }) {
   return (
     <>
       {SPACE_CHAT_COPY.alsoPostsTo}{' '}
-      <Link href={spaceChatTabPath(spaceId)} className="text-text underline">
-        {SPACE_CHAT_COPY.alsoPostsToLink}
+      <Link
+        href={rootId ? spaceChatMessagePath(spaceId, GENERAL_CHANNEL, rootId) : spaceChatTabPath(spaceId)}
+        className="text-text underline"
+      >
+        {ALSO_POSTS_TO_CHANNEL}
       </Link>
     </>
   );
 }
 
 /**
- * Reports each change of newest stored message written by someone else. The first load, older
- * pages and the viewer's own sends are not arrivals.
+ * Reports a newer stored message written by someone else. What a chat (`chatKey`) holds when it has
+ * loaded, older pages and the viewer's own sends are not arrivals.
  */
-function useArrivals(state: SpaceChatState | undefined, viewer: ChatViewer | null, onArrival?: () => void) {
-  const newest = state?.messages[0];
-  const newestId = newest ? normId(newest.id) : null;
-  const previous = React.useRef<string | null>(null);
+function useArrivals(
+  drawn: SpaceChatMessage[],
+  loaded: boolean,
+  chatKey: string,
+  viewer: ChatViewer | null,
+  onArrival?: () => void
+) {
+  const newest = drawn[0];
+  const newestId = newest ? normId(newest.id) : '';
+  const previous = React.useRef<{ chatKey: string; newestId: string } | null>(null);
   const callback = React.useRef(onArrival);
   callback.current = onArrival;
   React.useEffect(() => {
-    const before = previous.current;
-    previous.current = newestId;
-    if (before === null || newestId === null || before === newestId || !newest) return;
-    if (isViewerId(viewer, newest.author_id)) return;
+    if (!loaded) return;
+    const before = previous.current?.chatKey === chatKey ? previous.current.newestId : null;
+    previous.current = { chatKey, newestId };
+    if (before === null || newestId <= before || !newest || isViewerId(viewer, newest.author_id)) return;
     callback.current?.();
-  }, [newest, newestId, viewer]);
+  }, [chatKey, loaded, newest, newestId, viewer]);
 }
 
 /** Distinct authors of the loaded messages, newest first. */
-function recentPeople(state: SpaceChatState | undefined, people: Map<string, ChatPerson>): ChatViewAuthor[] {
+function recentPeople(shown: SpaceChatMessage[], people: Map<string, ChatPerson>): ChatViewAuthor[] {
   const seen = new Map<string, ChatViewAuthor>();
-  for (const message of state?.messages ?? []) {
-    if (message.deleted_at !== null) continue;
+  for (const message of shown) {
+    if (message.deleted_at !== null || message.call) continue;
     const id = normId(message.author_id);
     if (!seen.has(id)) seen.set(id, people.get(id) ?? unknownPerson(message.author_id));
   }
@@ -325,25 +532,28 @@ function personIds(state: SpaceChatState | undefined, selfId: string | null) {
   const ids = new Set<string>();
   if (selfId) ids.add(normId(selfId));
   for (const message of state?.messages ?? []) {
-    ids.add(normId(message.author_id));
+    // A call message's author is an account nobody is.
+    if (!message.call) ids.add(normId(message.author_id));
+    for (const id of (state && threadOf(state, message)?.recent_replier_ids) ?? []) ids.add(normId(id));
     for (const id of mentionedIds(message.body)) ids.add(id);
   }
   return [...ids];
 }
 
-function viewMessages(
+/** Messages as the view draws them, oldest first, then the viewer's unconfirmed sends to the same place. */
+function messageDrawer(
   state: SpaceChatState | undefined,
   people: Map<string, ChatPerson>,
   self: ChatPerson | null,
   viewer: ChatViewer | null
-): ChatViewMessage[] {
-  if (!state) return [];
-  const byId = new Map(state.messages.map(message => [normId(message.id), message]));
+) {
+  const byId = new Map((state?.messages ?? []).map(message => [normId(message.id), message]));
   // The viewer's own messages show their profile under either wire id.
   const author = (id: string) =>
     (self && isViewerId(viewer, id) ? self : null) ?? people.get(normId(id)) ?? unknownPerson(id);
-  const replyTo = (id: string | null): ChatViewMessage['replyTo'] => {
-    if (!id) return undefined;
+  // Inside its thread, an answer to the root needs no quote.
+  const replyTo = (id: string | null, threadRootId: string | null): ChatViewMessage['replyTo'] => {
+    if (!id || (threadRootId && sameMessageId(id, threadRootId))) return undefined;
     const original = byId.get(normId(id));
     if (!original) return { id, found: false };
     return {
@@ -354,28 +564,47 @@ function viewMessages(
       deleted: original.deleted_at !== null,
     };
   };
-  const stored = [...state.messages].reverse().map((message: SpaceChatMessage): ChatViewMessage => ({
-    id: message.id,
-    author: author(message.author_id),
-    body: message.body,
-    createdAt: message.created_at,
-    editedAt: message.edited_at,
-    deleted: message.deleted_at !== null,
-    replyTo: replyTo(message.reply_to_message_id),
-    reactions: shownReactions(message, state.pendingReactions),
-  }));
-  if (!self || state.pending.length === 0) return stored;
-  return [
-    ...stored,
-    ...state.pending.map(entry => ({
-      id: `pending:${entry.client_nonce}`,
-      author: self,
-      body: entry.body,
-      createdAt: entry.created_at,
-      editedAt: null,
-      deleted: false,
-      pending: true,
-      replyTo: replyTo(entry.reply_to_message_id),
-    })),
-  ];
+  const threadLine = (message: SpaceChatMessage): ChatViewMessage['thread'] => {
+    const thread = state ? threadOf(state, message) : null;
+    if (!thread || thread.reply_count === 0) return null;
+    return {
+      count: thread.reply_count,
+      lastReplyAt: thread.last_reply_at,
+      repliers: thread.recent_replier_ids.map(author),
+    };
+  };
+
+  return (
+    newestFirst: SpaceChatMessage[],
+    isHere: (entry: PendingSpaceChatMessage) => boolean,
+    threadRootId: string | null
+  ): ChatViewMessage[] => {
+    if (!state) return [];
+    const stored = [...newestFirst].reverse().map((message): ChatViewMessage => ({
+      id: message.id,
+      author: author(message.author_id),
+      body: message.body,
+      createdAt: message.created_at,
+      editedAt: message.edited_at,
+      deleted: message.deleted_at !== null,
+      replyTo: replyTo(message.reply_to_message_id, threadRootId),
+      reactions: shownReactions(message, state.pendingReactions),
+      thread: threadLine(message),
+      call: message.call,
+    }));
+    if (!self) return stored;
+    return [
+      ...stored,
+      ...state.pending.filter(isHere).map(entry => ({
+        id: `pending:${entry.client_nonce}`,
+        author: self,
+        body: entry.body,
+        createdAt: entry.created_at,
+        editedAt: null,
+        deleted: false,
+        pending: true,
+        replyTo: replyTo(entry.reply_to_message_id, threadRootId),
+      })),
+    ];
+  };
 }

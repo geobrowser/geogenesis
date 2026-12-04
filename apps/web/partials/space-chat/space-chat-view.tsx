@@ -27,6 +27,7 @@ import type {
   ChatViewPerson,
   ChatViewReaction,
   ChatViewStatus,
+  ChatViewThread,
 } from './types';
 
 export const SPACE_CHAT_VIEW_COPY = {
@@ -62,6 +63,10 @@ export const SPACE_CHAT_VIEW_COPY = {
   deleteFailed: 'Could not delete. Try again.',
   reactFailed: 'Could not react. Try again.',
   unknownPerson: 'someone',
+  thread: 'Thread',
+  closeThread: 'Close thread',
+  replies: (count: number) => (count === 1 ? '1 reply' : `${count} replies`),
+  lastReply: (when: string) => `last reply ${when}`,
   slowMode: (seconds: number) => `Slow mode is on. You can send again in ${seconds}s.`,
 } as const;
 
@@ -98,6 +103,14 @@ type Props = {
   errorMessage?: (error: unknown, fallback: string) => string;
   /** A strip above the messages; none when absent. */
   header?: ChatViewHeader;
+  /** Opens a message's thread; Reply does so too, in place of answering in this list. */
+  onOpenThread?: (id: string) => void;
+  /** A thread's first message, above its replies. */
+  root?: ChatViewMessage | null;
+  /** Draws a call message's card, with its thread line. */
+  renderCall?: (message: ChatViewMessage, threadLine: React.ReactNode) => React.ReactNode;
+  /** Puts the caret in the composer once shown. */
+  focusComposer?: boolean;
   /** The list's accessible name. */
   label: string;
   emptyLabel?: string;
@@ -122,6 +135,10 @@ export function SpaceChatView({
   canDeleteAny = false,
   onReact,
   canReply = false,
+  onOpenThread,
+  root = null,
+  renderCall,
+  focusComposer = false,
   mentionName = () => null,
   errorMessage = (_error, fallback) => fallback,
   header,
@@ -176,12 +193,39 @@ export function SpaceChatView({
     setUnseen(false);
   };
 
+  const row = (message: ChatViewMessage, grouped: boolean) => {
+    const own = !message.call && isViewerId(viewer, message.author.id);
+    const deletable = !message.call && ((own && canDeleteOwn) || canDeleteAny);
+    return (
+      <ChatRow
+        key={message.id}
+        message={message}
+        showHeader={!grouped}
+        onEdit={own && onEdit ? onEdit : undefined}
+        onDelete={onDelete && deletable ? onDelete : undefined}
+        onReact={onReact}
+        onReply={
+          onOpenThread && canReply
+            ? () => onOpenThread(message.id)
+            : !onOpenThread && posting && canReply && message.id !== root?.id
+              ? () => setReplyTo(message)
+              : undefined
+        }
+        onOpenThread={onOpenThread}
+        renderCall={renderCall}
+        mentionName={mentionName}
+        mentionCandidates={composer.kind === 'post' ? composer.mentionCandidates : undefined}
+        errorMessage={errorMessage}
+      />
+    );
+  };
+
   return (
     <div className={cx('relative flex min-h-0 flex-col', className)} data-testid="space-chat">
       {header ? <ChatHeader header={header} /> : null}
-      {status === 'loading' && messages.length === 0 ? (
+      {status === 'loading' && messages.length === 0 && !root ? (
         <ChatNotice>{SPACE_CHAT_VIEW_COPY.loading}</ChatNotice>
-      ) : status === 'error' && messages.length === 0 ? (
+      ) : status === 'error' && messages.length === 0 && !root ? (
         <ChatNotice>
           {SPACE_CHAT_VIEW_COPY.failed}
           {onRetry ? (
@@ -190,7 +234,7 @@ export function SpaceChatView({
             </button>
           ) : null}
         </ChatNotice>
-      ) : messages.length === 0 ? (
+      ) : messages.length === 0 && !root ? (
         <ChatNotice>{emptyLabel}</ChatNotice>
       ) : (
         <ol
@@ -199,6 +243,12 @@ export function SpaceChatView({
           aria-label={label}
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-2"
         >
+          {root ? (
+            <>
+              {row(root, false)}
+              <li aria-hidden className="mx-3 my-2 h-px bg-grey-02" />
+            </>
+          ) : null}
           {onLoadOlder ? (
             <li className="flex justify-center py-1">
               <button
@@ -219,29 +269,16 @@ export function SpaceChatView({
               previous !== undefined &&
               !previous.deleted &&
               !message.replyTo &&
+              !message.call &&
+              !previous.call &&
               sameId(previous.author.id, message.author.id) &&
               Date.parse(message.createdAt) - Date.parse(previous.createdAt) < GROUPING_WINDOW_MS;
-            const own = isViewerId(viewer, message.author.id);
-            const row = (
-              <ChatRow
-                key={message.id}
-                message={message}
-                showHeader={!grouped}
-                onEdit={own && onEdit ? onEdit : undefined}
-                onDelete={onDelete && ((own && canDeleteOwn) || canDeleteAny) ? onDelete : undefined}
-                onReact={onReact}
-                onReply={posting && canReply ? () => setReplyTo(message) : undefined}
-                mentionName={mentionName}
-                mentionCandidates={composer.kind === 'post' ? composer.mentionCandidates : undefined}
-                errorMessage={errorMessage}
-              />
-            );
             return day === undefined ? (
-              row
+              row(message, grouped)
             ) : (
               <React.Fragment key={message.id}>
                 <DayDivider label={day} />
-                {row}
+                {row(message, grouped)}
               </React.Fragment>
             );
           })}
@@ -264,6 +301,7 @@ export function SpaceChatView({
         replyTo={posting ? replyTo : null}
         onCancelReply={() => setReplyTo(null)}
         onRestoreReply={setReplyTo}
+        autoFocus={focusComposer}
       />
     </div>
   );
@@ -350,6 +388,8 @@ function ChatRow({
   onDelete,
   onReact,
   onReply,
+  onOpenThread,
+  renderCall,
   mentionName,
   mentionCandidates,
   errorMessage,
@@ -360,6 +400,8 @@ function ChatRow({
   onDelete?: (id: string) => Promise<void>;
   onReact?: (id: string, value: string, added: boolean) => Promise<void>;
   onReply?: () => void;
+  onOpenThread?: (id: string) => void;
+  renderCall?: (message: ChatViewMessage, threadLine: React.ReactNode) => React.ReactNode;
   mentionName: (personId: string) => string | null;
   mentionCandidates?: ChatViewPerson[];
   errorMessage: (error: unknown, fallback: string) => string;
@@ -410,13 +452,19 @@ function ChatRow({
     }
   };
 
+  const threadLine =
+    message.thread && onOpenThread ? (
+      <ThreadLine thread={message.thread} onOpen={() => onOpenThread(message.id)} />
+    ) : null;
+  const card = message.call && renderCall && !message.deleted ? renderCall(message, threadLine) : null;
+
   return (
     <li
       className={cx('group relative flex gap-2 px-3', showHeader ? 'pt-2' : 'pt-0.5')}
       data-testid="space-chat-message"
     >
       <div className="w-7 shrink-0">
-        {showHeader ? (
+        {showHeader && !card ? (
           <span className="block size-7 overflow-hidden rounded-full">
             <Avatar avatarUrl={message.author.avatarUrl} value={message.author.avatarSeed} size={28} />
           </span>
@@ -424,7 +472,7 @@ function ChatRow({
       </div>
       <div className="min-w-0 flex-1">
         {message.replyTo ? <ReplyQuote replyTo={message.replyTo} mentionName={mentionName} /> : null}
-        {showHeader ? (
+        {showHeader && !card ? (
           <div className="flex items-baseline gap-1.5">
             {message.author.profileLink ? (
               <Link
@@ -441,7 +489,9 @@ function ChatRow({
             </time>
           </div>
         ) : null}
-        {message.deleted ? (
+        {card ? (
+          card
+        ) : message.deleted ? (
           <p className="text-metadata text-grey-04 italic">{SPACE_CHAT_VIEW_COPY.deleted}</p>
         ) : mode === 'editing' ? (
           <EditForm
@@ -469,6 +519,7 @@ function ChatRow({
         {!message.deleted && reactions.length > 0 ? (
           <ReactionBar reactions={reactions} onToggle={onReact && actionable ? react : undefined} />
         ) : null}
+        {card ? null : threadLine}
         {mode === 'reacting' ? (
           <div className="mt-1 flex flex-wrap gap-1" role="group" aria-label={SPACE_CHAT_VIEW_COPY.react}>
             {QUICK_REACTIONS.map(value => {
@@ -545,6 +596,33 @@ function ChatRow({
         </div>
       ) : null}
     </li>
+  );
+}
+
+/** A root's replies, and the way into its thread. */
+function ThreadLine({ thread, onOpen }: { thread: ChatViewThread; onOpen: () => void }) {
+  const last = thread.lastReplyAt ? replyTimeLabel(thread.lastReplyAt) : '';
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      data-testid="space-chat-thread-line"
+      className="mt-1 flex max-w-full items-center gap-2 text-footnoteMedium text-ctaPrimary"
+    >
+      {thread.repliers.length > 0 ? (
+        <AvatarGroup>
+          {thread.repliers.map(person => (
+            <AvatarGroup.Item key={person.id} size={20}>
+              <Avatar avatarUrl={person.avatarUrl} value={person.avatarSeed} size={20} />
+            </AvatarGroup.Item>
+          ))}
+        </AvatarGroup>
+      ) : null}
+      <span className="truncate">
+        <span className="hover:underline">{SPACE_CHAT_VIEW_COPY.replies(thread.count)}</span>
+        {last ? <span className="font-normal text-grey-04"> · {SPACE_CHAT_VIEW_COPY.lastReply(last)}</span> : null}
+      </span>
+    </button>
   );
 }
 
@@ -813,12 +891,14 @@ function ChatComposer({
   replyTo,
   onCancelReply,
   onRestoreReply,
+  autoFocus,
 }: {
   composer: ChatViewComposer;
   errorMessage: (error: unknown, fallback: string) => string;
   replyTo: ChatViewMessage | null;
   onCancelReply: () => void;
   onRestoreReply: (message: ChatViewMessage | null) => void;
+  autoFocus: boolean;
 }) {
   const mention = useMentionDraft('', [], composer.kind === 'post' ? composer.mentionCandidates : undefined);
   const [error, setError] = React.useState<string | null>(null);
@@ -963,6 +1043,7 @@ function ChatComposer({
             }
           }}
           aria-label="Message"
+          autoFocus={autoFocus}
           placeholder={composer.placeholder ?? SPACE_CHAT_VIEW_COPY.placeholder}
           minRows={1}
           maxRows={5}
@@ -1012,6 +1093,15 @@ function ChatPrompt({ label, children }: { label: string; children: React.ReactN
 /** geo-chat spells ids dashed in some fields and dashless in others. */
 function sameId(a: string, b: string) {
   return a.replaceAll('-', '').toLowerCase() === b.replaceAll('-', '').toLowerCase();
+}
+
+/** Today's as a time, an older day's as its date. */
+function replyTimeLabel(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toDateString() === new Date().toDateString()
+    ? timeLabel(iso)
+    : new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(date);
 }
 
 function timeLabel(iso: string) {

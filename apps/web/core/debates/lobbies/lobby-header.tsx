@@ -65,7 +65,7 @@ export function callMetaLabel(lobby: Pick<LobbyPageView, 'members'>, recording: 
   return [hosts ? `Hosted by ${hosts}` : 'No host here', recording].filter(Boolean).join(' · ');
 }
 
-function useCopyLink(lobbyId: string) {
+export function useCopyLink(lobbyId: string) {
   const getContext = useActionContext('share_dialog', 'lobby', lobbyId);
   const { space } = useRoomCapabilities();
   const [copied, setCopied] = React.useState(false);
