@@ -122,19 +122,29 @@ export async function requestDraft(channel: LensChannel, nonce: string): Promise
   return parsed ? { kind: 'draft', draft: parsed } : { kind: 'malformed' };
 }
 
-/** Tells the extension how the window ended. Never throws: the extension also watches the window close. */
-export async function report(channel: LensChannel, message: Exclude<PageMessage, { type: 'hello' }>): Promise<boolean> {
+type Delivery = 'taken' | 'refused' | 'unreachable';
+
+async function deliver(channel: LensChannel, message: PageMessage): Promise<Delivery> {
   try {
-    await channel(message);
-    return true;
+    const reply = await channel(message);
+    const refused = !!reply && typeof reply === 'object' && (reply as { type?: unknown }).type === 'error';
+    return refused ? 'refused' : 'taken';
   } catch {
-    return false;
+    return 'unreachable';
   }
 }
 
 /**
- * Reports a publish, trying again if the extension doesn't take it. If every attempt fails, the
- * extension learns the outcome by looking the flag up by id.
+ * Tells the extension how the window ended. True only if the extension took it; never throws,
+ * because the extension also watches the window close.
+ */
+export async function report(channel: LensChannel, message: Exclude<PageMessage, { type: 'hello' }>): Promise<boolean> {
+  return (await deliver(channel, message)) === 'taken';
+}
+
+/**
+ * Reports a publish, trying again while the extension can't be reached; a refusal is final. If
+ * none is taken, the extension learns the outcome by looking the flag up by id.
  */
 export async function reportPublished(
   channel: LensChannel,
@@ -142,7 +152,8 @@ export async function reportPublished(
   { attempts = 3, delayMs = 500 }: { attempts?: number; delayMs?: number } = {}
 ): Promise<boolean> {
   for (let attempt = 1; attempt <= attempts; attempt++) {
-    if (await report(channel, message)) return true;
+    const delivery = await deliver(channel, message);
+    if (delivery !== 'unreachable') return delivery === 'taken';
     if (attempt < attempts) await new Promise(resolve => setTimeout(resolve, delayMs * attempt));
   }
   return false;

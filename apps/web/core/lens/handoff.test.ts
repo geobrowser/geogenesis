@@ -175,6 +175,13 @@ describe('chromeChannel', () => {
 });
 
 describe('report', () => {
+  const failed = { type: 'failed', v: 1, nonce: NONCE, reason: 'Error' } as const;
+
+  it('is true when the extension takes the report, and false when it refuses it', async () => {
+    expect(await report(async () => ({ type: 'ok', v: 1 }), failed)).toBe(true);
+    expect(await report(async () => ({ type: 'error', v: 1, code: 'expired' }), failed)).toBe(false);
+  });
+
   it('never throws', async () => {
     const failing: LensChannel = async () => {
       throw new Error('gone');
@@ -195,6 +202,12 @@ describe('reportPublished', () => {
     };
     expect(await reportPublished(flaky, message, { attempts: 3, delayMs: 0 })).toBe(true);
     expect(calls).toBe(3);
+  });
+
+  it('stops at a refusal: sending it again would be refused again', async () => {
+    const refusing = vi.fn(async () => ({ type: 'error', v: 1, code: 'unknown' }));
+    expect(await reportPublished(refusing, message, { attempts: 3, delayMs: 0 })).toBe(false);
+    expect(refusing).toHaveBeenCalledTimes(1);
   });
 
   it('gives up after the last attempt without throwing', async () => {
