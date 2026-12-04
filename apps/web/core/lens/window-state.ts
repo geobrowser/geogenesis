@@ -45,7 +45,7 @@ export type WindowEvent =
   | { type: 'space-ready'; spaceId: string }
   | ({ type: 'bound' } & Signer)
   | { type: 'bind-failed'; message: string }
-  /** The signer or its space changed before the write: the press no longer counts. */
+  /** The signer or its space changed before the write: a new press is needed. */
   | { type: 'signer-changed' }
   | { type: 'publish-succeeded'; flag: PublishedFlag }
   | { type: 'publish-failed'; message: string }
