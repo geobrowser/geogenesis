@@ -99,6 +99,15 @@ export function layoutWarnings(doc: PageDoc): Issue[] {
   let statRows = 0;
   let votes = 0;
   walk(doc.tree, 'tree', (n, path) => {
+    if (n.type === 'Columns') {
+      const p = (n.props ?? {}) as { ratio?: string; widths?: number[] };
+      if (p.ratio && p.widths) out.push({ path, message: 'both ratio and widths: widths wins; keep one' });
+      else if (p.ratio && n.children?.length !== 2)
+        out.push({
+          path,
+          message: `ratio="${p.ratio}" is for two columns; for ${n.children?.length ?? 0} use widths=[…]`,
+        });
+    }
     if (n.type === 'Column' && !n.children?.length)
       out.push({
         path,

@@ -202,7 +202,7 @@ section titles alone.
 
 Layout: open with a \`dark\` band holding a \`hero\` (eyebrow, the question as title, the bold answer, one chart or card
 on the right). Then alternate \`light\` and \`muted\` bands, one \`section\` each. KPIs: one \`stat-row\` of 3-4
-\`stat variant="row"\`. Side by side: \`columns\` with \`---\`. Give every chart a \`title\`. End with a \`muted\` band
+\`stat variant="row"\`. Side by side: \`columns\` with \`---\`; \`ratio="2:1"\` (or 1:2, 3:2, 2:3) widens one side. Give every chart a \`title\`. End with a \`muted\` band
 holding \`{% references /%}\`. Prefer real Geo claims and facts over paraphrase and typed numbers.
 
 ## Before you hand it back

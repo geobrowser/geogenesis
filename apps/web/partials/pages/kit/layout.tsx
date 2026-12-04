@@ -2,6 +2,7 @@ import { type CSSProperties, Children, type ReactNode, isValidElement, useState 
 
 import { color, focusPos } from '~/core/pages/format';
 import { normalizeId } from '~/core/pages/geo';
+import { type ColumnRatio, ratioWidths } from '~/core/pages/runtime/schema';
 
 import { Markdown } from './Markdown';
 import { cls } from './cls';
@@ -76,13 +77,15 @@ export function Section({
 }
 
 export function Columns({
+  ratio,
   widths,
   gap,
   align,
   children,
-}: C & { widths?: number[]; gap?: 'sm' | 'md' | 'lg'; align?: 'start' | 'center' }) {
+}: C & { ratio?: ColumnRatio; widths?: number[]; gap?: 'sm' | 'md' | 'lg'; align?: 'start' | 'center' }) {
   const n = Children.count(children) || 1;
-  const cols = (widths?.length === n ? widths : Array(n).fill(1)).map(w => `minmax(0, ${w}fr)`).join(' ');
+  const w = widths ?? (ratio && n === 2 ? ratioWidths(ratio) : undefined);
+  const cols = (w?.length === n ? w : Array(n).fill(1)).map(w => `minmax(0, ${w}fr)`).join(' ');
   return (
     <div
       className={cls('g-columns', `gap-${gap ?? 'md'}`, align === 'center' && 'center')}

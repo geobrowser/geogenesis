@@ -78,6 +78,11 @@ export type QueryValueDef = {
 /** A claim's supporting or opposing count, as its claim card shows it (runtime/stance.ts stanceCount). */
 export type StanceValueDef = { claim: string; count: 'supporting' | 'opposing' };
 export type ValueDef = QueryValueDef | StanceValueDef;
+
+export const COLUMN_RATIOS = ['1:1', '2:1', '1:2', '3:2', '2:3'] as const;
+export type ColumnRatio = (typeof COLUMN_RATIOS)[number];
+/** Grid track weights for two columns, from a ratio like "2:1". */
+export const ratioWidths = (r: ColumnRatio): number[] => r.split(':').map(Number);
 export const isStanceValue = (v: ValueDef): v is StanceValueDef => 'claim' in v;
 
 export type PageDoc = {
@@ -216,9 +221,10 @@ export const components: Record<string, Spec> = {
   },
   Columns: {
     container: true,
-    doc: 'Side-by-side columns; children are Column. widths relative, e.g. [45,55].',
+    doc: 'Side-by-side columns; children are Column. ratio for two columns: "1:1" (default), "2:1", "1:2", "3:2", "2:3"; widths for any count, relative, e.g. [45,55]. Stacks on phones.',
     props: z
       .object({
+        ratio: z.enum(COLUMN_RATIOS).optional(),
         widths: z.array(z.number().positive()).optional(),
         gap: z.enum(['sm', 'md', 'lg']).optional(),
         align: z.enum(['start', 'center']).optional(),

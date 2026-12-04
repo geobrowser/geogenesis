@@ -241,3 +241,33 @@ Text.
     expect(validateStatic(doc).warnings).toEqual([]);
   });
 });
+
+describe('column ratio', () => {
+  const two = (attrs: string) => `---
+title: Cols
+---
+
+{% columns ${attrs} %}
+Left.
+---
+Right.
+{% /columns %}
+`;
+
+  it('compiles and passes validation for two columns', () => {
+    const { doc, errors } = compile(two('ratio="2:1"'));
+    expect(errors).toEqual([]);
+    expect(doc.tree.children?.[0]).toMatchObject({ type: 'Columns', props: { ratio: '2:1' } });
+    expect(validateStatic(doc).warnings).toEqual([]);
+  });
+
+  it('rejects an unknown ratio', () => {
+    const { doc, errors } = compile(two('ratio="5:1"'));
+    expect([...errors, ...validateStatic(doc).errors].map(e => e.message).join()).toMatch(/1:1|2:1/);
+  });
+
+  it('warns when widths are also given', () => {
+    const { doc } = compile(two('ratio="2:1" widths=[1, 1]'));
+    expect(validateStatic(doc).warnings.map(w => w.message)).toContain('both ratio and widths: widths wins; keep one');
+  });
+});

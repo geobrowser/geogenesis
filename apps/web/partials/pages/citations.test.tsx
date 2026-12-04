@@ -387,3 +387,28 @@ describe('references on phones', () => {
     }
   });
 });
+
+describe('columns', () => {
+  it('lay two columns out by ratio', async () => {
+    const { container } = render(
+      <RenderPage
+        doc={
+          compile(`---
+title: Cols
+---
+
+{% columns ratio="2:1" %}
+Left.
+---
+Right.
+{% /columns %}
+`).doc
+        }
+      />
+    );
+    await screen.findByText('Left.');
+    expect(container.querySelector<HTMLElement>('.g-columns')!.style.gridTemplateColumns).toBe(
+      'minmax(0, 2fr) minmax(0, 1fr)'
+    );
+  });
+});
