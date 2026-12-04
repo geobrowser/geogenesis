@@ -83,3 +83,11 @@ export const Z_LAYER_CLASS = {
   bottomSheet: 'z-[10009]',
   saveVotesDialog: 'z-[10010]',
 } as const;
+
+/**
+ * Modals a keyboard shortcut can open from any screen (the feature-flags dialog), kept apart from
+ * the app layers above. Over all of them and the sign-in pending overlay (10011), below Privy: a Radix
+ * modal with anything on top of it leaves a page that ignores input.
+ */
+export const GLOBAL_MODAL_Z = { backdrop: 10012, dialog: 10013 } as const;
+export const GLOBAL_MODAL_Z_CLASS = { backdrop: 'z-[10012]', dialog: 'z-[10013]' } as const;
