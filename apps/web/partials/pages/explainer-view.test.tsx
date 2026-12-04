@@ -1,7 +1,7 @@
 import { SystemIds } from '@geoprotocol/geo-sdk/lite';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { MARKDOC_SOURCE_PROPERTY_ID } from '~/core/pages/ontology';
 
@@ -72,6 +72,10 @@ vi.mock('./use-source-writer', () => ({
   useSourceWriter: () => ({ draft: '', change: () => undefined, flush: () => undefined, tooLarge: false }),
 }));
 vi.mock('~/core/pages/markdoc/validate', () => ({ validateMarkdoc: () => new Promise(() => undefined) }));
+
+// the view loads the prompt code (compile, Markdoc) on mount without awaiting it; load it before any
+// test so no import is still running when the environment is torn down
+beforeAll(() => import('~/core/pages/prompt/build-prompt'), 60_000);
 
 afterEach(() => {
   cleanup();
