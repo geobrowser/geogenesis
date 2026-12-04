@@ -30,9 +30,8 @@ import { useSourceWriter } from './use-source-writer';
 type Props = { entityId: string; spaceId: string; variant: 'route' | 'sidePanel' };
 
 /**
- * An Explainer entity's whole page. Browse mode: the rendered page only. Edit mode: on the route, Page
- * (source, live preview and validation) or Properties (the entity's fields); in the side panel,
- * Properties only. Loaded lazily by `explainer-template.tsx`.
+ * An Explainer's page: rendered when browsing; when editing, Page or Properties on the route and
+ * Properties only in the side panel. Loaded lazily by `explainer-template.tsx`.
  */
 export function ExplainerView({ entityId, spaceId, variant }: Props) {
   const isEditing = useUserIsEditing(spaceId);

@@ -1,7 +1,6 @@
 /**
- * The kit's one popover: Radix, portaled into the page root, collision-aware. Hover or focus opens it,
- * leaving closes it after a short grace, Escape closes it, and a tap toggles it instead of following
- * the link. Citations and entity/space hover cards both use it.
+ * The kit popover for cites and hover cards: portaled into the page root. Hover or focus opens it,
+ * Escape closes it, and a tap toggles it instead of following the link.
  */
 import * as Popover from '@radix-ui/react-popover';
 

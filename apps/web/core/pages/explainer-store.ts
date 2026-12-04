@@ -73,10 +73,7 @@ export function storedSource(entityId: string, spaceId: string): string | null {
   );
 }
 
-/**
- * Store a page's source. The front matter title owns the entity's name: an edited title is written
- * to the name, but an unchanged title leaves a name that was changed elsewhere alone.
- */
+/** Store a page's source; the name is rewritten only when the front matter title changes. */
 export function writeSource(storage: Storage, entityId: string, spaceId: string, source: string) {
   const before = storedSource(entityId, spaceId);
   storage.values.set(markdocSourceValue(entityId, spaceId, source));

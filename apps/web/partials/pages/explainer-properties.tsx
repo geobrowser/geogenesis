@@ -20,9 +20,8 @@ import { EntityPageMetadataHeader } from '~/partials/entity-page/entity-page-met
 const HIDDEN = [MARKDOC_SOURCE_PROPERTY_ID];
 
 /**
- * An Explainer's entity fields in edit mode: name, description, types, properties and relations,
- * from the generic entity editor. Blocks, tabs and comments are left out: the page source replaces
- * blocks and an Explainer shows neither tabs nor comments. The source has its own editor (Page).
+ * An Explainer's entity fields in the generic entity editor, without blocks, tabs or comments:
+ * the page source (edited under Page) takes the place of blocks.
  */
 export function ExplainerProperties({
   entityId,
