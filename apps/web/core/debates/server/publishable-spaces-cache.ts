@@ -60,8 +60,8 @@ export function isServableWhenStale(entry: PublishableSpacesCacheEntry | null, n
  * with an event every minute meanwhile. If it was intentional, a redeploy clears every instance's
  * last good list and the new one is accepted at once.
  *
- * An empty list gets the same limit: once every refresh has come back empty for the stale limit,
- * it is taken as real (the acceptor edits nothing), so the endpoint stops answering unknown forever.
+ * An empty list gets the same limit: once every refresh has been empty that long, it is taken as
+ * real (the acceptor edits nothing).
  */
 export type SuspectPublishableSpaces = 'empty' | 'sharp-drop';
 

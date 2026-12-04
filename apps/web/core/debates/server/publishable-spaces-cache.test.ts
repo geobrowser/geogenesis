@@ -41,7 +41,7 @@ describe('publishable spaces cache', () => {
     });
   });
 
-  // A real loss of the last editor role must not answer unknown (unfiltered) forever.
+  // A real loss of the last editor role eventually stops answering unknown.
   it('takes an empty list as real once every refresh has been empty for the stale limit', () => {
     const since = NOW - PUBLISHABLE_SPACES_STALE_LIMIT_MS;
     expect(suspectPublishableSpaces(null, [], NOW, since + 1)).toBe('empty');
