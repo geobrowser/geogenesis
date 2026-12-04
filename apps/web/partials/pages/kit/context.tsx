@@ -16,6 +16,8 @@ export type PageContextValue = {
   /** The page root, where popovers portal to. */
   root: HTMLElement | null;
   newEntities: Map<string, NewEntity>;
+  /** The editor's preview: entities not in Geo yet show as draft chips. Readers see plain text. */
+  draft: boolean;
   values: Record<string, number | null>;
   setValue: (name: string, v: number) => void;
   colors: Record<string, string>;
@@ -45,6 +47,7 @@ export const PageContext = createContext<PageContextValue>({
   refNumber: new Map(),
   root: null,
   newEntities: new Map(),
+  draft: false,
   values: {},
   setValue: () => {},
   colors: {},

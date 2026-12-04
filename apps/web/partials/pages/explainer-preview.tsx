@@ -10,7 +10,7 @@ import { RenderPage } from './render-page';
  * Compiles Markdoc source and renders it with the page kit. Loaded lazily (it pulls in Markdoc and the
  * kit); compile errors show above the page, which still renders whatever compiled.
  */
-export function ExplainerPreview({ source }: { source: string }) {
+export function ExplainerPreview({ source, draft = false }: { source: string; draft?: boolean }) {
   const compiled = React.useMemo(() => compile(source), [source]);
   return (
     <>
@@ -31,7 +31,7 @@ export function ExplainerPreview({ source }: { source: string }) {
           </div>
         </div>
       )}
-      <RenderPage doc={compiled.doc} />
+      <RenderPage doc={compiled.doc} draft={draft} />
     </>
   );
 }

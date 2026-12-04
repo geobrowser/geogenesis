@@ -77,6 +77,7 @@
     --dk-opposes: #ff8a6b;
     --dk-lede: #cfe9f1;
     --dk-pill: #9fe3ea;
+    --dk-seg-on: #062433; /* selected segment text on --dk-accent */
     --h-weight: 800;
     --h2-weight: 700;
     --num-weight: 800;
@@ -143,6 +144,14 @@
   .geo-page .g-band.muted {
     background: var(--card);
   }
+  /* bands of one tone read as one surface: no doubled padding where they meet */
+  .geo-page .g-band.light + .g-band.light,
+  .geo-page .g-band.muted + .g-band.muted,
+  .geo-page .g-band.dark + .g-band.dark,
+  .geo-page .g-loose + .g-band.light,
+  .geo-page .g-band.light + .g-loose {
+    padding-top: 0;
+  }
   .geo-page .g-band.dark {
     background: var(--dk-bg);
     color: var(--dk-ink);
@@ -158,6 +167,7 @@
     --opposes: var(--dk-opposes);
     --aqua: var(--dk-accent);
     --red: var(--dk-highlight);
+    --seg-on: var(--dk-seg-on);
   }
   /* sections sharing a band get the same air as a band edge */
   .geo-page .g-wrap > .g-section + *,
@@ -449,7 +459,8 @@
     flex-direction: column;
     gap: 10px;
   }
-  .geo-page .g-hero-visual > img {
+  .geo-page .g-hero-visual > img,
+  .geo-page .g-hero-visual > .g-hero-img {
     width: 100%;
     max-height: 420px;
     aspect-ratio: 4 / 3;
@@ -464,8 +475,9 @@
     gap: 0;
     border-top: 2px solid var(--ink);
   }
-  .geo-page .g-statrow.norule {
-    border-top: 0;
+  .geo-page .g-statrow.norule,
+  .geo-page .g-section.ruled > .g-stack > .g-statrow:first-child {
+    border-top: 0; /* a ruled section's heading already draws the line */
   }
   .geo-page .g-statrow > .g-stat {
     padding: 20px 22px 20px 0;
@@ -739,6 +751,9 @@
   .geo-page .g-cite-open:hover {
     text-decoration: underline;
   }
+  .geo-page .g-nobr {
+    white-space: nowrap;
+  }
   .geo-page .g-fact {
     font-weight: 600;
     font-variant-numeric: tabular-nums;
@@ -811,16 +826,11 @@
     flex: none;
   }
 
-  .geo-page .g-hover-anchor {
-    position: relative;
-    display: inline;
-  }
+  /* entity and space cards: the kit popover (popover.tsx), portaled and collision-aware */
   .geo-page .g-hovercard {
-    position: absolute;
-    z-index: 50;
-    left: 0;
-    top: calc(100% + 6px);
+    z-index: 100;
     width: 320px;
+    max-width: calc(100vw - 24px);
     background: var(--pop-bg);
     color: var(--pop-ink);
     border: 1px solid var(--pop-line);
@@ -859,6 +869,13 @@
     -webkit-line-clamp: 4;
     -webkit-box-orient: vertical;
     overflow: hidden;
+  }
+  .geo-page .g-hovercard .hc-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 12px;
   }
   .geo-page .g-hovercard .hc-kind {
     font-size: 11px;
@@ -966,6 +983,11 @@
     border-radius: 99px;
     padding: 0 8px;
     font-weight: 600;
+  }
+  /* on a dark band the page --bg would be a light chip with light text */
+  .geo-page .g-band.dark .g-badge {
+    background: var(--dk-card);
+    color: var(--dk-mute);
   }
   .geo-page .g-claim {
     background: var(--card);
@@ -1306,8 +1328,11 @@
   .geo-page .g-table td {
     padding: 9px 12px;
     border-bottom: 1px solid var(--line);
-    vertical-align: top;
+    vertical-align: middle; /* rows mix one-line text with avatar name cells */
     line-height: 1.5;
+  }
+  .geo-page .g-table td.date {
+    white-space: nowrap;
   }
   /* edge columns line up with the text around the table */
   .geo-page .g-table :is(th, td):first-child {
@@ -1641,6 +1666,7 @@
     --dk-opposes: #ff9b8a;
     --dk-lede: #e6dccd;
     --dk-pill: #f2b7a6;
+    --dk-seg-on: #17130f;
   }
 
   /* Newsroom: near-black in both schemes, condensed uppercase headlines, signal yellow and red */
@@ -1699,6 +1725,7 @@
     --dk-opposes: #ff5c5c;
     --dk-lede: #d5dae0;
     --dk-pill: #ffffff;
+    --dk-seg-on: #0e1013;
   }
 
   /* Mono: black and white with one electric accent, mono headings, no radius */
@@ -1760,6 +1787,7 @@
     --dk-opposes: #ff7a40;
     --dk-lede: #d4d4d4;
     --dk-pill: light-dark(#ffffff, #0a0a0a);
+    --dk-seg-on: #0a0a0a;
   }
 
   /* Vivid: violet, pink and amber, rounded type and big radii */
@@ -1820,5 +1848,6 @@
     --dk-opposes: #fecdd3;
     --dk-lede: #ede9fe;
     --dk-pill: #1e1537;
+    --dk-seg-on: #1e1537;
   }
 }

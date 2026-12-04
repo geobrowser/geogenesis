@@ -1,10 +1,8 @@
 /**
- * Numbered citations: a superscript number that opens a popover built like the app's relation chip
- * popover (Radix, above the anchor, hover or focus to open), on the page's theme surface.
+ * Numbered citations: a superscript number that opens the kit popover (`popover.tsx`), shaped like the
+ * app's relation chip popover, on the page's theme surface.
  */
-import * as Popover from '@radix-ui/react-popover';
-
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 
 import { formatValue } from '~/core/pages/format';
 import { entityUrl, getField, normalizeId, spaceUrl, toLabel } from '~/core/pages/geo';
@@ -14,91 +12,39 @@ import { type Ref, refKey } from '~/core/pages/runtime/refs';
 import { RelationSmall } from '~/design-system/icons/relation-small';
 
 import { usePage, usePick } from './context';
+import { KitPopover } from './popover';
 import { UrlText } from './text';
 
 const n = (id: string) => normalizeId(id) ?? id;
-// Long enough to cross the gap onto the popover, as on relation chips.
-const CLOSE_GRACE_MS = 150;
 
 /** The number, linked to its reference entry. Hover, focus or tap shows `card`. */
 export function CiteMark({ num, label, card }: { num: number; label: string; card: () => ReactNode }) {
-  const { root } = usePage();
-  const [open, setOpen] = useState(false);
-  const anchor = useRef<HTMLAnchorElement>(null);
-  const touch = useRef(false);
-  const openAtTouch = useRef(false);
-  const timer = useRef<number | undefined>(undefined);
-  const popId = useId();
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  const show = () => {
-    window.clearTimeout(timer.current);
-    setOpen(true);
-  };
-  const hide = () => {
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setOpen(false), CLOSE_GRACE_MS);
-  };
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Anchor asChild>
-        <a
-          ref={anchor}
-          className="g-cite"
-          href={`#ref-${num}`}
-          data-cite={num}
-          aria-label={`Citation ${num}: ${label}`}
-          aria-describedby={`ref-${num}`}
-          aria-controls={open ? popId : undefined}
-          aria-expanded={open}
-          onPointerDown={e => {
-            touch.current = e.pointerType !== 'mouse';
-            openAtTouch.current = open;
-          }}
-          onPointerEnter={e => e.pointerType === 'mouse' && show()}
-          onPointerLeave={e => e.pointerType === 'mouse' && hide()}
-          onFocus={show}
-          onBlur={hide}
-          onKeyDown={e => e.key === 'Escape' && setOpen(false)}
-          onClick={e => {
-            // a tap toggles the popover (focus may already have opened it); a click or Enter goes to the reference
-            if (!touch.current) return;
-            touch.current = false;
-            e.preventDefault();
-            window.clearTimeout(timer.current);
-            setOpen(!openAtTouch.current);
-          }}
-        >
-          {num}
-        </a>
-      </Popover.Anchor>
-      {open && (
-        <Popover.Portal container={root ?? undefined}>
-          <Popover.Content
-            id={popId}
-            className="g-cite-pop"
-            side="top"
-            sideOffset={6}
-            collisionPadding={12}
-            onOpenAutoFocus={e => e.preventDefault()}
-            onCloseAutoFocus={e => e.preventDefault()}
-            onPointerDownOutside={e => {
-              if (anchor.current?.contains(e.target as Node)) e.preventDefault();
-            }}
-            onPointerEnter={show}
-            onPointerLeave={e => e.pointerType === 'mouse' && hide()}
-          >
-            <span className="g-cite-pop-n" aria-hidden="true">
-              {num}
-            </span>
-            <span className="g-cite-pop-body">{card()}</span>
-          </Popover.Content>
-        </Popover.Portal>
+    <KitPopover
+      className="g-cite-pop"
+      content={() => (
+        <>
+          <span className="g-cite-pop-n" aria-hidden="true">
+            {num}
+          </span>
+          <span className="g-cite-pop-body">{card()}</span>
+        </>
       )}
-    </Popover.Root>
+    >
+      <a
+        className="g-cite"
+        href={`#ref-${num}`}
+        data-cite={num}
+        aria-label={`Citation ${num}: ${label}`}
+        aria-describedby={`ref-${num}`}
+      >
+        {num}
+      </a>
+    </KitPopover>
   );
 }
 
-function OpenInGeo({ href }: { href?: string }) {
+export function OpenInGeo({ href }: { href?: string }) {
   if (!href) return null;
   return (
     <a className="g-cite-open" href={href}>

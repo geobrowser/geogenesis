@@ -143,11 +143,16 @@ export function Table({
         <tbody>
           {list.map(r => (
             <tr key={r.id}>
-              {cols.map((c, i) => (
-                <td key={i} className={isNum[i] ? 'num' : ''}>
-                  <Cell v={cellValue(r, c)} row={r} field={c.field} format={c.format} />
-                </td>
-              ))}
+              {cols.map((c, i) => {
+                const v = cellValue(r, c);
+                // a date keeps to one line ("Nov 28, 2026")
+                const date = typeof v === 'string' && timeKey(v) != null;
+                return (
+                  <td key={i} className={cls(isNum[i] && 'num', date && 'date')}>
+                    <Cell v={v} row={r} field={c.field} format={c.format} />
+                  </td>
+                );
+              })}
             </tr>
           ))}
         </tbody>

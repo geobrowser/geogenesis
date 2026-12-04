@@ -25,6 +25,7 @@ import { getField, groupRows, toLabel, toNumber } from '~/core/pages/geo';
 import type { AggOp, Bucket, Row } from '~/core/pages/geo';
 
 import { Markdown } from './Markdown';
+import { chartHeight } from './chart-skeleton';
 import { usePage } from './context';
 
 export type ChartProps = {
@@ -52,6 +53,36 @@ export type ChartProps = {
 const FONT = 'Inter, system-ui, -apple-system, sans-serif';
 const tick = { fontFamily: FONT, fontSize: 12, fill: 'var(--mute)' };
 type Datum = Record<string, string | number | null>;
+
+/**
+ * A log value axis: from the power of ten at or below the smallest positive value, since bars grow
+ * from the axis floor and log(0) has no position. Null when nothing is positive (draw it linear).
+ */
+export function logDomain(data: Datum[], keys: string[]): [number, 'auto'] | null {
+  let min = Infinity;
+  for (const d of data)
+    for (const k of keys) if (typeof d[k] === 'number' && (d[k] as number) > 0) min = Math.min(min, d[k] as number);
+  if (!Number.isFinite(min)) return null;
+  // the floor sits below the smallest value: a bar of exactly 10^n would otherwise draw at zero length
+  return [10 ** Math.ceil(Math.log10(min) - 1), 'auto'];
+}
+
+/**
+ * Pie and donut slices: past the palette's length the colors would repeat on neighbouring slices, so
+ * the smallest ones are summed into a last "Other" slice.
+ */
+export function pieSlices(data: Datum[], x: string, key: string, max = PALETTE.length): Datum[] {
+  if (data.length <= max) return data;
+  const sorted = [...data].sort((a, b) => (Number(b[key]) || 0) - (Number(a[key]) || 0));
+  const rest = sorted.slice(max - 1).reduce((sum, d) => sum + (Number(d[key]) || 0), 0);
+  return [...sorted.slice(0, max - 1), { [x]: 'Other', [key]: rest }];
+}
+
+/** Width of a category axis: fits the longest label at 12px, within [60, 200]; longer labels wrap. */
+export function categoryAxisWidth(labels: unknown[]): number {
+  const longest = labels.reduce<number>((m, l) => Math.max(m, String(l ?? '').length), 0);
+  return Math.min(200, Math.max(60, Math.ceil(longest * 6.8) + 12));
+}
 
 export function prepare(p: ChartProps): { data: Datum[]; keys: string[] } {
   const rows = p.rows ?? [];
@@ -272,8 +303,11 @@ function Bubbles({
 
 export default function Chart(p: ChartProps) {
   const { colors } = usePage();
-  const { data, keys } = prepare(p);
-  const height = p.height ?? (p.kind === 'bubbles' ? 380 : p.horizontal ? Math.max(220, data.length * 30 + 40) : 300);
+  const prepared = prepare(p);
+  const { keys } = prepared;
+  const data =
+    (p.kind === 'pie' || p.kind === 'donut') && keys.length ? pieSlices(prepared.data, p.x, keys[0]) : prepared.data;
+  const height = chartHeight(p, data.length);
   // stance names (For/Against, Supporting/Opposing) always get the stance colors; then page colors, then the locked palette
   const colorOf = (name: string, i: number) => {
     const st = stanceOf(name);
@@ -364,6 +398,7 @@ export default function Chart(p: ChartProps) {
       minTickGap={8}
     />
   );
+  const log = p.logScale ? logDomain(data, keys) : null;
   const yAxis = (
     <YAxis
       tick={tick}
@@ -371,8 +406,9 @@ export default function Chart(p: ChartProps) {
       axisLine={false}
       tickFormatter={fmt}
       width={56}
-      scale={p.logScale ? 'log' : 'auto'}
-      domain={p.logScale ? ['auto', 'auto'] : undefined}
+      scale={log ? 'log' : 'auto'}
+      domain={log ?? undefined}
+      allowDataOverflow={!!log}
     />
   );
   let body;
@@ -395,12 +431,28 @@ export default function Chart(p: ChartProps) {
           >
             {p.horizontal ? <CartesianGrid stroke="var(--line)" horizontal={false} /> : grid}
             {p.horizontal ? (
-              <XAxis type="number" tick={tick} tickFormatter={fmt} axisLine={false} tickLine={false} />
+              <XAxis
+                type="number"
+                tick={tick}
+                tickFormatter={fmt}
+                axisLine={false}
+                tickLine={false}
+                scale={log ? 'log' : 'auto'}
+                domain={log ?? undefined}
+                allowDataOverflow={!!log}
+              />
             ) : (
               xAxis
             )}
             {p.horizontal ? (
-              <YAxis type="category" dataKey={p.x} tick={tick} width={140} axisLine={false} tickLine={false} />
+              <YAxis
+                type="category"
+                dataKey={p.x}
+                tick={tick}
+                width={categoryAxisWidth(data.map(d => d[p.x]))}
+                axisLine={false}
+                tickLine={false}
+              />
             ) : (
               yAxis
             )}
@@ -507,7 +559,7 @@ export default function Chart(p: ChartProps) {
     );
   const legend =
     p.kind === 'pie' || p.kind === 'donut'
-      ? data.slice(0, 10).map((d, i) => ({ n: String(d[p.x]), c: colorOf(String(d[p.x]), i) }))
+      ? data.map((d, i) => ({ n: String(d[p.x]), c: colorOf(String(d[p.x]), i) }))
       : keys.length > 1
         ? keys.map((k, i) => ({ n: k, c: colorOf(k, i) }))
         : [];

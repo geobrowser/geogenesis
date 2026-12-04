@@ -1,6 +1,7 @@
 import { type ComponentType, Suspense, lazy } from 'react';
 
 import * as cards from './cards';
+import { ChartSkeleton } from './chart-skeleton';
 import * as data from './data';
 import * as layout from './layout';
 import * as links from './links';
@@ -55,6 +56,10 @@ export const registry: Record<string, AnyC> = {
   Choice: numbers.Choice,
   Table: data.Table,
   List: data.List,
-  Chart: withSuspense(LazyChart),
+  Chart: (p: any) => (
+    <Suspense fallback={<ChartSkeleton {...p} rows={Array.isArray(p.data) ? p.data.length : undefined} />}>
+      <LazyChart {...p} />
+    </Suspense>
+  ),
   Graph: withSuspense(LazyGraph, 520),
 };

@@ -28,6 +28,7 @@ import { nodeQueryKey, validateStatic, walk } from '~/core/pages/runtime/validat
 import { pageTheme } from '~/core/pages/themes';
 
 import { BlockError, ErrorBoundary } from './kit/ErrorBoundary';
+import { ChartSkeleton } from './kit/chart-skeleton';
 import { PageContext, type PageContextValue } from './kit/context';
 import { literalRows } from './kit/data';
 import './kit/page-kit.css';
@@ -65,7 +66,7 @@ function computeValues(
   return out;
 }
 
-export function RenderPage({ doc, onReady }: { doc: PageDoc; onReady?: () => void }) {
+export function RenderPage({ doc, onReady, draft = false }: { doc: PageDoc; onReady?: () => void; draft?: boolean }) {
   const staticCheck = useMemo(() => validateStatic(doc), [doc]);
   const refs = useMemo(() => collectRefs(doc), [doc]);
   const refNumber = useMemo(() => citationNumbers(doc), [doc]);
@@ -231,6 +232,7 @@ export function RenderPage({ doc, onReady }: { doc: PageDoc; onReady?: () => voi
       refNumber,
       root,
       newEntities: new Map((doc.newEntities ?? []).map(e => [e.id, e])),
+      draft,
       values,
       setValue: (k, v) => setOverrides(o => ({ ...o, [k]: v })),
       colors: doc.colors ?? {},
@@ -238,7 +240,7 @@ export function RenderPage({ doc, onReady }: { doc: PageDoc; onReady?: () => voi
       pageRows,
       pageSpaces: pageSpaceCounts(doc, resolved),
     };
-  }, [doc, resolved, loading, refs, refNumber, root, values, rows]);
+  }, [doc, resolved, loading, refs, refNumber, root, values, rows, draft]);
 
   const render = (node: PageNode, path: string): ReactNode => {
     const Comp = registry[node.type];
@@ -258,6 +260,7 @@ export function RenderPage({ doc, onReady }: { doc: PageDoc; onReady?: () => voi
       const st = rows[qk];
       if (!st) {
         const spec = components[node.type];
+        if (node.type === 'Chart') return <ChartSkeleton key={path} {...props} />;
         if (spec?.data === 'required')
           return (
             <div

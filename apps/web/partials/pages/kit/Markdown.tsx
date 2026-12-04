@@ -13,9 +13,35 @@ import { parseGeoHref } from '~/core/pages/runtime/refs';
 import { usePage } from './context';
 import { RefLink } from './links';
 
+/** `[](@x)`: a fact value or a bare citation, short enough to keep on one line with what follows. */
+const isBareGeoLink = (t: Token | undefined) =>
+  t?.type === 'link' && !(t as Tokens.Link).text && !!parseGeoHref((t as Tokens.Link).href, '');
+
 function inline(tokens: Token[] | undefined, key = ''): ReactNode {
   if (!tokens) return null;
-  return tokens.map((t, i) => <Fragment key={key + i}>{inlineOne(t, key + i + '.')}</Fragment>);
+  const out: ReactNode[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    const next = tokens[i + 1];
+    // A bare Geo link glued to the next word ("[](@ctx)-token") stays on one line with it, citation number
+    // included, rather than breaking at the hyphen after the number.
+    const glued =
+      isBareGeoLink(t) && next?.type === 'text' ? /^[^\s]+/.exec((next as Tokens.Text).text)?.[0] : undefined;
+    if (glued && !(next as Tokens.Text).tokens) {
+      const rest = (next as Tokens.Text).text.slice(glued.length);
+      out.push(
+        <Fragment key={key + i}>
+          <span className="g-nobr">
+            {inlineOne(t, key + i + '.')}
+            {decode(glued)}
+          </span>
+          {decode(rest)}
+        </Fragment>
+      );
+      i++;
+    } else out.push(<Fragment key={key + i}>{inlineOne(t, key + i + '.')}</Fragment>);
+  }
+  return out;
 }
 
 function inlineOne(t: Token, key: string): ReactNode {

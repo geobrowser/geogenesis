@@ -190,11 +190,13 @@ export function Hero({
   focus?: string;
   hideImage?: boolean;
 }) {
-  const { resolved } = usePage();
+  const { resolved, loading } = usePage();
   const img = hideImage
     ? undefined
     : (image ?? (entity ? resolved.entities.get(normalizeId(entity) ?? entity)?.image : undefined));
-  const visual = Children.toArray(children).length > 0 || img;
+  // hold the entity's image slot while it resolves, so the hero doesn't grow under the reader
+  const imgPending = !img && !hideImage && !!entity && loading;
+  const visual = Children.toArray(children).length > 0 || img || imgPending;
   return (
     <div className={cls('g-hero', !visual && 'solo')}>
       <div>
@@ -208,6 +210,7 @@ export function Hero({
           style={focusPos(focus) ? ({ '--focus': focusPos(focus) } as CSSProperties) : undefined}
         >
           {img && <img src={img} alt="" />}
+          {imgPending && <div className="g-skeleton g-hero-img" aria-hidden />}
           {children}
         </div>
       )}

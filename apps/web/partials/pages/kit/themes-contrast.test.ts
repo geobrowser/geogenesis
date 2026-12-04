@@ -87,6 +87,7 @@ function measure(theme: string, scheme: Scheme) {
   check('--pop-ink on popover', '--pop-ink', parse(col('--pop-bg')), 4.5);
   check('--pop-mute on popover', '--pop-mute', parse(col('--pop-bg')), 4.5);
   check('--seg-on on accent', '--seg-on', over(parse(col('--aqua')), bg), 4.5);
+  check('--mute badge on bg', '--mute', bg, 4.5);
   bands.forEach((band, i) => {
     const dkCard = over(parse(col('--dk-card')), band);
     for (const t of ['--dk-ink', '--dk-mute', '--dk-faint', '--dk-lede', '--dk-link']) {
@@ -94,6 +95,8 @@ function measure(theme: string, scheme: Scheme) {
       if (t !== '--dk-lede') check(`${t} on dark-band card ${i}`, t, dkCard, 4.5);
     }
     check(`--dk-pill on dark-band pill ${i}`, '--dk-pill', over(parse(col('--pill-bg')), band), 4.5);
+    check(`--dk-seg-on on dark-band selected segment ${i}`, '--dk-seg-on', over(parse(col('--dk-accent')), band), 4.5);
+    check(`--dk-mute badge on dark band ${i}`, '--dk-mute', over(parse(col('--dk-card')), band), 4.5);
   });
   // big numbers (stats, 30px+): large text, 3:1
   for (const t of ['--num', '--aqua', '--red', '--c-positive']) check(`${t} big number on card`, t, card, 3);

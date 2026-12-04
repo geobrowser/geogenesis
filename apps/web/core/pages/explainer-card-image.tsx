@@ -2,7 +2,7 @@ import * as React from 'react';
 
 import { ImageResponse } from 'next/og';
 
-import { fitWrappedText } from '~/core/blocks/ranking/ranking-og-image';
+import { fitWrappedText, measureTextWidth, wrapTextToLines } from '~/core/blocks/ranking/ranking-og-image';
 import { calibreOgFonts } from '~/core/og-fonts';
 import { ogImageToJpeg } from '~/core/og-jpeg';
 
@@ -47,9 +47,35 @@ export function fitExplainerTitle(title: string, width: number, hasStat: boolean
   };
 }
 
+const DESC_SIZE = 28;
+
+/** The summary in at most `maxLines` lines, cut at a word with an ellipsis (lineClamp alone cuts mid-word). */
+export function fitExplainerDescription(text: string, width: number, maxLines: number): string {
+  const w = width / WIDTH_RATIO;
+  const lines = wrapTextToLines(text, DESC_SIZE, w);
+  if (lines.length <= maxLines) return lines.join(' ');
+  const words = lines[maxLines - 1].split(' ');
+  while (words.length > 1 && measureTextWidth(`${words.join(' ')}…`, DESC_SIZE) > w) words.pop();
+  const last = words.join(' ').replace(/[\s,;:.–-]+$/, '');
+  return [...lines.slice(0, maxLines - 1), `${last}…`].join(' ');
+}
+
+const STAT_SIZE = 72;
+
+/** The stat on one line: shrinks a long value ("17.4B gal") rather than wrapping it into the kicker. */
+export function fitExplainerStat(value: string, width: number): number {
+  let size = STAT_SIZE;
+  while (size > 40 && measureTextWidth(value, size) * WIDTH_RATIO > width) size -= 2;
+  return size;
+}
+
 export function ExplainerCard({ data }: { data: ExplainerCardData }) {
   const textW = EXPLAINER_CARD_W - 2 * PAD - (data.imageSrc ? IMAGE_W : 0);
   const title = fitExplainerTitle(data.title, textW, !!data.stat);
+  const descLines = data.stat ? 2 : 3;
+  const description = data.description ? fitExplainerDescription(data.description, textW, descLines) : null;
+  // the value keeps at most half the row, so the label beside it has room too
+  const statSize = data.stat ? fitExplainerStat(data.stat.value, textW / 2) : STAT_SIZE;
   const c = THEME_CARDS[data.theme ?? 'default'];
   const [band, bandDeep] = c.band;
   return (
@@ -140,27 +166,40 @@ export function ExplainerCard({ data }: { data: ExplainerCardData }) {
           >
             {title.lines.join(' ')}
           </div>
-          {data.description ? (
+          {description ? (
             <div
               style={{
                 display: 'block',
                 width: textW,
-                fontSize: 28,
+                fontSize: DESC_SIZE,
                 fontWeight: 400,
                 lineHeight: 1.3,
                 color: c.mute,
-                lineClamp: data.stat ? 2 : 3,
+                lineClamp: descLines,
               }}
             >
-              {data.description}
+              {description}
             </div>
           ) : null}
         </div>
         {data.stat ? (
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 18 }}>
-            <span style={{ fontSize: 72, fontWeight: 500, lineHeight: 1, color: c.stat }}>{data.stat.value}</span>
+            <span
+              style={{
+                fontSize: statSize,
+                fontWeight: 500,
+                lineHeight: 1,
+                color: c.stat,
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+              }}
+            >
+              {data.stat.value}
+            </span>
             {data.stat.label ? (
-              <span style={{ fontSize: 26, fontWeight: 400, color: c.mute, lineClamp: 1 }}>{data.stat.label}</span>
+              <span style={{ fontSize: 26, fontWeight: 400, color: c.mute, lineClamp: 1, minWidth: 0 }}>
+                {data.stat.label}
+              </span>
             ) : null}
           </div>
         ) : null}

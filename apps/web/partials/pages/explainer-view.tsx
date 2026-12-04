@@ -59,7 +59,8 @@ export function ExplainerView({ entityId, spaceId, variant }: Props) {
   return (
     <>
       {undo}
-      <div data-explainer={entityId}>
+      {/* bottom room so the last block clears the app's floating assistant button */}
+      <div data-explainer={entityId} className="pb-24">
         <ExplainerPreview source={source} />
       </div>
     </>
@@ -392,7 +393,7 @@ function ExplainerEditor({ entityId, spaceId, stored }: { entityId: string; spac
         />
       </section>
       <section className="min-w-0 flex-1 overflow-auto bg-white" aria-label="Preview">
-        <ExplainerPreview source={draft} />
+        <ExplainerPreview source={draft} draft />
       </section>
     </div>
   );

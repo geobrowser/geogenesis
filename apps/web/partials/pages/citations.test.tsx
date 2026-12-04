@@ -190,8 +190,25 @@ describe('citations on the page', () => {
     const scroll = vi.fn();
     first.scrollIntoView = scroll;
     fireEvent.click(container.querySelector('#ref-1 a.back')!);
-    expect(scroll).toHaveBeenCalled();
+    expect(scroll).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' });
     expect(document.activeElement).toBe(first);
+    // focus lands on the number without reopening its popover
+    expect(container.querySelector('.g-cite-pop')).toBeNull();
+  });
+
+  it('back link jumps without animation under prefers-reduced-motion', async () => {
+    const had = window.matchMedia;
+    window.matchMedia = (q: string) => ({ matches: q.includes('reduce'), media: q }) as MediaQueryList;
+    try {
+      const { container } = await renderPage();
+      const first = container.querySelector<HTMLElement>('[data-cite="1"]')!;
+      const scroll = vi.fn();
+      first.scrollIntoView = scroll;
+      fireEvent.click(container.querySelector('#ref-1 a.back')!);
+      expect(scroll).toHaveBeenCalledWith({ block: 'center', behavior: 'auto' });
+    } finally {
+      window.matchMedia = had;
+    }
   });
 
   const openPopover = async (container: HTMLElement, num: number) => {
@@ -237,5 +254,31 @@ describe('citations on the page', () => {
     expect(mark.getAttribute('aria-expanded')).toBe('true');
     fireEvent.keyDown(mark, { key: 'Escape' });
     expect(container.querySelector('.g-cite-pop')).toBeNull();
+  });
+});
+
+describe('entities not in Geo yet', () => {
+  const page = `---
+title: New
+---
+
+{% new-entity "acme" label="Acme Robotics" description="Robot maker" /%}
+
+Made by [Acme](graph://new/acme).
+
+{% references /%}
+`;
+
+  it('read as plain words to readers: no draft chip, no "not in Geo" list', async () => {
+    const { container } = render(<RenderPage doc={compile(page).doc} />);
+    await screen.findByText('Acme');
+    expect(container.querySelector('.g-new')).toBeNull();
+    expect(container.textContent).not.toMatch(/not in Geo yet/i);
+  });
+
+  it('show as draft chips in the editor preview', async () => {
+    const { container } = render(<RenderPage doc={compile(page).doc} draft />);
+    await screen.findByText('Acme');
+    expect(container.querySelector('.g-new')?.textContent).toBe('Acme');
   });
 });

@@ -9,6 +9,8 @@ import { describe, expect, it } from 'vitest';
 import {
   ExplainerCard,
   type ExplainerCardData,
+  fitExplainerDescription,
+  fitExplainerStat,
   fitExplainerTitle,
   generateExplainerCardResponse,
 } from './explainer-card-image';
@@ -109,5 +111,22 @@ describe('Explainer link preview', () => {
     expect(long.lines.length).toBeLessThanOrEqual(3);
     expect(fitExplainerTitle('Short', 1056, false).fontSize).toBe(76);
     expect(fitExplainerTitle('word '.repeat(60), 1056, true).lines.length).toBeLessThanOrEqual(2);
+  });
+
+  it('cuts a long summary at a word, with an ellipsis', () => {
+    const words =
+      'Datacenters drink less water than golf courses, but the towns hosting them feel it first and hardest. '.repeat(
+        4
+      );
+    const out = fitExplainerDescription(words, 626, 2);
+    expect(out.endsWith('…')).toBe(true);
+    const lastWord = out.slice(0, -1).split(' ').pop()!;
+    expect(words.split(/\s+/).map(w => w.replace(/[,.]$/, ''))).toContain(lastWord);
+    expect(fitExplainerDescription('Short summary.', 626, 2)).toBe('Short summary.');
+  });
+
+  it('shrinks a long stat to keep it on one line', () => {
+    expect(fitExplainerStat('82%', 528)).toBe(72);
+    expect(fitExplainerStat('17.4B gal', 200)).toBeLessThan(72);
   });
 });

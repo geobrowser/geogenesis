@@ -1,5 +1,5 @@
 /** Inline references to Geo: entities, spaces, claims, facts. Hover cards + quiet provenance. */
-import { type ReactNode, useState } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 
 import { formatValue } from '~/core/pages/format';
 import { entityUrl, normalizeId, spaceUrl } from '~/core/pages/geo';
@@ -7,30 +7,19 @@ import type { EntityRef, SpaceInfo } from '~/core/pages/geo';
 import { CITE_LABEL } from '~/core/pages/runtime/citations';
 import { type Ref, refKey } from '~/core/pages/runtime/refs';
 
-import { Cite } from './cite';
+import { Cite, OpenInGeo } from './cite';
 import { usePage, usePick } from './context';
+import { KitPopover } from './popover';
 
 export { spaceUrl };
 const n = (id: string) => normalizeId(id) ?? id;
 
-/** Wrap an inline element with a hover/focus card. */
-export function Hover({ card, children }: { card: () => ReactNode; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+/** A hover, focus or tap card on one inline element (the kit popover, as citations use). */
+export function Hover({ card, children }: { card: () => ReactNode; children: ReactElement }) {
   return (
-    <span
-      className="g-hover-anchor"
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => setOpen(false)}
-      onFocus={() => setOpen(true)}
-      onBlur={() => setOpen(false)}
-    >
+    <KitPopover className="g-hovercard" side="bottom" content={card}>
       {children}
-      {open && (
-        <span className="g-hovercard" role="tooltip">
-          {card()}
-        </span>
-      )}
-    </span>
+    </KitPopover>
   );
 }
 
@@ -100,6 +89,7 @@ function HoverEntity({ id, space }: { id: string; space?: string }) {
     );
   const e = resolved.entities.get(n(id));
   if (!e) return <span>Not found in Geo</span>;
+  const picked = pick(e, space);
   return (
     <>
       <span className="hc-top">
@@ -117,7 +107,10 @@ function HoverEntity({ id, space }: { id: string; space?: string }) {
         </span>
       </span>
       {e.description && <span className="hc-desc">{e.description}</span>}
-      <Provenance spaceIds={(p => [p.primary, ...p.others])(pick(e, space))} />
+      <span className="hc-foot">
+        <Provenance spaceIds={(p => [p.primary, ...p.others])(picked)} />
+        <OpenInGeo href={e.id.startsWith('fixture:') ? undefined : entityUrl(e.id, picked.primary ?? undefined)} />
+      </span>
     </>
   );
 }
@@ -136,10 +129,12 @@ export function EntityLink({
   chip?: boolean;
   soft?: boolean;
 }) {
-  const { resolved, loading, newEntities } = usePage();
+  const { resolved, loading, newEntities, draft } = usePage();
   const pick = usePick();
   if (entity.startsWith('new:')) {
     const ne = newEntities.get(entity);
+    // not in Geo yet: a draft chip for the author, plain words for readers
+    if (!draft) return <span>{label || ne?.name || entity}</span>;
     return (
       <Hover card={() => <HoverEntity id={entity} />}>
         <span className="g-new" tabIndex={0}>
@@ -194,6 +189,9 @@ export function SpaceLink({ space, label }: { space: string; label?: string }) {
             </span>
           </span>
           {s.description && <span className="hc-desc">{s.description}</span>}
+          <span className="hc-foot">
+            <OpenInGeo href={spaceUrl(s.id)} />
+          </span>
         </>
       )}
     >

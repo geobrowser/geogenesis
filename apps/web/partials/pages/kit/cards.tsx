@@ -12,6 +12,7 @@ import { Cite, sourceFields } from './cite';
 import { cls } from './cls';
 import { usePage, usePick } from './context';
 import { EntityLink, Missing, Provenance, spaceUrl } from './links';
+import { focusWithoutPopover } from './popover';
 import { UrlText, ValueText, useFit } from './text';
 
 const n = (id: string) => normalizeId(id) ?? id;
@@ -68,7 +69,7 @@ export function EntityCard({
   cover,
   hideImage,
 }: CardOpts & { entity?: string; columns?: number; limit?: number; rows?: Row[] }) {
-  const { resolved, loading, newEntities } = usePage();
+  const { resolved, loading, newEntities, draft } = usePage();
   if (rows && !entity) {
     const list = rows.slice(0, limit ?? 12);
     const cols = columns ?? Math.min(list.length || 1, 3);
@@ -87,12 +88,14 @@ export function EntityCard({
     return (
       <div className="g-ecard">
         <div className="body">
-          <div className="g-badges">
-            <span className="g-new">{ne.name}</span>
-          </div>
+          {draft && (
+            <div className="g-badges">
+              <span className="g-new">{ne.name}</span>
+            </div>
+          )}
           <div className="name">{ne.name}</div>
           {ne.description && <div className="desc">{ne.description}</div>}
-          <span className="g-prov">Proposed new entity — not in Geo yet</span>
+          {draft && <span className="g-prov">Proposed new entity — not in Geo yet</span>}
         </div>
       </div>
     );
@@ -322,7 +325,7 @@ type Entry = { key: string; num: number; kind: string; body: ReactNode; space?: 
  * else linked, grouped by space. Only the last References/Sources node renders, carrying all of them.
  */
 export function RefBlock({ title, include, open = true }: { title?: string; include?: string[]; open?: boolean }) {
-  const { refs, resolved, refNumber, newEntities, refBlock, pageRows, root } = usePage();
+  const { refs, resolved, refNumber, newEntities, refBlock, pageRows, root, draft } = usePage();
   const pick = usePick();
   const det = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -497,6 +500,7 @@ export function RefBlock({ title, include, open = true }: { title?: string; incl
       if (resolved.spaces.get(n(r.id))) group(n(r.id));
       else group(null, '_missing').items.push({ key, body: <Missing what="space" id={r.id} label={r.label} /> });
     } else if (r.kind === 'new') {
+      if (!draft) continue; // readers get no draft list
       group(null, '_new').items.push({ key, body: <>{newEntities.get(r.id)?.name ?? r.id}</> });
     } else {
       if (!want('entities')) continue;
@@ -538,8 +542,9 @@ export function RefBlock({ title, include, open = true }: { title?: string; incl
     const mark = root?.querySelector<HTMLElement>(`[data-cite="${num}"]`);
     if (!mark) return;
     ev.preventDefault();
-    mark.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    mark.focus({ preventScroll: true });
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    mark.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
+    focusWithoutPopover(mark);
   };
   return (
     <section className="g-refs" aria-label={heading}>
