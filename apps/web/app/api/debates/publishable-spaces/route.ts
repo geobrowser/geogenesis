@@ -43,7 +43,14 @@ export const dynamic = 'force-dynamic';
 let cached: PublishableSpacesCacheEntry | null = null;
 
 /**
- * A suspect answer is refetched on every request until it clears, so one event a minute per
+ * While refreshes keep failing or coming back suspect, nothing is stored, so without this every
+ * request would query the graph again (with retries). Within this window the last answer stands.
+ */
+const UNTRUSTED_REFRESH_BACKOFF_MS = 30_000;
+let lastUntrustedRefreshMs = -Infinity;
+
+/**
+ * A suspect answer is refetched every 30s per instance until it clears, so one event a minute per
  * instance is enough to alert on without spending Sentry quota per visit.
  */
 const SUSPECT_REPORT_INTERVAL_MS = 60_000;
@@ -71,6 +78,7 @@ function reportSuspectPublishableSpaces(extra: {
 export function resetPublishableSpacesForTests(): void {
   cached = null;
   lastSuspectReportMs = -Infinity;
+  lastUntrustedRefreshMs = -Infinity;
 }
 
 export async function GET() {
@@ -93,12 +101,16 @@ export async function GET() {
   }
 
   let refreshed: string[] | null = null;
-  try {
-    refreshed = await listEditorSpaceIds(config.spaceId);
-  } catch (error) {
-    // Retries are exhausted by this point (see `listEditorSpaceIds`), so this is either a real
-    // outage or a rejected query. Either way it is "unknown", never "nothing is publishable".
-    console.error('[debates] could not resolve publishable spaces', error);
+  // Inside the backoff the refresh counts as failed: the last good list, or null, stands.
+  const attempted = nowMs - lastUntrustedRefreshMs >= UNTRUSTED_REFRESH_BACKOFF_MS;
+  if (attempted) {
+    try {
+      refreshed = await listEditorSpaceIds(config.spaceId);
+    } catch (error) {
+      // Retries are exhausted by this point (see `listEditorSpaceIds`), so this is either a real
+      // outage or a rejected query. Either way it is "unknown", never "nothing is publishable".
+      console.error('[debates] could not resolve publishable spaces', error);
+    }
   }
 
   const { spaceIds, cacheable, suspect } = resolvePublishableSpaces({ entry: cached, refreshed, nowMs });
@@ -112,6 +124,7 @@ export async function GET() {
   }
   // A suspect or failed refresh never replaces the last good list.
   if (cacheable && spaceIds) cached = { spaceIds, storedAtMs: nowMs };
+  else if (attempted) lastUntrustedRefreshMs = nowMs;
 
   return NextResponse.json(
     { spaceIds },

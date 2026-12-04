@@ -55,6 +55,10 @@ export function isServableWhenStale(entry: PublishableSpacesCacheEntry | null, n
  * handful of spaces, so an empty list or one that lost more than half of the last good list is far
  * likelier an indexer or graph-data fault than a real removal. Either empties every debatable-claim
  * list and blocks debate publishing, so it is treated like a failed refresh.
+ *
+ * A real removal of that size is held back until the last good list passes the stale limit (6h),
+ * with an event every minute meanwhile. If it was intentional, a redeploy clears every instance's
+ * last good list and the new one is accepted at once.
  */
 export type SuspectPublishableSpaces = 'empty' | 'sharp-drop';
 

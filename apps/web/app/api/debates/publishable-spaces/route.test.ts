@@ -55,10 +55,27 @@ describe('publishable spaces route', () => {
       extra: { suspect: 'empty', refreshedCount: 0, lastGoodCount: 2, servedKept: true },
     });
 
-    // Not stored: the next request refetches and still serves the kept list.
+    // Not stored: once the backoff passes, the next request refetches and still serves the kept list.
+    vi.advanceTimersByTime(30_000);
     mocks.listEditorSpaceIds.mockResolvedValueOnce([]);
     expect((await get()).spaceIds).toEqual(['a', 'b']);
     expect(mocks.listEditorSpaceIds).toHaveBeenCalledTimes(3);
+  });
+
+  // Nothing is stored while refreshes are untrusted, so without a backoff every request would query.
+  it('waits 30s before querying again after an untrusted refresh, however busy', async () => {
+    mocks.listEditorSpaceIds.mockResolvedValue([]);
+    await get();
+
+    for (let i = 0; i < 5; i++) {
+      vi.advanceTimersByTime(5_000);
+      expect((await get()).spaceIds).toBeNull();
+    }
+    expect(mocks.listEditorSpaceIds).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(5_000);
+    await get();
+    expect(mocks.listEditorSpaceIds).toHaveBeenCalledTimes(2);
   });
 
   it('answers unknown on a cold instance whose first refresh is empty, as an error', async () => {
@@ -96,6 +113,7 @@ describe('publishable spaces route', () => {
   it('recovers once a trusted list comes back', async () => {
     mocks.listEditorSpaceIds.mockResolvedValueOnce([]);
     await get();
+    vi.advanceTimersByTime(30_000);
     mocks.listEditorSpaceIds.mockResolvedValueOnce(['a']);
 
     expect(await get()).toEqual({ spaceIds: ['a'], cacheControl: 'public, max-age=300' });
