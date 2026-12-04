@@ -432,9 +432,10 @@ links:
 
   it('shows the same counts as the claim card, split at the supporting share', async () => {
     const { container } = render(<RenderPage doc={compile(page()).doc} />);
-    const bar = await screen.findByRole('img', { name: '3 supporting, 2 opposing' });
+    const bar = await screen.findByRole('img', { name: '3 supporting, 2 opposing (arguments filed in geo)' });
     expect(bar.querySelector<HTMLElement>('.for')!.style.width).toBe('60%');
     expect(container.querySelector('.g-split .ends')?.textContent).toBe('3 SupportingOpposing 2');
+    expect(container.querySelector('.g-split figcaption')?.textContent).toBe('Arguments filed in Geo');
     expect(container.querySelector('.g-claim')?.textContent ?? container.textContent).toMatch(
       /3 supporting.*2 opposing/
     );
@@ -442,14 +443,22 @@ links:
 
   it('adds the margin as a headline and renames the sides', async () => {
     const { container } = render(<RenderPage doc={compile(page('margin=true for="For" against="Against"')).doc} />);
-    await screen.findByRole('img', { name: '3 for, 2 against' });
-    expect(container.querySelector('.g-split .headline')?.textContent).toBe('For ahead by 1');
+    await screen.findByRole('img', { name: '3 for, 2 against (arguments filed in geo)' });
+    expect(container.querySelector('.g-split .headline')?.textContent).toBe('For ahead by 1 argument');
+  });
+
+  it('takes an author caption over the default', async () => {
+    const { container } = render(<RenderPage doc={compile(page('caption="Claims for and against"')).doc} />);
+    await screen.findByRole('img', { name: /claims for and against/ });
+    expect(container.querySelector('.g-split figcaption')?.textContent).toBe('Claims for and against');
   });
 
   it('words ties and empty claims', () => {
-    expect(splitHeadline(4, 4, 'Supporting', 'Opposing')).toBe('Evenly split, 4 each');
+    expect(splitHeadline(4, 4, 'Supporting', 'Opposing')).toBe('Evenly split, 4 arguments each');
     expect(splitHeadline(0, 0, 'Supporting', 'Opposing')).toBe('No arguments yet');
-    expect(splitHeadline(2, 7, 'Supporting', 'Opposing')).toBe('Opposing ahead by 5');
+    expect(splitHeadline(2, 7, 'Supporting', 'Opposing')).toBe('Opposing ahead by 5 arguments');
+    expect(splitHeadline(3, 2, 'Agree', 'Disagree', 'vote')).toBe('Agree ahead by 1 vote');
+    expect(splitHeadline(0, 0, 'Agree', 'Disagree', 'vote')).toBe('No votes yet');
   });
 
   it('validates: needs a claim, takes only its own attributes, and joins the page refs', () => {
@@ -459,6 +468,10 @@ links:
     expect(collectRefs(ok.doc).some(r => r.kind === 'claim' && normalizeId(r.id) === C1)).toBe(true);
     const bad = compile(page('colour="red"'));
     expect([...bad.errors, ...validateStatic(bad.doc).errors].map(e => e.message).join()).toMatch(/colour/);
+    const badCount = compile(page('count="people"'));
+    expect([...badCount.errors, ...validateStatic(badCount.doc).errors].map(e => e.message).join()).toMatch(
+      /arguments|votes/
+    );
     const missing = compile('{% split /%}');
     expect([...missing.errors, ...validateStatic(missing.doc).errors].length).toBeGreaterThan(0);
   });

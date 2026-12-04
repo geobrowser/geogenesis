@@ -68,7 +68,8 @@ a claim too. Claims that back or attack it point to it with a Supports (\`81faa4
 (\`71d1bcd5f1cf487fb9a3c7b1d53803eb\`) relation. If something is not typed Claim, link it as an entity, not \`graph://claim/\`.
 \`stance="supports"|"opposes"\` on a claim-card is checked against Geo; give \`of="@motion"\` and leave stance out to have it read from Geo.
 \`claim-vote\` is the only component that writes to Geo (a reader's agree/disagree on a claim typed Claim): one or two
-per page, next to the claim it asks about. Show a motion's two sides with \`split\`, not two meters or a two-bar chart.
+per page, next to the claim it asks about. Show a motion's two sides with \`split\` (arguments; \`count="votes"\` for
+readers' votes, as claim-vote counts), not two meters; keep the captions when pairing them.
 
 **Spaces.** Most spaces are community spaces (AI, Places, US Politics…). A *personal* space belongs to one person. The same
 real thing can exist as separate entities in different spaces: link the entity that actually holds each fact. An unpinned
@@ -181,8 +182,8 @@ colors:
   US datacenters: accent              # series/category -> color role, shared by all charts
 \`\`\`
 
-The \`claim\`/\`count\` form gives a motion's for/against numbers for prose or a chart, the same as its claim card;
-never query Supports/Opposes relations for them. To show the two sides, use \`split\`.
+The \`claim\`/\`count\` form gives a motion's argument counts for prose or a chart, as its claim card counts; never
+query Supports/Opposes relations for them.
 
 Labeled bars drop the value axis (\`axis=true\` keeps it). \`logScale\` keeps it too, since log lengths mislead: use it
 only when values span orders of magnitude and the small ones matter. Past 4 slices, prefer bars to a pie or donut.

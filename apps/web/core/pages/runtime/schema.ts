@@ -375,11 +375,13 @@ export const components: Record<string, Spec> = {
     props: z.object({ claim: geoId }).strict(),
   },
   Split: {
-    doc: 'A claim\'s supporting vs opposing arguments on one bar (tick at 50%), counts at each end, as claim-card counts. margin adds "Supporting ahead by 4"; for/against rename the sides.',
+    doc: "A claim's two sides on one bar (tick at 50%), counts at each end, with a caption. count: arguments (default) | votes (readers' agree/disagree). margin adds the lead; for/against rename the sides.",
     props: z
       .object({
         claim: geoId,
+        count: z.enum(['arguments', 'votes']).optional(),
         title: z.string().optional(),
+        caption: z.string().optional(),
         for: z.string().optional(),
         against: z.string().optional(),
         margin: z.boolean().optional(),

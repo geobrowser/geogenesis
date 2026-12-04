@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   connected: false,
   submitted: [] as string[],
   claim: 'claim' as 'claim' | 'entity' | 'missing',
+  resetOptimistic: () => undefined as void,
 }));
 
 const row = (id: string, name: string): Row => ({
@@ -83,14 +84,19 @@ vi.mock('~/core/analytics', () => ({
 vi.mock('~/core/state/status-bar-store', () => ({ useReportError: () => vi.fn() }));
 vi.mock('~/core/hooks/use-entity-vote', async () => {
   const R = await import('react');
+  // optimistic like the real hook, and shared by every caller as the real one is (through the query cache)
+  let optimistic: 'positive' | 'negative' | null | undefined;
+  const listeners = new Set<() => void>();
+  const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
+  mocks.resetOptimistic = () => void (optimistic = undefined);
   return {
-    // optimistic like the real hook: the pressed side shows until the index confirms it
     useEntityResponse: () => {
-      const [optimistic, setOptimistic] = R.useState<'positive' | 'negative' | null | undefined>(undefined);
+      R.useSyncExternalStore(subscribe, () => optimistic);
       return {
         submitResponse: (d: 'positive' | 'negative' | 'clear') => {
           mocks.submitted.push(d);
-          setOptimistic(d === 'clear' ? null : d);
+          optimistic = d === 'clear' ? null : d;
+          listeners.forEach(l => l());
         },
         submitResponseAsync: vi.fn(),
         optimisticResponse: optimistic,
@@ -146,12 +152,12 @@ links:
 {% claim-card "@motion" /%}
 `;
 
-function renderPage(draft = false) {
+function renderPage(draft = false, source = page) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <JotaiProvider store={createStore()}>
       <QueryClientProvider client={client}>
-        <RenderPage doc={compile(page).doc} draft={draft} />
+        <RenderPage doc={compile(source).doc} draft={draft} />
       </QueryClientProvider>
     </JotaiProvider>
   );
@@ -161,13 +167,14 @@ const LAZY = { timeout: 10_000 };
 const card = () => document.querySelector('.g-vote') as HTMLElement;
 const thumbs = () => [...card().querySelectorAll('button')].filter(b => b.className.includes('group/vote'));
 
-// import the lazy vote chunk once, so no single test pays for it
-beforeAll(() => import('./ClaimVote'), 60_000);
+// import the lazy vote chunks once, so no single test pays for them
+beforeAll(() => Promise.all([import('./ClaimVote'), import('./SplitVotes')]), 60_000);
 
 beforeEach(() => {
   mocks.connected = false;
   mocks.submitted = [];
   mocks.claim = 'claim';
+  mocks.resetOptimistic();
   clearLocalVotes();
   closeSaveVotesPrompt();
   window.sessionStorage.clear();
@@ -199,7 +206,7 @@ describe('claim-vote', () => {
 
   it('shows the statement, its argument counts and the agree share', async () => {
     renderPage();
-    await screen.findByText('67%', undefined, LAZY);
+    await screen.findByText('67% of 3 voters agree', undefined, LAZY);
     expect(card()).toHaveTextContent('Governments should limit datacenter growth');
     expect(card()).toHaveTextContent('3 supporting · 2 opposing arguments');
     expect(thumbs()).toHaveLength(2);
@@ -207,21 +214,21 @@ describe('claim-vote', () => {
 
   it('signed out, keeps the vote on this device and offers to save it, as the claim page does', async () => {
     renderPage();
-    await screen.findByText('67%', undefined, LAZY);
+    await screen.findByText('67% of 3 voters agree', undefined, LAZY);
     fireEvent.click(thumbs()[0]);
     expect(readLocalVotes().votes).toMatchObject([{ entityId: MOTION, responseKind: 'stance', direction: 'positive' }]);
     expect(readSaveVotesPrompt()).toBe('threshold');
     expect(thumbs()[0]).toHaveAttribute('aria-label', 'Only on this device. Save it to count.');
-    expect(screen.getByText('67%')).toBeInTheDocument(); // a device vote doesn't count until saved
+    expect(screen.getByText('67% of 3 voters agree')).toBeInTheDocument(); // a device vote doesn't count until saved
   });
 
   it('signed in, a vote moves the agree share; argument counts (stanceCount) stay as they were', async () => {
     mocks.connected = true;
     renderPage();
-    await screen.findByText('67%', undefined, LAZY);
+    await screen.findByText('67% of 3 voters agree', undefined, LAZY);
     await act(async () => fireEvent.click(thumbs()[0]));
     expect(mocks.submitted).toEqual(['positive']);
-    expect(await screen.findByText('75%')).toBeInTheDocument(); // 3 of 4
+    expect(await screen.findByText('75% of 4 voters agree')).toBeInTheDocument(); // 3 of 4
     // votes are responses, not Supports/Opposes relations: the claim card's numbers don't move
     expect(card()).toHaveTextContent('3 supporting · 2 opposing arguments');
     expect(document.querySelector('.g-claim')).toHaveTextContent('3 supporting · 2 opposing');
@@ -232,5 +239,47 @@ describe('claim-vote', () => {
     await screen.findByText('Preview: votes work on the published page.', undefined, LAZY);
     expect(thumbs()).toHaveLength(0);
     expect(card().querySelector('button')).toBeNull();
+  });
+});
+
+describe('split count="votes"', () => {
+  const both = `---
+title: Both
+links:
+  motion: graph://claim/${MOTION}
+---
+
+{% split "@motion" /%}
+
+{% split "@motion" count="votes" margin=true /%}
+
+{% claim-vote "@motion" /%}
+`;
+  const bar = (name: string) => screen.findByRole('img', { name }, LAZY);
+
+  it('reads the response counts, captioned as reader votes', async () => {
+    renderPage(false, both);
+    const votes = await bar('2 agree, 1 disagree (reader votes)');
+    expect(votes.closest('figure')).toHaveTextContent('Agree ahead by 1 vote');
+    expect(votes.closest('figure')?.querySelector('figcaption')).toHaveTextContent('Reader votes');
+  });
+
+  it('moves with a vote in the claim-vote card, in the same render; the argument split does not', async () => {
+    mocks.connected = true;
+    renderPage(false, both);
+    await bar('2 agree, 1 disagree (reader votes)');
+    await screen.findByText('67% of 3 voters agree', undefined, LAZY);
+    await act(async () => fireEvent.click(thumbs()[0]));
+    expect(await bar('3 agree, 1 disagree (reader votes)')).toBeInTheDocument();
+    expect(screen.getByText('75% of 4 voters agree')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '3 supporting, 2 opposing (arguments filed in geo)' })).toBeInTheDocument();
+  });
+
+  it('does not count a signed-out device vote, as the card does not', async () => {
+    renderPage(false, both);
+    await bar('2 agree, 1 disagree (reader votes)');
+    await screen.findByText('67% of 3 voters agree', undefined, LAZY);
+    fireEvent.click(thumbs()[0]);
+    expect(screen.getByRole('img', { name: '2 agree, 1 disagree (reader votes)' })).toBeInTheDocument();
   });
 });

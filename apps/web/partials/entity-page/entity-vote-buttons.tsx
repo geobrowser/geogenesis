@@ -40,6 +40,7 @@ import {
 } from '~/core/responses/entity-response';
 import { readViewerResponseForReplay } from '~/core/responses/replay-viewer-response';
 import { useClaimResponseBatchState } from '~/core/responses/use-claim-response-summaries';
+import { effectiveResponseCounts, entityVoteActionId } from '~/core/responses/use-entity-response-tally';
 import { castLocalVote } from '~/core/state/cast-local-vote';
 import { removeLocalVote, useLocalVote } from '~/core/state/local-votes';
 import { useQueuedAction } from '~/core/state/pending-actions';
@@ -235,7 +236,7 @@ function EntityResponseButtons({
   // Replayed through whichever control is mounted now (`useQueuedAction`): its response hook knows
   // the personal space, and keys the in-flight state this control draws by it.
   const queuedVote = useQueuedAction({
-    id: `entity-vote:${entityId}:${spaceId}`,
+    id: entityVoteActionId(entityId, spaceId),
     component: 'entity_vote_buttons',
     label: 'your vote',
     survivesRedirect: true,
@@ -404,17 +405,12 @@ function EntityResponseButtons({
 
   const totalResponders = (responseCounts?.positive ?? 0) + (responseCounts?.negative ?? 0);
 
-  const optimisticPositiveDelta =
-    effectiveOptimistic !== undefined
-      ? (activeResponse === 'positive' ? 1 : 0) - (serverResponseDirection === 'positive' ? 1 : 0)
-      : 0;
-  const optimisticNegativeDelta =
-    effectiveOptimistic !== undefined
-      ? (activeResponse === 'negative' ? 1 : 0) - (serverResponseDirection === 'negative' ? 1 : 0)
-      : 0;
-  const effectivePositive = Math.max(0, (responseCounts?.positive ?? 0) + optimisticPositiveDelta);
-  const effectiveNegative = Math.max(0, (responseCounts?.negative ?? 0) + optimisticNegativeDelta);
-  const effectiveTotal = effectivePositive + effectiveNegative;
+  // shared with useEntityResponseTally, so a tally drawn elsewhere on the page moves with these buttons
+  const { positive: effectivePositive, total: effectiveTotal } = effectiveResponseCounts(
+    responseCounts,
+    serverResponseDirection,
+    effectiveOptimistic
+  );
   const percentLabel = effectiveTotal > 0 ? `${Math.round((100 * effectivePositive) / effectiveTotal)}%` : '0%';
 
   // A claim shows how the room split; everything else shows a score. This used to ask a `variant`
@@ -422,7 +418,12 @@ function EntityResponseButtons({
   // `ResponseKind`, which had to be kept in step by hand. Asking the kind directly removes the
   // thing that could fall out of step.
   const isClaimResponse = queryResponseKind !== 'curation';
-  const displayLabel = isClaimResponse ? percentLabel : scoreLabel;
+  // labeled (the Explainer vote card) says what the share counts: people, not arguments
+  const shareSentence =
+    effectiveTotal > 0
+      ? `${percentLabel} of ${effectiveTotal} ${effectiveTotal === 1 ? 'voter' : 'voters'} agree`
+      : 'No votes yet';
+  const displayLabel = isClaimResponse ? (labeled ? shareSentence : percentLabel) : scoreLabel;
   const hideLabel = isClaimResponse && (hideClaimShare || (hideEmptyClaimShare && effectiveTotal === 0));
 
   // Grey whichever side is held; the filled icon says which one you picked. The thumbs used to rest
@@ -518,6 +519,22 @@ function EntityResponseButtons({
   // The ::after pads the 20px thumb to a 24x32 tap target without changing how it looks or
   // reaching the count beside it.
   // labeled: outlined at rest, filled with text colour when picked
+  const share = hideLabel ? null : (
+    <RespondersPopover entityId={entityId} spaceId={spaceId} responseKind={queryResponseKind}>
+      <button
+        className={
+          labeled
+            ? 'cursor-pointer text-left text-metadata tabular-nums hover:text-text mobile:basis-full'
+            : 'min-w-[2ch] cursor-pointer text-center text-[16px]! leading-5 tabular-nums hover:text-grey-04'
+        }
+        title={totalResponders > 0 ? responseCopy.viewResponders : undefined}
+        disabled={totalResponders === 0}
+      >
+        {displayLabel}
+      </button>
+    </RespondersPopover>
+  );
+
   const thumbClassName = labeled
     ? 'vote-cta group/vote flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border-[1.5px] border-grey-04 px-4 text-button mobile:gap-1.5 mobile:px-3 text-text transition-colors aria-pressed:border-text aria-pressed:bg-text aria-pressed:text-white'
     : cx(
@@ -547,17 +564,7 @@ function EntityResponseButtons({
         <ResponsePositionIcon responseKind={queryResponseKind} position selected={positiveActive} />
         {labeled && <span>{responseCopy.positiveAction}</span>}
       </ResponseButton>
-      {hideLabel ? null : (
-        <RespondersPopover entityId={entityId} spaceId={spaceId} responseKind={queryResponseKind}>
-          <button
-            className="min-w-[2ch] cursor-pointer text-center text-[16px]! leading-5 tabular-nums hover:text-grey-04"
-            title={totalResponders > 0 ? responseCopy.viewResponders : undefined}
-            disabled={totalResponders === 0}
-          >
-            {displayLabel}
-          </button>
-        </RespondersPopover>
-      )}
+      {labeled ? null : share}
       <ResponseButton
         selected={negativeActive}
         pending={isSubmittingResponse}
@@ -572,6 +579,7 @@ function EntityResponseButtons({
         <ResponsePositionIcon responseKind={queryResponseKind} position={false} selected={negativeActive} />
         {labeled && <span>{responseCopy.negativeAction}</span>}
       </ResponseButton>
+      {labeled ? share : null}
       {claimResponderAvatarsPosition === 'trailing' ? claimResponderAvatarsTrigger('trailing') : null}
       {responseError ? (
         <span role="alert" className={cx(showInlineError && !compact ? 'ml-1 text-metadata text-red-01' : 'sr-only')}>
