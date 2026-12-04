@@ -71,6 +71,21 @@ describe('analytics', () => {
     window.history.replaceState({}, '', '/');
   });
 
+  it('a page view never carries a Geo Lens handoff nonce', async () => {
+    const runtime = { capture: vi.fn(), pageViewed: vi.fn() };
+    window.lytics = runtime as never;
+    const { pageViewed } = await import('./analytics');
+    window.history.replaceState(
+      {},
+      '',
+      '/lens/publish#n=q4Zr8uXk1Lw0aT3pVb6sYc9dHe2fGj5mNo7RtUvWx-_&x=abcdefghijklmnopabcdefghijklmnop'
+    );
+
+    pageViewed();
+    expect(runtime.pageViewed.mock.calls.at(-1)?.[0]).toMatchObject({ page_url: 'http://localhost:3000/lens/publish' });
+    window.history.replaceState({}, '', '/');
+  });
+
   // A blocked runtime script never drains the queue, so it must not grow for the life of the tab
   // (GEO-3067); identity calls still get through when it does load.
   it('bounds the queue while the runtime is missing but keeps identity calls', async () => {
