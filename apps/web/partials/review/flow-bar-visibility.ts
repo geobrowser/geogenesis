@@ -15,3 +15,17 @@ export function shouldHideFlowBar(args: {
   const isEditing = args.editable || args.sidePanelWantsEdit;
   return args.opsCount === 0 || !isEditing || args.hasToast || args.reviewState !== 'idle';
 }
+
+/** The flow bar's tallies from net changes: rows, distinct edited entities and spaces. */
+export function flowBarCounts(args: {
+  values: readonly { entity: { id: string } }[];
+  relations: readonly { fromEntity: { id: string } }[];
+  spaceIds: readonly string[];
+}): { opsCount: number; entitiesCount: number; spacesCount: number } {
+  const entityIds = new Set([...args.values.map(v => v.entity.id), ...args.relations.map(r => r.fromEntity.id)]);
+  return {
+    opsCount: args.values.length + args.relations.length,
+    entitiesCount: entityIds.size,
+    spacesCount: args.spaceIds.length,
+  };
+}

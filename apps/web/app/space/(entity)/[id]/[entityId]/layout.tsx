@@ -15,6 +15,7 @@ import { isDebateEntity } from '~/core/debates/is-debate-entity';
 import { originOfHost, topicCardMetadata } from '~/core/graph-explorer/topic-card-metadata';
 import { isHiddenEntity } from '~/core/moderation/hidden';
 import { firstLine } from '~/core/opengraph';
+import { explainerMetadata } from '~/core/pages/share-card';
 import { RouteEditorProvider, type Tabs } from '~/core/state/editor/editor-provider';
 import { EntityStoreProvider } from '~/core/state/entity-page-store/entity-store-provider';
 import { PageTemplateAnalytics } from '~/core/templates/page-template-analytics';
@@ -75,6 +76,16 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   if (isDebateEntity(entity?.types) && (await cachedFetchDebateVisibility(entityId)) === 'removed') {
     return { title: 'Debate removed' };
   }
+
+  // An Explainer's title, summary and card come from its front matter. `page.tsx` sets the images
+  // again, because the segment's `opengraph-image` file beats `images` set here (as for Topics).
+  const explainer = explainerMetadata({
+    entity,
+    entityId,
+    spaceId,
+    origin: originOfHost((await headers()).get('host')),
+  });
+  if (explainer) return explainer;
 
   const title = entity?.name ?? 'Entity';
   const description = firstLine(Entities.description(entity?.values ?? []));

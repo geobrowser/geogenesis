@@ -1,0 +1,39 @@
+/* Explainer editor layout. Imported only by the lazy explainer view, so it stays out of the global stylesheet. */
+@layer components {
+  .explainer-editor {
+    display: flex;
+    width: 100%;
+    height: calc(100vh - 44px - 40px);
+    min-height: 560px;
+  }
+  .explainer-edit-bar {
+    min-height: 40px;
+  }
+  .explainer-editor-source {
+    display: flex;
+    flex-direction: column;
+    width: 44%;
+    min-width: 360px;
+  }
+  .explainer-editor-textarea {
+    flex: 1;
+    min-height: 320px;
+  }
+  .explainer-editor-issues {
+    max-height: 34%;
+    min-height: 88px;
+  }
+  .explainer-empty {
+    padding-block: 5rem;
+  }
+  @media (max-width: 1023px) {
+    .explainer-editor {
+      flex-direction: column;
+      height: auto;
+    }
+    .explainer-editor-source {
+      width: 100%;
+      min-width: 0;
+    }
+  }
+}

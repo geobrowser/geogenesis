@@ -41,6 +41,7 @@ import { Tooltip } from '~/design-system/tooltip';
 import { TableBlockLoadingPlaceholder } from '~/partials/blocks/table/table-block';
 
 import { getFenceLength, readFencedCodeBlock } from './markdown-fences';
+import { SourceDiffDisplay, isSourceProperty } from './source-diff';
 
 /** Checkbox for including this row; blocked (not cascaded) when other selected rows depend on it. */
 function EntitySelectionCheckbox({
@@ -1716,7 +1717,9 @@ const ValueChangeCell = ({ value, side }: ValueChangeCellProps) => {
         {value.propertyName ?? value.propertyId}
       </Text>
       <div>
-        {value.type === 'TEXT' && diff ? (
+        {value.type === 'TEXT' && isSourceProperty(value.propertyId) ? (
+          <SourceDiffDisplay before={value.before} after={value.after} side={side} />
+        ) : value.type === 'TEXT' && diff ? (
           <TextDiffDisplay value={displayValue} diff={diff} side={side} />
         ) : value.type === 'BOOLEAN' ? (
           <BooleanDisplay value={displayValue} side={side} />

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 
 import { useSpaceId } from '~/core/hooks/use-space-id';
+import { useFeatureFlag } from '~/core/state/feature-flags';
 import { useAccountAddress } from '~/core/wallet/account-readiness';
 
 import { Create } from '~/design-system/icons/create';
@@ -13,7 +14,9 @@ import { useCreateEntityActions } from './use-create-entity-actions';
 export function CreateEntityDropdown() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const spaceId = useSpaceId();
-  const { canCreateInSpace, createEntity, createProperty, createSpace } = useCreateEntityActions(spaceId);
+  const { canCreateInSpace, createEntity, createExplainer, createProperty, createSpace } =
+    useCreateEntityActions(spaceId);
+  const explainerPages = useFeatureFlag('explainerPages');
   const address = useAccountAddress();
 
   if (!address) {
@@ -46,6 +49,11 @@ export function CreateEntityDropdown() {
           <MenuItem onClick={createProperty}>
             <p className="text-center text-button">New property</p>
           </MenuItem>
+          {explainerPages && (
+            <MenuItem onClick={createExplainer}>
+              <p className="text-center text-button">New explainer</p>
+            </MenuItem>
+          )}
           {/* Temporarily hidden while the import data feature is being improved.
           {(isEditor || isMember) && (
             <MenuItem

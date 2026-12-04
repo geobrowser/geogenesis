@@ -1,0 +1,173 @@
+---
+title: Do datacenters use a lot of water?
+links:
+  ai: graph://space/41e851610e13a19441c4d980f2f2ce6b
+  places: graph://space/84a679ce188f061ac9a92380bac2bab5
+  motion: graph://claim/9985bf617ae1ac3f853c29242bc22702
+  intensive: graph://claim/b8c31edb273e5731878494056e416302
+  growth: graph://claim/2ebde0a6463e400b96f00d54835770e7
+  google: graph://d3935233b2f94bbd92feb9827fed3c43?s=41e851610e13a19441c4d980f2f2ce6b
+  openai: graph://b950159237a34aea8d522fcab3735a91?s=41e851610e13a19441c4d980f2f2ce6b
+  us: graph://0093d90725d94cb08903515673538d40?s=41e851610e13a19441c4d980f2f2ce6b
+  dalles: graph://3a235fb73c658c895884e19b9a4c63ab?s=84a679ce188f061ac9a92380bac2bab5
+  lbnl: graph://9fa22c20fc8047558787a524a930ab62?s=41e851610e13a19441c4d980f2f2ce6b
+  gemini: graph://17920386ce9242eaa1ffe6e29916b6cb?s=41e851610e13a19441c4d980f2f2ce6b
+  chatgpt: graph://8ad783f5b7af4fdb886693e92573ca11?s=41e851610e13a19441c4d980f2f2ce6b
+  georgia: graph://ee7fac7be7eb40eaa0b7744f56c4dfe4?s=84a679ce188f061ac9a92380bac2bab5
+  oregon: graph://6878f5c2a33c48a984c65f868634669d?s=84a679ce188f061ac9a92380bac2bab5
+  dallesPop: graph://fact/3a235fb73c658c895884e19b9a4c63ab/c6b263ea84974485a66d87b96a402e1f?s=84a679ce188f061ac9a92380bac2bab5
+values:
+  onsite: { query: water, field: Value, row: "fixture:m-onsite-2023" }
+  power: { query: water, field: Value, row: "fixture:m-power-2023" }
+  golf: { query: water, field: Value, row: "fixture:m-golf" }
+  irrigation: { query: water, field: Value, row: "fixture:m-irrigation" }
+  share: { query: water, field: Value, row: "fixture:m-freshwater-share" }
+  low2028: { query: water, field: Value low, row: "fixture:m-onsite-2028" }
+  high2028: { query: water, field: Value high, row: "fixture:m-onsite-2028" }
+  household: { query: water, field: Value, row: "fixture:m-household" }
+  dallesShare: { query: water, field: Value, row: "fixture:m-dalles-share-2024" }
+  dalles2012: { query: water, field: Value, row: "fixture:m-dalles-2012" }
+  dalles2024: { query: water, field: Value, row: "fixture:m-dalles-2024" }
+  gpdLow: { query: water, field: Value low, row: "fixture:m-facility-gpd" }
+  gpdHigh: { query: water, field: Value high, row: "fixture:m-facility-gpd" }
+  costLow: { query: water, field: Value low, row: "fixture:m-infra-cost" }
+  costHigh: { query: water, field: Value high, row: "fixture:m-infra-cost" }
+  newton: { query: water, field: Value, row: "fixture:m-newton-request" }
+  withPower: onsite + power
+  ratio: power / onsite
+  homes: onsite / household
+  growLow: low2028 / onsite
+  growHigh: high2028 / onsite
+  prompts: 20
+  ml: 0.8
+  litres: ml * prompts * 365 / 1000
+colors:
+  Datacenters, on-site: accent
+  Datacenters, incl. power plants: secondary
+  US golf courses: positive
+  US crop irrigation: primary
+---
+
+{% query "water" fixture="datacenters-water" ids=["fixture:m-onsite-2023", "fixture:m-power-2023", "fixture:m-onsite-2028", "fixture:m-golf", "fixture:m-irrigation", "fixture:m-household", "fixture:m-freshwater-share", "fixture:m-dalles-share-2024", "fixture:m-dalles-2012", "fixture:m-dalles-2024", "fixture:m-facility-gpd", "fixture:m-infra-cost", "fixture:m-newton-request"] /%}
+
+{% query "prompt-estimates" fixture="datacenters-water" ids=["fixture:m-prompt-company", "fixture:m-prompt-power", "fixture:m-prompt-high"] /%}
+
+{% band "dark" %}
+{% hero "Do datacenters use a lot of water?" eyebrow="The short answer" %}
+**Nationally, no. Locally, sometimes yes.** All datacenters in the [United States](@us) together use a sliver of the country's water. But a single big campus can swallow a real share of one town's supply, especially on the hottest days, and AI is making the totals grow fast.
+
+{% chart "bubbles" title="Annual US water use, gallons per year" format="compact" %}
+| Use | Gallons per year |
+|---|---:|
+| Datacenters, on-site | {{onsite}} |
+| Datacenters, incl. power plants | {{withPower}} |
+| US golf courses | {{golf}} |
+| US crop irrigation | {{irrigation}} |
+
+Circle **area** = gallons per year in the US. Datacenter figures are water *consumed* (2023). Golf and farm figures are water *applied or withdrawn*, some of which returns to the ground, so they overstate the gap somewhat. It is still enormous. Numbers come from the bundled `datacenters-water` fixture dataset (simulated Measurement entities, not live Geo data).
+{% /chart %}
+{% /hero %}
+{% /band %}
+
+{% band %}
+{% section "The numbers that matter" intro="Main source: [Lawrence Berkeley National Laboratory](@lbnl)'s 2024 US Data Center Energy Usage Report, the estimate nearly every analysis builds on (values from the fixture dataset)." %}
+{% stat-row %}
+{% stat "onsite" format="compact" label="gallons on-site" variant="row" %}gallons US datacenters consumed on-site for cooling in 2023, about the use of {{homes | ~compact}} homes{% /stat %}
+{% stat "ratio" format="multiplier" label="power-plant stream" variant="row" %}more water used at the power plants that supply them: about {{power | compact}} gallons{% /stat %}
+{% stat "share" format="~percent" label="of US freshwater" variant="row" %}of the nation's freshwater, by one widely cited estimate{% /stat %}
+{% stat low="growLow" high="growHigh" format="multiplier" label="growth by 2028" variant="row" %}projected growth in on-site use by 2028: {{low2028 | compact}} to {{high2028 | compact}} gallons a year{% /stat %}
+{% /stat-row %}
+
+That growth is also a claim in the [AI](@ai) space: [Data center water usage in the United States is projected to increase from 17.4 billion gallons in 2023 to 72.6 billion gallons by 2028](@growth).
+{% /section %}
+{% /band %}
+
+{% band "muted" %}
+{% section "Two streams of water, and the hidden one is bigger" intro="When people picture datacenter water, they picture cooling towers. That is only the smaller stream." %}
+{% columns %}
+{% card "1. On-site cooling" variant="surface" color="accent" %}
+{% stat "onsite" format="compact" unit="gal" color="accent" /%}
+
+{% meter "onsite" max="withPower" scale="streams" color="accent" format="compact" %}On-site share of the combined total{% /meter %}
+
+Most facilities cool servers by evaporating water, which is lost to the local supply. Dry or closed-loop designs can push this close to zero, but they cost more and often use more electricity.
+{% /card %}
+
+---
+
+{% card "2. Power generation" variant="surface" color="primary" %}
+{% stat "power" format="compact" unit="gal" color="primary" /%}
+
+{% meter "power" max="withPower" scale="streams" color="primary" format="compact" %}Power-plant share of the combined total{% /meter %}
+
+Coal, gas and nuclear plants evaporate water to make steam and stay cool; hydro loses water from reservoirs. Wind and solar use almost none once built. So a datacenter's real water footprint depends heavily on the grid it plugs into.
+{% /card %}
+{% /columns %}
+{% /section %}
+{% /band %}
+
+{% band "dark" %}
+{% section "What about my AI prompts?" %}
+{% columns %}
+Per question, the water is tiny. [Google](@google) says a median [Gemini](@gemini) text prompt uses about 0.26 mL for cooling (around five drops); [OpenAI](@openai) cites about 0.32 mL for an average [ChatGPT](@chatgpt) query. Counting the power plant water roughly triples it. Older independent estimates for long answers run far higher.
+
+{% input "prompts" label="Prompts per day" min=1 max=300 step=1 /%}
+
+{% choice "ml" label="Which estimate?" options=[{label: "Company figure", value: 0.26}, {label: "Incl. power plants", value: 0.8}, {label: "High estimate", value: 17}] /%}
+
+---
+
+{% stat "litres" format="number" unit="litres / year" label="Your prompts, per year" variant="plain" %}{{prompts}} prompts a day at about {{ml}} mL each. That is about {{litres / 0.5 | integer}} half-litre bottles over a whole year.{% /stat %}
+
+{% table query="prompt-estimates" variant="compact" title="Per-prompt estimates (fixture data)" columns=[{field: "Estimate kind", label: "Estimate"}, {field: "Value", label: "mL per prompt"}, {field: "Year", format: "year"}, {expr: "[Value] * prompts * 365 / 1000", label: "Litres per year", format: "number"}] /%}
+{% /columns %}
+{% /section %}
+{% /band %}
+
+{% band %}
+{% section "Where it actually bites: one town at a time" accent="highlight" rule=true intro="National averages hide the real problem. Datacenters cluster, they draw treated drinking water from local utilities, and their demand peaks on the hottest days, exactly when supply is tightest." %}
+{% grid 3 %}
+{% stat "dallesShare" format="~fraction" color="highlight" variant="card" label="of The Dalles' water" %}of [The Dalles](@dalles), [Oregon](@oregon)'s water (a city of [](@dallesPop) people) went to [Google](@google)'s datacenters in 2024. Its use rose from {{dalles2012 | compact}} gallons (2012) to {{dalles2024 | compact}} (2024).{% /stat %}
+{% stat low="gpdLow" high="gpdHigh" format="compact" color="highlight" variant="card" label="gallons a day" %}gallons a day for a single large datacenter. Some planned campuses have been allocated up to 8M a day, enough for several small towns.{% /stat %}
+{% stat low="costLow" high="costHigh" format="currency" color="highlight" variant="card" label="new water infrastructure" %}in new water infrastructure US utilities may need to meet datacenter summer peaks, by one UC Riverside estimate.{% /stat %}
+{% /grid %}
+
+In Newton County, [Georgia](@georgia), one proposed facility asked for {{newton | compact}} gallons a day, potentially enough to exhaust the county's spare supply. Water use in some towns has also been treated as a trade secret, which fuels local distrust. That is why the [AI](@ai) space records the claim that [Data centers are water-intensive](@intensive) alongside the opposite view.
+
+{% columns %}
+{% claim-card "@motion" /%}
+
+---
+
+{% claim-card "@growth" of="@motion" /%}
+{% /columns %}
+{% /section %}
+{% /band %}
+
+{% band "muted" %}
+{% section "It is a solvable problem" %}
+{% grid 3 %}
+{% card "Waterless cooling" variant="rule" color="accent" %}
+Closed-loop and direct-to-chip liquid cooling recirculate sealed fluid, using little or no water. Some hyperscalers are moving to them, at some cost in money and power.
+{% /card %}
+{% card "Smarter siting" variant="rule" color="accent" %}
+Cool, wet climates need far less evaporative cooling. Building in water-stressed deserts is the choice that creates most of the conflict.
+{% /card %}
+{% card "Cleaner power" variant="rule" color="accent" %}
+Because power plants are the bigger stream, shifting to wind and solar cuts the hidden water footprint more than anything done on-site.
+{% /card %}
+{% /grid %}
+{% /section %}
+{% /band %}
+
+{% band "muted" %}
+{% section "Bottom line" %}
+"Datacenters are draining America" is wrong: their total is small next to farms, lawns and golf. "Datacenters are harmless" is also wrong: in specific towns, on specific summer days, a single campus can strain a water system, and totals are set to multiply. Judge a datacenter by **where** it is and **how** it is cooled and powered, not by national totals.
+
+{% note "Read the numbers carefully:" %}"withdrawal" is water taken out (much returns); "consumption" is water lost, mostly to evaporation. Headlines often mix the two, which is why figures for the same thing can differ by 10x or more. All water volumes on this page come from the bundled `datacenters-water` fixture dataset (simulated, clearly marked), because Geo has no water dataset yet; claims, entities and the population fact are live Geo data from the [AI](@ai) and [Places](@places) spaces.{% /note %}
+
+{% sources "Sources" items=[{label: "ITIF, The Data Center Water Problem Is Soluble (2026), summarizing LBNL 2024", url: "https://itif.org/publications/2026/07/06/the-data-center-water-problem-is-soluble/"}, {label: "MOST Policy Initiative, Data Center Water Use", url: "https://mostpolicyinitiative.org/science-note/data-center-water-use/"}, {label: "TechTarget, AI's power demand shifts water use upstream", url: "https://www.techtarget.com/it-infrastructure/news/366650693/A-shadow-water-problem-AIs-power-demand-shifts-consumption-upstream"}, {label: "Nevada Legislature committee document (~0.2% of US freshwater)", url: "https://www.leg.state.nv.us/App/InterimCommittee/REL/Document/32705"}, {label: "TechRepublic, Google's Gemini per-prompt disclosure", url: "https://www.techrepublic.com/article/news-google-gemini-ai-environmental-impact-methodology/"}, {label: "MDPI Green, Hidden Thirst of AI (2026)", url: "https://www.mdpi.com/3042-9242/1/2/8"}, {label: "IE University, From Cloud to Cup (high estimate)", url: "https://www.ie.edu/insights/articles/from-cloud-to-cup-how-much-water-does-your-chatgpt-drink/"}, {label: "OPB, The Dalles and Google water use", url: "https://opb.org/article/2026/01/23/the-dalles-mayor-data-center-google"}, {label: "UC Riverside, Data center water spikes could cost billions", url: "https://www.universityofcalifornia.edu/index%2ephp/news/data-center-water-spikes-could-cost-billions"}, {label: "Small Bottle, Big Pipe (arXiv, 2026)", url: "https://arxiv.org/html/2603.02705v2"}, {label: "The Next Web, golf course comparison (GCSAA figures)", url: "https://thenextweb.com/news/oleary-data-centers-water-golf-courses-comparison"}, {label: "Napkin Quest, golf vs datacenters; USGS irrigation", url: "https://buttondown.com/napkinquest/archive/golf-uses-more-water-than-data-centers-by-2x-or/"}] /%}
+
+{% references /%}
+{% /section %}
+{% /band %}

@@ -5,9 +5,11 @@ const config: CodegenConfig = {
   // exists but is missing types added in the contracts v2 migration such as
   // SpaceVotingSetting — regenerating against it drops those fields.
   schema: 'https://testnet-api-v2.geobrowser.io/graphql',
-  documents: ['./**/*.tsx'],
   generates: {
     './core/gql/': {
+      // Explainer documents get their own output below, so the app-wide documents map that every
+      // route loads does not carry them.
+      documents: ['./**/*.tsx', '!./core/pages/**'],
       preset: 'client',
       config: {
         // Preserve the runtime enum values and permissive custom-scalar shape
@@ -15,6 +17,11 @@ const config: CodegenConfig = {
         enumType: 'native',
         defaultScalarType: 'any',
       },
+    },
+    './core/pages/geo/gql/': {
+      documents: ['./core/pages/geo/documents.tsx'],
+      preset: 'client',
+      config: { enumType: 'native', defaultScalarType: 'any' },
     },
   },
 };

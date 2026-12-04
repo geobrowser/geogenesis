@@ -215,7 +215,8 @@ export function restorePendingActions(store: Store, actions: readonly Redirected
  * feed draws a vote control per row, and subscribing each to the whole queue re-rendered all of
  * them for every press anywhere.
  */
-function usePendingActionIntent(id: string) {
+/** The intent of the action queued under `id`, if any. */
+export function usePendingActionIntent(id: string) {
   const intentAtom = useMemo(
     () => selectAtom(pendingActionsAtom, actions => actions.find(a => a.id === id)?.intent),
     [id]

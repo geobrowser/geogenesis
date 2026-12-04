@@ -4,6 +4,8 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { Provider, createStore } from 'jotai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { EXPLAINER_TYPE_ID } from '~/core/pages/ontology';
+
 import { entityPageTitleSelector } from './entity-page-anchors';
 import { EntityStickyHeader } from './entity-sticky-header';
 import { entityStickyHeaderHostElementAtom } from '~/atoms';
@@ -13,6 +15,8 @@ const mocks = vi.hoisted(() => ({
   /** Stands in for the tracked title element the bar measures its column from. */
   title: null as Element | null,
   queriedName: null as string | null,
+  /** The hydrated entity's types. */
+  types: [] as { id: string }[],
   avatarUrl: undefined as string | undefined,
   coverUrl: undefined as string | undefined,
   /** The (entityId, spaceId) the media hook was asked for. */
@@ -44,7 +48,10 @@ vi.mock('~/core/state/entity-page-store/entity-store', () => ({
   useName: () => mocks.storedName,
 }));
 vi.mock('~/core/sync/use-store', () => ({
-  useQueryEntity: () => ({ entity: mocks.queriedName ? { name: mocks.queriedName } : null, isLoading: false }),
+  useQueryEntity: () => ({
+    entity: mocks.queriedName || mocks.types.length ? { name: mocks.queriedName, types: mocks.types } : null,
+    isLoading: false,
+  }),
 }));
 vi.mock('~/core/utils/use-entity-media', () => ({
   useEntityMedia: (...args: unknown[]) => {
@@ -80,6 +87,7 @@ function renderBar({ withHost = true }: { withHost?: boolean } = {}) {
 beforeEach(() => {
   mocks.storedName = 'Vitalik Buterin';
   mocks.queriedName = null;
+  mocks.types = [];
   mocks.avatarUrl = undefined;
   mocks.coverUrl = undefined;
   mocks.mediaArgs = null;
@@ -116,6 +124,13 @@ describe('EntityStickyHeader', () => {
     renderBar();
 
     expect(mocks.voteProps).toMatchObject({ claimResponderAvatarsPosition: 'trailing' });
+  });
+
+  it('draws nothing for an Explainer, which is its own whole page', () => {
+    mocks.types = [{ id: EXPLAINER_TYPE_ID }];
+    renderBar();
+
+    expect(screen.queryByTestId('entity-sticky-header')).not.toBeInTheDocument();
   });
 
   it('draws nothing until the title has scrolled away', () => {

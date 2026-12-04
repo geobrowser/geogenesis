@@ -32,9 +32,15 @@ export function useCreateEntityActions(spaceId: string | null | undefined) {
     router.push(`${NavUtils.toEntity(creatableSpaceId, ID.createEntityId(), true)}&type=property`);
   }, [creatableSpaceId, router]);
 
+  const createExplainer = React.useCallback(() => {
+    if (!creatableSpaceId) return;
+    router.push(`${NavUtils.toEntity(creatableSpaceId, ID.createEntityId(), true)}&type=explainer`);
+  }, [creatableSpaceId, router]);
+
   return {
     canCreateInSpace: creatableSpaceId !== null,
     createEntity,
+    createExplainer,
     createProperty,
     createSpace,
   };

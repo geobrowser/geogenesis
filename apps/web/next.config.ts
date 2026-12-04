@@ -134,6 +134,10 @@ const nextConfig: NextConfig = {
   reactCompiler: process.env.DISABLE_REACT_COMPILER !== '1',
   agentRules: false,
   allowedDevOrigins: ['localhost', '127.0.0.1'],
+  // The dev Explainer route reads its .mdoc fixtures at request time.
+  outputFileTracingIncludes: {
+    '/dev/explainer/\\[fixture\\]': ['./core/pages/fixtures/*.mdoc'],
+  },
   turbopack: isDev
     ? {
         resolveAlias: {

@@ -52,6 +52,7 @@ import { EntityPageMetadataHeader } from '~/partials/entity-page/entity-page-met
 import { EntityTabs } from '~/partials/entity-page/entity-tabs';
 import { ToggleEntityPage } from '~/partials/entity-page/toggle-entity-page';
 import { TypeSchemaInline } from '~/partials/entity-page/type-schema-inline';
+import { ExplainerTemplate } from '~/partials/pages/explainer-template';
 import { PersonProfileView } from '~/partials/profile/person-profile-view';
 import { PersonalSpaceHeadline } from '~/partials/profile/personal-space-profile';
 import { PersonalSpaceTagline } from '~/partials/profile/personal-space-tagline';
@@ -157,8 +158,8 @@ function EditorFooter({
 /**
  * Which custom read view this entity gets, if any.
  *
- * Every custom view falls through to the generic editor while editing, so the custom branches
- * below only ever render in browse mode.
+ * Every custom view but the Explainer falls through to the generic editor while editing, so the
+ * other custom branches below only ever render in browse mode.
  *
  * Unscoped, matching how `EntityVoteButtons` reads the same flag. `types` is
  * derived across every space either way, so this is about consistency with the controls the pages
@@ -241,6 +242,16 @@ export function EntityPageBody(props: EntityPageBodyProps) {
   // Claim and Topic both return before the generic EditorFooter, so keeping initialization there
   // makes both custom routes self-blocking. Side panels own their edit intent and do not use this.
   const routeEditInitializer = props.variant === 'route' ? <AutomaticModeToggle /> : null;
+
+  // An Explainer is the whole page in both modes. Its entity fields are edited in its own Properties tab.
+  if (customView === 'explainer') {
+    return (
+      <>
+        {routeEditInitializer}
+        <ExplainerTemplate entityId={entityId} spaceId={spaceId} variant={props.variant} />
+      </>
+    );
+  }
 
   if (customView === 'claim') {
     const showClaimMedia = props.variant === 'sidePanel' || props.showCover !== false;
