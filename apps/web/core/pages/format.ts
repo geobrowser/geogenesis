@@ -140,7 +140,8 @@ export function formatValue(v: FieldValue, format?: Format): string {
   if (typeof v === 'string' && (format === 'date' || format === 'year' || (format == null && ISO_DATE.test(v))))
     return formatDate(v, format);
   if (typeof v === 'boolean') return v ? 'Yes' : 'No';
-  return toLabel(v);
+  // Geo text values can carry stray whitespace ("52B "), which would sit inside a link
+  return toLabel(v).trim();
 }
 
 /** Named colors usable anywhere a color prop is accepted (or pass a hex). */

@@ -194,7 +194,8 @@ export async function resolveRefs(refs: Ref[], extraSpaceIds: string[] = []): Pr
   // provenance: spaces of everything we resolved
   for (const e of res.entities.values()) e?.spaceIds.forEach(s => spaceIds.add(s));
   for (const c of res.claims.values()) c?.spaceIds.forEach(s => spaceIds.add(s));
-  for (const f of res.facts.values()) if (f?.spaceId) spaceIds.add(f.spaceId);
+  // every space a fact is in: the popover names the others ("Also 52B in AI")
+  for (const f of res.facts.values()) f?.bySpace.forEach(b => spaceIds.add(b.spaceId));
   spaceIds.delete('fixture');
   const spaces = await getSpaces([...spaceIds]).catch(() => new Map<string, SpaceInfo | null>());
   for (const id of spaceIds) res.spaces.set(id, spaces.get(id) ?? null);

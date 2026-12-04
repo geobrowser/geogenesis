@@ -518,7 +518,8 @@ const loadSpace = createBatchLoader<SpaceInfo | null>({
       const page = s.page ? toRow(s.page) : null;
       out.set(s.id, {
         id: s.id,
-        name: page?.name ?? s.topic?.name ?? null,
+        // a space with no page or topic (a personal space never set up) still reads as a space, not an id
+        name: page?.name ?? s.topic?.name ?? (s.type === 'PERSONAL' ? 'Unnamed personal space' : 'Unnamed space'),
         type: s.type,
         description: page?.description ?? null,
         image: page?.image,
@@ -573,6 +574,14 @@ export type ClaimInfo = {
   row: Row;
 };
 
+/** Supports, Opposes, Quotes that support claims, Quotes that oppose claims (dashed: the API's UUID form). */
+const STANCE_BACKLINK_TYPES = [
+  '81faa4ad-afad-4009-b106-1374c1219f04',
+  '71d1bcd5-f1cf-487f-b9a3-c7b1d53803eb',
+  'f9eeaf9d-9eb7-41b1-ac5d-257c6e82e526',
+  'fce6dc60-f4dc-3c07-c54b-3e8362ff21e6',
+];
+
 type RawBacklink = { type: { name: string | null } | null; fromEntity: { id: string; name: string | null } | null };
 
 /** A claim (any entity works; isClaim says whether it has the Claim type). */
@@ -580,7 +589,11 @@ export async function getClaim(id: string): Promise<ClaimInfo | null> {
   const cid = idOrThrow(id, 'claim');
   const [row, back] = await Promise.all([
     getEntity(cid),
-    geoQuery(explainerBacklinksQuery, { id: cid }).catch(() => ({ entity: null })),
+    // Only the stance relations: unfiltered, a busy claim's other backlinks (related claims, votes)
+    // filled the page and cut its supporting and opposing lists short.
+    geoQuery(explainerBacklinksQuery, { id: cid, filter: { typeId: { in: STANCE_BACKLINK_TYPES } } }).catch(() => ({
+      entity: null,
+    })),
   ]);
   if (!row) return null;
   const pick = (re: RegExp) =>

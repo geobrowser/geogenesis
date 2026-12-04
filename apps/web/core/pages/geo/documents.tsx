@@ -162,9 +162,9 @@ export const explainerSpacesQuery = graphql(`
 `);
 
 export const explainerBacklinksQuery = graphql(`
-  query ExplainerBacklinks($id: UUID!) {
+  query ExplainerBacklinks($id: UUID!, $filter: RelationFilter) {
     entity(id: $id) {
-      backlinksList(first: 300) {
+      backlinksList(first: 1000, filter: $filter) {
         type {
           name
         }
