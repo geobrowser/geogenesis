@@ -4,7 +4,7 @@ import * as React from 'react';
 
 import cx from 'classnames';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 
 import { useDebateGatewayScope, useSpaceChatRoomRevoked } from '~/core/debates/debate-gateway';
 import { useGeoChatAuth } from '~/core/debates/hooks';
@@ -22,7 +22,8 @@ import {
 } from '~/core/space-chat/channels';
 import { useChatViewer, useSpaceChatRooms } from '~/core/space-chat/hooks';
 import { useSpaceChatParticipants } from '~/core/space-chat/people';
-import { spaceChannelPath } from '~/core/space-chat/routes';
+import { spaceChannelPath, spaceChatMessagePath } from '~/core/space-chat/routes';
+import { sameMessageId } from '~/core/space-chat/state';
 
 import { Check } from '~/design-system/icons/check';
 import { ChevronDownSmall } from '~/design-system/icons/chevron-down-small';
@@ -70,6 +71,7 @@ type DialogState = { kind: 'new' } | { kind: 'settings' } | { kind: 'people' } |
 export function SpaceChannels({ spaceId }: { spaceId: string }) {
   const wanted = useRouteChannel();
   const router = useRouter();
+  const openMessageId = useSearchParams()?.get('message') ?? null;
   const { authenticated } = useGeoChatAuth();
   const viewer = useChatViewer();
   const rooms = useSpaceChatRooms(spaceId, true, { pollSignedOut: true });
@@ -113,8 +115,12 @@ export function SpaceChannels({ spaceId }: { spaceId: string }) {
   // Renamed while open: follow it to its new name.
   const renamed = current === null && shown?.name === wanted ? all?.find(room => room.id === shown.id) : undefined;
   React.useEffect(() => {
-    if (renamed) router.replace(spaceChannelPath(spaceId, channelName(renamed)));
-  }, [renamed, router, spaceId]);
+    if (!renamed) return;
+    const name = channelName(renamed);
+    router.replace(
+      openMessageId ? spaceChatMessagePath(spaceId, name, openMessageId) : spaceChannelPath(spaceId, name)
+    );
+  }, [openMessageId, renamed, router, spaceId]);
   const vanished = rooms.isSuccess && !rooms.isFetching && current === null && !renamed && shown?.name === wanted;
   const lost = wanted !== GENERAL_CHANNEL && vanished;
   React.useEffect(() => {
@@ -124,6 +130,23 @@ export function SpaceChannels({ spaceId }: { spaceId: string }) {
     setDialog(null);
     router.replace(spaceChannelPath(spaceId, GENERAL_CHANNEL));
   }, [lost, router, spaceId, wanted]);
+
+  // Same page, and the messages are in the client: the history API spares the server round trip.
+  const openThread = React.useCallback(
+    (messageId: string | null) => {
+      const href = messageId ? spaceChatMessagePath(spaceId, wanted, messageId) : spaceChannelPath(spaceId, wanted);
+      if (href !== window.location.pathname + window.location.search) window.history.pushState(null, '', href);
+    },
+    [spaceId, wanted]
+  );
+  // A link that names the wrong channel moves to the message's own.
+  const followThreadRoom = React.useCallback(
+    (roomId: string) => {
+      const home = all?.find(room => sameMessageId(room.id, roomId));
+      if (home && openMessageId) router.replace(spaceChatMessagePath(spaceId, channelName(home), openMessageId));
+    },
+    [all, openMessageId, router, spaceId]
+  );
 
   if (rooms.data?.supported === false) {
     return <p className="px-4 py-8 text-center text-metadata text-grey-04">{SPACE_CHAT_COPY.unavailable}</p>;
@@ -194,6 +217,9 @@ export function SpaceChannels({ spaceId }: { spaceId: string }) {
             title={title}
             subtitle={permissionsLine(readPolicy(current), postPolicy(current))}
             actions={actions}
+            openMessageId={openMessageId}
+            onOpenThread={openThread}
+            onThreadRoom={followThreadRoom}
             className="min-h-0 min-w-0 flex-1"
           />
         ) : (

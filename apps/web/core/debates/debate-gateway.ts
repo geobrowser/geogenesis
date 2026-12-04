@@ -33,6 +33,7 @@ import {
   withChannelActivity,
   withChannelUpdate,
   withRoomEvent,
+  withStreamBreak,
 } from '~/core/space-chat/state';
 import { currentChatViewer } from '~/core/space-chat/viewer';
 
@@ -319,6 +320,31 @@ export class DebateGatewayClient {
     return this.snapshot.status === 'ready' && this.readyForDebates && this.confirmedScopes.has(scopeKey(scope));
   }
 
+  isChatRoomLive(roomId: string) {
+    return [...this.scopes.values()].some(
+      ({ scope }) =>
+        scope.scope === 'chat-room' && dashlessId(scope.room_id) === dashlessId(roomId) && this.isScopeLive(scope)
+    );
+  }
+
+  /** Room events are not replayed: messages sent from here on may be missed until a read. */
+  private breakChatRoom(scope: DebateGatewayScope | undefined) {
+    const key = scope?.scope === 'chat-room' ? this.chatRoomQueryKey(scope.room_id) : null;
+    if (!key) return;
+    this.queryClient.setQueryData<SpaceChatState>(key, current => (current ? withStreamBreak(current) : current));
+  }
+
+  private breakChatRooms(roomId?: string) {
+    for (const [key, { scope }] of this.scopes) {
+      if (scope.scope !== 'chat-room' || !this.confirmedScopes.has(key)) continue;
+      if (roomId === undefined || dashlessId(scope.room_id) === dashlessId(roomId)) this.breakChatRoom(scope);
+    }
+  }
+
+  private loseScope(key: string) {
+    if (this.confirmedScopes.delete(key)) this.breakChatRoom(this.scopes.get(key)?.scope);
+  }
+
   /** The viewer lost access to this retained room; cleared once nothing retains it. */
   isRoomRevoked(roomId: string) {
     return this.revokedRooms.has(dashlessId(roomId));
@@ -455,9 +481,9 @@ export class DebateGatewayClient {
       if (!current) return;
       current.count -= 1;
       if (current.count > 0) return;
+      this.loseScope(key);
       this.scopes.delete(key);
       this.sentScopes.delete(key);
-      this.confirmedScopes.delete(key);
       this.clearSubscriptionRetry(key);
       if (scope.scope === 'chat-room') this.revokedRooms.delete(dashlessId(scope.room_id));
       if (this.anonymous && this.scopes.size === 0) {
@@ -577,10 +603,12 @@ export class DebateGatewayClient {
         if (this.presenceTransitionPending) this.sendHeartbeat();
         break;
       case 'RESUME':
+        this.breakChatRooms();
         this.queueBroadReconcile();
         break;
       case 'ERROR':
         if (isEventsLagged(envelope.payload)) {
+          this.breakChatRooms();
           this.queueBroadReconcile();
         } else if (this.anonymous && isAnonymousCapacityError(envelope.payload)) {
           this.parkForCapacity();
@@ -651,6 +679,7 @@ export class DebateGatewayClient {
       : EMPTY_CAPABILITIES;
     const supportsDebates = this.capabilities.includes(CAPABILITY);
     if (!supportsDebates) {
+      this.breakChatRooms();
       this.readyForDebates = false;
       this.setSnapshot({ status: 'degraded', paused: true, pauseReason: 'unsupported' });
       return;
@@ -676,7 +705,7 @@ export class DebateGatewayClient {
     }
 
     for (const key of this.confirmedScopes) {
-      if (!readyScopes.has(key)) this.confirmedScopes.delete(key);
+      if (!readyScopes.has(key)) this.loseScope(key);
     }
 
     const newlyConfirmed: DebateGatewayScope[] = [];
@@ -707,7 +736,7 @@ export class DebateGatewayClient {
     if (!scope || scope.scope !== 'chat-room') return false;
     const key = scopeKey(scope);
     this.sentScopes.delete(key);
-    this.confirmedScopes.delete(key);
+    this.loseScope(key);
     this.clearSubscriptionRetry(key);
     if (this.scopes.has(key)) {
       this.refusedScopes.add(key);
@@ -732,7 +761,12 @@ export class DebateGatewayClient {
     }
     const event = parseSpaceChatRoomEvent(payload);
     const key = this.chatRoomQueryKey(roomId);
-    if (!event || !key) return;
+    if (!key) return;
+    if (!event) {
+      // A message that can't be read is one missed; other kinds of event hide none.
+      if (isRecord(payload) && payload.event_type === 'message.created') this.breakChatRooms(roomId);
+      return;
+    }
     const viewer = this.anonymous ? null : currentChatViewer();
     this.queryClient.setQueryData<SpaceChatState>(key, current =>
       current ? withRoomEvent(current, event, viewer) : current
@@ -1482,6 +1516,7 @@ export class DebateGatewayClient {
 
   private handleClose(socket: WebSocketLike, code?: number) {
     if (socket !== this.socket) return;
+    this.breakChatRooms();
     this.socket = null;
     this.readyForDebates = false;
     this.clearConnectionTimers();
@@ -1513,6 +1548,7 @@ export class DebateGatewayClient {
 
   private forceReconnect(socket: WebSocketLike, minimumDelayMs = 0, reason: DebateGatewayPauseReason = 'disconnected') {
     if (socket !== this.socket) return;
+    this.breakChatRooms();
     this.socket = null;
     this.readyForDebates = false;
     this.clearConnectionTimers();
@@ -1533,7 +1569,7 @@ export class DebateGatewayClient {
     if (!scope) return false;
     const key = scopeKey(scope);
     this.sentScopes.delete(key);
-    this.confirmedScopes.delete(key);
+    this.loseScope(key);
     this.clearSubscriptionRetry(key);
     if (this.scopes.has(key)) this.refusedScopes.add(key);
     this.scopesChanged();
@@ -1546,7 +1582,7 @@ export class DebateGatewayClient {
     if (!scope) return false;
     const key = scopeKey(scope);
     this.sentScopes.delete(key);
-    this.confirmedScopes.delete(key);
+    this.loseScope(key);
     this.scopesChanged();
     if (!this.scopes.has(key)) return true;
 
@@ -1607,6 +1643,7 @@ export class DebateGatewayClient {
 
   private disposeSocket() {
     const socket = this.socket;
+    this.breakChatRooms();
     this.socket = null;
     this.readyForDebates = false;
     if (!socket) return;
@@ -1810,6 +1847,11 @@ export function useSpaceChatRoomScope(
     [enabled, gateway, roomId, roomKind, spaceId]
   );
   return React.useSyncExternalStore(gateway.subscribe, live, live);
+}
+
+/** As the gateway has it now; `useSpaceChatRoomScope` says it a render later. */
+export function isSpaceChatRoomLive(roomId: string, signedIn: boolean) {
+  return (signedIn ? debateGateway : publicChatGateway).isChatRoomLive(roomId);
 }
 
 /**

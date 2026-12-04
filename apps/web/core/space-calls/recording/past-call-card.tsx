@@ -13,8 +13,11 @@ import { EXPLORE_CARD_CLASS } from '~/partials/explore/explore-card-chrome';
 
 import { CallEntityLink } from '../call-entity-link';
 import { spaceCallPath } from '../routes';
+import { pastCallDurationLabel } from '../series/format';
 import type { PastCall } from './api';
 import { CallRecordingPlayer } from './call-recording-player';
+
+export { pastCallDurationLabel };
 
 export const PAST_CALL_CARD_COPY = {
   kind: 'Community call',
@@ -25,14 +28,6 @@ export function pastCallDateLabel(iso: string): string | null {
   const ms = Date.parse(iso);
   if (Number.isNaN(ms)) return null;
   return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(ms);
-}
-
-/** "1h 31m", "45m"; `null` when unknown. */
-export function pastCallDurationLabel(seconds: number | null | undefined): string | null {
-  if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds <= 0) return null;
-  const minutes = Math.max(1, Math.round(seconds / 60));
-  const hours = Math.floor(minutes / 60);
-  return hours > 0 ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
 }
 
 /** An ended call's length: its recording's, once published and ready, else the call's. */
