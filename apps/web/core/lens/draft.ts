@@ -22,7 +22,7 @@ export const DRAFT_LIMITS = {
 
 export type Span = [number, number, 'sup' | 'sub'];
 export type StoredText = { text: string; raised: Span[] };
-/** The extension's StoredAnchor v1: a folded quote with up to 1,000 characters on each side. */
+/** The extension's StoredAnchor v1: the page's exact words, with up to 1,000 characters on each side. */
 export type StoredAnchor = { v: typeof ANCHOR_VERSION; quote: StoredText; prefix: StoredText; suffix: StoredText };
 
 export type FlagDraft = {

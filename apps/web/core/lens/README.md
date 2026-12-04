@@ -2,7 +2,7 @@
 
 The `/lens/publish` window publishes a Geo Lens flag to the reader's personal space. It is hidden unless `NEXT_PUBLIC_GEO_LENS_PUBLISH_ENABLED` is `true`, and it can't publish until `LENS_ONTOLOGY_READY` in `ontology.ts` is true. The handoff with the extension is in `handoff-protocol.md`.
 
-A flag is a Comment entity. It holds the page's Web URL, the quote and its context, the stance, Sources, and a Reply to relation to the claim, or to the page's Article when there is no claim.
+A flag is a Comment entity. It holds the page's Web URL, the quote and its context, the stance, Sources, and a Reply to relation to the claim, or to the page's Article when there is no claim. Quote, Text before and Text after are the page's exact words (dashes, curly quotes and ligatures kept); the extension folds them only when matching. Text anchor holds the same anchor as JSON.
 
 The page and source Articles live in the reader's personal space, with ids from the reader's space and the normalised link (`ids.ts`). There is no lookup at publish time: gaia keeps a relation's first target when the same relation id is written again, so a target found by lookup could leave a retry pointing at the wrong entity. One reader shares one Article per link across all their flags. The cost:
 

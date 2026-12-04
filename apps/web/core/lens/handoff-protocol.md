@@ -62,6 +62,16 @@ The page retries `published` up to 3 times. It does not send `cancelled` on `pag
 }
 ```
 
+The anchor's `quote`, `prefix` and `suffix` texts are the page's exact words, and they are shown and published as sent:
+
+- NFC, with invisible format characters dropped.
+- Each run of whitespace is one space, and a block edge is `"\n"`.
+- U+FDD0 to U+FDD2 and U+2029 become U+FFFD.
+- Dashes, curly quotes and ligatures are kept.
+- Raised (sup/sub) spans index this text.
+
+The extension folds the text only when it matches the anchor on a page. The window never folds it.
+
 Source links are normalised as Geo's Sources "+" does it (tracking parameters and anchors dropped), and duplicates after that are dropped. The window shows the links as they will be published. The page address is shown and published exactly as sent, so it must already be in its canonical form (GEO-3902). The window reads the claim from the graph by id and shows the graph's name. It refuses a claim the graph doesn't have, one that isn't in the space the draft names, or one it couldn't check.
 
 ## Manifest
