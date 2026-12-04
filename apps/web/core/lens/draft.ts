@@ -99,6 +99,39 @@ export function parseStoredAnchor(raw: unknown): StoredAnchor | null {
   return quote && prefix && suffix && quote.text.trim() ? { v: ANCHOR_VERSION, quote, prefix, suffix } : null;
 }
 
+/** What Text anchor publishes: the version and raised spans, without the words. */
+export type AnchorSpans = {
+  v: typeof ANCHOR_VERSION;
+  quote: { raised: Span[] };
+  prefix: { raised: Span[] };
+  suffix: { raised: Span[] };
+};
+
+export const anchorSpans = (anchor: StoredAnchor): AnchorSpans => ({
+  v: anchor.v,
+  quote: { raised: anchor.quote.raised },
+  prefix: { raised: anchor.prefix.raised },
+  suffix: { raised: anchor.suffix.raised },
+});
+
+/** A published flag's StoredAnchor, from its Quote, Text before, Text after and Text anchor. Null if they don't fit. */
+export function readStoredAnchor(values: { quote: string; textBefore: string; textAfter: string; textAnchor: string }) {
+  let spans: unknown;
+  try {
+    spans = JSON.parse(values.textAnchor);
+  } catch {
+    return null;
+  }
+  if (!isObject(spans)) return null;
+  const raised = (part: unknown) => (isObject(part) ? part.raised : undefined);
+  return parseStoredAnchor({
+    v: spans.v,
+    quote: { text: values.quote, raised: raised(spans.quote) },
+    prefix: { text: values.textBefore, raised: raised(spans.prefix) },
+    suffix: { text: values.textAfter, raised: raised(spans.suffix) },
+  });
+}
+
 function parseClaim(raw: unknown): FlagDraft['claim'] | undefined {
   if (raw === null || raw === undefined) return null;
   if (!isObject(raw) || !isId(raw.entityId) || !isId(raw.spaceId) || !isText(raw.name, DRAFT_LIMITS.claimName))

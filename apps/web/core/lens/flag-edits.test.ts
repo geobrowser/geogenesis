@@ -5,12 +5,13 @@ import { describe, expect, it } from 'vitest';
 import { ARTICLE_TYPE_ID, TWEET_TYPE_ID } from '~/core/topics/ontology';
 import { getCommentName } from '~/core/utils/comment-name';
 
-import { parseFlagDraft } from './draft';
+import { parseFlagDraft, readStoredAnchor } from './draft';
 import { REPLY_TO_POSITION, buildFlagOps, flagReplyTarget } from './flag-edits';
 import { lensRelationIds, readerLinkId } from './ids';
 import {
   PAGE_TITLE_PROPERTY_ID,
   QUOTE_PROPERTY_ID,
+  STANCE_ENTITY_IDS,
   STANCE_PROPERTY_ID,
   TEXT_AFTER_PROPERTY_ID,
   TEXT_ANCHOR_PROPERTY_ID,
@@ -88,9 +89,18 @@ describe('buildFlagOps', () => {
       [TEXT_AFTER_PROPERTY_ID]: draft.anchor.suffix.text,
       [ContentIds.WEB_URL_PROPERTY]: draft.page.url,
       [PAGE_TITLE_PROPERTY_ID]: draft.page.title,
-      [STANCE_PROPERTY_ID]: 'Dispute',
     });
-    expect(JSON.parse(flag.values[TEXT_ANCHOR_PROPERTY_ID] as string)).toEqual(draft.anchor);
+    expect(flag.values).not.toHaveProperty(STANCE_PROPERTY_ID);
+    expect(relations(ops, STANCE_PROPERTY_ID, draft.flagId).map(r => r.to)).toEqual([STANCE_ENTITY_IDS.Dispute]);
+    expect(relations(build(testDraft({ label: 'Context' })), STANCE_PROPERTY_ID, draft.flagId).map(r => r.to)).toEqual([
+      STANCE_ENTITY_IDS.Context,
+    ]);
+    expect(JSON.parse(flag.values[TEXT_ANCHOR_PROPERTY_ID] as string)).toEqual({
+      v: 1,
+      quote: { raised: draft.anchor.quote.raised },
+      prefix: { raised: draft.anchor.prefix.raised },
+      suffix: { raised: draft.anchor.suffix.raised },
+    });
     expect(relations(ops, SystemIds.TYPES_PROPERTY, draft.flagId).map(r => r.to)).toEqual([ContentIds.COMMENT_TYPE]);
   });
 
@@ -216,7 +226,7 @@ describe('flagReplyTarget', () => {
 });
 
 describe('the page’s exact words', () => {
-  it('publish Quote, Text before and Text after unchanged, and Text anchor holds the same anchor', () => {
+  it('publish Quote, Text before and Text after unchanged, and rebuild the anchor exactly', () => {
     const draft = parseFlagDraft(testWire({ anchor: EXACT_ANCHOR }))!;
     expect(draft.anchor).toEqual(EXACT_ANCHOR);
 
@@ -224,6 +234,25 @@ describe('the page’s exact words', () => {
     expect(flag.values[QUOTE_PROPERTY_ID]).toBe('January 2025 \u2014 while x2');
     expect(flag.values[TEXT_BEFORE_PROPERTY_ID]).toBe('The \u201coffice\u201d \ufb01gures, caf\u00e9 notes, ');
     expect(flag.values[TEXT_AFTER_PROPERTY_ID]).toBe(' ministers said \ufffd.\nNext block');
-    expect(JSON.parse(flag.values[TEXT_ANCHOR_PROPERTY_ID] as string)).toEqual(EXACT_ANCHOR);
+    // The words live once, in the three texts; Text anchor holds only the version and spans.
+    expect(flag.values[TEXT_ANCHOR_PROPERTY_ID]).not.toContain('January');
+    expect(
+      readStoredAnchor({
+        quote: flag.values[QUOTE_PROPERTY_ID] as string,
+        textBefore: flag.values[TEXT_BEFORE_PROPERTY_ID] as string,
+        textAfter: flag.values[TEXT_AFTER_PROPERTY_ID] as string,
+        textAnchor: flag.values[TEXT_ANCHOR_PROPERTY_ID] as string,
+      })
+    ).toEqual(EXACT_ANCHOR);
+  });
+
+  it('rebuilds nothing from values that don’t fit together', () => {
+    const values = { quote: 'ab', textBefore: '', textAfter: '', textAnchor: '' };
+    const spans = (quote: unknown) =>
+      JSON.stringify({ v: 1, quote: { raised: quote }, prefix: { raised: [] }, suffix: { raised: [] } });
+    expect(readStoredAnchor({ ...values, textAnchor: spans([[0, 1, 'sup']]) })).toMatchObject({ v: 1 });
+    expect(readStoredAnchor({ ...values, textAnchor: spans([[0, 9, 'sup']]) })).toBeNull();
+    expect(readStoredAnchor({ ...values, textAnchor: 'not json' })).toBeNull();
+    expect(readStoredAnchor({ ...values, textAnchor: JSON.stringify({ v: 2 }) })).toBeNull();
   });
 });

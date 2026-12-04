@@ -4,7 +4,7 @@ import { parseXPostUrl, sourceHostname } from '~/core/templates/source-add/sourc
 import { TWEET_TYPE_ID } from '~/core/topics/ontology';
 import { getCommentName } from '~/core/utils/comment-name';
 
-import { type FlagDraft, normaliseLink } from './draft';
+import { type FlagDraft, anchorSpans, normaliseLink } from './draft';
 import { lensRelationIds, readerLinkId } from './ids';
 import {
   COMMENT_TYPE_ID,
@@ -15,12 +15,13 @@ import {
   RESOLVED_PROPERTY_ID,
   SOURCES_PROPERTY_ID,
   SOURCE_TYPE_ID,
+  STANCE_ENTITY_IDS,
+  STANCE_PROPERTY_ID,
   TEXT_AFTER_PROPERTY_ID,
   TEXT_ANCHOR_PROPERTY_ID,
   TEXT_BEFORE_PROPERTY_ID,
   TYPES_PROPERTY_ID,
   WEB_URL_PROPERTY_ID,
-  stanceEdit,
 } from './ontology';
 
 /** An entity a flag points at, and the space it lives in. */
@@ -89,25 +90,23 @@ export function buildFlagOps({ draft, personalSpaceId }: FlagEditInput): Op[] {
     return id;
   });
 
-  const stance = stanceEdit(draft.label);
   const values = [
     { property: MARKDOWN_CONTENT_PROPERTY_ID, type: 'text' as const, value: draft.note },
     { property: RESOLVED_PROPERTY_ID, type: 'boolean' as const, value: false },
     { property: QUOTE_PROPERTY_ID, type: 'text' as const, value: draft.anchor.quote.text },
     { property: TEXT_BEFORE_PROPERTY_ID, type: 'text' as const, value: draft.anchor.prefix.text },
     { property: TEXT_AFTER_PROPERTY_ID, type: 'text' as const, value: draft.anchor.suffix.text },
-    { property: TEXT_ANCHOR_PROPERTY_ID, type: 'text' as const, value: JSON.stringify(draft.anchor) },
+    { property: TEXT_ANCHOR_PROPERTY_ID, type: 'text' as const, value: JSON.stringify(anchorSpans(draft.anchor)) },
     { property: WEB_URL_PROPERTY_ID, type: 'text' as const, value: draft.page.url },
     ...(draft.page.title.trim()
       ? [{ property: PAGE_TITLE_PROPERTY_ID, type: 'text' as const, value: draft.page.title }]
       : []),
-    ...(stance.kind === 'value' ? [{ property: stance.propertyId, type: 'text' as const, value: stance.value }] : []),
   ];
 
   ops.push(...Ops.entities.create({ id: draft.flagId, name: getCommentName(draft.note), values }).ops);
   ops.push(...relation(draft.flagId, TYPES_PROPERTY_ID, COMMENT_TYPE_ID));
   ops.push(...relation(draft.flagId, REPLY_TO_PROPERTY_ID, replyTo.entityId, replyTo.spaceId, REPLY_TO_POSITION));
-  if (stance.kind === 'relation') ops.push(...relation(draft.flagId, stance.propertyId, stance.toEntityId));
+  ops.push(...relation(draft.flagId, STANCE_PROPERTY_ID, STANCE_ENTITY_IDS[draft.label]));
 
   for (const id of sourceIds) ops.push(...relation(draft.flagId, SOURCES_PROPERTY_ID, id, personalSpaceId));
   return ops;
