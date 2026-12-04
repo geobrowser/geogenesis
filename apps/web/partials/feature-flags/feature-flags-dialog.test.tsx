@@ -4,7 +4,7 @@ import { Provider, createStore } from 'jotai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { featureFlagDefinitions, featureFlagsStorageKey } from '~/core/state/feature-flags';
-import { Z_LAYER_CLASS } from '~/core/z-layers';
+import { FEATURE_FLAGS_DIALOG_Z_CLASS } from '~/core/z-layers';
 
 import { FeatureFlagsDialog } from './feature-flags-dialog';
 
@@ -74,7 +74,7 @@ describe('FeatureFlagsDialog', () => {
     );
 
     const dialog = await screen.findByRole('dialog');
-    expect(dialog.className).toContain(Z_LAYER_CLASS.featureFlagsDialog);
+    expect(dialog.className).toContain(FEATURE_FLAGS_DIALOG_Z_CLASS.dialog);
   });
 
   it('opens when visiting the hidden flags route', async () => {
