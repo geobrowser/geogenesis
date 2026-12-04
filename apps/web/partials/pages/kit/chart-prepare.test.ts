@@ -114,6 +114,8 @@ describe('value axis on bar charts', () => {
   });
   it('stays when asked for, when bars are unlabeled, or when labels would not fit their slots', () => {
     expect(showValueAxis({ ...base, axis: true })).toBe(true);
+    expect(showValueAxis({ ...base, logScale: true })).toBe(true);
+    expect(showValueAxis({ ...base, horizontal: true, logScale: true })).toBe(true);
     expect(showValueAxis({ ...base, labeled: false })).toBe(true);
     expect(showValueAxis({ ...base, labels: Array(20).fill('1.2M'), width: 360 })).toBe(true);
   });

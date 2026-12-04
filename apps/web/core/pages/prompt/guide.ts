@@ -182,7 +182,7 @@ colors:
 For a motion's for/against numbers, use the \`claim\`/\`count\` form, not a query over Supports/Opposes relations:
 it counts the motion's own argument lists and incoming stance links together, the same numbers its claim card shows.
 
-Bar charts label every bar and drop the value axis when the labels fit; add \`axis=true\` to keep it. Prefer a
+Bar charts label every bar and drop the value axis when the labels fit (log scales keep it); add \`axis=true\` to keep it. Prefer a
 horizontal bar chart to a pie or donut past 4 slices: lengths compare more easily than angles.
 
 Colors are roles: \`primary\`, \`accent\`, \`highlight\`, \`secondary\`, \`positive\`, \`muted\`, \`supports\`, \`opposes\`.

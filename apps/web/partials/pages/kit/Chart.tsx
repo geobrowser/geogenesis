@@ -90,13 +90,15 @@ export const labelWidth = (s: string) => Math.ceil(s.length * 7.2) + 6;
  */
 export function showValueAxis(o: {
   axis?: boolean;
+  logScale?: boolean;
   labeled: boolean;
   horizontal?: boolean;
   labels: string[];
   barsPerSlot: number;
   width: number;
 }): boolean {
-  if (o.axis) return true;
+  // log bar lengths are not proportional, so the axis must stay
+  if (o.axis || o.logScale) return true;
   if (!o.labeled) return true;
   if (o.horizontal || !o.width || !o.labels.length) return false;
   const slot = (o.width - 64) / (o.labels.length / o.barsPerSlot);
@@ -372,6 +374,7 @@ export default function Chart(p: ChartProps) {
     p.kind !== 'bar' ||
     showValueAxis({
       axis: p.axis,
+      logScale: p.logScale,
       labeled: showLabels && !p.stacked,
       horizontal: p.horizontal,
       labels: barLabels,

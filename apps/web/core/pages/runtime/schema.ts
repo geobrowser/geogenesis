@@ -530,7 +530,7 @@ export const components: Record<string, Spec> = {
     doc:
       'Chart of query rows or literal data. kind: bar|line|area|scatter|pie|donut|bubbles (circle area = value, labels beside). x = category/date field; y = numeric field(s). ' +
       'aggregate groups rows by x (relations explode; bucket year|month for dates). series splits into colored/stacked series. ' +
-      'Bars show value labels (labels: false to hide) and drop the value axis and gridlines when every label fits (axis: true keeps it). Pie/donut legends show each value. Time-like x (Q3 2024, 2025, ISO dates) sorts by real date; line/area space points by real time. ' +
+      'Bars show value labels (labels: false to hide) and drop the value axis and gridlines when every label fits (axis: true or logScale keeps it). Pie/donut legends show each value. Time-like x (Q3 2024, 2025, ISO dates) sorts by real date; line/area space points by real time. ' +
       'Colors come from the locked palette: color is a role (primary|accent|highlight|secondary|positive|muted). Categories or series named For/Against, Supporting/Opposing get the stance colors.',
     props: z
       .object({
