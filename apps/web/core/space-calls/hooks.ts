@@ -9,6 +9,7 @@ import { debateQueryKeys, debateQueryNetworkOptions, useGeoChatAuth } from '~/co
 
 import { type SpaceCallsResponse, listSpaceCalls, startSpaceCall } from './api';
 import { spaceCallKeys } from './query-keys';
+import { useRemovedCallSeries, withoutRemovedSeries } from './series/removed-series';
 
 /** Signed-out visitors get no gateway events, so a call started on the spot shows within this. */
 export const SIGNED_OUT_SPACE_CALLS_POLL_MS = 3 * 60_000;
@@ -63,12 +64,15 @@ export function useSpaceCalls(spaceId: string, enabled = true, { live = true }: 
   const { accountKey, authenticated, ready, getPrivyIdentityToken } = useGeoChatAuth();
   const viewerKey = authenticated ? accountKey : null;
   useDebateGatewayScope({ scope: 'space', space_id: spaceId }, enabled && live && authenticated);
+  // A deleted series stays off every list until geo-chat's own read shows it gone.
+  const removed = useRemovedCallSeries();
   const [jitterMs] = React.useState(() => Math.random() * TRANSITION_JITTER_MS);
 
   return useQuery({
     ...debateQueryNetworkOptions,
     queryKey: spaceCallKeys.viewerList(spaceId, viewerKey),
     queryFn: ({ signal }) => listSpaceCalls(spaceId, getPrivyIdentityToken, viewerKey, signal),
+    select: data => withoutRemovedSeries(data, removed, spaceId, Date.now()),
     enabled: enabled && ready && Boolean(spaceId),
     refetchOnWindowFocus: live && !authenticated,
     refetchInterval: query =>

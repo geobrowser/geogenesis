@@ -5,6 +5,8 @@ import * as React from 'react';
 import { useAtomValue } from 'jotai';
 import { usePathname, useSearchParams } from 'next/navigation';
 
+import { defaultFeatureFlags } from '~/core/state/feature-flags';
+
 import { EntityPageContentContainer } from '~/partials/entity-page/entity-page-content-container';
 import { EntityPageSidebarLayout } from '~/partials/entity-page/entity-page-sidebar-layout';
 
@@ -60,19 +62,39 @@ export function SpaceChromeGate({ children, keepChrome = false }: { children: Re
   return <>{children}</>;
 }
 
+/** Community, for a space or `/root`. It mounts the space rail itself, so it always has one. */
+const COMMUNITY_SEED_ROUTE = /^(\/space\/[^/]+|\/root)\/community\/?$/;
+
+/** The homepage: a space's bare URL (Overview, or a topic space's Explore) and `/overview`. */
+const HOMEPAGE_SEED_ROUTE = /^(\/space\/[^/]+|\/root)(\/overview)?\/?$/;
+
 /**
- * Routes that render a space rail on the server today (Overview + Community, for a
- * space or `/root`, and a topic space's `/overview`). This is used ONLY to seed the header width before the rail has
- * reported its content on the client — so a hard load of a rail route paints at the
- * right width instead of flashing narrow → wide, and a non-rail tab (which never
- * renders a rail on the server) is never seeded wide. Once the rail reports via the
- * atom, that takes over for whatever tab is showing — see SpaceHeaderContentGate.
+ * Routes whose space rail the server renders, used ONLY to seed the header width before the rail has
+ * reported its content on the client — so a hard load of a rail route paints at the right width
+ * instead of flashing narrow → wide, and a non-rail tab (which never renders a rail on the server)
+ * is never seeded wide. Once the rail reports via the atom, that takes over for whatever tab is
+ * showing — see SpaceHeaderContentGate.
+ *
+ * The homepage's rail is behind `spaceHomepageSidePanel` (GEO-3908), and the server can't read a
+ * flag kept in the browser, so the homepage seeds from the flag's *default*. Off, it seeds narrow
+ * and paints narrow, and a browser that turns the flag on takes one narrow → wide step after
+ * hydration. Reading the default rather than writing the routes out means turning it on for
+ * everyone seeds the homepage wide again with no second change to remember.
+ *
+ * Root's homepage never seeds wide either way: `resolveSpaceSidebar` reports no rail for root,
+ * whose Explore panel widens the header through the atom once it has content.
  */
+export function isSidebarSeedRoute(pathname: string | null, homepageHasRail: boolean): boolean {
+  if (pathname == null) return false;
+  if (COMMUNITY_SEED_ROUTE.test(pathname)) return true;
+  return homepageHasRail && HOMEPAGE_SEED_ROUTE.test(pathname);
+}
+
 function useIsSidebarSeedRoute() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   if (searchParams.get('tabId')) return false;
-  return pathname != null && /^(\/space\/[^/]+|\/root)(\/community|\/overview)?\/?$/.test(pathname);
+  return isSidebarSeedRoute(pathname, defaultFeatureFlags.spaceHomepageSidePanel);
 }
 
 type SpaceHeaderContentContainerProps = {

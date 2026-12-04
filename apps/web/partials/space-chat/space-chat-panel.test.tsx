@@ -27,6 +27,9 @@ const mocks = vi.hoisted(() => ({
   send: vi.fn(),
   memberExtra: {} as Record<string, unknown>,
   personId: null as string | null,
+  threaded: undefined as boolean | undefined,
+  thread: null as unknown,
+  markRead: vi.fn(),
 }));
 
 vi.mock('~/core/debates/hooks', () => ({
@@ -47,7 +50,15 @@ vi.mock('~/core/space-chat/people', () => ({
   useChatPeople: () => new Map(),
   unknownPerson: (id: string) => ({ id, name: id, avatarUrl: null, avatarSeed: id }),
 }));
-vi.mock('~/core/space-chat/channel-hooks', () => ({ useMarkChannelRead: () => undefined }));
+vi.mock('./call-message-card', () => ({
+  CallMessageCard: ({ call, threadLine }: { call: { name: string }; threadLine: React.ReactNode }) => (
+    <div data-testid="call-card">
+      {call.name}
+      {threadLine}
+    </div>
+  ),
+}));
+vi.mock('~/core/space-chat/channel-hooks', () => ({ useMarkChannelRead: mocks.markRead }));
 vi.mock('~/core/space-chat/hooks', () => ({
   useChatViewer: () => (mocks.authenticated ? { userId: 'viewer', personId: mocks.personId } : null),
   useSpaceChatAuth: () => ({ ready: mocks.ready, auth: null, settingUp: mocks.settingUp }),
@@ -65,7 +76,8 @@ vi.mock('~/core/space-chat/hooks', () => ({
     },
   }),
   useSpaceChatRoom: () => ({
-    state: { messages: mocks.messages, nextBefore: null, pending: [] },
+    state: { messages: mocks.messages, nextBefore: null, pending: [], threaded: mocks.threaded },
+    thread: mocks.thread,
     status: 'ready',
     refetch: vi.fn(),
     loadingOlder: false,
@@ -92,6 +104,8 @@ beforeEach(() => {
   mocks.send.mockReset();
   mocks.memberExtra = {};
   mocks.personId = null;
+  mocks.threaded = undefined;
+  mocks.thread = null;
 });
 afterEach(cleanup);
 
@@ -486,5 +500,243 @@ describe('SpaceChatPanel in a call, where #general has channel rules (GEO-3818)'
     render(<SpaceChatPanel spaceId={SPACE} roomId="room" />);
     expect(screen.queryByText('Editors post in # general. Members can reply to a message.')).not.toBeInTheDocument();
     expect(joinButton()).toBeInTheDocument();
+  });
+});
+
+describe('SpaceChatPanel threads and calls (GEO-3885)', () => {
+  const wire = (id: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    author_id: 'them',
+    body: `body ${id}`,
+    created_at: '2026-12-01T12:00:00Z',
+    edited_at: null,
+    deleted_at: null,
+    client_nonce: id,
+    reply_to_message_id: null,
+    thread_root_id: null,
+    ...extra,
+  });
+  const reply = (id: string) => wire(id, { reply_to_message_id: 'a1', thread_root_id: 'a1' });
+  const thread = {
+    root_message_id: 'a1',
+    call_id: null,
+    reply_count: 2,
+    last_reply_at: null,
+    recent_replier_ids: ['p'],
+    version: 2,
+  };
+  const ready = { rootId: 'a1', roomId: 'room', status: 'ready', refetch: vi.fn(), loadingOlder: false };
+  const channel = { id: 'room', space_id: SPACE, kind: 'member', can_post: true } as unknown as SpaceChatRoom;
+  const onOpenThread = vi.fn();
+  beforeEach(() => {
+    mocks.authenticated = true;
+    mocks.canPost = true;
+    mocks.threaded = true;
+    mocks.messages = [reply('a2'), wire('a1', { thread })];
+    onOpenThread.mockReset();
+  });
+  const panel = (props: Record<string, unknown> = {}) =>
+    render(<SpaceChatPanel spaceId={SPACE} channel={channel} onOpenThread={onOpenThread} {...props} />);
+
+  it('lists roots with their reply line, and opens the thread from it and from Reply', () => {
+    panel();
+    expect(screen.queryByText('body a2')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('2 replies'));
+    fireEvent.click(screen.getByRole('button', { name: 'Reply to message' }));
+    expect(onOpenThread.mock.calls).toEqual([['a1'], ['a1']]);
+  });
+
+  it('shows the open thread with its own composer, which posts to it', async () => {
+    mocks.thread = ready;
+    panel({ openMessageId: 'a2' });
+    expect(screen.getByText('body a2')).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText(SPACE_CHAT_COPY.replyInThread), { target: { value: 'hey' } });
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole('button', { name: SPACE_CHAT_VIEW_COPY.send }).at(-1)!);
+    });
+    expect(mocks.send).toHaveBeenCalledWith('hey', null, { kind: 'thread', rootId: 'a1' });
+    fireEvent.click(screen.getByRole('button', { name: SPACE_CHAT_VIEW_COPY.closeThread }));
+    expect(onOpenThread).toHaveBeenCalledWith(null);
+  });
+
+  it('draws a flat list, with no thread, from a geo-chat without them', () => {
+    mocks.threaded = undefined;
+    mocks.thread = { ...ready, rootId: null, status: 'unsupported' };
+    panel({ openMessageId: 'a2' });
+    expect(screen.getByText('body a2')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: SPACE_CHAT_VIEW_COPY.closeThread })).not.toBeInTheDocument();
+  });
+
+  it('lets a signed-out reader open a thread, without offering Reply', () => {
+    mocks.authenticated = false;
+    panel();
+    expect(screen.queryByRole('button', { name: 'Reply to message' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('2 replies'));
+    expect(onOpenThread).toHaveBeenCalledWith('a1');
+  });
+
+  it('moves a link that names the wrong channel', () => {
+    const onThreadRoom = vi.fn();
+    mocks.thread = { ...ready, roomId: 'other' };
+    panel({ openMessageId: 'a2', onThreadRoom });
+    expect(onThreadRoom).toHaveBeenCalledWith('other');
+  });
+
+  it('draws a call message as its card, without author, edit or delete', () => {
+    mocks.canModerate = true;
+    mocks.messages = [wire('a1', { author_id: 'viewer', thread, call: { call_id: 'c', name: 'Weekly' } })];
+    panel({ channel: { ...channel, can_moderate: true } });
+    expect(screen.getByTestId('call-card')).toHaveTextContent('Weekly2 replies');
+    expect(screen.queryByRole('button', { name: 'Edit message' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete message' })).not.toBeInTheDocument();
+  });
+
+  it('shows only the call’s messages on a call page, and posts to the call', async () => {
+    mocks.thread = ready;
+    mocks.messages = [reply('a2'), wire('a1'), wire('a0')];
+    render(<SpaceChatPanel spaceId={SPACE} callId="c" />);
+    expect(screen.getByText('body a2')).toBeInTheDocument();
+    expect(screen.queryByText('body a0')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '# general' })).toHaveAttribute('href', `/space/${SPACE}/chat?message=a1`);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'hey' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: SPACE_CHAT_VIEW_COPY.send }));
+    });
+    expect(mocks.send).toHaveBeenCalledWith('hey', null, { kind: 'call', callId: 'c' });
+  });
+
+  it('offers no composer on a call page whose server has no call chat', () => {
+    mocks.threaded = undefined;
+    mocks.thread = { ...ready, rootId: null, status: 'unsupported' };
+    render(<SpaceChatPanel spaceId={SPACE} callId="c" />);
+    expect(screen.getByText('body a2')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
+  describe('marks the channel read only while its list is on screen', () => {
+    let width = 1400;
+    const listeners = new Set<() => void>();
+    const resize = (next: number) => {
+      width = next;
+      act(() => listeners.forEach(listener => listener()));
+    };
+    const showing = () => mocks.markRead.mock.lastCall![2];
+    beforeEach(() => {
+      mocks.markRead.mockReset();
+      mocks.thread = ready;
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        get matches() {
+          return width <= Number(/max-width: (\d+)px/.exec(query)![1]);
+        },
+        addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+        removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+      }));
+    });
+    afterEach(() => {
+      cleanup();
+      vi.unstubAllGlobals();
+      listeners.clear();
+    });
+
+    it('not under a thread on a phone', () => {
+      width = 390;
+      panel({ openMessageId: 'a2' });
+      expect(showing()).toBe(false);
+    });
+
+    it('on a phone with no thread open, and beside one on a desktop', () => {
+      width = 390;
+      panel();
+      expect(showing()).toBe(true);
+      cleanup();
+      width = 1400;
+      panel({ openMessageId: 'a2' });
+      expect(showing()).toBe(true);
+    });
+
+    it('follows a resize across 1024 with a thread open', () => {
+      width = 1024;
+      panel({ openMessageId: 'a2' });
+      expect(showing()).toBe(true);
+      resize(1023);
+      expect(showing()).toBe(false);
+      resize(1024);
+      expect(showing()).toBe(true);
+    });
+
+    it('again once the thread closes', () => {
+      width = 390;
+      const { rerender } = panel({ openMessageId: 'a2' });
+      rerender(<SpaceChatPanel spaceId={SPACE} channel={channel} onOpenThread={onOpenThread} />);
+      expect(showing()).toBe(true);
+    });
+
+    it('not on a hidden tab, at any width', () => {
+      width = 1400;
+      panel({ shown: false });
+      expect(showing()).toBe(false);
+    });
+  });
+
+  describe('arrivals in a call’s chat, which starts empty', () => {
+    const onArrival = vi.fn();
+    const call = (props: Record<string, unknown> = {}) => (
+      <SpaceChatPanel spaceId={SPACE} callId="c" onArrival={onArrival} {...props} />
+    );
+    const show = (status: string, messages: unknown[] = [], rootId: string | null = null) => {
+      mocks.thread = { ...ready, status, rootId };
+      mocks.messages = messages;
+    };
+    const mine = (id: string) => ({ ...reply(id), author_id: 'viewer' });
+    beforeEach(() => onArrival.mockReset());
+
+    it('reports the first message, from someone else, after an empty load', () => {
+      show('ready');
+      const { rerender } = render(call());
+      show('ready', [reply('a2'), wire('a1')], 'a1');
+      rerender(call());
+      expect(onArrival).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not report the viewer’s own first message', () => {
+      show('ready');
+      const { rerender } = render(call());
+      show('ready', [mine('a2'), wire('a1')], 'a1');
+      rerender(call());
+      expect(onArrival).not.toHaveBeenCalled();
+    });
+
+    it.each(['loading', 'error', 'gone'])('takes what is there when a %s chat loads as its first load', status => {
+      show(status);
+      const { rerender } = render(call());
+      show(status, [reply('a2'), wire('a1')], 'a1');
+      rerender(call());
+      show('ready', [reply('a2'), wire('a1')], 'a1');
+      rerender(call());
+      expect(onArrival).not.toHaveBeenCalled();
+      show('ready', [reply('a3'), reply('a2'), wire('a1')], 'a1');
+      rerender(call());
+      expect(onArrival).toHaveBeenCalledTimes(1);
+    });
+
+    it('starts over for another call, and when the server has no call chat', () => {
+      show('ready', [reply('a2'), wire('a1')], 'a1');
+      const { rerender } = render(call());
+      show('ready', [reply('a9'), wire('a1')], 'a1');
+      rerender(call({ callId: 'd' }));
+      expect(onArrival).not.toHaveBeenCalled();
+      mocks.threaded = undefined;
+      show('unsupported', [wire('b1'), reply('a9')]);
+      rerender(call({ callId: 'd' }));
+      expect(onArrival).not.toHaveBeenCalled();
+    });
+
+    it('does not report an older message left newest', () => {
+      show('ready', [reply('a3'), reply('a2'), wire('a1')], 'a1');
+      const { rerender } = render(call());
+      show('ready', [reply('a2'), wire('a1')], 'a1');
+      rerender(call());
+      expect(onArrival).not.toHaveBeenCalled();
+    });
   });
 });

@@ -1,0 +1,75 @@
+import type { Op } from '@geoprotocol/geo-sdk/lite';
+
+import { Duration, Effect, Either } from 'effect';
+
+import { TransactionWriteFailedError } from '~/core/errors';
+import { getCommentName } from '~/core/utils/comment-name';
+import { publishRetrySchedule } from '~/core/utils/publish-retry';
+
+import type { FlagDraft } from './draft';
+import { type ExistingEntity, buildFlagOps, flagReplyTarget } from './flag-edits';
+import { LENS_ONTOLOGY_READY } from './ontology';
+
+export class FlagOntologyNotReadyError extends Error {
+  constructor() {
+    super("Flags can't be published yet: their properties aren't in Geo's root space.");
+    this.name = 'FlagOntologyNotReadyError';
+  }
+}
+
+export type PublishFlagDeps = {
+  /** Uploads the edit and returns the transaction to send. */
+  publishEdit: (edit: {
+    name: string;
+    spaceId: string;
+    ops: Op[];
+  }) => Promise<{ to: `0x${string}`; calldata: `0x${string}` }>;
+  /** Sends the transaction from the reader's smart account. */
+  send: (call: { to: `0x${string}`; data: `0x${string}` }) => Promise<unknown>;
+  /** Tests pass false to skip the placeholder check. */
+  requireOntology?: boolean;
+};
+
+export type PublishedFlag = {
+  /** The flag entity, derived from the draft key. */
+  id: string;
+  /** The author's personal space, where the flag lives. */
+  spaceId: string;
+  /** What it replies to: its claim, or the page's Article. */
+  replyTo: ExistingEntity;
+};
+
+/**
+ * Publishes one flag to the reader's personal space. Every id comes from the draft, so calling this
+ * again for the same draft rewrites the same entities and relations. Throws on failure.
+ */
+export async function publishFlag(
+  draft: FlagDraft,
+  personalSpaceId: string,
+  deps: PublishFlagDeps
+): Promise<PublishedFlag> {
+  if ((deps.requireOntology ?? true) && !LENS_ONTOLOGY_READY) throw new FlagOntologyNotReadyError();
+
+  const ops = buildFlagOps({ draft, personalSpaceId });
+
+  const publish = Effect.gen(function* () {
+    const edit = yield* Effect.retry(
+      Effect.tryPromise({
+        try: () => deps.publishEdit({ name: `Flag: ${getCommentName(draft.note)}`, spaceId: personalSpaceId, ops }),
+        catch: error => new TransactionWriteFailedError('IPFS upload failed', { cause: error }),
+      }),
+      publishRetrySchedule(Duration.minutes(1))
+    );
+    yield* Effect.retry(
+      Effect.tryPromise({
+        try: () => deps.send({ to: edit.to, data: edit.calldata }),
+        catch: error => new TransactionWriteFailedError('Transaction failed', { cause: error }),
+      }),
+      publishRetrySchedule(Duration.seconds(10))
+    );
+  });
+  const result = await Effect.runPromise(Effect.either(publish));
+  if (Either.isLeft(result)) throw result.left;
+
+  return { id: draft.flagId, spaceId: personalSpaceId, replyTo: flagReplyTarget(draft, personalSpaceId) };
+}

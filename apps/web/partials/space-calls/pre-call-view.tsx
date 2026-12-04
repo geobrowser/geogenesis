@@ -15,6 +15,7 @@ import { Text } from '~/design-system/text';
 export function PreCallView({
   name,
   seriesName,
+  seriesHref = null,
   startsAt,
   endsAt,
   exitHref,
@@ -23,9 +24,14 @@ export function PreCallView({
   remind,
   agenda,
   editHref,
+  manage,
+  copyLink,
+  lastTime,
 }: {
   name: string;
   seriesName: string | null;
+  /** The series' own page, for a recurring series with calls on. */
+  seriesHref?: string | null;
   startsAt: string;
   endsAt: string | null;
   exitHref: string;
@@ -36,6 +42,11 @@ export function PreCallView({
   agenda: React.ReactNode;
   /** The series' schedule form, for editors. */
   editHref?: string | null;
+  /** An editor's delete menu. */
+  manage?: React.ReactNode;
+  copyLink?: React.ReactNode;
+  /** The series' previous call. */
+  lastTime?: React.ReactNode;
 }) {
   const date = callDateLabel(startsAt);
   const time = callTimeLabel(startsAt, endsAt);
@@ -47,7 +58,13 @@ export function PreCallView({
       <header className="flex flex-col gap-3">
         {seriesName && seriesName !== name ? (
           <Text as="p" variant="metadataMedium" color="grey-04">
-            {seriesName}
+            {seriesHref ? (
+              <Link href={seriesHref} className="hover:text-text hover:underline">
+                {seriesName}
+              </Link>
+            ) : (
+              seriesName
+            )}
           </Text>
         ) : null}
         <Text as="h1" variant="mainPage">
@@ -57,7 +74,11 @@ export function PreCallView({
           <Text as="p" variant="body" data-testid="pre-call-when">
             {date ? <time dateTime={startsAt}>{[date, time].filter(Boolean).join(' · ')}</time> : null}
           </Text>
-          {remind}
+          <div className="flex flex-wrap items-center gap-2">
+            {copyLink}
+            {remind}
+            {manage}
+          </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Text as="p" variant="footnote" color="grey-04">
@@ -71,6 +92,7 @@ export function PreCallView({
         </div>
       </header>
       {agenda}
+      {lastTime}
     </div>
   );
 }

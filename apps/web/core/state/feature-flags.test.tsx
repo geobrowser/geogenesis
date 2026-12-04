@@ -27,6 +27,8 @@ describe('feature flags', () => {
     // GEO-2914 hid the Explore side panel behind this rather than deleting it, so off is the
     // shipped state rather than a developer convenience — see the explore-page test.
     expect(defaultFeatureFlags.exploreSidePanel).toBe(false);
+    // GEO-3908 hid the space homepage side panel the same way.
+    expect(defaultFeatureFlags.spaceHomepageSidePanel).toBe(false);
     expect(defaultFeatureFlags.previousDebateClaims).toBe(false);
     expect(defaultFeatureFlags.lobbyHosting).toBe(false);
     expect(defaultFeatureFlags.spaceCalls).toBe(false);
@@ -42,6 +44,7 @@ describe('feature flags', () => {
       debateDebugging: false,
       debateFormatSelector: false,
       exploreSidePanel: false,
+      spaceHomepageSidePanel: false,
       previousDebateClaims: false,
       forYouFeed: false,
       lobbyHosting: false,
@@ -81,6 +84,7 @@ describe('feature flags', () => {
       debateDebugging: true,
       debateFormatSelector: false,
       exploreSidePanel: false,
+      spaceHomepageSidePanel: false,
       previousDebateClaims: false,
       forYouFeed: false,
       lobbyHosting: false,

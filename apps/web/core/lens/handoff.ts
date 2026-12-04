@@ -1,0 +1,149 @@
+import { type FlagDraft, parseFlagDraft } from './draft';
+import { HANDOFF_SESSION_KEY, type Handoff, isExtensionId, stashHandoffFragment, toHandoff } from './handoff-fragment';
+
+export type { Handoff };
+
+// The window's side of the Geo Lens handoff (./handoff-protocol.md). The draft arrives over
+// chrome.runtime.sendMessage, never in the URL.
+
+export const PROTOCOL_VERSION = 1;
+/** How long the page waits for the extension to answer one message. */
+export const REPLY_TIMEOUT_MS = 5_000;
+
+/** The store build's id and the pinned dev build's, from NEXT_PUBLIC_GEO_LENS_EXTENSION_IDS. */
+export function allowedExtensionIds(
+  raw: string | undefined = process.env.NEXT_PUBLIC_GEO_LENS_EXTENSION_IDS
+): string[] {
+  return (raw ?? '')
+    .split(',')
+    .map(id => id.trim())
+    .filter(isExtensionId);
+}
+
+export type HandoffStart =
+  { kind: 'ok'; handoff: Handoff } | { kind: 'invalid'; reason: 'missing' | 'unknown-extension' };
+
+/** The handoff for this tab: from the fragment if it is still there, otherwise from sessionStorage. */
+export function takeHandoff(
+  win: Pick<Window, 'location' | 'history' | 'sessionStorage'>,
+  allowed: readonly string[] = allowedExtensionIds()
+): HandoffStart {
+  stashHandoffFragment(win);
+  let handoff: Handoff | null = null;
+  try {
+    const stored: unknown = JSON.parse(win.sessionStorage.getItem(HANDOFF_SESSION_KEY) ?? 'null');
+    if (stored && typeof stored === 'object') {
+      const { nonce, extensionId } = stored as Record<string, unknown>;
+      handoff = toHandoff(nonce, extensionId);
+    }
+  } catch {
+    handoff = null;
+  }
+
+  if (!handoff) return { kind: 'invalid', reason: 'missing' };
+  if (!allowed.includes(handoff.extensionId)) return { kind: 'invalid', reason: 'unknown-extension' };
+  return { kind: 'ok', handoff };
+}
+
+/** Forgets the handoff once the flag is published or cancelled. */
+export function forgetHandoff(win: Pick<Window, 'sessionStorage'>) {
+  try {
+    win.sessionStorage.removeItem(HANDOFF_SESSION_KEY);
+  } catch {
+    /* Nothing kept. */
+  }
+}
+
+export type PageMessage =
+  | { type: 'hello'; v: typeof PROTOCOL_VERSION; nonce: string }
+  | { type: 'published'; v: typeof PROTOCOL_VERSION; nonce: string; id: string; spaceId: string }
+  | { type: 'cancelled'; v: typeof PROTOCOL_VERSION; nonce: string }
+  | { type: 'failed'; v: typeof PROTOCOL_VERSION; nonce: string; reason: string };
+
+/** Sends one message to the extension and resolves with its reply. */
+export type LensChannel = (message: PageMessage) => Promise<unknown>;
+
+type ChromeRuntime = {
+  sendMessage: (extensionId: string, message: unknown, callback: (response: unknown) => void) => void;
+  lastError?: { message?: string };
+};
+
+export class ExtensionUnreachableError extends Error {
+  constructor(reason: string) {
+    super(`Geo Lens didn't answer: ${reason}`);
+    this.name = 'ExtensionUnreachableError';
+  }
+}
+
+/** `chrome.runtime`, present only in Chrome when an extension lists this origin as externally connectable. */
+function chromeRuntime(): ChromeRuntime | null {
+  const runtime = (globalThis as { chrome?: { runtime?: Partial<ChromeRuntime> } }).chrome?.runtime;
+  return runtime && typeof runtime.sendMessage === 'function' ? (runtime as ChromeRuntime) : null;
+}
+
+export function chromeChannel(extensionId: string, timeoutMs = REPLY_TIMEOUT_MS): LensChannel {
+  return message =>
+    new Promise((resolve, reject) => {
+      const runtime = chromeRuntime();
+      if (!runtime) {
+        reject(new ExtensionUnreachableError('no extension messaging in this browser'));
+        return;
+      }
+      const timer = setTimeout(() => reject(new ExtensionUnreachableError('timed out')), timeoutMs);
+      try {
+        runtime.sendMessage(extensionId, message, response => {
+          clearTimeout(timer);
+          const error = runtime.lastError;
+          if (error) reject(new ExtensionUnreachableError(error.message ?? 'no receiver'));
+          else resolve(response);
+        });
+      } catch (error) {
+        clearTimeout(timer);
+        reject(new ExtensionUnreachableError(error instanceof Error ? error.message : 'send failed'));
+      }
+    });
+}
+
+export type DraftReply =
+  | { kind: 'draft'; draft: FlagDraft }
+  /** The extension refused: expired, used up, wrong tab, or unknown nonce. */
+  | { kind: 'refused'; code: string }
+  /** The reply wasn't a valid draft. */
+  | { kind: 'malformed' };
+
+/** Asks for the draft bound to this nonce. Rejects with {@link ExtensionUnreachableError}. */
+export async function requestDraft(channel: LensChannel, nonce: string): Promise<DraftReply> {
+  const reply = await channel({ type: 'hello', v: PROTOCOL_VERSION, nonce });
+  if (!reply || typeof reply !== 'object') return { kind: 'malformed' };
+  const { type, v, code, draft } = reply as Record<string, unknown>;
+  if (type === 'error') return { kind: 'refused', code: typeof code === 'string' ? code.slice(0, 64) : 'unknown' };
+  if (type !== 'draft' || v !== PROTOCOL_VERSION) return { kind: 'malformed' };
+  const parsed = parseFlagDraft(draft);
+  return parsed ? { kind: 'draft', draft: parsed } : { kind: 'malformed' };
+}
+
+/** Tells the extension how the window ended. Never throws: the extension also watches the window close. */
+export async function report(channel: LensChannel, message: Exclude<PageMessage, { type: 'hello' }>): Promise<boolean> {
+  try {
+    await channel(message);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Reports a publish, trying again if the extension doesn't take it. If every attempt fails, the
+ * extension learns the outcome by looking the flag up by id.
+ */
+export async function reportPublished(
+  channel: LensChannel,
+  message: Extract<PageMessage, { type: 'published' }>,
+  { attempts = 3, delayMs = 500 }: { attempts?: number; delayMs?: number } = {}
+): Promise<boolean> {
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    if (await report(channel, message)) return true;
+    if (attempt < attempts) await new Promise(resolve => setTimeout(resolve, delayMs * attempt));
+  }
+  return false;
+}

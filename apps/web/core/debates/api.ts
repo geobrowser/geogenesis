@@ -3015,6 +3015,20 @@ export type DebateLobbyCallDetails = {
   agenda?: DebateCallAgenda | null;
   /** `null` in the guest view. Reminded about the call if either reminder is set. */
   viewer?: { can_edit_agenda: boolean; reminded: boolean; series_reminded: boolean } | null;
+  /** Set once the call was held and is over (GEO-3885); absent from older geo-chat. */
+  past?: DebateCallPast | null;
+};
+
+/** An ended call's times and people. */
+export type DebateCallPast = {
+  started_at: string;
+  ended_at: string;
+  duration_seconds: number;
+  /** Signed-in people who joined. */
+  attendee_count: number;
+  guest_count: number;
+  /** First to join first, capped; signed out, empty until the recording is published. */
+  attendees: (DebateLobbyPerson & { role: DebateLobbyRole })[];
 };
 
 /** A space call's state (GEO-3420): `scheduled` until its room opens. */
