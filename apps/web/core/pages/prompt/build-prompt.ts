@@ -38,7 +38,8 @@ back, fix them and return the whole corrected file again.
 
 What the page should be about: ${REQUEST_PLACEHOLDER}
 
-The page lives in the Geo space ${space}, on the entity \`${ctx.entityId}\`. Link that space where it fits.
+The page lives in the Geo space ${space}, on the entity \`${ctx.entityId}\`. Link that space where it fits; if it has nothing on
+the topic, one link to it in the closing note is enough.
 
 ${task}
 

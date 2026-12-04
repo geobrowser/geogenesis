@@ -492,7 +492,9 @@ export function compile(source: string): Compiled {
     const parts: string[] = [];
     const rec = (x: Node) => {
       if (x.type === 'link' || x.type === 'tag' || x.type === 'code') {
-        parts.push(' ¶ ');
+        // ¤: an empty-label fact link, whose value the words before it name
+        const fact = x.type === 'link' && !x.children.length && /^geo:fact\//.test(String(x.attributes.href ?? ''));
+        parts.push(fact ? ' ¤ ' : ' ¶ ');
         return;
       }
       if (x.type === 'text') parts.push(String(x.attributes.content ?? ''));

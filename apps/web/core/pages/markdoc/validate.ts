@@ -78,16 +78,20 @@ function mapIssue(c: Compiled, path: string, message: string): Issue {
 }
 
 const STOP = new Set(
-  'A An The This That These Those It Its In On At Of For And Or But If When While As By To From With Without Into Over Under After Before Between Both Each Every Some Most Many More Less Few All No Not Yes Nationally Locally Read Why How What Who Where Which Here There Geo Claim Claims Fact Facts Space Spaces Entity For Against Bottom Line Sources References Note Q1 Q2 Q3 Q4 I We You They He She Our Their His Her One Two Three Four Five Six Seven Eight Nine Ten First Second Third Today Yesterday Also However Meanwhile Still Even Then Than So Such Per About Around Across Like Unlike Data January February March April May June July August September October November December Monday Tuesday Wednesday Thursday Friday Saturday Sunday Mr Mrs Ms Dr St'.split(
+  'A An The This That These Those It Its In On At Of For And Or But If When While As By To From With Without Into Over Under After Before Between Both Each Every Some Most Many More Less Few All No Not Yes Nationally Locally Read Why How What Who Where Which Here There Geo Claim Claims Fact Facts Space Spaces Entity For Against Bottom Line Sources References Note Q1 Q2 Q3 Q4 I We You They He She Our Their His Her One Two Three Four Five Six Seven Eight Nine Ten First Second Third Today Yesterday Also However Meanwhile Still Even Then Than So Such Per About Around Across Like Unlike Data January February March April May June July August September October November December Monday Tuesday Wednesday Thursday Friday Saturday Sunday Jan Feb Mar Apr Jun Jul Aug Sep Sept Oct Nov Dec Mon Tue Tues Wed Thu Thur Thurs Fri Sat Sun Mr Mrs Ms Dr St Jr Sr Inc Ltd LLC Corp Co CEO CTO CFO COO API URL USD EUR GBP PhD Fig Vol Ch Pt Est Approx'.split(
     ' '
   )
 );
 
-/** Capitalized phrases in prose that are not linked. */
-function candidates(c: Compiled): { name: string; line?: number; text: string }[] {
+/**
+ * Capitalized phrases in prose that are not linked. ¤ marks an empty-label fact link: the capitalized
+ * words just before it name that fact ("GitHub [](@github)"), so they count as linked.
+ */
+export function candidates(c: Pick<Compiled, 'prose'>): { name: string; line?: number; text: string }[] {
   const out = new Map<string, { line?: number; text: string }>();
   for (const p of c.prose) {
-    for (const sent of p.text.split(/(?<=[.!?:;—])\s+|\s¶\s|[()"“”]/)) {
+    const text = p.text.replace(/(?:\p{Lu}[\p{L}\p{N}.&'’-]*\s+){1,3}(?:\p{Ll}+\s+)?¤/gu, ' ¤');
+    for (const sent of text.split(/(?<=[.!?:;—])\s+|\s[¶¤]\s|[()"“”]/)) {
       const words = sent.split(/\s+/).filter(Boolean);
       let i = 0;
       while (i < words.length) {
@@ -113,7 +117,8 @@ function candidates(c: Compiled): { name: string; line?: number; text: string }[
         }
         const sentenceStart = i === 0;
         const phrase = run.join(' ');
-        const trimmed = run.filter((w, k) => !(k === 0 && STOP.has(w))).join(' ');
+        // a dropped stop word ("CEO of Acme") takes its connector with it
+        const trimmed = (STOP.has(run[0]) ? run.slice(1) : run).join(' ').replace(/^(of|de|the|and|du|la)\s+/, '');
         if (
           trimmed &&
           !(run.length === 1 && (sentenceStart || STOP.has(phrase))) &&
@@ -301,6 +306,15 @@ export async function validateMarkdoc(source: string, opts: { online?: boolean }
       message:
         'no {% references /%} list: add one at the end so readers see every Geo thing the page links, with its space',
     });
+  // [^] makes a citation only from a Geo link; on a web URL it renders a bare caret
+  compiled.sourceLines.forEach((text, i) => {
+    if (/\[\^\]\(https?:/.test(text))
+      warnings.push({
+        line: i + 1,
+        message:
+          '[^] cites only Geo links. For a web source write a plain link ([the 2024 LBNL report](https://…)), or list it with {% sources items=[{label: "…", url: "https://…"}] /%}',
+      });
+  });
   // Publishing writes only the page: graph://new links stay "new" chips. A warning, not an error, for now.
   const newEntities = compiled.doc.newEntities ?? [];
   if (newEntities.length)

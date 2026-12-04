@@ -7,7 +7,7 @@ import { FIXTURES as FIXTURE_DATA } from '../geo/fixtures';
 import { collectRefs } from '../runtime/refs';
 import { validateStatic } from '../runtime/validate';
 import { compile } from './compile';
-import { formatIssue, validateMarkdoc } from './validate';
+import { candidates, formatIssue, validateMarkdoc } from './validate';
 
 const FIXTURES = path.resolve(__dirname, '../fixtures');
 const E = '0223cfba58724616889e091c83ae1a39';
@@ -269,5 +269,49 @@ Right.
   it('warns when widths are also given', () => {
     const { doc } = compile(two('ratio="2:1" widths=[1, 1]'));
     expect(validateStatic(doc).warnings.map(w => w.message)).toContain('both ratio and widths: widths wins; keep one');
+  });
+});
+
+describe('unlinked-name candidates', () => {
+  const names = (body: string) =>
+    candidates(
+      compile(`---
+links:
+  gh: graph://fact/${'a'.repeat(32)}/${'b'.repeat(32)}
+---
+
+${body}
+`)
+    ).map(c => c.name);
+
+  it('skip month and day abbreviations and common short tokens', () => {
+    expect(names('Released on 3 Nov 2025 by the CEO of Acme Robotics, on a Tue.')).toEqual(['Acme Robotics']);
+  });
+
+  it('count a name just before an empty-label fact link as linked', () => {
+    expect(names('Read his GitHub [](@gh) and the GitHub account [](@gh) daily.')).toEqual([]);
+  });
+
+  it('still flag the same name elsewhere in prose', () => {
+    expect(names('He moved the code to GitHub last year.')).toEqual(['GitHub']);
+  });
+});
+
+describe('web sources', () => {
+  it('warn when [^] points at a web URL, saying to use a plain link or the sources block', async () => {
+    const r = await validateMarkdoc('---\ntitle: W\n---\n\nIt uses little water.[^](https://example.org/report)\n', {
+      online: false,
+    });
+    expect(r.warnings.find(w => /cites only Geo links/.test(w.message))).toMatchObject({ line: 5 });
+    expect(r.errors).toEqual([]);
+  });
+
+  it('accept a plain web link and the sources block quietly', async () => {
+    const r = await validateMarkdoc(
+      '---\ntitle: W\n---\n\nThe [2024 report](https://example.org/report) says so.\n\n{% sources items=[{label: "2024 report", url: "https://example.org/report"}] /%}\n',
+      { online: false }
+    );
+    expect(r.errors).toEqual([]);
+    expect(r.warnings.filter(w => /cites only Geo links/.test(w.message))).toEqual([]);
   });
 });

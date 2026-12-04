@@ -41,8 +41,10 @@ links:
 
 **Citations.** Claims and facts are always cited: each gets a superscript number, in order of first use (a repeat
 reuses its number), and a popover with what it points to. Claim-cards, fact-cards and stats with \`fact=\` are numbered
-too. To cite anything else (a paper, article, dataset or person as the source of a sentence), write \`[^](@name)\` right
-after the sentence. Plain entity links are not citations. \`{% references /%}\` lists every citation by number, then
+too. To cite anything else in Geo (a paper, article, dataset or person as the source of a sentence), write \`[^](@name)\`
+right after the sentence. \`[^]\` needs a Geo link: cite a web source with a plain link (\`[the LBNL report](https://…)\`)
+or \`{% sources items=[{label: "…", url: "https://…"}] /%}\`.
+Plain entity links are not citations. \`{% references /%}\` lists every citation by number, then
 everything else linked.
 
 A \`graph://…\` link also works directly in the body. \`geo:ID@SPACE\`, \`geo:claim/ID\`, \`geo:fact/E/P@S\`,
@@ -65,12 +67,8 @@ A new entity gets a declaration anywhere in the file:
 a claim too. Claims that back or attack it point to it with a Supports (\`81faa4adafad4009b1061374c1219f04\`) or Opposes
 (\`71d1bcd5f1cf487fb9a3c7b1d53803eb\`) relation. If something is not typed Claim, link it as an entity, not \`graph://claim/\`.
 \`stance="supports"|"opposes"\` on a claim-card is checked against Geo; give \`of="@motion"\` and leave stance out to have it read from Geo.
-\`claim-vote\` is the only component that writes to Geo: a reader's vote is their agree/disagree response on the claim,
-the same as on the claim's own page. Use at most one or two per page, right next to the claim it asks about (usually the
-motion). It needs a claim typed Claim.
-To show a motion's two sides, use \`split\` rather than two meters: one bar split at the supporting share, counts at
-each end, the same counts the claim card shows. \`margin=true\` adds "Supporting ahead by N"; \`for=\`/\`against=\` rename
-the sides.
+\`claim-vote\` is the only component that writes to Geo (a reader's agree/disagree on a claim typed Claim): one or two
+per page, next to the claim it asks about. Show a motion's two sides with \`split\`, not two meters or a two-bar chart.
 
 **Spaces.** Most spaces are community spaces (AI, Places, US Politics…). A *personal* space belongs to one person. The same
 real thing can exist as separate entities in different spaces: link the entity that actually holds each fact. An unpinned
@@ -150,6 +148,10 @@ ${THEME_LINES}
 \`year\`, \`text\`; prefix \`~\` for "about". A \`stat\` with \`fact="@name"\` shows the live value from Geo with its source:
 use it for KPIs that come from Geo.
 
+An inline fact \`[](@name)\` prints numbers under a million in full (100,000) and larger ones compact (4.2M); the link
+takes no format. To round it, label it (\`[about 100K](@name)\`, still cited) or use \`stat fact=… format=…\`. A number
+you counted by hand is not live: date it in the caption ("Counted from Geo on 3 December 2026") and link what you counted.
+
 **Typed-in data**: put a markdown table inside \`chart\`; \`x\` defaults to the first column and \`y\` to the numeric
 columns. A cell may be a fact link \`[](@pages)\` (the chart plots its live value), \`{{valueName}}\` or an entity link.
 A markdown table on its own becomes a table.
@@ -179,11 +181,11 @@ colors:
   US datacenters: accent              # series/category -> color role, shared by all charts
 \`\`\`
 
-For a motion's for/against numbers, use the \`claim\`/\`count\` form, not a query over Supports/Opposes relations:
-it counts the motion's own argument lists and incoming stance links together, the same numbers its claim card shows.
+The \`claim\`/\`count\` form gives a motion's for/against numbers for prose or a chart, the same as its claim card;
+never query Supports/Opposes relations for them. To show the two sides, use \`split\`.
 
-Bar charts label every bar and drop the value axis when the labels fit (log scales keep it); add \`axis=true\` to keep it. Prefer a
-horizontal bar chart to a pie or donut past 4 slices: lengths compare more easily than angles.
+Labeled bars drop the value axis (\`axis=true\` keeps it). \`logScale\` keeps it too, since log lengths mislead: use it
+only when values span orders of magnitude and the small ones matter. Past 4 slices, prefer bars to a pie or donut.
 
 Colors are roles: \`primary\`, \`accent\`, \`highlight\`, \`secondary\`, \`positive\`, \`muted\`, \`supports\`, \`opposes\`.
 
@@ -200,14 +202,17 @@ section titles alone.
   make a case; link the rest inline.
 - **Short and plain.** Paragraphs of 2-4 sentences, plain words, active voice. No throat-clearing.
 - **Numbers rounded and sourced.** "About 17 billion gallons", not "17,412,000,000". Every number is a fact link, a
-  \`stat\` with \`fact=\`, or sits in a sentence that ends in a citation.
+  \`stat\` with \`fact=\`, or sits in a sentence with its source (a \`[^]\` citation, or a link for the web).
 - **Cite, don't attribute at length.** End the sentence with \`[^](@source)\` instead of "according to a 2024 report by…".
-- **Length.** 600-1,200 words of prose, not counting titles, cards and references.
+- **Length.** Most pages run 600-1,200 words of prose (titles, cards, references aside); a small topic makes a short page.
 
 Layout: open with a \`dark\` band holding a \`hero\` (eyebrow, the question as title, the bold answer, one chart or card
-on the right). Then alternate \`light\` and \`muted\` bands, one \`section\` each. KPIs: one \`stat-row\` of 3-4
-\`stat variant="row"\`. Side by side: \`columns\` with \`---\`; \`ratio="2:1"\` (or 1:2, 3:2, 2:3) widens one side. Give every chart a \`title\`. End with a \`muted\` band
-holding \`{% references /%}\`. Prefer real Geo claims and facts over paraphrase and typed numbers.
+on the right; its \`entity=\`/\`image=\` picture may sit above that chart). Then alternate \`light\` and \`muted\` bands,
+one \`section\` each; one more \`dark\` band may mark the key point. Neighbouring bands never share a tone. End with
+\`{% references /%}\` in a band of the other tone. KPIs: one \`stat-row\` of 3-4 \`stat variant="row"\`. Side by side:
+\`columns\` with \`---\`; \`ratio="2:1"\` (or 1:2, 3:2, 2:3) for two, \`widths=[15,85]\` for a narrow label column or
+three or more. A \`split\` and its \`claim-vote\` may share a row.
+Give every chart a \`title\`. Prefer real Geo claims and facts over paraphrase and typed numbers.
 
 ## Before you hand it back
 
@@ -217,12 +222,11 @@ Check each point, fix what fails, then return the file:
 2. Read only the section titles: they tell the story in order.
 3. 4-6 sections, one idea each, nothing said twice.
 4. At most one stat-row and one callout per section; every chart shows something prose can't.
-5. No paragraph over 4 sentences; 600-1,200 words of prose.
-6. Every number is rounded for reading and is a fact link, a \`fact=\` stat, or cited.
+5. No paragraph over 4 sentences; 600-1,200 words of prose, fewer for a small topic.
+6. Every number is rounded and is a fact link, a \`fact=\` stat, or sourced.
 7. No "according to…" where a \`[^]\` citation would do.
 8. Every \`@name\` is in the links table, every link is used, and the page ends with \`{% references /%}\`.
-9. No layout warnings: neighbouring bands differ in tone, no column is empty, a hero image has a \`height\`, at most
-   one stat-row and two claim-votes.`;
+9. No layout warnings (band tones, empty columns, hero image height, stat-rows, claim-votes).`;
 
 export const GUIDE_ISSUES = `## The editor's checks
 
