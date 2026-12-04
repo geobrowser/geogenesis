@@ -4,6 +4,7 @@ import {
   ExtensionUnreachableError,
   type LensChannel,
   allowedExtensionIds,
+  bindAccount,
   chromeChannel,
   forgetHandoff,
   report,
@@ -186,7 +187,7 @@ describe('report', () => {
     const failing: LensChannel = async () => {
       throw new Error('gone');
     };
-    expect(await report(failing, { type: 'cancelled', v: 1, nonce: NONCE })).toBe(false);
+    expect(await report(failing, { type: 'cancelled', v: 1, nonce: NONCE, attempted: false })).toBe(false);
   });
 });
 
@@ -216,5 +217,32 @@ describe('reportPublished', () => {
     });
     expect(await reportPublished(down, message, { attempts: 3, delayMs: 0 })).toBe(false);
     expect(down).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('bindAccount', () => {
+  const SPACE = '6'.repeat(32);
+
+  it('sends the space and allows a write only on bound', async () => {
+    const send = vi.fn(async () => ({ type: 'bound', v: 1 }));
+    expect(await bindAccount(send, NONCE, SPACE)).toBe('bound');
+    expect(send).toHaveBeenCalledWith({ type: 'account', v: 1, nonce: NONCE, spaceId: SPACE });
+  });
+
+  it.each([
+    [{ type: 'error', v: 1, code: 'wrong-account' }, 'wrong-account'],
+    [{ type: 'error', v: 1, code: 'expired' }, 'refused'],
+    [{ type: 'ok', v: 1 }, 'refused'],
+    [{ type: 'bound', v: 2 }, 'refused'],
+    [null, 'refused'],
+  ])('reads %j as %s', async (reply, binding) => {
+    expect(await bindAccount(async () => reply, NONCE, SPACE)).toBe(binding);
+  });
+
+  it('is unreachable when the extension is', async () => {
+    const down: LensChannel = async () => {
+      throw new ExtensionUnreachableError('gone');
+    };
+    expect(await bindAccount(down, NONCE, SPACE)).toBe('unreachable');
   });
 });

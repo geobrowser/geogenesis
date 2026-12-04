@@ -54,10 +54,16 @@ export function forgetHandoff(win: Pick<Window, 'sessionStorage'>) {
   }
 }
 
+/** Why a delivered draft ended without a publish; the extension shows a fixed message for each. */
+export type EndReason = 'claim-missing' | 'claim-wrong-space' | 'claim-unavailable' | 'malformed';
+
 export type PageMessage =
   | { type: 'hello'; v: typeof PROTOCOL_VERSION; nonce: string }
+  /** Sent on Publish, before any write: binds the draft to the signer's personal space. */
+  | { type: 'account'; v: typeof PROTOCOL_VERSION; nonce: string; spaceId: string }
   | { type: 'published'; v: typeof PROTOCOL_VERSION; nonce: string; id: string; spaceId: string }
-  | { type: 'cancelled'; v: typeof PROTOCOL_VERSION; nonce: string }
+  /** `attempted`: a publish was sent from this window, so the extension checks before calling it cancelled. */
+  | { type: 'cancelled'; v: typeof PROTOCOL_VERSION; nonce: string; attempted: boolean; reason?: EndReason }
   | { type: 'failed'; v: typeof PROTOCOL_VERSION; nonce: string; reason: string };
 
 /** Sends one message to the extension and resolves with its reply. */
@@ -120,6 +126,22 @@ export async function requestDraft(channel: LensChannel, nonce: string): Promise
   if (type !== 'draft' || v !== PROTOCOL_VERSION) return { kind: 'malformed' };
   const parsed = parseFlagDraft(draft);
   return parsed ? { kind: 'draft', draft: parsed } : { kind: 'malformed' };
+}
+
+export type Binding = 'bound' | 'wrong-account' | 'refused' | 'unreachable';
+
+/** Binds the draft to the signer's personal space. Only `bound` allows a write. */
+export async function bindAccount(channel: LensChannel, nonce: string, spaceId: string): Promise<Binding> {
+  let reply: unknown;
+  try {
+    reply = await channel({ type: 'account', v: PROTOCOL_VERSION, nonce, spaceId });
+  } catch {
+    return 'unreachable';
+  }
+  if (!reply || typeof reply !== 'object') return 'refused';
+  const { type, v, code } = reply as Record<string, unknown>;
+  if (type === 'bound' && v === PROTOCOL_VERSION) return 'bound';
+  return type === 'error' && code === 'wrong-account' ? 'wrong-account' : 'refused';
 }
 
 type Delivery = 'taken' | 'refused' | 'unreachable';
