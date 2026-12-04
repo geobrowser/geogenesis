@@ -7,7 +7,15 @@ import { resetLastGoodPublicFeedForTests } from '~/core/explore/last-good-public
 
 import { FEED_TIME_BUDGET_MS, GET } from './route';
 
-const mocks = vi.hoisted(() => ({ fetchFeed: vi.fn(), viewer: vi.fn(), freshState: vi.fn(), context: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  fetchFeed: vi.fn(),
+  viewer: vi.fn(),
+  freshState: vi.fn(),
+  context: vi.fn(),
+  reportEvent: vi.fn(),
+}));
+
+vi.mock('~/core/telemetry/logger', () => ({ reportEvent: (event: unknown) => mocks.reportEvent(event) }));
 
 vi.mock('~/core/explore/fetch-explore-feed', () => ({
   fetchExploreFeed: (args: unknown) => mocks.fetchFeed(args),
@@ -33,6 +41,7 @@ beforeEach(() => {
   mocks.fetchFeed.mockReset();
   mocks.fetchFeed.mockResolvedValue({ items: [], nextCursor: null });
   mocks.context.mockReset();
+  mocks.reportEvent.mockReset();
   mocks.viewer.mockReset();
   mocks.viewer.mockResolvedValue(null);
   mocks.freshState.mockReset();
@@ -334,6 +343,42 @@ describe('GET /api/explore/feed', () => {
       mocks.fetchFeed.mockResolvedValue({ items: [], nextCursor: null });
 
       expect((await GET(new Request(url))).headers.get('cache-control')).toBeNull();
+    });
+
+    // GEO-3953: the page every signed-out visitor lands on was empty for six hours, unnoticed.
+    describe('when it comes back empty', () => {
+      it('reports it', async () => {
+        mocks.fetchFeed.mockResolvedValue({ items: [], nextCursor: null });
+
+        const response = await GET(new Request(url));
+
+        expect((await response.json()).items).toEqual([]);
+        expect(mocks.reportEvent).toHaveBeenCalledWith({ name: 'explore-public-feed-empty', level: 'error' });
+      });
+
+      it('serves the last good page instead, kept by no cache', async () => {
+        mocks.fetchFeed.mockResolvedValueOnce(page);
+        await GET(new Request(url));
+        mocks.fetchFeed.mockResolvedValue({ items: [], nextCursor: null });
+
+        const response = await GET(new Request(url));
+
+        expect((await response.json()).items).toEqual([{ entityId: 'e1', ranking: { version: 'best-1' } }]);
+        expect(response.headers.get('cache-control')).toBe('private, no-store');
+        expect(mocks.reportEvent).toHaveBeenCalledTimes(1);
+      });
+
+      it.each([
+        ['the personal URL', 'sort=best'],
+        ['a filtered page', `sort=best&public=1&typeIds=${DEBATE_TYPE_ID}`],
+        ['another sort', 'sort=new'],
+      ])('leaves %s alone, which may honestly be empty', async (_name, query) => {
+        mocks.fetchFeed.mockResolvedValue({ items: [], nextCursor: null });
+
+        await GET(new Request(`https://example.com/api/explore/feed?${query}`));
+
+        expect(mocks.reportEvent).not.toHaveBeenCalled();
+      });
     });
 
     it('does not cache an error', async () => {

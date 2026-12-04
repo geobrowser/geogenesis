@@ -2,7 +2,6 @@ import { readWalletSession } from '~/core/auth/server/wallet-session';
 import type { BrowseSidebarData } from '~/core/browse/fetch-browse-sidebar-data';
 import { browseSidebarVisibleSpaces, fetchBrowseSidebarData } from '~/core/browse/fetch-browse-sidebar-data';
 import { resolveMemberSpaceFromWalletSafe } from '~/core/browse/resolve-member-space-from-wallet';
-import { canonicalFeedSpaceRows } from '~/core/explore/canonical-feed-spaces';
 import { normId } from '~/core/utils/norm-id';
 
 import { getGovernanceHomeSpaceContext } from '~/app/home/governance-home-space-ids';
@@ -60,13 +59,6 @@ export async function resolveExploreFeedRequestContext(routeSpaceId?: string, op
     }
   } else {
     browse = EMPTY_BROWSE;
-  }
-
-  // GEO-3953 stop gap: a walk that answered with no Featured spaces would leave a signed-out reader
-  // nothing to search, so the canonical spaces stand in. A failed walk keeps `featuredError` instead.
-  if (!browse.featuredError && browse.featured.length === 0) {
-    console.warn('explore feed: no Featured spaces in Root, scoping to the canonical spaces (GEO-3953)');
-    browse = { ...browse, featured: await canonicalFeedSpaceRows() };
   }
 
   if (routeSpaceId) {

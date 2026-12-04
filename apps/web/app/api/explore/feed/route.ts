@@ -13,10 +13,15 @@ import {
   resolveForYouViewer,
 } from '~/core/explore/for-you/resolve-for-you-viewer';
 import { readServingFreshSlotState } from '~/core/explore/fresh-slot/fresh-slot-store';
-import { readLastGoodPublicFeed, rememberPublicFeedPage } from '~/core/explore/last-good-public-feed';
+import {
+  type LastGoodPublicFeed,
+  readLastGoodPublicFeed,
+  rememberPublicFeedPage,
+} from '~/core/explore/last-good-public-feed';
 import { narrowExploreSpaceFilter } from '~/core/explore/narrow-explore-space-filter';
 import { resolveExploreFeedRequestContext } from '~/core/explore/resolve-explore-feed-request-context';
 import { seenDemotionPageConfig } from '~/core/explore/seen-demotion/seen-demotion-config';
+import { reportEvent } from '~/core/telemetry/logger';
 import { normId } from '~/core/utils/norm-id';
 import { runAfterResponse } from '~/core/utils/run-after-response';
 
@@ -84,17 +89,19 @@ function lastGoodMayStandIn(searchParams: URLSearchParams): boolean {
 async function lastGoodOrUnavailable(searchParams: URLSearchParams) {
   if (lastGoodMayStandIn(searchParams)) {
     const kept = await readLastGoodPublicFeed<Record<string, unknown>>();
-    if (kept) {
-      return NextResponse.json(kept.body, {
-        headers: {
-          // Never kept anywhere: the next request should try for a fresh page.
-          'cache-control': 'private, no-store',
-          'x-feed-stale-age': String(Math.round((Date.now() - kept.asOfMs) / 1000)),
-        },
-      });
-    }
+    if (kept) return lastGoodResponse(kept);
   }
   return feedUnavailableResponse();
+}
+
+function lastGoodResponse(kept: LastGoodPublicFeed<Record<string, unknown>>) {
+  return NextResponse.json(kept.body, {
+    headers: {
+      // Never kept anywhere: the next request should try for a fresh page.
+      'cache-control': 'private, no-store',
+      'x-feed-stale-age': String(Math.round((Date.now() - kept.asOfMs) / 1000)),
+    },
+  });
 }
 
 export async function GET(request: Request) {
@@ -220,10 +227,17 @@ async function buildFeedResponse(request: Request, searchParams: URLSearchParams
   // A verified or pending-topic page belongs to one person, even when it temporarily uses the mix.
   if (viewerId !== null || pendingTopicFollows)
     return NextResponse.json(body, { headers: { 'cache-control': 'private, no-store' } });
-  // An empty page is never kept: it is as likely a dependency hiccup as a truth.
-  if (anonymous && isCacheablePublicFirstPage(searchParams) && items.length > 0) {
-    runAfterResponse(() => rememberPublicFeedPage(body));
-    return NextResponse.json(body, { headers: { 'cache-control': PUBLIC_FEED_CACHE_CONTROL } });
+  if (anonymous && isCacheablePublicFirstPage(searchParams)) {
+    if (items.length > 0) {
+      runAfterResponse(() => rememberPublicFeedPage(body));
+      return NextResponse.json(body, { headers: { 'cache-control': PUBLIC_FEED_CACHE_CONTROL } });
+    }
+    // The page every signed-out visitor lands on should never be empty (GEO-3953 left it empty for
+    // six hours unnoticed). Alert, and serve the last good page if one is kept; an empty page is
+    // never kept, as it is as likely a dependency hiccup as a truth.
+    reportEvent({ name: 'explore-public-feed-empty', level: 'error' });
+    const kept = await readLastGoodPublicFeed<Record<string, unknown>>();
+    if (kept) return lastGoodResponse(kept);
   }
   return NextResponse.json(body);
 }

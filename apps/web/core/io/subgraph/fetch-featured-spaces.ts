@@ -2,7 +2,8 @@ import { Effect, Either } from 'effect';
 
 import { FEATURED_TAG_ID, ROOT_SPACE, SUBTOPIC_RELATION_TYPE_ID, TAG_PROPERTY_ID } from '~/core/constants';
 import { Environment } from '~/core/environment';
-import { getSpaceRank, getTopRankedSpaceId } from '~/core/utils/space/space-ranking';
+import { reportEvent } from '~/core/telemetry/logger';
+import { RANKED_SPACE_IDS, getSpaceRank, getTopRankedSpaceId } from '~/core/utils/space/space-ranking';
 
 import { isAbortError } from './errors';
 import { graphql } from './graphql';
@@ -21,6 +22,12 @@ import { PLACEHOLDER_TOPIC_NAME } from './topic-space-usage';
 // topics surface first. A topic becomes a pill only if it is tagged Featured in
 // the Root space and has at least one space claiming it; when several spaces
 // share a topic we feature the top-ranked one (see getTopRankedSpaceId).
+//
+// When Root features no topic at all, the canonical spaces stand in (GEO-3953).
+// Every surface that offers spaces to everyone reads this list (Browse sidebar,
+// Explore's space scope and filter menu, Join spaces, graph cards), so an edit
+// that untags every Featured topic would otherwise leave a signed-out reader's
+// feed with no space to search.
 
 // How many entity ids we expand per round. Batching keeps the number of
 // sequential round-trips small while staying well under any query-size limit.
@@ -32,9 +39,13 @@ const BATCH_SIZE = 200;
 const MAX_NODES = 2500;
 const MAX_FEATURED = 60;
 
+/** The fallback when Root features nothing; Root itself is never featured. */
+const CANONICAL_SPACE_IDS = RANKED_SPACE_IDS.filter(id => id !== ROOT_SPACE);
+
 export interface FeaturedSpace {
   spaceId: string;
-  topicId: string;
+  /** The featured topic; for a canonical fallback space, the space's own topic, if it has one. */
+  topicId: string | null;
   name: string;
   image: string;
   memberCount: number;
@@ -42,6 +53,7 @@ export interface FeaturedSpace {
 
 interface SpaceNode {
   id: string;
+  topicId?: string | null;
   page: {
     id: string;
     name: string | null;
@@ -69,6 +81,31 @@ interface FrontierResult {
   entities: TopicNode[];
 }
 
+interface CanonicalResult {
+  spaces: SpaceNode[];
+}
+
+// What a pill needs from a space: its page name, avatar/cover image and member count.
+const SPACE_NODE_FIELDS = `
+  id
+  page {
+    id
+    name
+    relationsList(filter: { typeId: { in: [${JSON.stringify(AVATAR_PROPERTY_ID)}, ${JSON.stringify(COVER_PROPERTY_ID)}] } }) {
+      typeId
+      toEntity {
+        valuesList(filter: { propertyId: { is: ${JSON.stringify(IMAGE_URL_PROPERTY_ID)} } }) {
+          propertyId
+          text
+        }
+      }
+    }
+  }
+  members {
+    totalCount
+  }
+`;
+
 const ROOT_QUERY = `
   {
     space(id: ${JSON.stringify(ROOT_SPACE)}) {
@@ -78,33 +115,18 @@ const ROOT_QUERY = `
 `;
 
 // Resolve one frontier batch: each topic's claiming spaces (for pill data) and
-// its immediate subtopics (for the next frontier).
+// its immediate subtopics (for the next frontier). `first` is required: the API
+// pages lists at 100 unless asked for more, which dropped half of a full batch.
 function frontierQuery(ids: string[]): string {
   return `
   {
-    entities(filter: { id: { in: ${JSON.stringify(ids)} } }) {
+    entities(first: ${ids.length}, filter: { id: { in: ${JSON.stringify(ids)} } }) {
       id
       name
       spacesByTopicIdConnection(first: 20) {
         totalCount
         nodes {
-          id
-          page {
-            id
-            name
-            relationsList(filter: { typeId: { in: [${JSON.stringify(AVATAR_PROPERTY_ID)}, ${JSON.stringify(COVER_PROPERTY_ID)}] } }) {
-              typeId
-              toEntity {
-                valuesList(filter: { propertyId: { is: ${JSON.stringify(IMAGE_URL_PROPERTY_ID)} } }) {
-                  propertyId
-                  text
-                }
-              }
-            }
-          }
-          members {
-            totalCount
-          }
+          ${SPACE_NODE_FIELDS}
         }
       }
       featuredTags: relationsList(filter: {
@@ -122,6 +144,17 @@ function frontierQuery(ids: string[]): string {
           id
         }
       }
+    }
+  }
+`;
+}
+
+function canonicalSpacesQuery(ids: readonly string[]): string {
+  return `
+  {
+    spaces(first: ${ids.length}, filter: { id: { in: ${JSON.stringify(ids)} } }) {
+      topicId
+      ${SPACE_NODE_FIELDS}
     }
   }
 `;
@@ -286,11 +319,14 @@ export function fetchFeaturedSpacesShared(): Promise<FeaturedSpace[]> {
  * space can claim multiple topics). Traversal order is top-down only so the node
  * cap trims the deepest topics first; the returned list is ordered by space rank
  * (then name), not tree position.
+ *
+ * A walk that completes and finds nothing returns the canonical spaces instead
+ * (see {@link fetchCanonicalSpaces}); a walk that fails still rejects.
  */
 export async function fetchFeaturedSpaces(): Promise<FeaturedSpace[]> {
   const root = await runQuery<RootResult>(ROOT_QUERY);
   const rootTopicId = root.space?.topicId;
-  if (!rootTopicId) return [];
+  if (!rootTopicId) return fetchCanonicalSpaces('root has no topic');
 
   // Seed the traversal with the Root topic's children so the Root topic (and
   // therefore the Root space) is never featured in its own panel.
@@ -329,15 +365,42 @@ export async function fetchFeaturedSpaces(): Promise<FeaturedSpace[]> {
     frontier = [...overflow, ...nextFrontier];
   }
 
-  // Display order is by curated space rank, then name — independent of where
-  // the space sat in the subtopic tree.
-  featured.sort((a, b) => {
+  if (featured.length === 0) return fetchCanonicalSpaces('no featured topics');
+
+  return sortByRank(featured).slice(0, MAX_FEATURED);
+}
+
+// Display order is by curated space rank, then name — independent of where
+// the space sat in the subtopic tree.
+function sortByRank(spaces: FeaturedSpace[]): FeaturedSpace[] {
+  return spaces.sort((a, b) => {
     const rankDelta = getSpaceRank(a.spaceId) - getSpaceRank(b.spaceId);
     if (rankDelta !== 0) return rankDelta;
     return a.name.localeCompare(b.name);
   });
+}
 
-  return featured.slice(0, MAX_FEATURED);
+/**
+ * The canonical spaces as pills, for when the walk completed and Root features nothing.
+ *
+ * Reported as a warning so a curation gap is noticed and fixed rather than hidden: this runs once
+ * per walk, so at most once per instance per {@link FEATURED_SPACES_TTL_MS}. A failed query rejects
+ * like a failed round, so the shared traversal can still serve the last full list.
+ */
+async function fetchCanonicalSpaces(reason: string): Promise<FeaturedSpace[]> {
+  console.warn(`Featured spaces: Root features none (${reason}); offering the canonical spaces`);
+  reportEvent({ name: 'featured-spaces-canonical-fallback', level: 'warning', tags: { reason } });
+
+  const result = await runQuery<CanonicalResult>(canonicalSpacesQuery(CANONICAL_SPACE_IDS));
+  return sortByRank(
+    (result.spaces ?? []).map(space => ({
+      spaceId: space.id,
+      topicId: space.topicId ?? null,
+      name: space.page?.name?.trim() || space.id.slice(0, 8),
+      image: resolveSpaceImage(space.page?.relationsList ?? [], space.id),
+      memberCount: space.members?.totalCount ?? 0,
+    }))
+  );
 }
 
 function addFeaturedFromTopic(topic: TopicNode, seenSpaceIds: Set<string>, featured: FeaturedSpace[]): void {

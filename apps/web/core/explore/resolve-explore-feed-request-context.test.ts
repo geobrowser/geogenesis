@@ -19,10 +19,6 @@ vi.mock('~/core/browse/resolve-member-space-from-wallet', () => ({
     return 'member-space';
   },
 }));
-const CANONICAL = vi.hoisted(() => [{ id: 'canonical-space', name: 'Canonical', image: null }]);
-vi.mock('~/core/explore/canonical-feed-spaces', () => ({
-  canonicalFeedSpaceRows: async () => CANONICAL,
-}));
 vi.mock('~/app/home/governance-home-space-ids', () => ({
   getGovernanceHomeSpaceContext: async () => membership.read(),
 }));
@@ -70,20 +66,7 @@ describe('the browse fallback', () => {
     expect(browse.featuredError).toBe(true);
   });
 
-  it('leaves a sidebar with Featured spaces alone', async () => {
-    const featured = [{ id: 'featured-space', name: 'Featured', image: null }];
-    state.sidebar = () => ({ featured, editorOf: [], memberOf: [], documentationImage: null, personalSpaceId: null });
-
-    const { browse } = await resolveExploreFeedRequestContext();
-
-    expect(browse.featured).toEqual(featured);
-    expect(browse.featuredError).toBeFalsy();
-  });
-});
-
-// GEO-3953: Root's Featured topics were all untagged, and the signed-out feed went empty.
-describe('a walk that found no Featured spaces', () => {
-  it('scopes the feed to the canonical spaces instead', async () => {
+  it('leaves a sidebar that answered alone, however little it holds', async () => {
     state.sidebar = () => ({
       featured: [],
       editorOf: [],
@@ -94,24 +77,7 @@ describe('a walk that found no Featured spaces', () => {
 
     const { browse } = await resolveExploreFeedRequestContext();
 
-    expect(browse.featured).toEqual(CANONICAL);
     expect(browse.featuredError).toBeFalsy();
-  });
-
-  it('leaves a failed walk failed, so the route can still answer 503', async () => {
-    state.sidebar = () => ({
-      featured: [],
-      editorOf: [],
-      memberOf: [],
-      documentationImage: null,
-      personalSpaceId: null,
-      featuredError: true,
-    });
-
-    const { browse } = await resolveExploreFeedRequestContext();
-
-    expect(browse.featured).toEqual([]);
-    expect(browse.featuredError).toBe(true);
   });
 });
 
