@@ -7,8 +7,9 @@
  * when the first 40 ids, their order and each claim's space agree. A mismatch is retried once,
  * since both sides read live rows through caches of up to 60 s.
  *
- * Sample: every Featured topic slot (Topic tagged Featured in a DAO space), every (topic, space)
- * pair with a recent agenda claim, and the pairs with the most tagged claims, up to `--extra`.
+ * Sample: every Featured topic slot (Topic tagged Featured in a DAO space), then up to `--extra`
+ * more: two busy pairs whose topic is the space's own topic, the pairs with a recent agenda claim,
+ * and the pairs with the most tagged claims.
  *
  * Run after gaia's `topic_claims` is deployed to testnet, from apps/web:
  *   bun scripts/topic-claims-parity.ts [--extra 50] [--pairs <topic>:<space>,...] [--browser-only] [--json]
@@ -126,7 +127,10 @@ function agendaPairs(agenda: readonly RecentAgendaClaim[]): Pair[] {
     });
 }
 
-/** The (topic, space) pairs with the most Topics relations written in a DAO space, newest relations. */
+/**
+ * The (topic, space) pairs with the most Topics relations written in a DAO space, counted over the
+ * first `pages` thousand relations by relation id (no order is asked, so not the newest).
+ */
 async function busiestPairs(pages = 5): Promise<Pair[]> {
   const counts = new Map<string, number>();
   let after: string | null = null;
@@ -159,6 +163,27 @@ async function busiestPairs(pages = 5): Promise<Pair[]> {
       const [topicId, spaceId] = key.split(':');
       return { topicId, spaceId, label: `busy: ${count} tagged` };
     });
+}
+
+/**
+ * Busy pairs whose topic is the space's own topic (plan 1.6, L1): `/space/S/T` still renders the
+ * entity page there, and Featured links will point at it.
+ */
+async function spaceTopicPairs(busy: readonly Pair[], count = 2): Promise<Pair[]> {
+  const data = await gql<{ spacesConnection: { nodes: { id: string; topicId: string | null }[] } }>(
+    `query {
+      spacesConnection(first: 1000, filter: { type: { is: DAO }, topicId: { isNull: false } }) {
+        nodes { id topicId }
+      }
+    }`
+  );
+  const ownTopic = new Set(
+    data.spacesConnection.nodes.flatMap(n => (n.topicId ? [`${hex(n.topicId)}:${hex(n.id)}`] : []))
+  );
+  return busy
+    .filter(pair => ownTopic.has(`${pair.topicId}:${pair.spaceId}`))
+    .slice(0, count)
+    .map(pair => ({ ...pair, label: `space topic, ${pair.label}` }));
 }
 
 // ---- Browser side: the page's reads, then its pure order ----
@@ -278,7 +303,8 @@ async function main() {
     });
   } else {
     const featured = await featuredSlots();
-    const extras = [...agendaPairs(agenda).slice(0, Math.ceil(EXTRA / 2)), ...(await busiestPairs())];
+    const busy = await busiestPairs();
+    const extras = [...(await spaceTopicPairs(busy)), ...agendaPairs(agenda).slice(0, Math.ceil(EXTRA / 2)), ...busy];
     const seen = new Set(featured.map(p => `${p.topicId}:${p.spaceId}`));
     const extra: Pair[] = [];
     for (const pair of extras) {

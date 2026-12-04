@@ -166,6 +166,18 @@ describe('computeTopicClaimOrder', () => {
     expect(ordered).toHaveLength(45);
     expect(ordered.every(row => row.group === 'agenda')).toBe(true);
   });
+
+  it('caps at 40 when there are fewer agenda claims than that', () => {
+    const agenda = [K, L, J].map(id => agendaClaim(id, 100));
+    const best = Array.from({ length: 50 }, (_, n) => item(hex(200 + n)));
+    const { ordered } = computeTopicClaimOrder({
+      ...reads({ bestClaims: best, taggedInSpace: null, recentAgendaClaims: agenda }),
+      voteTotalFor: () => 0,
+    });
+    expect(ordered).toHaveLength(40);
+    expect(ordered.slice(0, 3).map(row => row.group)).toEqual(['agenda', 'agenda', 'agenda']);
+    expect(ordered.slice(3).map(row => row.seed.id)).toEqual(best.slice(0, 37).map(row => row.entityId));
+  });
 });
 
 describe('agenda name tie-break (shared fixture with gaia)', () => {
