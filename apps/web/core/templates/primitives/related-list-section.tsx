@@ -42,7 +42,7 @@ import {
   showMoreOutcome,
   useFocusFirstAppended,
 } from './show-more';
-import { AddSourcePopover, SourceAddRows, type SourceAdds, useSourceAdds } from './source-add';
+import { AddSourcePopover, SourceAddRows, useSourceAdds } from './source-add';
 import { SourceCardImage } from './source-card-image';
 import {
   TEMPLATE_CARD_SURFACE,
@@ -92,8 +92,6 @@ function MediaIcon({ type }: { type: SourceMediaKind }) {
 export interface RelatedListSectionProps {
   section: EntityListSectionModel;
   className?: string;
-  /** Share one import queue with another entry point on the page. */
-  sourceAdds?: SourceAdds;
 }
 
 /**
@@ -105,13 +103,12 @@ export interface RelatedListSectionProps {
  */
 const LIST_PAGE_SIZE = 8;
 
-export function RelatedListSection({ section, className, sourceAdds: sharedSourceAdds }: RelatedListSectionProps) {
+export function RelatedListSection({ section, className }: RelatedListSectionProps) {
   const { title, subtitle, items, emptyText = 'Nothing linked yet.', action, layout } = section;
   const [page, setPage] = React.useState(1);
   const callbacks = useEntityActionContext()?.callbacks;
   const isSourceSection = /source|evidence/i.test(title);
-  const ownSourceAdds = useSourceAdds(items, callbacks, section.ingestionLink);
-  const sourceAdds = sharedSourceAdds ?? ownSourceAdds;
+  const sourceAdds = useSourceAdds(items, callbacks, section.ingestionLink);
   const allItems = React.useMemo(
     () => (sourceAdds.addedItems.length > 0 ? [...sourceAdds.addedItems, ...items] : items),
     [items, sourceAdds.addedItems]

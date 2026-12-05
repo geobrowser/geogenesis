@@ -42,7 +42,7 @@ type Press = {
   settle: (result: TemplateAddResult) => Promise<void>;
 };
 
-function setup(model = section, topic = false) {
+function setup(model = section) {
   const presses: Press[] = [];
   const holdAddDraft = vi.fn<NonNullable<EntityActionCallbacks['holdAddDraft']>>();
   const callbacks: EntityActionCallbacks = {
@@ -56,17 +56,11 @@ function setup(model = section, topic = false) {
         })
       ),
   };
-  const ui = (next: EntityListSectionModel) =>
-    topic ? (
-      <TopicTemplate
-        model={{ id: next.ingestionLink!.targetEntityId, title: 'Topic', sections: [next] }}
-        actionCallbacks={callbacks}
-      />
-    ) : (
-      <EntityActionProvider callbacks={callbacks}>
-        <RelatedListSection section={next} />
-      </EntityActionProvider>
-    );
+  const ui = (next: EntityListSectionModel) => (
+    <EntityActionProvider callbacks={callbacks}>
+      <RelatedListSection section={next} />
+    </EntityActionProvider>
+  );
   const { rerender } = render(ui(model));
   return { presses, holdAddDraft, update: (next: EntityListSectionModel) => rerender(ui(next)) };
 }
@@ -87,40 +81,24 @@ afterEach(() => {
 });
 
 describe('Sources "+"', () => {
-  it('imports from Context + into Sources and shares duplicate detection between entry points', async () => {
-    const topicSection = {
-      ...section,
-      ingestionLink: { ...section.ingestionLink!, direction: 'source-to-target' as const },
-    };
-    const { presses } = setup(topicSection, true);
+  it('keeps URL imports on Sources + and relation entry on Context +', () => {
+    render(
+      <TopicTemplate
+        model={{ id: section.ingestionLink!.targetEntityId, title: 'Topic', sections: [section] }}
+        actionCallbacks={{ onAddSource: vi.fn(), onAddTriple: vi.fn() }}
+      />
+    );
     fireEvent.click(
       within(screen.getByRole('region', { name: 'Context' })).getByRole('button', { name: 'Add context' })
     );
-    expect(screen.getByRole('button', { name: 'Import source' })).toBeDisabled();
-    submitLink();
-    expect(presses[0]!.draft.link).toEqual(topicSection.ingestionLink);
-    presses[0]!.stage('fetching');
-    expect(
-      within(screen.getByRole('region', { name: 'Sources' })).getByText('Getting link details…')
-    ).toBeInTheDocument();
-    submitLink();
-    expect(screen.getByRole('alert')).toHaveTextContent('already a source');
-    expect(presses).toHaveLength(1);
-    await presses[0]!.settle({ ok: true, id: NEW_ID, spaceId: SPACE, name: 'Imported article' });
-    expect(within(screen.getByRole('region', { name: 'Sources' })).getByText('Imported article')).toBeInTheDocument();
-  });
-
-  it('restores a withdrawn Context import only to the Context popover', async () => {
-    const { presses, holdAddDraft } = setup(section, true);
+    expect(screen.getByLabelText('Property (relation key)')).toBeInTheDocument();
+    expect(field()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     fireEvent.click(
-      within(screen.getByRole('region', { name: 'Context' })).getByRole('button', { name: 'Add context' })
+      within(screen.getByRole('region', { name: 'Sources' })).getByRole('button', { name: 'Add source' })
     );
-    submitLink();
-    await presses[0]!.settle({ ok: false, error: 'x', reason: 'withdrawn' });
-    act(() => holdAddDraft.mock.calls[0]![0]());
-    expect(screen.getAllByRole('dialog')).toHaveLength(1);
-    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Import source' })).toBeInTheDocument();
-    expect(field()).toHaveValue('https://example.com/story');
+    expect(field()).toBeInTheDocument();
+    expect(screen.queryByLabelText('Property (relation key)')).toBeNull();
   });
 
   it('closes at submit, then shows fetching and publishing, then the source, without a reload', async () => {

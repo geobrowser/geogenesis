@@ -21,8 +21,6 @@ export type SourceAddRow = {
   /** The section it was submitted on, which can be reused for the next page without remounting. */
   link: IngestionLink | undefined;
   url: string;
-  /** Which entry point owns restoring this draft if sign-in is dismissed. */
-  label: string;
   entityId: string;
   state:
     | { status: 'waiting' }
@@ -63,7 +61,7 @@ export function useSourceAdds(
 ) {
   const [allRows, setRows] = React.useState<readonly SourceAddRow[]>([]);
   // Puts a withdrawn link (a dismissed sign-in) back in the form it was pasted in.
-  const [restored, setRestored] = React.useState<{ url: string; label: string } | null>(null);
+  const [restored, setRestored] = React.useState<{ url: string } | null>(null);
 
   const listedIds = React.useMemo(() => items.map(item => item.id), [items]);
   const unlisted = useUnlistedRows(allRows, setRows, listedIds, addedId);
@@ -86,7 +84,7 @@ export function useSourceAdds(
         return setState(key, { status: 'added', id: entityId, spaceId: null, name: sourceHostname(url) });
       }
       if (!link) return setState(key, { status: 'failed' });
-      callbacks?.holdAddDraft?.(() => setRestored({ url, label: row.label }), ADD_SOURCE_SURFACE);
+      callbacks?.holdAddDraft?.(() => setRestored({ url }), ADD_SOURCE_SURFACE);
       onAddSource({ url, entityId, link, listedIds }, stage => setState(key, { status: stage })).then(
         result => {
           if (result.ok) {
@@ -114,12 +112,11 @@ export function useSourceAdds(
     return taken.some(other => other && isSameSourceUrl(other, url)) ? ALREADY_LISTED : null;
   };
 
-  const submit = (url: string, label = 'Add source') => {
+  const submit = (url: string) => {
     const row: SourceAddRow = {
       key: `source-add-${++nextRowKey}`,
       link,
       url,
-      label,
       // The same link again after a failure is a retry of it.
       entityId: rows.find(other => isSameSourceUrl(other.url, url))?.entityId ?? ID.createEntityId(),
       state: { status: 'waiting' },
@@ -220,15 +217,7 @@ export function SourceAddRows({ adds }: { adds: SourceAdds }) {
 }
 
 /** The `+` on a Sources section (GEO-3862). Opens for everyone; sign-up is asked for at submit (GEO-3861). */
-export function AddSourcePopover({
-  label,
-  adds,
-  submitLabel = label,
-}: {
-  label: string;
-  adds: SourceAdds;
-  submitLabel?: string;
-}) {
+export function AddSourcePopover({ label, adds }: { label: string; adds: SourceAdds }) {
   const [open, setOpen] = React.useState(false);
   const [url, setUrl] = React.useState('');
   const [error, setError] = React.useState<string | null>(null);
@@ -238,12 +227,12 @@ export function AddSourcePopover({
 
   const { restored, clearRestored } = adds;
   React.useEffect(() => {
-    if (!restored || restored.label !== label) return;
+    if (!restored) return;
     setUrl(restored.url);
     setError(null);
     setOpen(true);
     clearRestored();
-  }, [clearRestored, restored, label]);
+  }, [clearRestored, restored]);
 
   const reset = () => {
     setUrl('');
@@ -259,7 +248,7 @@ export function AddSourcePopover({
     const clean = cleanSourceUrl(url);
     const refused = clean ? adds.refusal(clean) : 'Paste a link to a web page.';
     if (!clean || refused) return setError(refused);
-    adds.submit(clean, label);
+    adds.submit(clean);
     close();
   };
 
@@ -325,7 +314,7 @@ export function AddSourcePopover({
             data-geo-analytics-intent="submit_add"
             className="inline-flex h-8 cursor-pointer items-center rounded-full border border-text bg-text px-3.5 text-[13px] font-medium text-white disabled:opacity-40"
           >
-            {submitLabel}
+            {label}
           </button>
         </div>
       </form>

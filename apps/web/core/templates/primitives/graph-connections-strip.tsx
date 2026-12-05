@@ -27,8 +27,6 @@ export interface GraphConnectionsStripProps {
   className?: string;
   /** Enable the topic footer independently of unfinished context actions elsewhere. */
   allowAddContext?: boolean;
-  /** Alternate add flow, such as importing a source URL on a Topic. */
-  addAction?: React.ReactNode;
 }
 
 /**
@@ -41,7 +39,6 @@ export function GraphConnectionsStrip({
   target,
   className,
   allowAddContext = false,
-  addAction,
 }: GraphConnectionsStripProps) {
   const ctx = useEntityActionContext();
   const [deletedIds, setDeletedIds] = React.useState<ReadonlySet<string>>(() => new Set());
@@ -90,7 +87,7 @@ export function GraphConnectionsStrip({
   }, [target?.id]);
 
   // Nothing to read and (with Add context off, GEO-3819) nothing to add: no section.
-  const canAdd = Boolean(addAction || (target && ctx && (allowAddContext || TEMPLATE_ACTIONS.addContext)));
+  const canAdd = Boolean(target && ctx && (allowAddContext || TEMPLATE_ACTIONS.addContext));
   if (visibleGroups.length === 0 && !canAdd) return null;
 
   const totalPages = Math.max(1, Math.ceil(visibleGroups.length / GROUPS_PER_PAGE));
@@ -102,10 +99,9 @@ export function GraphConnectionsStrip({
       <div className="flex items-center justify-between gap-3">
         <h2 className="m-0 text-mediumTitle font-semibold text-text">Context</h2>
 
-        {addAction ??
-          (canAdd && target && ctx && (
-            <AddContextPopover enabled onSubmit={(pred, vals) => ctx.addTriple(target.id, pred, vals)} />
-          ))}
+        {canAdd && target && ctx && (
+          <AddContextPopover enabled onSubmit={(pred, vals) => ctx.addTriple(target.id, pred, vals)} />
+        )}
       </div>
 
       {pagedGroups.length > 0 ? (
