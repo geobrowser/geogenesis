@@ -25,8 +25,6 @@ export interface GraphConnectionsStripProps {
   /** Entity owning this context strip; enables right-aligned `+`, per-row pill `+`, and Relation pane inspection. */
   target?: EntityActionTarget;
   className?: string;
-  /** Enable the topic footer independently of unfinished context actions elsewhere. */
-  allowAddContext?: boolean;
 }
 
 /**
@@ -34,12 +32,7 @@ export interface GraphConnectionsStripProps {
  * subclaims) using Geo Genesis relation pills with hover relation/delete actions, inline `+`
  * pill adding per relation type, and pagination. Always renders when `target` is provided.
  */
-export function GraphConnectionsStrip({
-  groups = [],
-  target,
-  className,
-  allowAddContext = false,
-}: GraphConnectionsStripProps) {
+export function GraphConnectionsStrip({ groups = [], target, className }: GraphConnectionsStripProps) {
   const ctx = useEntityActionContext();
   const [deletedIds, setDeletedIds] = React.useState<ReadonlySet<string>>(() => new Set());
   const [page, setPage] = React.useState(1);
@@ -87,7 +80,7 @@ export function GraphConnectionsStrip({
   }, [target?.id]);
 
   // Nothing to read and (with Add context off, GEO-3819) nothing to add: no section.
-  const canAdd = Boolean(target && ctx && (allowAddContext || TEMPLATE_ACTIONS.addContext));
+  const canAdd = Boolean(target && ctx && (ctx.callbacks?.onAddTriple || TEMPLATE_ACTIONS.addContext));
   if (visibleGroups.length === 0 && !canAdd) return null;
 
   const totalPages = Math.max(1, Math.ceil(visibleGroups.length / GROUPS_PER_PAGE));

@@ -963,6 +963,36 @@ describe('Add context and Dispute switched off (GEO-3819 defaults)', () => {
   });
 });
 
+describe('Live claim Context', () => {
+  it.each([false, true])('offers + with existing context: %s', hasContext => {
+    const onAddTriple = vi.fn();
+    render(
+      <ClaimTemplate
+        model={{
+          id: 'claim-context',
+          title: 'A claim',
+          kind: 'judgment',
+          split: { rows: [], isSplit: false },
+          voteBox: { userVote: null, countSummary: '0 votes', onVote: vi.fn() },
+          sections: [],
+          graphConnections: hasContext
+            ? [{ predicate: 'Related actors', items: [{ id: 'actor', label: 'Existing actor', kind: 'entity' }] }]
+            : [],
+        }}
+        actionCallbacks={{ onAddTriple }}
+      />
+    );
+    const context = screen.getByRole('region', { name: 'Context' });
+    fireEvent.click(within(context).getByRole('button', { name: 'Add context' }));
+    expect(screen.queryByLabelText('Source URL')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Property (relation key)'), { target: { value: 'Related actors' } });
+    fireEvent.change(screen.getByLabelText('Values (comma-separated)'), { target: { value: 'New actor' } });
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add context' }));
+    expect(onAddTriple).toHaveBeenCalledWith('claim-context', 'Related actors', ['New actor']);
+    expect(within(context).getByText('New actor')).toBeInTheDocument();
+  });
+});
+
 describe('Topic Context & Disputes row with nothing in it (GEO-3819)', () => {
   it('offers Context + on a live topic and stages the submitted relation', () => {
     const onAddTriple = vi.fn();

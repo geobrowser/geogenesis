@@ -314,7 +314,6 @@ export function TopicTemplate({
               {hasContextOrLive && (
                 <GraphConnectionsStrip
                   groups={model.graphConnections ?? []}
-                  allowAddContext={Boolean(actionCallbacks?.onAddTriple)}
                   target={{ id: model.id, kind: 'Topic', title: model.title }}
                 />
               )}
