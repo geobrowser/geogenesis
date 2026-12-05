@@ -36,7 +36,9 @@ import {
 } from '../primitives';
 import { ChipSection } from '../primitives/chip-section';
 import { ShowMoreButton, firstFocusableIn, useFocusFirstAppended } from '../primitives/show-more';
+import { AddSourcePopover, useSourceAdds } from '../primitives/source-add';
 import { PUBLISHING_LABEL, usePendingAdds } from '../primitives/use-pending-adds';
+import { TEMPLATE_ACTIONS } from '../template-actions';
 
 /**
  * The Add event form edits `Event date` with the entity page's date input in its date-only (DATE) mode: no
@@ -80,6 +82,9 @@ export function TopicTemplate({
   isLoadingSections = false,
   className,
 }: TopicTemplateProps) {
+  const sourceSection = model.sections?.find(section => section.ingestionLink);
+  const sourceAdds = useSourceAdds(sourceSection?.items ?? [], actionCallbacks, sourceSection?.ingestionLink);
+  const canImportSource = Boolean(TEMPLATE_ACTIONS.addSource && sourceSection && actionCallbacks?.onAddSource);
   const claims = model.claims ?? NO_CLAIMS;
   const listedTimelineIds = React.useMemo(
     () => (model.timelineHighlights ?? []).map(turn => turn.id),
@@ -295,7 +300,11 @@ export function TopicTemplate({
           {model.sections && model.sections.length > 0 && (
             <div id="sources-section" className="flex flex-col gap-8">
               {model.sections.map(section => (
-                <RelatedListSection key={section.id} section={section} />
+                <RelatedListSection
+                  key={section.id}
+                  section={section}
+                  sourceAdds={section === sourceSection ? sourceAdds : undefined}
+                />
               ))}
             </div>
           )}
@@ -314,6 +323,12 @@ export function TopicTemplate({
               {hasContextOrLive && (
                 <GraphConnectionsStrip
                   groups={model.graphConnections ?? []}
+                  allowAddContext={Boolean(actionCallbacks?.onAddTriple)}
+                  addAction={
+                    canImportSource ? (
+                      <AddSourcePopover label="Add context" submitLabel="Import source" adds={sourceAdds} />
+                    ) : undefined
+                  }
                   target={{ id: model.id, kind: 'Topic', title: model.title }}
                 />
               )}

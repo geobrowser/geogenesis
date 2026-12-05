@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 import * as React from 'react';
 
@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SourceDraft } from '../adapters/template-add-edits';
 import type { EntityActionCallbacks, EntityListSectionModel, SourceAddStage, TemplateAddResult } from '../models';
 import { TEMPLATE_ACTIONS } from '../template-actions';
+import { TopicTemplate } from '../views/topic-template';
 import { EntityActionProvider } from './entity-overflow-menu';
 import { RelatedListSection } from './related-list-section';
 
@@ -41,7 +42,7 @@ type Press = {
   settle: (result: TemplateAddResult) => Promise<void>;
 };
 
-function setup(model = section) {
+function setup(model = section, topic = false) {
   const presses: Press[] = [];
   const holdAddDraft = vi.fn<NonNullable<EntityActionCallbacks['holdAddDraft']>>();
   const callbacks: EntityActionCallbacks = {
@@ -55,11 +56,17 @@ function setup(model = section) {
         })
       ),
   };
-  const ui = (next: EntityListSectionModel) => (
-    <EntityActionProvider callbacks={callbacks}>
-      <RelatedListSection section={next} />
-    </EntityActionProvider>
-  );
+  const ui = (next: EntityListSectionModel) =>
+    topic ? (
+      <TopicTemplate
+        model={{ id: next.ingestionLink!.targetEntityId, title: 'Topic', sections: [next] }}
+        actionCallbacks={callbacks}
+      />
+    ) : (
+      <EntityActionProvider callbacks={callbacks}>
+        <RelatedListSection section={next} />
+      </EntityActionProvider>
+    );
   const { rerender } = render(ui(model));
   return { presses, holdAddDraft, update: (next: EntityListSectionModel) => rerender(ui(next)) };
 }
@@ -80,6 +87,42 @@ afterEach(() => {
 });
 
 describe('Sources "+"', () => {
+  it('imports from Context + into Sources and shares duplicate detection between entry points', async () => {
+    const topicSection = {
+      ...section,
+      ingestionLink: { ...section.ingestionLink!, direction: 'source-to-target' as const },
+    };
+    const { presses } = setup(topicSection, true);
+    fireEvent.click(
+      within(screen.getByRole('region', { name: 'Context' })).getByRole('button', { name: 'Add context' })
+    );
+    expect(screen.getByRole('button', { name: 'Import source' })).toBeDisabled();
+    submitLink();
+    expect(presses[0]!.draft.link).toEqual(topicSection.ingestionLink);
+    presses[0]!.stage('fetching');
+    expect(
+      within(screen.getByRole('region', { name: 'Sources' })).getByText('Getting link details…')
+    ).toBeInTheDocument();
+    submitLink();
+    expect(screen.getByRole('alert')).toHaveTextContent('already a source');
+    expect(presses).toHaveLength(1);
+    await presses[0]!.settle({ ok: true, id: NEW_ID, spaceId: SPACE, name: 'Imported article' });
+    expect(within(screen.getByRole('region', { name: 'Sources' })).getByText('Imported article')).toBeInTheDocument();
+  });
+
+  it('restores a withdrawn Context import only to the Context popover', async () => {
+    const { presses, holdAddDraft } = setup(section, true);
+    fireEvent.click(
+      within(screen.getByRole('region', { name: 'Context' })).getByRole('button', { name: 'Add context' })
+    );
+    submitLink();
+    await presses[0]!.settle({ ok: false, error: 'x', reason: 'withdrawn' });
+    act(() => holdAddDraft.mock.calls[0]![0]());
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Import source' })).toBeInTheDocument();
+    expect(field()).toHaveValue('https://example.com/story');
+  });
+
   it('closes at submit, then shows fetching and publishing, then the source, without a reload', async () => {
     const { presses, holdAddDraft, update } = setup({ ...section, items: [listed] });
     submitLink();

@@ -173,11 +173,11 @@ describe('TopicTemplate ↔ ClaimTemplate ↔ Event ↔ Story ↔ Source ↔ Pos
     expect(screen.queryByText('The facts it turns on')).toBeNull();
 
     // Verify Context relation pills + ContextPeekDrawer on Claim page
-    const contextSection = screen.getByRole('region', { name: 'Properties' });
+    const contextSection = screen.getByRole('region', { name: 'Context' });
     fireEvent.click(within(contextSection).getByRole('button', { name: 'International Court of Justice' }));
     const drawer = screen.getByRole('dialog');
     expect(within(drawer).getByRole('heading', { name: 'International Court of Justice' })).toBeInTheDocument();
-    expect(within(drawer).getByRole('region', { name: 'Properties' })).toBeInTheDocument();
+    expect(within(drawer).getByRole('region', { name: 'Context' })).toBeInTheDocument();
     fireEvent.click(within(drawer).getByRole('button', { name: 'Close' }));
 
     // Vote Agree
@@ -298,7 +298,7 @@ describe('TopicTemplate ↔ ClaimTemplate ↔ Event ↔ Story ↔ Source ↔ Pos
     const viewerDrawer = screen.getByRole('dialog', {
       name: /Context for Israel’s oral arguments at the ICJ/i,
     });
-    expect(within(viewerDrawer).getByRole('region', { name: 'Properties' })).toBeInTheDocument();
+    expect(within(viewerDrawer).getByRole('region', { name: 'Context' })).toBeInTheDocument();
     expect(within(viewerDrawer).getByRole('region', { name: 'Disputes' })).toBeInTheDocument();
     expect(within(viewerDrawer).queryByText(/Context \(\d+\)/)).toBeNull();
     expect(within(viewerDrawer).queryByText(/Disputes \(\d+\)/)).toBeNull();
@@ -469,7 +469,7 @@ describe('TopicTemplate ↔ ClaimTemplate ↔ Event ↔ Story ↔ Source ↔ Pos
     );
     expect(screen.getByRole('link', { name: /Spotify/i })).toHaveAttribute('href', 'https://open.spotify.com/show/1');
     expect(screen.getByText('Michael Barbaro')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Properties' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Context' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Disputes' })).toBeInTheDocument();
 
     const filter = screen.getByRole('searchbox', { name: 'Filter episodes' });
@@ -523,7 +523,7 @@ describe('TopicTemplate ↔ ClaimTemplate ↔ Event ↔ Story ↔ Source ↔ Pos
     expect(screen.getByText(/Helium bottlenecks ripple immediately across wafer fabs/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Luke Vargas/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Shelby Holliday/i })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Properties' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Context' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Disputes' })).toBeInTheDocument();
 
     // Toggle inline audio player
@@ -654,7 +654,7 @@ describe('TopicTemplate ↔ ClaimTemplate ↔ Event ↔ Story ↔ Source ↔ Pos
     const opposing = screen.getByRole('region', { name: 'Opposing claims' });
     const debates = screen.getByRole('region', { name: 'Debates' });
     const topics = screen.getByRole('region', { name: 'Topics' });
-    const context = screen.getByRole('region', { name: 'Properties' });
+    const context = screen.getByRole('region', { name: 'Context' });
     const disputes = screen.getByRole('region', { name: 'Disputes' });
 
     expect(supporting.compareDocumentPosition(opposing) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -734,7 +734,7 @@ describe('TopicTemplate ↔ ClaimTemplate ↔ Event ↔ Story ↔ Source ↔ Pos
     const sources = screen.getByRole('region', { name: 'Sources' });
     const rail = screen.getByRole('complementary', { name: 'Story connections' });
     const topics = within(rail).getByRole('region', { name: 'Topics' });
-    const context = screen.getByRole('region', { name: 'Properties' });
+    const context = screen.getByRole('region', { name: 'Context' });
     const disputes = screen.getByRole('region', { name: 'Disputes' });
 
     expect(sources.compareDocumentPosition(context) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -754,7 +754,7 @@ describe('TopicTemplate ↔ ClaimTemplate ↔ Event ↔ Story ↔ Source ↔ Pos
     expect(aiPill.querySelector('img')).toHaveAttribute('src', '/topic-ai.png');
 
     // Quiet empty states rendered cleanly
-    expect(within(context).getByText('No properties added yet.')).toBeInTheDocument();
+    expect(within(context).getByText('No context added yet.')).toBeInTheDocument();
     expect(within(disputes).getByText('No disputes')).toBeInTheDocument();
   });
 });
@@ -922,7 +922,7 @@ describe('Add context and Dispute switched off (GEO-3819 defaults)', () => {
   it('shows no Add context / Dispute entry point and no empty Context or Disputes section', () => {
     render(<NewsStoryTemplate model={story} />);
 
-    expect(screen.queryByRole('region', { name: 'Properties' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Context' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Disputes' })).toBeNull();
     expect(screen.queryByRole('button', { name: /add context|add dispute|dispute|challenge/i })).toBeNull();
     expect(screen.queryByText(/^(Add context|Dispute|Challenge)$/)).toBeNull();
@@ -953,7 +953,7 @@ describe('Add context and Dispute switched off (GEO-3819 defaults)', () => {
     TEMPLATE_ACTIONS.dispute = true;
     try {
       render(<NewsStoryTemplate model={story} />);
-      expect(screen.getByRole('region', { name: 'Properties' })).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Context' })).toBeInTheDocument();
       expect(screen.getByRole('region', { name: 'Disputes' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Add context' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Add dispute' })).toBeInTheDocument();
@@ -964,12 +964,42 @@ describe('Add context and Dispute switched off (GEO-3819 defaults)', () => {
 });
 
 describe('Topic Context & Disputes row with nothing in it (GEO-3819)', () => {
+  it('offers Context + on a live topic and stages the submitted relation', () => {
+    const onAddTriple = vi.fn();
+    const { rerender } = render(
+      <TopicTemplate model={{ id: 'topic-empty', title: 'Quiet topic', lede: '' }} actionCallbacks={{ onAddTriple }} />
+    );
+    const context = screen.getByRole('region', { name: 'Context' });
+    fireEvent.click(within(context).getByRole('button', { name: 'Add context' }));
+    fireEvent.change(screen.getByLabelText('Property (relation key)'), { target: { value: 'Related projects' } });
+    fireEvent.change(screen.getByLabelText('Values (comma-separated)'), { target: { value: 'Example project' } });
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add context' }));
+    expect(onAddTriple).toHaveBeenCalledWith('topic-empty', 'Related projects', ['Example project']);
+    expect(within(context).getByText('Example project')).toBeInTheDocument();
+    rerender(
+      <TopicTemplate
+        model={{
+          id: 'topic-empty',
+          title: 'Quiet topic',
+          lede: '',
+          graphConnections: [
+            {
+              predicate: 'Related projects',
+              items: [{ id: 'saved-relation', label: 'Example project', kind: 'entity' }],
+            },
+          ],
+        }}
+        actionCallbacks={{ onAddTriple }}
+      />
+    );
+    expect(within(context).getAllByText('Example project')).toHaveLength(1);
+  });
   it('hides the wrapper instead of leaving an empty row and its gap on a live Topic', () => {
     const { container } = render(
       <TopicTemplate model={{ id: 'topic-empty', title: 'Quiet topic', lede: '' }} actionCallbacks={{}} />
     );
     // Live (callbacks set), but no context and no disputes: both sections hide themselves.
-    expect(screen.queryByRole('region', { name: 'Properties' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Context' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Disputes' })).toBeNull();
     // jsdom applies no Tailwind; the wrapper must be empty and carry the class that hides it.
     const wrapper = container.querySelector('[class~="empty:hidden"]');
