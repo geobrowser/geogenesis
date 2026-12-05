@@ -98,6 +98,7 @@ import { useDebateParticipantsBatch } from './use-debate-participants-batch';
 import { type TweetAuthorMetadata, fetchPostAuthorMetadata, useHydratedSourceCards } from './use-hydrated-source-cards';
 import { useInitialHydrationGate } from './use-initial-hydration-gate';
 import { useLiveEntityActions } from './use-live-entity-actions';
+import { useTopicMediaBatch } from './use-topic-media-batch';
 import { useTopicTaggedInSpace } from './use-topic-tagged-in-space';
 import { type ViewerTopicSource, useViewerSpaceId, useViewerTopicSources } from './use-viewer-sources';
 
@@ -277,6 +278,18 @@ export function useLiveTopicTemplate({
   awaitingSeed?: boolean;
 }): TemplateDataSource<TopicTemplateModel> {
   const { entity, isLoading: isEntityLoading } = useQueryEntity({ id: entityId, spaceId });
+  const subtopicRelations = React.useMemo(
+    () =>
+      entity
+        ? readEntityRelations(entity, [
+            TEMPLATE_ONTOLOGY.SUBTOPICS_PROPERTY_ID,
+            TEMPLATE_ONTOLOGY.UNNAMED_SUBTOPIC_PROPERTY_ID,
+          ])
+        : [],
+    [entity]
+  );
+  const subtopicIds = React.useMemo(() => subtopicRelations.map(rel => rel.toEntity.id), [subtopicRelations]);
+  const subtopicMediaQuery = useTopicMediaBatch(subtopicIds);
   const { personalSpaceId } = usePersonalSpaceId();
   const spaceIds = React.useMemo(() => [normId(spaceId)], [spaceId]);
   const ancestors = useTopicAncestors(entityId, spaceId);
@@ -994,12 +1007,8 @@ export function useLiveTopicTemplate({
     ];
 
     // 5. Compact Subtopics chips in header (deduplicated by ID & normalized name)
-    const subtopicRels = readEntityRelations(entity, [
-      TEMPLATE_ONTOLOGY.SUBTOPICS_PROPERTY_ID,
-      TEMPLATE_ONTOLOGY.UNNAMED_SUBTOPIC_PROPERTY_ID,
-    ]);
     const seenSubtopicNames = new Set<string>();
-    const subtopics = subtopicRels
+    const subtopics = subtopicRelations
       .filter(rel => {
         const name = rel.toEntity.name?.trim();
         if (!name) return false;
@@ -1011,6 +1020,7 @@ export function useLiveTopicTemplate({
       .map(rel => ({
         id: rel.toEntity.id,
         label: rel.toEntity.name!.trim(),
+        imageUrl: subtopicMediaQuery.data?.get(ID.uuidToHex(rel.toEntity.id)),
         href: NavUtils.toEntity(rel.toSpaceId ?? spaceId, rel.toEntity.id),
       }));
 
@@ -1058,6 +1068,8 @@ export function useLiveTopicTemplate({
     serverCoverUrl,
     sourceEntries,
     sourcesMore,
+    subtopicRelations,
+    subtopicMediaQuery.data,
     spaceId,
     timelineEntries,
     timelineMore,

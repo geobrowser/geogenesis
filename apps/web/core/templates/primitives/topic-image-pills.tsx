@@ -10,7 +10,7 @@ import { resolveTemplateImageUrl } from '../ontology';
 
 const INITIAL_VISIBLE_TOPICS = 9;
 
-function TopicPillThumbnail({ label, imageUrl }: { label: string; imageUrl?: string | null }) {
+export function TopicPillThumbnail({ label, imageUrl }: { label: string; imageUrl?: string | null }) {
   const resolved = resolveTemplateImageUrl(imageUrl);
   const [failed, setFailed] = React.useState(false);
   const [loaded, setLoaded] = React.useState(false);

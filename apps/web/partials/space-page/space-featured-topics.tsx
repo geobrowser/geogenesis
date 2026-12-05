@@ -1,4 +1,10 @@
+'use client';
+
+import * as React from 'react';
+
+import { ID } from '~/core/id';
 import type { SpaceFeaturedTopic } from '~/core/io/subgraph/fetch-space-featured-topics';
+import { useTopicMediaBatch } from '~/core/templates/adapters/use-topic-media-batch';
 import { ChipSection } from '~/core/templates/primitives/chip-section';
 import { FittedChipRow } from '~/core/templates/primitives/fitted-chip-row';
 import { NavUtils } from '~/core/utils/utils';
@@ -17,11 +23,14 @@ const FEATURED_TOPICS_TOGGLE_ANALYTICS = {
  * opens the topic in this space, as subtopic chips do.
  */
 export function SpaceFeaturedTopics({ spaceId, topics }: { spaceId: string; topics: readonly SpaceFeaturedTopic[] }) {
+  const topicIds = React.useMemo(() => topics.map(topic => topic.id), [topics]);
+  const topicMediaQuery = useTopicMediaBatch(topicIds);
   if (topics.length === 0) return null;
 
   const items = topics.map(topic => ({
     id: topic.id,
     label: topic.name,
+    imageUrl: topicMediaQuery.data?.get(ID.uuidToHex(topic.id)),
     href: NavUtils.toEntity(spaceId, topic.id),
   }));
 

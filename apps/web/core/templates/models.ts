@@ -616,7 +616,7 @@ export interface TopicTemplateModel {
   tags?: readonly string[];
   stats?: readonly TopicStatModel[];
   /** Compact subtopic navigation chips rendered cleanly beneath the Topic header/lede. */
-  subtopics?: readonly { id: string; label: string; href?: string; onSelect?: () => void }[];
+  subtopics?: readonly { id: string; label: string; imageUrl?: string; href?: string; onSelect?: () => void }[];
   communities?: readonly CommunityDefinition[];
   activeCommunityId?: string | 'all';
   onSelectCommunity?: (communityId: string | 'all') => void;
