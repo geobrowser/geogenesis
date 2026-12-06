@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 import * as React from 'react';
 
@@ -73,7 +73,41 @@ const kind = (over = {}) => ({
 describe('Activity gallery debate card', () => {
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     mocks.capture.mockReset();
+  });
+
+  it('recovers an expired poster through the durable still route, with bounded retries', () => {
+    vi.useFakeTimers();
+    render(
+      <ProfileActivitySection
+        kinds={[
+          kind({
+            rows: [
+              {
+                ...debateRow,
+                debatePosters: {
+                  slot1: 'https://media.example/expired.jpg',
+                  slot2: null,
+                },
+              },
+            ],
+          }),
+        ]}
+      />
+    );
+    const still = () => screen.getByAltText('Avery Stone');
+    fireEvent.error(still());
+    act(() => vi.advanceTimersByTime(1000));
+    expect(still()).toHaveAttribute('src', expect.stringContaining(`/api/debates/still/${DEBATE_HEX}/1`));
+    fireEvent.load(still());
+    expect(still()).toHaveClass('opacity-100');
+    fireEvent.error(still());
+    act(() => vi.advanceTimersByTime(3000));
+    expect(still()).toHaveAttribute('src', expect.stringContaining('refresh='));
+    fireEvent.error(still());
+    act(() => vi.runAllTimers());
+    expect(screen.queryByAltText('Avery Stone')).not.toBeInTheDocument();
   });
 
   it('draws the Topic page card: claim over the video, a chip per speaker, one link to the debate', () => {

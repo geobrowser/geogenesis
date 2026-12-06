@@ -5,10 +5,8 @@ import { resolveWithin } from '~/core/utils/resolve-within';
 import { SpaceFeaturedTopics } from './space-featured-topics';
 
 /**
- * Shorter than the side rail's 5 s on purpose. The section sits above everything on the homepage
- * and reserves no space (most spaces have nothing featured), so the later it streams in, the more of
- * the page it pushes down. Past this it's dropped for the request; the API answers in about half a
- * second.
+ * Keep this optional section bounded so a slow featured-topics query does not hold the page's
+ * response open. Past this deadline it is dropped for the request.
  */
 export const FEATURED_TOPICS_FETCH_TIMEOUT_MS = 2_000;
 
