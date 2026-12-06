@@ -5,19 +5,14 @@ import * as React from 'react';
 import { ID } from '~/core/id';
 import type { SpaceFeaturedTopic } from '~/core/io/subgraph/fetch-space-featured-topics';
 import { useTopicMediaBatch } from '~/core/templates/adapters/use-topic-media-batch';
-import { ChipSection } from '~/core/templates/primitives/chip-section';
-import { FittedChipRow } from '~/core/templates/primitives/fitted-chip-row';
+import { TopicImagePills } from '~/core/templates/primitives/topic-image-pills';
 import { NavUtils } from '~/core/utils/utils';
 
 const FEATURED_TOPIC_CHIP_ANALYTICS = { label: 'Featured topic', intent: 'open_featured_topic' };
-const FEATURED_TOPICS_TOGGLE_ANALYTICS = {
-  more: { label: 'Featured topics show more', intent: 'expand_featured_topics' },
-  less: { label: 'Featured topics show less', intent: 'collapse_featured_topics' },
-};
 
 /**
- * "Featured topics" at the top of a topic space's homepage (GEO-3909): the topics the space has
- * tagged Featured, as chips held to two lines with Show more, like the subtopic chips below it.
+ * Topics this space has tagged Featured, shown below its feed with the same avatar pills as
+ * related topics on entity pages.
  *
  * Nothing at all when there are none, so a space that features nothing keeps its layout. Each chip
  * opens the topic in this space, as subtopic chips do.
@@ -34,15 +29,5 @@ export function SpaceFeaturedTopics({ spaceId, topics }: { spaceId: string; topi
     href: NavUtils.toEntity(spaceId, topic.id),
   }));
 
-  return (
-    <ChipSection headingId="space-featured-topics-heading" title="Featured topics" className="pt-1 pb-6">
-      <FittedChipRow
-        items={items}
-        label="Featured topics"
-        noun="featured topics"
-        chipAnalytics={FEATURED_TOPIC_CHIP_ANALYTICS}
-        toggleAnalytics={FEATURED_TOPICS_TOGGLE_ANALYTICS}
-      />
-    </ChipSection>
-  );
+  return <TopicImagePills topics={items} title="Topics" chipAnalytics={FEATURED_TOPIC_CHIP_ANALYTICS} />;
 }

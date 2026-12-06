@@ -1580,23 +1580,7 @@ describe('FittedChipRow (GEO-3910)', () => {
     const link = within(nav()).getByRole('link', { name: 'A very long subtopic name that runs past a phone' });
     expect(link).toHaveAttribute('title', 'A very long subtopic name that runs past a phone');
     expect(link).toHaveClass('max-w-full');
-    expect(link.lastElementChild).toHaveClass('truncate');
+    expect(link.firstElementChild).toHaveClass('truncate');
     expect(within(nav()).getByText('Plain').parentElement).toHaveAttribute('title', 'Plain');
-  });
-
-  it('shows topic avatars with a quiet initial fallback without loading images in the ruler', () => {
-    const { container } = renderRow([
-      { id: 'ai', label: 'Artificial intelligence', href: '/space/s/ai', imageUrl: 'https://example.com/ai.jpg' },
-      { id: 'science', label: 'Science', href: '/space/s/science' },
-    ]);
-    const link = within(nav()).getByRole('link', { name: 'Artificial intelligence' });
-    const image = link.querySelector('img')!;
-    expect(image).toHaveAttribute('src', 'https://example.com/ai.jpg');
-    expect(link).toHaveClass('rounded-full');
-    expect(ruler(container).querySelector('img')).toBeNull();
-    expect(within(nav()).getByRole('link', { name: 'Science' }).querySelector('[aria-hidden]')).toHaveTextContent('S');
-    fireEvent.error(image);
-    expect(link.querySelector('img')).toBeNull();
-    expect(link.querySelector('[aria-hidden]')).toHaveTextContent('A');
   });
 });

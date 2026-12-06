@@ -1122,7 +1122,25 @@ describe('GEO-3837 phone tidy-ups', () => {
     expect(screen.queryByRole('button', { name: /subtopics/i })).toBeNull();
   });
 
-  describe('"Subtopics" heading on a space homepage (GEO-3909)', () => {
+  it('places the Topics section before Context', () => {
+    render(
+      <TopicTemplate
+        model={{ id: 'topic', title: 'AI' }}
+        embedded
+        actionCallbacks={{ onAddTriple: vi.fn() }}
+        topicsSection={
+          <section aria-label="Topics">
+            <h2>Topics</h2>
+          </section>
+        }
+      />
+    );
+    const topics = screen.getByRole('region', { name: 'Topics' });
+    const context = screen.getByRole('region', { name: 'Context' });
+    expect(topics.compareDocumentPosition(context) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  describe('unlabelled subtopic navigation', () => {
     const model = {
       id: 'topic-gaza',
       title: 'Gaza',
@@ -1130,14 +1148,11 @@ describe('GEO-3837 phone tidy-ups', () => {
       subtopics: [{ id: 'sub-1', label: 'Ceasefire', href: '/space/s/sub-1' }],
     };
 
-    it('titles the subtopic chips "Subtopics" when embedded on a space homepage', () => {
+    it('keeps the top subtopic chips without a visible heading on a space homepage', () => {
       render(<TopicTemplate model={model} embedded />);
 
-      const section = screen.getByRole('region', { name: 'Subtopics' });
-      const heading = within(section).getByRole('heading', { name: 'Subtopics' });
-      expect(heading.tagName).toBe('H2');
-      expect(heading).toHaveClass('text-smallTitle', 'font-semibold', 'text-text');
-      expect(within(section).getByRole('navigation', { name: 'Subtopics' })).toBeInTheDocument();
+      expect(screen.getByRole('navigation', { name: 'Subtopics' })).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Subtopics' })).toBeNull();
     });
 
     it('keeps the standalone topic page without the heading', () => {

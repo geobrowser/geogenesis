@@ -34,7 +34,6 @@ import {
   TemplateShell,
   TemplateTitleRow,
 } from '../primitives';
-import { ChipSection } from '../primitives/chip-section';
 import { ShowMoreButton, firstFocusableIn, useFocusFirstAppended } from '../primitives/show-more';
 import { PUBLISHING_LABEL, usePendingAdds } from '../primitives/use-pending-adds';
 
@@ -63,6 +62,8 @@ export interface TopicTemplateProps {
   embedded?: boolean;
   /** True briefly during initial client hydration so sections reveal calmly instead of popping in one by one. */
   isLoadingSections?: boolean;
+  /** Related topic navigation placed after sources and before Context. */
+  topicsSection?: React.ReactNode;
   className?: string;
 }
 
@@ -78,6 +79,7 @@ export function TopicTemplate({
   compact = false,
   embedded = false,
   isLoadingSections = false,
+  topicsSection,
   className,
 }: TopicTemplateProps) {
   const claims = model.claims ?? NO_CLAIMS;
@@ -131,13 +133,7 @@ export function TopicTemplate({
     >
       {/* Hero header (omitted when embedded inside a Topic Space shell that renders the space header) */}
       {embedded ? (
-        // On a space homepage the chips sit under "Featured topics", so they get the same kind of
-        // heading; the standalone page keeps them bare under the title.
-        subtopicsNav && (
-          <ChipSection headingId="space-subtopics-heading" title="Subtopics">
-            {subtopicsNav}
-          </ChipSection>
-        )
+        subtopicsNav
       ) : (
         <header className="flex flex-col gap-3.5">
           <TemplateTitleRow
@@ -299,6 +295,8 @@ export function TopicTemplate({
               ))}
             </div>
           )}
+
+          {topicsSection && <div className="empty:hidden">{topicsSection}</div>}
 
           {/* Context relations & Disputes side-by-side on live Topic pages */}
           {(hasContextOrLive || hasFlagsOrLive) && (

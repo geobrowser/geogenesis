@@ -5,14 +5,13 @@ import * as React from 'react';
 import cx from 'classnames';
 import Link from 'next/link';
 
-import { TopicPillThumbnail } from './topic-image-pills';
+import { TemplateBadge } from './template-shell';
 import { CHIP_ROW_GAP_PX, CHIP_ROW_LINES, useChipRowFit } from './use-chip-row-fit';
 
 /** One chip: a link, a button, or (with neither) a plain badge. */
 export type ChipRowItem = {
   id: string;
   label: string;
-  imageUrl?: string;
   href?: string;
   onSelect?: () => void;
 };
@@ -26,7 +25,7 @@ export type ChipRowAnalytics = { label: string; intent: string };
  * ruler's chips at their natural width in its single unwrapped line.
  */
 const CHIP_CLASS =
-  'inline-flex h-7 max-w-full shrink-0 items-center gap-1.5 rounded-full border border-divider bg-white pr-2.5 pl-1 text-[13.5px] font-medium text-text no-underline transition-colors hover:border-text hover:text-[#4c1fd4]';
+  'inline-flex h-7 max-w-full shrink-0 items-center rounded-full border border-divider bg-grey-01/50 px-2.5 text-[13.5px] font-medium text-text no-underline transition-colors hover:border-[#d8cfee] hover:bg-[#f6f3fc]';
 
 const TOGGLE_CLASS =
   'inline-flex h-7 shrink-0 cursor-pointer items-center rounded-full border border-divider bg-grey-01 px-2.5 text-[13px] font-medium text-grey-04 transition-colors hover:border-text hover:text-text';
@@ -53,24 +52,16 @@ export function TemplateChip({
   analytics?: ChipRowAnalytics;
   measuring?: boolean;
 }) {
-  const label = (
-    <>
-      {measuring ? (
-        <span className="size-5 shrink-0" />
-      ) : (
-        <TopicPillThumbnail label={item.label} imageUrl={item.imageUrl} />
-      )}
-      <span className="min-w-0 truncate">{item.label}</span>
-    </>
-  );
+  const label = <span className="min-w-0 truncate">{item.label}</span>;
 
-  if (measuring || (!item.href && !item.onSelect)) {
+  if (!item.href && !item.onSelect) {
     return (
-      <span className={CHIP_CLASS} title={measuring ? undefined : item.label}>
+      <TemplateBadge tone="neutral" className="max-w-full shrink-0" title={measuring ? undefined : item.label}>
         {label}
-      </span>
+      </TemplateBadge>
     );
   }
+  if (measuring) return <span className={CHIP_CLASS}>{label}</span>;
 
   const analyticsProps = analytics
     ? { 'data-geo-analytics-label': analytics.label, 'data-geo-analytics-intent': analytics.intent }
