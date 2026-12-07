@@ -13,12 +13,25 @@ import { SpaceTopicFeed } from '~/core/topics/browse/topic-feed';
  * inside the Space shell (preserving the Space header, Members/Editors, Governance tabs, and right
  * rail while avoiding duplicate cover/H1 chrome). Falls back to `SpaceTopicFeed` when disabled.
  */
-export function SpaceTopicExploreContent({ spaceId, spaceTopicId }: { spaceId: string; spaceTopicId: string }) {
+export function SpaceTopicExploreContent({
+  spaceId,
+  spaceTopicId,
+  topicsSection,
+}: {
+  spaceId: string;
+  spaceTopicId: string;
+  topicsSection?: React.ReactNode;
+}) {
   const enableV2Templates = useFeatureFlag('entityTemplatesV2');
 
   if (enableV2Templates) {
-    return <LiveTopicTemplateView entityId={spaceTopicId} spaceId={spaceId} embedded />;
+    return <LiveTopicTemplateView entityId={spaceTopicId} spaceId={spaceId} embedded topicsSection={topicsSection} />;
   }
 
-  return <SpaceTopicFeed spaceId={spaceId} spaceTopicId={spaceTopicId} />;
+  return (
+    <>
+      <SpaceTopicFeed spaceId={spaceId} spaceTopicId={spaceTopicId} />
+      <div className="mt-10 empty:hidden">{topicsSection}</div>
+    </>
+  );
 }
