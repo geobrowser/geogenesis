@@ -37,15 +37,15 @@ The draft never goes in a URL, a referrer, or the page's DOM before the reader s
 
 ## Handoff states (extension)
 
-| State           | Meaning                                                                                                                                              |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `opening`       | The window is being created. If it never opens, the state becomes `not-published`.                                                                   |
-| `waiting`       | The window is open and the reader is reviewing, signing in or publishing.                                                                            |
-| `failed`        | The window reported a failed publish. It stays open so the reader can try again.                                                                     |
-| `checking`      | The window closed, or was cancelled after an attempt, without a `published` report, and the draft is bound. The extension looks the flag up (below). |
-| `published`     | A `published` report was taken, or a check found the flag.                                                                                           |
-| `cancelled`     | The reader cancelled before any attempt, or the window ended a delivered draft it couldn't show (`reason`). Nothing was published.                   |
-| `not-published` | The checks didn't find the flag, the window closed with no binding, or the window never opened.                                                      |
+| State           | Meaning                                                                                                                                                                                                                                                                                         |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `opening`       | The window is being created. If it never opens, the state becomes `not-published`.                                                                                                                                                                                                              |
+| `waiting`       | The window is open and the reader is reviewing, signing in or publishing.                                                                                                                                                                                                                       |
+| `failed`        | The window reported a failed publish. It stays open so the reader can try again.                                                                                                                                                                                                                |
+| `checking`      | The window closed, or was cancelled after an attempt, without a `published` report, and the draft is bound. The extension looks the flag up (below). It still accepts a `published` report, which can race the window closing, so the handoff hasn't ended until a report or the checks end it. |
+| `published`     | A `published` report was taken, or a check found the flag.                                                                                                                                                                                                                                      |
+| `cancelled`     | The reader cancelled before any attempt, or the window ended a delivered draft it couldn't show (`reason`). Nothing was published.                                                                                                                                                              |
+| `not-published` | The checks didn't find the flag, the window closed with no binding, or the window never opened.                                                                                                                                                                                                 |
 
 `opening`, `waiting`, `failed` and `checking` are pending: the panel won't start another publish from the same tab until they end.
 
@@ -58,7 +58,12 @@ The extension listens with `chrome.runtime.onMessageExternal`. It answers with `
 - The nonce is known, `Date.now() < expiresAt`, and the handoff hasn't ended.
 - The message has exactly the fields of one type below, with `v: 1`.
 
-The grace: a `published` report is accepted up to 30 minutes after `expiresAt`, if the handoff hasn't ended and `id` is the flag id derived from the draft's `draftKey`. A slow sign-in can outlast the 10 minutes, and the flag is already in the graph by then. The extension accepts `id` and `spaceId` as 32 hex digits or a dashed UUID, in any case.
+The grace: up to 30 minutes after `expiresAt`, while the handoff hasn't ended, the extension still accepts:
+
+- a `published` report whose `id` is the flag id derived from the draft's `draftKey`. The flag is already in the graph by then.
+- a repeat `account` for the space the draft is already bound to, so Try again works after a slow sign-in. A first binding, or another space, still needs the 10 minutes.
+
+A slow sign-in can outlast the 10 minutes. The extension accepts `id` and `spaceId` as 32 hex digits or a dashed UUID, in any case.
 
 Error codes: `expired`, `used`, `unknown`, `wrong-tab`, `wrong-account`. The page shows `wrong-account` as its own message (below), and any other code on `hello` as "refused".
 
@@ -78,8 +83,8 @@ Redelivery is limited to the same tab: up to 3 deliveries per nonce within the e
   - On `wrong-account` it shows "This flag was started under another Geo account. Sign in to that account to publish it." and publishes nothing.
   - On any other reply it publishes nothing and asks the reader to try again.
 - **The signer.** A press counts only for the account it was made with. If the signer or its personal space changes before the write (for example while the space is being set up), the window goes back to review and needs a new press.
-- **Cancel (P2).** `attempted` is true once a write has started from this window, failed or timed-out ones included. After an attempt, the window says "Closed. Geo Lens will check whether it was published."
-- **Invalid states (P3).** After a draft is delivered, a claim that is missing, in the wrong space or can't be checked, and a draft it can't read, send `cancelled` with `attempted: false` and that `reason`. So the reader isn't left waiting on checks.
+- **Cancel (P2).** `attempted` is true once a write has started from this window, failed or timed-out ones included. The window keeps it in this tab's sessionStorage beside the handoff, keyed by the nonce and set before the write is sent, so it survives a reload; it is cleared with the handoff. After an attempt, the window says "Closed. Geo Lens will check whether it was published."
+- **Invalid states (P3).** After a draft is delivered, a claim that is missing, in the wrong space or can't be checked, and a draft it can't read, send `cancelled` with that `reason`, and `attempted: false` unless a write already started from this tab before a reload. So the reader isn't left waiting on checks.
 - **Reports.** The window retries `published` up to 3 times while the extension can't be reached. A refusal is final. It does not send `cancelled` on `pagehide`, because a sign-in redirect would fire it too.
 
 ## Closing and checking (P4)
