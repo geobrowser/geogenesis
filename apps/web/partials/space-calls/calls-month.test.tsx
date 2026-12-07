@@ -61,6 +61,7 @@ const item = (callId: string, startsAt: Date, over: Partial<CallListItem> = {}):
   status: 'scheduled',
   headcount: 0,
   avatars: [],
+  hosts: [],
   entityId: null,
   ...over,
 });

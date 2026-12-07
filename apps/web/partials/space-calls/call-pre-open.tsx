@@ -15,7 +15,6 @@ import type { LobbyPageView } from '~/core/debates/lobbies/lobby-view';
 import { useMinuteNow } from '~/core/debates/lobbies/use-minute-now';
 import { HubPillButton } from '~/core/debates/matchmaking/hub-pill-button';
 import { useAccessControl } from '~/core/hooks/use-access-control';
-import { PastCallCard } from '~/core/space-calls/recording/past-call-card';
 import { spaceCallSeriesEditPath, spaceCallSeriesPath, spaceCallsTabPath } from '~/core/space-calls/routes';
 import { agendaConflictBase, agendaErrorMessage } from '~/core/space-calls/series/call-errors';
 import { callTitle } from '~/core/space-calls/series/format';
@@ -29,7 +28,7 @@ import { Text } from '~/design-system/text';
 import { CallAgenda } from './call-agenda';
 import { CallRemind } from './call-remind';
 import { CallManageMenu, DeleteCallDialog, type DeleteTarget, type ManagedCall } from './delete-call-dialog';
-import { PastCallRow } from './past-calls-section';
+import { PastCallTile } from './past-call-tile';
 import { PreCallView } from './pre-call-view';
 
 export const SERIES_DEFAULT_AGENDA_NOTE = 'From the series description.';
@@ -134,15 +133,9 @@ export function CallPreOpen({ lobby }: { lobby: LobbyPageView }) {
               <Text as="h2" variant="smallTitle">
                 {LAST_TIME}
               </Text>
-              {last.recording ? (
-                <div className="max-w-[420px]">
-                  <PastCallCard call={last} />
-                </div>
-              ) : (
-                <ul>
-                  <PastCallRow spaceId={call.space_id} call={last} />
-                </ul>
-              )}
+              <ul className="max-w-[420px]">
+                <PastCallTile spaceId={call.space_id} call={last} />
+              </ul>
             </section>
           ) : null
         }

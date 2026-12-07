@@ -66,3 +66,45 @@ export function callTimeLabel(startsAt: string, endsAt: string | null, timeZone?
     });
   return Number.isNaN(end) ? time(start, true) : `${time(start, false)} – ${time(end, true)}`;
 }
+
+/** "58:10" or "1:02:03", for a video's length badge; `null` when unknown. */
+export function pastCallClockLabel(seconds: number | null | undefined): string | null {
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds <= 0) return null;
+  const total = Math.max(1, Math.round(seconds));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = String(total % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+}
+
+/** "Thursday · 5:00 PM EST", in `timeZone` (the viewer's when omitted). */
+export function callWeekdayTimeLabel(startsAt: string, timeZone?: string): string | null {
+  const at = Date.parse(startsAt);
+  if (Number.isNaN(at)) return null;
+  const day = new Date(at).toLocaleDateString('en-US', { weekday: 'long', timeZone });
+  return `${day} · ${callTimeLabel(startsAt, null, timeZone)}`;
+}
+
+/**
+ * A series' subline from its rule and its next call, in `timeZone` (the viewer's when omitted):
+ * "Every Wednesday · 12:00 PM – 1:00 PM EST". Without a next call, its cadence alone.
+ */
+export function seriesScheduleLabel(
+  series: { schedule: string; one_off: boolean },
+  next: { startsAt: string; endsAt: string | null } | null,
+  timeZone?: string
+): string | null {
+  const cadence = seriesCadenceLabel(series);
+  const at = next ? Date.parse(next.startsAt) : Number.NaN;
+  if (!next || Number.isNaN(at)) return cadence;
+  const time = callTimeLabel(next.startsAt, next.endsAt, timeZone);
+  const weekday = new Date(at).toLocaleDateString('en-US', { weekday: 'long', timeZone });
+  const { freq, interval } = parseSchedule(series.schedule);
+  const when =
+    series.one_off || freq !== 'WEEKLY'
+      ? cadence
+      : interval > 1
+        ? `Every ${interval} weeks on ${weekday}`
+        : `Every ${weekday}`;
+  return [when, time].filter(Boolean).join(' · ');
+}

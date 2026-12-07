@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { callDateLabel, callLongDateLabel, callTimeLabel, callTitle, seriesCadenceLabel } from './format';
+import {
+  callDateLabel,
+  callLongDateLabel,
+  callTimeLabel,
+  callTitle,
+  callWeekdayTimeLabel,
+  pastCallClockLabel,
+  seriesCadenceLabel,
+  seriesScheduleLabel,
+} from './format';
 
 describe('callDateLabel and callTimeLabel', () => {
   it('render the instant in the given zone, across a DST change', () => {
@@ -58,5 +67,53 @@ describe('seriesCadenceLabel', () => {
     expect(seriesCadenceLabel(series('DTSTART:20261104T170000Z\nRRULE:FREQ=WEEKLY', true))).toBe('One-off');
     expect(seriesCadenceLabel(series('DTSTART:20261104T170000Z'))).toBeNull();
     expect(seriesCadenceLabel(series(''))).toBeNull();
+  });
+});
+
+describe('callWeekdayTimeLabel', () => {
+  it('names the weekday and start in the given zone, with its abbreviation', () => {
+    expect(callWeekdayTimeLabel('2026-11-05T22:00:00Z', 'America/New_York')).toBe('Thursday · 5:00 PM EST');
+    // Past midnight in UTC, still Thursday in Los Angeles.
+    expect(callWeekdayTimeLabel('2026-11-06T02:00:00Z', 'America/Los_Angeles')).toBe('Thursday · 6:00 PM PST');
+  });
+
+  it('is null for an unreadable start', () => {
+    expect(callWeekdayTimeLabel('soon', 'UTC')).toBeNull();
+  });
+});
+
+describe('pastCallClockLabel', () => {
+  it('reads minutes and seconds, with hours once past one', () => {
+    expect(pastCallClockLabel(3490)).toBe('58:10');
+    expect(pastCallClockLabel(59)).toBe('0:59');
+    expect(pastCallClockLabel(3723)).toBe('1:02:03');
+  });
+
+  it('is null when unknown', () => {
+    expect(pastCallClockLabel(null)).toBeNull();
+    expect(pastCallClockLabel(0)).toBeNull();
+    expect(pastCallClockLabel(Number.NaN)).toBeNull();
+  });
+});
+
+describe('seriesScheduleLabel', () => {
+  const weekly = { schedule: 'DTSTART:20261104T170000Z\nRRULE:FREQ=WEEKLY', one_off: false };
+  const next = { startsAt: '2026-12-02T17:00:00Z', endsAt: '2026-12-02T18:00:00Z' };
+
+  it('names the weekday and time of a weekly series from its next call', () => {
+    expect(seriesScheduleLabel(weekly, next, 'America/New_York')).toBe('Every Wednesday · 12:00 PM – 1:00 PM EST');
+  });
+
+  it('names the interval of a series that skips weeks', () => {
+    const fortnightly = { ...weekly, schedule: 'DTSTART:20261104T170000Z\nRRULE:FREQ=WEEKLY;INTERVAL=2' };
+    expect(seriesScheduleLabel(fortnightly, next, 'America/New_York')).toBe(
+      'Every 2 weeks on Wednesday · 12:00 PM – 1:00 PM EST'
+    );
+  });
+
+  it('keeps the cadence for other rules, and alone without a next call', () => {
+    const monthly = { ...weekly, schedule: 'DTSTART:20261104T170000Z\nRRULE:FREQ=MONTHLY' };
+    expect(seriesScheduleLabel(monthly, next, 'America/New_York')).toBe('Monthly · 12:00 PM – 1:00 PM EST');
+    expect(seriesScheduleLabel(weekly, null)).toBe('Weekly');
   });
 });

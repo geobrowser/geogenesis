@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -128,7 +128,7 @@ describe('CallPreOpen', () => {
     expect(screen.queryByRole('link', { name: series.name })).not.toBeInTheDocument();
   });
 
-  it('shows a weekly series’ last call, as a row when unrecorded and a card when published', () => {
+  it('shows a weekly series’ last call as a tile, its still once published', () => {
     mocks.past.mockReturnValue(
       pastPages(pastCall('other', 'elsewhere'), pastCall('prev', 'SERIES1'), pastCall('older', 'series1'))
     );
@@ -137,11 +137,11 @@ describe('CallPreOpen', () => {
     const section = screen.getByRole('region', { name: 'Last time' });
     expect(section).toHaveTextContent('Call prev');
     expect(section).not.toHaveTextContent('Call older');
-    expect(screen.queryByTestId('past-call-card')).not.toBeInTheDocument();
+    expect(within(section).getByTestId('past-call-placeholder')).toBeInTheDocument();
 
     mocks.past.mockReturnValue(pastPages(pastCall('prev', 'series1', true)));
     rerender(<CallPreOpen lobby={lobby({ series, agenda: null })} />);
-    expect(screen.getByTestId('past-call-card')).toHaveTextContent('Call prev');
+    expect(within(screen.getByRole('region', { name: 'Last time' })).getByRole('link')).toHaveTextContent('Call prev');
   });
 
   it('lets a host copy the agenda of the series’ last call', async () => {
