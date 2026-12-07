@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as React from 'react';
 
 import { GeoChatRequestError, dashlessId } from '~/core/debates/api';
+import { refreshUnreadAfterRead } from '~/core/notifications/bell-keys';
 
 import {
   type SpaceChannelSettings,
@@ -156,8 +157,12 @@ export function useMarkChannelRead(room: SpaceChatRoom | null, newestId: string 
     const cursor = pending.current;
     pending.current = null;
     // Geo-chat never moves the cursor back; a failure shows again on the next list read.
-    if (cursor) markSpaceChatRoomRead(cursor.roomId, cursor.messageId, cursor.auth).catch(() => undefined);
-  }, []);
+    if (cursor) {
+      markSpaceChatRoomRead(cursor.roomId, cursor.messageId, cursor.auth)
+        .then(() => refreshUnreadAfterRead(queryClient))
+        .catch(() => undefined);
+    }
+  }, [queryClient]);
 
   React.useEffect(() => {
     if (!auth || !roomId || !spaceId || !newestId || !showing || !visible) return;
@@ -207,6 +212,7 @@ type ThreadCursor = { rootId: string; messageId: string; auth: SpaceChatAuth };
  */
 export function useMarkThreadRead(rootId: string | null, newestId: string | null, showing: boolean) {
   const { auth } = useSpaceChatAuth();
+  const queryClient = useQueryClient();
   const visible = usePageVisible();
   const pending = React.useRef<ThreadCursor | null>(null);
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -220,8 +226,10 @@ export function useMarkThreadRead(rootId: string | null, newestId: string | null
     if (!cursor) return;
     written.current = `${cursor.rootId}:${cursor.messageId}`;
     // Forward only on the server; a 404 from an older geo-chat is ignored.
-    markSpaceChatThreadRead(cursor.rootId, cursor.messageId, cursor.auth).catch(() => undefined);
-  }, []);
+    markSpaceChatThreadRead(cursor.rootId, cursor.messageId, cursor.auth)
+      .then(() => refreshUnreadAfterRead(queryClient))
+      .catch(() => undefined);
+  }, [queryClient]);
 
   React.useEffect(() => {
     if (!auth || !rootId || !newestId || !showing || !visible) return;

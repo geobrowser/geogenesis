@@ -10,7 +10,8 @@ import { READ_CURSOR_DELAY_MS, useMarkChannelRead, useMarkThreadRead, withWritte
 import { getShownChatRoom } from './shown-room';
 import { type SpaceChatRoomsData, spaceChatQueryKeys } from './state';
 
-const mocks = vi.hoisted(() => ({ markRead: vi.fn(), markThreadRead: vi.fn() }));
+const mocks = vi.hoisted(() => ({ markRead: vi.fn(), markThreadRead: vi.fn(), refreshUnread: vi.fn() }));
+vi.mock('~/core/notifications/bell-keys', () => ({ refreshUnreadAfterRead: mocks.refreshUnread }));
 vi.mock('./api', async importOriginal => ({
   ...(await importOriginal<typeof import('./api')>()),
   markSpaceChatRoomRead: mocks.markRead,
@@ -50,6 +51,7 @@ beforeEach(() => {
   mocks.markRead.mockReset();
   mocks.markRead.mockResolvedValue(undefined);
   mocks.markThreadRead.mockReset();
+  mocks.refreshUnread.mockReset();
   mocks.markThreadRead.mockResolvedValue(undefined);
 });
 afterEach(() => {
@@ -69,6 +71,15 @@ describe('useMarkChannelRead', () => {
     });
     expect(mocks.markRead).toHaveBeenCalledTimes(1);
     expect(mocks.markRead).toHaveBeenCalledWith('r1', '03', expect.anything());
+  });
+
+  it('reads the badge again after a channel write lands', async () => {
+    renderRead({ newestId: '01' });
+    act(() => {
+      vi.advanceTimersByTime(READ_CURSOR_DELAY_MS);
+    });
+    await act(async () => {});
+    expect(mocks.refreshUnread).toHaveBeenCalledTimes(1);
   });
 
   it('writes what is pending when the tab hides, and nothing while hidden', () => {
@@ -243,6 +254,18 @@ describe('useMarkThreadRead', () => {
     unmount();
     expect(mocks.markThreadRead).toHaveBeenCalledTimes(3);
     expect(mocks.markThreadRead).toHaveBeenLastCalledWith('r', '03', expect.anything());
+  });
+
+  it('reads the badge again after a write lands, and not after a failed one', async () => {
+    const { rerender } = renderThread({ rootId: 'r', newestId: '01', showing: true });
+    tick();
+    await act(async () => {});
+    expect(mocks.refreshUnread).toHaveBeenCalledTimes(1);
+    mocks.markThreadRead.mockRejectedValue(new Error('404'));
+    rerender({ rootId: 'r', newestId: '02', showing: true });
+    tick();
+    await act(async () => {});
+    expect(mocks.refreshUnread).toHaveBeenCalledTimes(1);
   });
 
   it('ignores a failed write', async () => {
