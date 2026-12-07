@@ -54,6 +54,7 @@ vi.mock('~/core/space-calls/recording/ended-call-recording', () => ({
 vi.mock('~/core/space-chat/hooks', () => ({
   useCallChatReplyTotal: (roomId: string | null) => (roomId ? 3 : null),
 }));
+vi.mock('~/core/space-calls/series/past-calls', () => ({ useSpacePastCalls: () => ({ data: undefined }) }));
 vi.mock('~/partials/space-chat/call-chat-panel', () => ({
   CallChatPanel: (props: Record<string, unknown>) => <div data-testid="call-chat">{JSON.stringify(props)}</div>,
 }));
