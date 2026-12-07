@@ -5,13 +5,16 @@ import type { SpaceChatRoom } from '~/core/space-chat/api';
 import { channelName } from '~/core/space-chat/channels';
 import { spaceChatMessagePath } from '~/core/space-chat/routes';
 
+export const GENERIC_TITLE = 'New notification';
+
+/** A run of a row's headline; names and targets are bold. */
+export type HeadlinePart = { text: string; bold?: boolean };
+
 /** The channel's name as its path spells it: `general` and `editors` have no stored name. */
 function chatChannel(chat: ChatNotification): string {
   const { id, kind, name } = chat.room;
   return channelName({ id, kind: kind as SpaceChatRoom['kind'], name: name ?? undefined });
 }
-
-export const GENERIC_TITLE = 'New notification';
 
 /** The badge: the service caps the count at 99. */
 export function badgeLabel(unread: number): string | null {
@@ -39,25 +42,36 @@ export function itemLink(item: FeedItem, origin: string | null): string | null {
   }
 }
 
-function where(chat: ChatNotification): string {
-  if (chat.call) return chat.call.name ? `the chat of ${chat.call.name}` : 'a call’s chat';
-  return `#${chatChannel(chat)}`;
+/** The call's name, else the space's, else the channel. */
+function target(chat: ChatNotification, spaceName: string | null): string {
+  if (chat.call) return chat.call.name ?? 'a call';
+  return spaceName ?? `#${chatChannel(chat)}`;
 }
 
-/** The row's first line for a chat item, with the actor's name already looked up. */
-export function chatHeadline(type: string, chat: ChatNotification, actorName: string): string {
+/** A chat row's first line, with the actor's and space's names already looked up. */
+export function chatHeadline(
+  type: string,
+  chat: ChatNotification,
+  actorName: string,
+  spaceName: string | null
+): HeadlinePart[] {
+  const inCall: HeadlinePart[] = chat.call ? [{ text: ' in ' }, { text: target(chat, spaceName), bold: true }] : [];
   switch (type) {
     case 'chat_mention':
-      return `${actorName} mentioned you in ${where(chat)}`;
+      return [
+        { text: actorName, bold: true },
+        { text: ' mentioned you in ' },
+        { text: target(chat, spaceName), bold: true },
+      ];
     case 'chat_reply':
-      return `${actorName} replied to you in ${where(chat)}`;
+      return [{ text: actorName, bold: true }, { text: ' replied to your message' }, ...inCall];
     case 'chat_thread': {
       const others = (chat.actorCount ?? 1) - 1;
       const who = others > 0 ? `${actorName} and ${others} ${others === 1 ? 'other' : 'others'}` : actorName;
-      return `${who} replied in a thread in ${where(chat)}`;
+      return [{ text: who, bold: true }, { text: ' replied in a thread' }, ...inCall];
     }
     default:
-      return `${actorName} posted in ${where(chat)}`;
+      return [{ text: actorName, bold: true }, { text: ' posted in ' }, { text: target(chat, spaceName), bold: true }];
   }
 }
 
@@ -69,24 +83,25 @@ export function newRepliesLabel(chat: ChatNotification): string | null {
   return count === 1 ? '1 new reply' : `${count} new replies`;
 }
 
-export type RecencyGroup = 'Today' | 'This week' | 'Earlier';
-
-/** By the viewer's own calendar day. */
-export function recencyGroup(activityAt: string, now: Date = new Date()): RecencyGroup {
-  const at = new Date(activityAt);
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  if (at.getTime() >= startOfToday) return 'Today';
-  if (at.getTime() >= startOfToday - 6 * 86_400_000) return 'This week';
-  return 'Earlier';
+/** "just now", "4 min ago", "1 h ago", "3 d ago". */
+export function timeAgo(ms: number, now = Date.now()): string {
+  const seconds = Math.max(0, Math.floor((now - ms) / 1000));
+  if (seconds < 60) return 'just now';
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
+  if (seconds < 86_400) return `${Math.floor(seconds / 3600)} h ago`;
+  return `${Math.floor(seconds / 86_400)} d ago`;
 }
 
-export function groupByRecency(items: readonly FeedItem[], now: Date = new Date()) {
-  const groups: { label: RecencyGroup; items: FeedItem[] }[] = [];
-  for (const item of items) {
-    const label = recencyGroup(item.activityAt, now);
-    const last = groups.at(-1);
-    if (last?.label === label) last.items.push(item);
-    else groups.push({ label, items: [item] });
-  }
-  return groups;
+/** A chat row's meta line: channel, thread, new replies, time. */
+export function chatMeta(chat: ChatNotification, when: string | null): string {
+  return [`# ${chatChannel(chat)}`, chat.rootId ? 'thread' : null, newRepliesLabel(chat), when]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** The row's pill: Join for a live call, Reply for a mention. */
+export function chatAction(type: string, chat: ChatNotification): { label: string; primary: boolean } | null {
+  if (chat.call?.status === 'live') return { label: 'Join', primary: true };
+  if (type === 'chat_mention') return { label: 'Reply', primary: false };
+  return null;
 }

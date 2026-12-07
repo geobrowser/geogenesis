@@ -42,7 +42,7 @@ vi.mock('~/core/notifications/feed-api', async importOriginal => ({
   markNotificationsRead: (...args: unknown[]) => mocks.markRead(...args),
   markAllNotificationsRead: (...args: unknown[]) => mocks.markAll(...args),
 }));
-vi.mock('~/core/hooks/use-is-phone-layout', () => ({ useIsPhoneLayout: () => mocks.phone }));
+vi.mock('~/core/hooks/use-is-mobile-layout', () => ({ useIsMobileLayout: () => mocks.phone }));
 vi.mock('~/core/space-chat/people', () => ({
   useChatPeople: () =>
     new Map([
@@ -62,6 +62,20 @@ vi.mock('~/design-system/prefetch-link', () => ({
 }));
 
 const { NotificationBell } = await import('./notification-bell');
+const { useDebatesHub } = await import('~/core/debates/matchmaking/use-debates-hub');
+
+function HubProbe() {
+  const hub = useDebatesHub();
+  return (
+    <button type="button" data-testid="hub-probe" onClick={() => hub.open()}>
+      {hub.isOpen ? 'hub open' : 'hub closed'}
+    </button>
+  );
+}
+
+/** The mention row's headline, which is split across bold runs. */
+const headline = (_: string, element: Element | null) =>
+  element?.tagName === 'SPAN' && element.textContent === 'Ana mentioned you in Geo';
 
 const chatItem: FeedItem = {
   id: 'n1',
@@ -186,13 +200,13 @@ describe('NotificationBell', () => {
   it('lists chat rows from their chat fields and others generically, then marks and closes on open', async () => {
     renderBell();
     fireEvent.click(await screen.findByTestId('notification-bell'));
-    expect(await screen.findByText('Ana mentioned you in #general')).toBeInTheDocument();
-    expect(screen.getByText('@Bo')).toBeInTheDocument();
+    expect(await screen.findByText(headline)).toBeInTheDocument();
+    expect(screen.getByText('look @Bo')).toBeInTheDocument();
     expect(screen.getByText('Sam invited you to debate')).toBeInTheDocument();
     expect(screen.getByText('New notification')).toBeInTheDocument();
     expect(mocks.feed).toHaveBeenCalledWith('https://n.example', 'tok', 'all', expect.anything());
 
-    const row = screen.getByText('Ana mentioned you in #general').closest('a')!;
+    const row = screen.getByText(headline).closest('a')!;
     expect(row).toHaveAttribute('href', `/space/${'a'.repeat(32)}/chat?message=m1`);
     fireEvent.click(row);
     await waitFor(() => expect(mocks.markRead).toHaveBeenCalledWith('https://n.example', 'tok', ['n1']));
@@ -202,7 +216,7 @@ describe('NotificationBell', () => {
   it('marks all read up to the newest listed, and reads the badge again', async () => {
     renderBell();
     fireEvent.click(await screen.findByTestId('notification-bell'));
-    await screen.findByText('Ana mentioned you in #general');
+    await screen.findByText(headline);
     const before = mocks.count.mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: 'Mark all read' }));
     await waitFor(() => expect(mocks.markAll).toHaveBeenCalledWith('https://n.example', 'tok', '2026-12-07T11:00:00Z'));
@@ -221,11 +235,28 @@ describe('NotificationBell', () => {
     expect(screen.getByText('Chat notifications couldn’t be loaded.')).toBeInTheDocument();
   });
 
+  it('keeps one panel open at a time with the debates hub', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <HubProbe />
+        <NotificationBell />
+      </QueryClientProvider>
+    );
+    fireEvent.click(screen.getByTestId('hub-probe'));
+    expect(screen.getByTestId('hub-probe')).toHaveTextContent('hub open');
+    fireEvent.click(await screen.findByTestId('notification-bell'));
+    expect(await screen.findByTestId('notification-panel')).toBeInTheDocument();
+    expect(screen.getByTestId('hub-probe')).toHaveTextContent('hub closed');
+    fireEvent.click(screen.getByTestId('hub-probe'));
+    await waitFor(() => expect(screen.queryByTestId('notification-panel')).not.toBeInTheDocument());
+  });
+
   it('opens as a sheet on a phone', async () => {
     mocks.phone = true;
     renderBell();
     fireEvent.click(await screen.findByTestId('notification-bell'));
     expect(await screen.findByRole('dialog', { name: 'Notifications' })).toBeInTheDocument();
-    expect(await screen.findByText('Ana mentioned you in #general')).toBeInTheDocument();
+    expect(await screen.findByText(headline)).toBeInTheDocument();
   });
 });

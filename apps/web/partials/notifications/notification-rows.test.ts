@@ -2,7 +2,16 @@ import { describe, expect, it } from 'vitest';
 
 import type { ChatNotification, FeedItem } from '~/core/notifications/feed-api';
 
-import { badgeLabel, chatHeadline, chatLink, groupByRecency, itemLink, newRepliesLabel } from './notification-rows';
+import {
+  badgeLabel,
+  chatAction,
+  chatHeadline,
+  chatLink,
+  chatMeta,
+  itemLink,
+  newRepliesLabel,
+  timeAgo,
+} from './notification-rows';
 
 const SPACE = 'a'.repeat(32);
 const chat = (over: Partial<ChatNotification> = {}): ChatNotification => ({
@@ -58,17 +67,27 @@ describe('bell rows', () => {
     expect(itemLink(item({ url: null }), null)).toBeNull();
   });
 
-  it('words each chat type, and any other generically', () => {
-    expect(chatHeadline('chat_mention', chat(), 'Ana')).toBe('Ana mentioned you in #general');
-    expect(chatHeadline('chat_reply', chat(), 'Ana')).toBe('Ana replied to you in #general');
-    expect(chatHeadline('chat_thread', chat({ actorCount: 1 }), 'Ana')).toBe('Ana replied in a thread in #general');
-    expect(chatHeadline('chat_thread', chat({ actorCount: 3 }), 'Ana')).toBe(
-      'Ana and 2 others replied in a thread in #general'
+  const text = (parts: { text: string; bold?: boolean }[]) =>
+    parts.map(part => (part.bold ? `**${part.text}**` : part.text)).join('');
+
+  it('words each chat type with bold names, and any other generically', () => {
+    expect(text(chatHeadline('chat_mention', chat(), 'Ana', 'Crypto'))).toBe('**Ana** mentioned you in **Crypto**');
+    expect(text(chatHeadline('chat_mention', chat(), 'Ana', null))).toBe('**Ana** mentioned you in **#general**');
+    expect(text(chatHeadline('chat_reply', chat(), 'Ana', 'Crypto'))).toBe('**Ana** replied to your message');
+    expect(text(chatHeadline('chat_thread', chat({ actorCount: 1 }), 'Ana', 'Crypto'))).toBe(
+      '**Ana** replied in a thread'
     );
-    expect(
-      chatHeadline('chat_thread', chat({ call: { id: 'c', name: 'Weekly', status: 'ended' }, actorCount: 2 }), 'Ana')
-    ).toBe('Ana and 1 other replied in a thread in the chat of Weekly');
-    expect(chatHeadline('chat_dm', chat(), 'Ana')).toBe('Ana posted in #general');
+    expect(text(chatHeadline('chat_thread', chat({ actorCount: 3 }), 'Ana', 'Crypto'))).toBe(
+      '**Ana and 2 others** replied in a thread'
+    );
+    const call = { id: 'c', name: 'Weekly', status: 'ended' };
+    expect(text(chatHeadline('chat_reply', chat({ call }), 'Ana', 'Crypto'))).toBe(
+      '**Ana** replied to your message in **Weekly**'
+    );
+    expect(text(chatHeadline('chat_mention', chat({ call }), 'Ana', 'Crypto'))).toBe(
+      '**Ana** mentioned you in **Weekly**'
+    );
+    expect(text(chatHeadline('chat_dm', chat(), 'Ana', 'Crypto'))).toBe('**Ana** posted in **Crypto**');
   });
 
   it('counts new replies up to 50+', () => {
@@ -78,22 +97,27 @@ describe('bell rows', () => {
     expect(newRepliesLabel(chat({ newReplies: 51 }))).toBe('50+ new replies');
   });
 
-  it('groups by the viewer’s own day', () => {
-    const now = new Date(2026, 11, 7, 15, 0);
-    const at = (d: Date) => item({ id: d.toISOString(), activityAt: d.toISOString() });
-    const groups = groupByRecency(
-      [
-        at(new Date(2026, 11, 7, 1)),
-        at(new Date(2026, 11, 6, 23)),
-        at(new Date(2026, 11, 1, 1)),
-        at(new Date(2026, 10, 1)),
-      ],
-      now
+  it('writes the meta line: channel, thread, new replies, time', () => {
+    expect(chatMeta(chat({ newReplies: 3 }), '4 min ago')).toBe('# general · thread · 3 new replies · 4 min ago');
+    expect(chatMeta(chat({ rootId: null, room: { id: 'r', kind: 'channel', name: 'markets' } }), '1 h ago')).toBe(
+      '# markets · 1 h ago'
     );
-    expect(groups.map(g => [g.label, g.items.length])).toEqual([
-      ['Today', 1],
-      ['This week', 2],
-      ['Earlier', 1],
-    ]);
+  });
+
+  it('offers Join for a live call and Reply for a mention', () => {
+    expect(chatAction('chat_thread', chat({ call: { id: 'c', name: null, status: 'live' } }))).toEqual({
+      label: 'Join',
+      primary: true,
+    });
+    expect(chatAction('chat_mention', chat())).toEqual({ label: 'Reply', primary: false });
+    expect(chatAction('chat_thread', chat())).toBeNull();
+  });
+
+  it('says how long ago', () => {
+    const now = 10_000_000;
+    expect(timeAgo(now - 30_000, now)).toBe('just now');
+    expect(timeAgo(now - 4 * 60_000, now)).toBe('4 min ago');
+    expect(timeAgo(now - 3_600_000, now)).toBe('1 h ago');
+    expect(timeAgo(now - 3 * 86_400_000, now)).toBe('3 d ago');
   });
 });
