@@ -507,6 +507,17 @@ describe('SpaceChatPanel in a call, where #general has channel rules (GEO-3818)'
   });
 });
 
+describe('SpaceChatPanel header faces', () => {
+  const person = (id: string) => ({ id, name: id, avatarUrl: null, avatarSeed: id, profileLink: null });
+  it('fills a quiet channel’s faces from the space’s people, up to four, authors first', () => {
+    mocks.messages = [
+      { id: 'm1', author_id: 'a', body: 'hi', created_at: '2026-12-01T12:00:00Z', edited_at: null, deleted_at: null },
+    ];
+    render(<SpaceChatPanel spaceId={SPACE} fillPeople={['a', 'b', 'c', 'd', 'e'].map(person)} />);
+    expect(screen.getByTestId('space-chat-header-people').querySelectorAll('li')).toHaveLength(4);
+  });
+});
+
 describe('SpaceChatPanel threads and calls (GEO-3885)', () => {
   const wire = (id: string, extra: Record<string, unknown> = {}) => ({
     id,

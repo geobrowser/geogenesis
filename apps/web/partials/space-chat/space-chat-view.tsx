@@ -322,7 +322,7 @@ function ChatHeader({ header }: { header: ChatViewHeader }) {
       {people.length > 0 || header.actions ? (
         <div className="flex shrink-0 items-center gap-2">
           {people.length > 0 ? (
-            <div className="mobile:hidden">
+            <div className="mobile:hidden" data-testid="space-chat-header-people">
               <AvatarGroup>
                 {people.map(person => (
                   <AvatarGroup.Item key={person.id} size={20}>

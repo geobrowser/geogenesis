@@ -95,6 +95,7 @@ export function SpaceChatPanel({
   onThreadRoom,
   callId = null,
   shown = true,
+  fillPeople,
   className,
 }: {
   spaceId: string;
@@ -118,6 +119,8 @@ export function SpaceChatPanel({
   callId?: string | null;
   /** Whether the panel can be seen: false while mounted on a tab that is not open. */
   shown?: boolean;
+  /** Fills a quiet channel's header faces. */
+  fillPeople?: readonly ChatPerson[];
   className?: string;
 }) {
   const { ready: authReady, authenticated } = useGeoChatAuth();
@@ -219,7 +222,13 @@ export function SpaceChatPanel({
     const root = threadRootId ? state?.messages.find(message => sameMessageId(message.id, threadRootId)) : undefined;
     return root ? (draw([root], () => false, null)[0] ?? null) : null;
   }, [draw, state, threadRootId]);
-  const recentAuthors = React.useMemo(() => recentPeople(drawn, people), [drawn, people]);
+  const recentAuthors = React.useMemo(() => {
+    const recent = recentPeople(drawn, people);
+    // A quiet channel's faces fill from the space's people, editors first.
+    if (!fillPeople || recent.length >= HEADER_FILL) return recent;
+    const shown = new Set(recent.map(person => person.id));
+    return [...recent, ...fillPeople.filter(person => !shown.has(person.id))].slice(0, HEADER_FILL);
+  }, [drawn, fillPeople, people]);
   const drawnLoaded = callMode ? thread?.status === 'ready' : chat.status === 'ready';
   useArrivals(drawn, drawnLoaded, JSON.stringify([room?.id, callMode ? callId : null]), viewer, onArrival);
 
@@ -469,6 +478,9 @@ function useArrivals(
     callback.current?.();
   }, [chatKey, loaded, newest, newestId, viewer]);
 }
+
+/** Faces in a channel's header. */
+const HEADER_FILL = 4;
 
 /** Distinct authors of the loaded messages, newest first. */
 function recentPeople(shown: SpaceChatMessage[], people: Map<string, ChatPerson>): ChatViewAuthor[] {
