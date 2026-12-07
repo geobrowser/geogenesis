@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GeoChatRequestError } from '~/core/debates/api';
 import type { SpaceChatRoom } from '~/core/space-chat/api';
 
-import { MEMBER_RECHECK_MS, SPACE_CHAT_COPY, SpaceChatPanel } from './space-chat-panel';
+import { MEMBER_RECHECK_MS, SPACE_CHAT_COPY, SpaceChatPanel, callThreadState } from './space-chat-panel';
 import { SPACE_CHAT_VIEW_COPY } from './space-chat-view';
 
 const SPACE = '0243bd171b651379954685365870e6a6';
@@ -582,6 +582,22 @@ describe('SpaceChatPanel threads and calls (GEO-3885)', () => {
     expect(screen.getByText(SPACE_CHAT_VIEW_COPY.host)).toBeInTheDocument();
   });
 
+  it('lists only a call thread’s replies, under the call’s name and state', () => {
+    mocks.thread = ready;
+    mocks.messages = [
+      reply('a2'),
+      wire('a1', {
+        author_id: 'viewer',
+        thread,
+        call: { call_id: 'c', name: 'Weekly', status: 'live', starts_at: '' },
+      }),
+    ];
+    panel({ openMessageId: 'a2' });
+    expect(screen.getAllByTestId('call-card')).toHaveLength(1);
+    expect(screen.getByText(/Weekly · live/)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(SPACE_CHAT_COPY.replyInCallThread)).toBeInTheDocument();
+  });
+
   it('draws a flat list, with no thread, from a geo-chat without them', () => {
     mocks.threaded = undefined;
     mocks.thread = { ...ready, rootId: null, status: 'unsupported' };
@@ -761,5 +777,14 @@ describe('SpaceChatPanel threads and calls (GEO-3885)', () => {
       rerender(call());
       expect(onArrival).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('callThreadState', () => {
+  it('reads live, cancelled, else the date', () => {
+    expect(callThreadState({ status: 'live', starts_at: '' })).toBe('live');
+    expect(callThreadState({ status: 'cancelled', starts_at: '' })).toBe('cancelled');
+    expect(callThreadState({ status: 'ended', starts_at: '2026-10-14T16:00:00Z' })).toMatch(/14/);
+    expect(callThreadState({ status: 'ended', starts_at: '' })).toBeNull();
   });
 });

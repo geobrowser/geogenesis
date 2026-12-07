@@ -67,6 +67,9 @@ export const SPACE_CHAT_COPY = {
   threadIn: (name: string) => `# ${name}`,
   emptyThread: 'No replies yet.',
   replyInThread: 'Reply…',
+  replyInCallThread: 'Message the call thread',
+  callLive: 'live',
+  callCancelled: 'cancelled',
   threadGone: 'That message is gone.',
   emptyCall: 'No messages in this call yet. Say hello.',
   messageCall: 'Message the call',
@@ -335,7 +338,7 @@ export function SpaceChatPanel({
       : canReply
         ? {
             ...postComposer,
-            placeholder: SPACE_CHAT_COPY.replyInThread,
+            placeholder: threadRoot?.call ? SPACE_CHAT_COPY.replyInCallThread : SPACE_CHAT_COPY.replyInThread,
             onSend: (body, replyTo) => send(body, replyTo, { kind: 'thread', rootId: threadRootId }),
           }
         : composerWithoutPosting();
@@ -406,7 +409,11 @@ export function SpaceChatPanel({
           className="min-h-0 w-[340px] shrink-0 border-l border-grey-02 lg:w-full lg:border-l-0"
           header={{
             title: SPACE_CHAT_VIEW_COPY.thread,
-            subtitle: [threadRoot?.call?.name, ruleName ? SPACE_CHAT_COPY.threadIn(ruleName) : null]
+            subtitle: [
+              threadRoot?.call?.name,
+              threadRoot?.call ? callThreadState(threadRoot.call) : null,
+              ruleName ? SPACE_CHAT_COPY.threadIn(ruleName) : null,
+            ]
               .filter(Boolean)
               .join(' · '),
             people: [],
@@ -423,7 +430,8 @@ export function SpaceChatPanel({
           }}
           label={SPACE_CHAT_VIEW_COPY.thread}
           emptyLabel={pane.status === 'gone' ? SPACE_CHAT_COPY.threadGone : SPACE_CHAT_COPY.emptyThread}
-          root={threadRoot}
+          // A call's thread lists its replies; the call's card stays in the list beside it.
+          root={threadRoot?.call ? null : threadRoot}
           messages={threadMessages}
           status={pane.status === 'gone' || pane.status === 'unsupported' ? 'ready' : pane.status}
           onRetry={pane.refetch}
@@ -435,6 +443,15 @@ export function SpaceChatPanel({
       ) : null}
     </div>
   );
+}
+
+/** "live" while on, "cancelled", else the call's date ("14 Oct"). */
+export function callThreadState(call: { status: string; starts_at: string }): string | null {
+  if (call.status === 'live') return SPACE_CHAT_COPY.callLive;
+  if (call.status === 'cancelled') return SPACE_CHAT_COPY.callCancelled;
+  const at = new Date(call.starts_at);
+  if (Number.isNaN(at.getTime())) return null;
+  return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' }).format(at);
 }
 
 const ALSO_POSTS_TO_CHANNEL = `# ${GENERAL_CHANNEL}`;
