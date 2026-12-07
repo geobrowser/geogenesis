@@ -17,7 +17,7 @@ import { useSpaceCalls } from '~/core/space-calls/hooks';
 import { callDateLabel } from '~/core/space-calls/series/format';
 import { useSpacePastCalls } from '~/core/space-calls/series/past-calls';
 import type { SpaceChatMessage, SpaceChatRoom, SpaceChatThreadTarget } from '~/core/space-chat/api';
-import { useMarkChannelRead } from '~/core/space-chat/channel-hooks';
+import { useMarkChannelRead, useMarkThreadRead } from '~/core/space-chat/channel-hooks';
 import { GENERAL_CHANNEL, channelName, postPolicy } from '~/core/space-chat/channels';
 import { isSlowModeError, retryAfterSeconds, spaceChatErrorMessage } from '~/core/space-chat/errors';
 import {
@@ -186,6 +186,8 @@ export function SpaceChatPanel({
   // What can be seen now: a narrow screen's open thread covers the list.
   const onScreen = { list: shown && !(pane && narrow), thread: shown && (callMode || pane !== null) };
   useMarkChannelRead(channel, newestId, channel !== null && onScreen.list);
+  const newestReplyId = thread?.status === 'ready' ? (replies[0]?.id ?? null) : null;
+  useMarkThreadRead(threadRootId, newestReplyId, onScreen.thread);
   const participants = useSpaceChatParticipants(spaceId, true);
 
   const selfId = viewerPersonId(viewer);

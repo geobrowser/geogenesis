@@ -6,14 +6,15 @@ import * as React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { SpaceChatRoom } from './api';
-import { READ_CURSOR_DELAY_MS, useMarkChannelRead, withWrittenRoom } from './channel-hooks';
+import { READ_CURSOR_DELAY_MS, useMarkChannelRead, useMarkThreadRead, withWrittenRoom } from './channel-hooks';
 import { getShownChatRoom } from './shown-room';
 import { type SpaceChatRoomsData, spaceChatQueryKeys } from './state';
 
-const mocks = vi.hoisted(() => ({ markRead: vi.fn() }));
+const mocks = vi.hoisted(() => ({ markRead: vi.fn(), markThreadRead: vi.fn() }));
 vi.mock('./api', async importOriginal => ({
   ...(await importOriginal<typeof import('./api')>()),
   markSpaceChatRoomRead: mocks.markRead,
+  markSpaceChatThreadRead: mocks.markThreadRead,
 }));
 vi.mock('./hooks', () => {
   const auth = { accountKey: 'acct', getPrivyIdentityToken: async () => 'token' };
@@ -48,6 +49,8 @@ beforeEach(() => {
   vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => (hidden ? 'hidden' : 'visible'));
   mocks.markRead.mockReset();
   mocks.markRead.mockResolvedValue(undefined);
+  mocks.markThreadRead.mockReset();
+  mocks.markThreadRead.mockResolvedValue(undefined);
 });
 afterEach(() => {
   cleanup();
@@ -170,5 +173,83 @@ describe('withWrittenRoom', () => {
       can_moderate: true,
       unread_count: 0,
     });
+  });
+});
+
+describe('useMarkThreadRead', () => {
+  type Props = { rootId: string | null; newestId: string | null; showing: boolean };
+  function renderThread(initial: Props) {
+    const client = new QueryClient();
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    return renderHook(({ rootId, newestId, showing }: Props) => useMarkThreadRead(rootId, newestId, showing), {
+      wrapper,
+      initialProps: initial,
+    });
+  }
+  const tick = () =>
+    act(() => {
+      vi.advanceTimersByTime(READ_CURSOR_DELAY_MS);
+    });
+
+  it('writes the newest reply within the delay, once per burst, dashless', () => {
+    const { rerender } = renderThread({ rootId: 'aa-bb', newestId: '01', showing: true });
+    rerender({ rootId: 'aa-bb', newestId: '02', showing: true });
+    expect(mocks.markThreadRead).not.toHaveBeenCalled();
+    tick();
+    expect(mocks.markThreadRead).toHaveBeenCalledTimes(1);
+    expect(mocks.markThreadRead).toHaveBeenCalledWith('aabb', '02', expect.anything());
+  });
+
+  it('writes at most once per delay while replies keep arriving', () => {
+    const { rerender } = renderThread({ rootId: 'r', newestId: '01', showing: true });
+    tick();
+    rerender({ rootId: 'r', newestId: '02', showing: true });
+    act(() => {
+      vi.advanceTimersByTime(READ_CURSOR_DELAY_MS - 1);
+    });
+    rerender({ rootId: 'r', newestId: '03', showing: true });
+    expect(mocks.markThreadRead).toHaveBeenCalledTimes(1);
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(mocks.markThreadRead).toHaveBeenCalledTimes(2);
+    expect(mocks.markThreadRead).toHaveBeenLastCalledWith('r', '03', expect.anything());
+  });
+
+  it('writes nothing while not shown, or before the thread is read, or again for the same reply', () => {
+    const { rerender } = renderThread({ rootId: 'r', newestId: '01', showing: false });
+    tick();
+    rerender({ rootId: 'r', newestId: null, showing: true });
+    tick();
+    expect(mocks.markThreadRead).not.toHaveBeenCalled();
+    rerender({ rootId: 'r', newestId: '01', showing: true });
+    tick();
+    rerender({ rootId: 'r', newestId: '01', showing: true });
+    tick();
+    expect(mocks.markThreadRead).toHaveBeenCalledTimes(1);
+  });
+
+  it('flushes at once when hidden, the tab hides, or the thread closes', () => {
+    const { rerender, unmount } = renderThread({ rootId: 'r', newestId: '01', showing: true });
+    rerender({ rootId: 'r', newestId: '01', showing: false });
+    expect(mocks.markThreadRead).toHaveBeenCalledTimes(1);
+    rerender({ rootId: 'r', newestId: '02', showing: true });
+    setHidden(true);
+    expect(mocks.markThreadRead).toHaveBeenCalledTimes(2);
+    setHidden(false);
+    rerender({ rootId: 'r', newestId: '03', showing: true });
+    unmount();
+    expect(mocks.markThreadRead).toHaveBeenCalledTimes(3);
+    expect(mocks.markThreadRead).toHaveBeenLastCalledWith('r', '03', expect.anything());
+  });
+
+  it('ignores a failed write', async () => {
+    mocks.markThreadRead.mockRejectedValue(new Error('404'));
+    renderThread({ rootId: 'r', newestId: '01', showing: true });
+    tick();
+    await act(async () => {});
+    expect(mocks.markThreadRead).toHaveBeenCalledTimes(1);
   });
 });

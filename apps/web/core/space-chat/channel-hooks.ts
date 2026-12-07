@@ -14,6 +14,7 @@ import {
   createSpaceChannel,
   listSpaceChannelMembers,
   markSpaceChatRoomRead,
+  markSpaceChatThreadRead,
   updateSpaceChannel,
 } from './api';
 import { useSpaceChatAuth } from './hooks';
@@ -129,7 +130,7 @@ function subscribeVisibility(onChange: () => void) {
   return () => document.removeEventListener('visibilitychange', onChange);
 }
 
-function usePageVisible() {
+export function usePageVisible() {
   return React.useSyncExternalStore(
     subscribeVisibility,
     () => document.visibilityState === 'visible',
@@ -196,4 +197,49 @@ export function useMarkChannelRead(room: SpaceChatRoom | null, newestId: string 
     return () => window.removeEventListener('blur', flush);
   }, [flush]);
   React.useEffect(() => flush, [flush, roomId]);
+}
+
+type ThreadCursor = { rootId: string; messageId: string; auth: SpaceChatAuth };
+
+/**
+ * Writes a shown thread's (or call chat's) cursor: within `READ_CURSOR_DELAY_MS` of its newest reply
+ * arriving, at most once per that delay, and at once when the tab hides or the thread closes. geo-chat
+ * forwards it to clear the thread's notifications. `newestId` is the newest loaded reply, given only
+ * once the thread's own read is in.
+ */
+export function useMarkThreadRead(rootId: string | null, newestId: string | null, showing: boolean) {
+  const { auth } = useSpaceChatAuth();
+  const visible = usePageVisible();
+  const pending = React.useRef<ThreadCursor | null>(null);
+  const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const written = React.useRef<string | null>(null);
+
+  const flush = React.useCallback(() => {
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = null;
+    const cursor = pending.current;
+    pending.current = null;
+    if (!cursor) return;
+    written.current = `${cursor.rootId}:${cursor.messageId}`;
+    // Forward only on the server; a 404 from an older geo-chat is ignored.
+    markSpaceChatThreadRead(cursor.rootId, cursor.messageId, cursor.auth).catch(() => undefined);
+  }, []);
+
+  React.useEffect(() => {
+    if (!auth || !rootId || !newestId || !showing || !visible) return;
+    const root = dashlessId(rootId);
+    const messageId = dashlessId(newestId);
+    if (written.current === `${root}:${messageId}`) return;
+    pending.current = { rootId: root, messageId, auth };
+    timer.current ??= setTimeout(flush, READ_CURSOR_DELAY_MS);
+  }, [auth, flush, newestId, rootId, showing, visible]);
+
+  React.useEffect(() => {
+    if (!visible || !showing) flush();
+  }, [flush, showing, visible]);
+  React.useEffect(() => {
+    window.addEventListener('blur', flush);
+    return () => window.removeEventListener('blur', flush);
+  }, [flush]);
+  React.useEffect(() => flush, [flush, rootId]);
 }
