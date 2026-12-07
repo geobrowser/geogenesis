@@ -3896,6 +3896,12 @@ function DebateRecordingModal({
   const localYieldHandsOver = localEndingTurn && turnYieldHandsOver(debate, countdown.turnIndex);
   // You ended your turn and theirs follows straight on, which they are counted into on their own
   // screen. Otherwise the pick, a lead-in or the end comes next.
+  // They ended their turn and yours follows straight on: say so on your tile before the count-in.
+  const localTurnIsNext =
+    remoteEndingTurn &&
+    turnYieldHandsOver(debate, countdown.turnIndex) &&
+    countdown.incomingSlot !== null &&
+    countdown.incomingSlot === localSlot;
   const remoteTurnIsNext =
     openRoundsStyle &&
     localYieldHandsOver &&
@@ -3926,6 +3932,7 @@ function DebateRecordingModal({
       }
       upcomingSeconds={localUpcomingSeconds}
       upcomingLabel={localUpcomingLabel}
+      handedOverBy={localTurnIsNext ? remoteName : null}
       endingTurn={localEndingTurn}
       turnEndedStamp={localYieldHandsOver}
       endTurnAction={
@@ -3948,7 +3955,7 @@ function DebateRecordingModal({
       showWrapItUp={showLocalWrapItUp}
       showDebateEndsSoon={showLocalDebateEndsSoon}
       inactive={localInactive}
-      revealInactive={localUpcomingSeconds !== null || showLocalDebateEndsSoon || localEndingTurn}
+      revealInactive={localUpcomingSeconds !== null || showLocalDebateEndsSoon || localEndingTurn || localTurnIsNext}
       inactiveIndicatorId="local"
       showMutedIndicator={localEndingTurn || roundTransition}
       countdown={localCountdown}
