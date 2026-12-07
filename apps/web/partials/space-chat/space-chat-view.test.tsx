@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GeoChatRequestError } from '~/core/debates/api';
 import { spaceChatErrorMessage } from '~/core/space-chat/errors';
 
-import { SPACE_CHAT_VIEW_COPY, SpaceChatView } from './space-chat-view';
+import { QUICK_REACTIONS, SPACE_CHAT_VIEW_COPY, SpaceChatView, replyTimeLabel } from './space-chat-view';
 import type { ChatViewMessage, ChatViewPerson } from './types';
 
 afterEach(cleanup);
@@ -76,7 +76,7 @@ describe('SpaceChatView', () => {
       ],
     });
     const quotes = screen.getAllByTestId('space-chat-reply-quote');
-    expect(quotes[0]).toHaveTextContent('Ben the original');
+    expect(quotes[0]).toHaveTextContent('Ben: the original');
     expect(quotes[1]).toHaveTextContent(SPACE_CHAT_VIEW_COPY.originalMessage);
   });
 
@@ -99,6 +99,36 @@ describe('SpaceChatView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'React to message' }));
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'React 🎉' })));
     expect(onReact).toHaveBeenLastCalledWith('1', '🎉', true);
+  });
+
+  it('adds a reaction from the button after the reactions, out of eight', async () => {
+    const { onReact } = renderView({
+      messages: [message('1', BEN, { reactions: [{ value: '👍', count: 4, reacted: true }] })],
+    });
+    expect(screen.getByRole('button', { name: '👍 4' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: SPACE_CHAT_VIEW_COPY.addReaction }));
+    const picker = screen.getByRole('group', { name: SPACE_CHAT_VIEW_COPY.react });
+    expect(within(picker).getAllByRole('button', { name: /^React / })).toHaveLength(QUICK_REACTIONS.length);
+    expect(QUICK_REACTIONS).toHaveLength(8);
+    await act(async () => fireEvent.click(within(picker).getByRole('button', { name: 'React 🔥' })));
+    expect(onReact).toHaveBeenCalledWith('1', '🔥', true);
+    expect(screen.queryByRole('group', { name: SPACE_CHAT_VIEW_COPY.react })).not.toBeInTheDocument();
+  });
+
+  it('closes the reaction picker on Escape', () => {
+    renderView();
+    fireEvent.click(screen.getByRole('button', { name: 'React to message' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('group', { name: SPACE_CHAT_VIEW_COPY.react })).not.toBeInTheDocument();
+  });
+
+  it('pills an editor’s name', () => {
+    renderView({
+      messages: [
+        message('1', BEN, { author: { id: BEN, name: 'Ben', avatarUrl: null, avatarSeed: BEN, role: 'editor' } }),
+      ],
+    });
+    expect(screen.getByText(SPACE_CHAT_VIEW_COPY.editor)).toBeInTheDocument();
   });
 
   it('shows the rate limit and keeps the draft for a resend', async () => {
@@ -346,5 +376,14 @@ describe('SpaceChatView', () => {
     expect(separators[1]).toHaveAccessibleName(/15 Oct/);
     // The day's first message shows its author again; the next one, a minute on, groups.
     expect(screen.getAllByText('Ben')).toHaveLength(2);
+  });
+});
+
+describe('replyTimeLabel', () => {
+  const now = Date.parse('2026-11-02T12:00:00Z');
+  it('reads now, minutes ago, then a time or a date', () => {
+    expect(replyTimeLabel('2026-11-02T11:59:30Z', now)).toBe('now');
+    expect(replyTimeLabel('2026-11-02T11:55:00Z', now)).toBe('5 min ago');
+    expect(replyTimeLabel('2026-10-28T11:00:00Z', now)).toMatch(/Oct 28/);
   });
 });

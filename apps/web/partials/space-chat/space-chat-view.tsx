@@ -19,6 +19,7 @@ import { Avatar } from '~/design-system/avatar';
 import { AvatarGroup } from '~/design-system/avatar-group';
 import { Button } from '~/design-system/button';
 
+import { CommentIcon, PencilIcon, ReplyIcon, SendIcon, SmileIcon, TrashIcon } from './chat-icons';
 import { dayBreaks } from './day-dividers';
 import type {
   ChatViewComposer,
@@ -47,6 +48,9 @@ export const SPACE_CHAT_VIEW_COPY = {
   send: 'Send',
   reply: 'Reply',
   react: 'React',
+  addReaction: 'Add reaction',
+  editor: 'Editor',
+  host: 'Host',
   edit: 'Edit',
   delete: 'Delete',
   save: 'Save',
@@ -71,7 +75,7 @@ export const SPACE_CHAT_VIEW_COPY = {
 } as const;
 
 /** The reactions offered; others already on a message show and toggle too. */
-export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '🤔', '👀'] as const;
+export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '🤔', '👀', '🔥', '🙏'] as const;
 
 const GROUPING_WINDOW_MS = 5 * 60_000;
 const STICK_TO_BOTTOM_PX = 48;
@@ -363,7 +367,7 @@ function MessageBody({ body, mentionName }: { body: string; mentionName: (person
         segment.kind === 'text' ? (
           <React.Fragment key={index}>{segment.text}</React.Fragment>
         ) : (
-          <span key={index} className="rounded bg-grey-01 px-0.5 text-metadataMedium text-text">
+          <span key={index} className="text-ctaPrimary">
             @{mentionName(segment.personId) ?? SPACE_CHAT_VIEW_COPY.unknownPerson}
           </span>
         )
@@ -454,25 +458,34 @@ function ChatRow({
 
   const threadLine =
     message.thread && onOpenThread ? (
-      <ThreadLine thread={message.thread} onOpen={() => onOpenThread(message.id)} />
+      <ThreadLine thread={message.thread} onOpen={() => onOpenThread(message.id)} call={Boolean(message.call)} />
     ) : null;
   const card = message.call && renderCall && !message.deleted ? renderCall(message, threadLine) : null;
+  const canReact = Boolean(onReact) && actionable;
+
+  if (card) {
+    // A call's card draws its own host, time and avatar column.
+    return (
+      <li className="group relative px-3 pt-2" data-testid="space-chat-message">
+        {card}
+      </li>
+    );
+  }
 
   return (
     <li
-      className={cx('group relative flex gap-2 px-3', showHeader ? 'pt-2' : 'pt-0.5')}
+      className={cx('group relative flex gap-2.5 px-3', showHeader ? 'pt-2' : 'pt-0.5')}
       data-testid="space-chat-message"
     >
-      <div className="w-7 shrink-0">
-        {showHeader && !card ? (
-          <span className="block size-7 overflow-hidden rounded-full">
-            <Avatar avatarUrl={message.author.avatarUrl} value={message.author.avatarSeed} size={28} />
+      <div className="w-8 shrink-0">
+        {showHeader ? (
+          <span className="block size-8 overflow-hidden rounded-full">
+            <Avatar avatarUrl={message.author.avatarUrl} value={message.author.avatarSeed} size={32} />
           </span>
         ) : null}
       </div>
       <div className="min-w-0 flex-1">
-        {message.replyTo ? <ReplyQuote replyTo={message.replyTo} mentionName={mentionName} /> : null}
-        {showHeader && !card ? (
+        {showHeader ? (
           <div className="flex items-baseline gap-1.5">
             {message.author.profileLink ? (
               <Link
@@ -484,14 +497,14 @@ function ChatRow({
             ) : (
               <span className="truncate text-metadataMedium text-text">{message.author.name}</span>
             )}
-            <time dateTime={message.createdAt} className="shrink-0 text-footnote text-grey-04">
+            {message.author.role ? <RolePill role={message.author.role} /> : null}
+            <time dateTime={message.createdAt} className="shrink-0 text-browseSection text-grey-04">
               {timeLabel(message.createdAt)}
             </time>
           </div>
         ) : null}
-        {card ? (
-          card
-        ) : message.deleted ? (
+        {message.replyTo ? <ReplyQuote replyTo={message.replyTo} mentionName={mentionName} /> : null}
+        {message.deleted ? (
           <p className="text-metadata text-grey-04 italic">{SPACE_CHAT_VIEW_COPY.deleted}</p>
         ) : mode === 'editing' ? (
           <EditForm
@@ -517,31 +530,19 @@ function ChatRow({
         )}
         {message.pending ? <p className="text-footnote text-grey-04">{SPACE_CHAT_VIEW_COPY.sending}</p> : null}
         {!message.deleted && reactions.length > 0 ? (
-          <ReactionBar reactions={reactions} onToggle={onReact && actionable ? react : undefined} />
+          <ReactionBar
+            reactions={reactions}
+            onToggle={canReact ? react : undefined}
+            onAdd={canReact ? () => setMode('reacting') : undefined}
+          />
         ) : null}
-        {card ? null : threadLine}
+        {threadLine}
         {mode === 'reacting' ? (
-          <div className="mt-1 flex flex-wrap gap-1" role="group" aria-label={SPACE_CHAT_VIEW_COPY.react}>
-            {QUICK_REACTIONS.map(value => {
-              const reacted = reactions.some(reaction => reaction.value === value && reaction.reacted);
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  aria-label={`React ${value}`}
-                  aria-pressed={reacted}
-                  onClick={() => void react(value, !reacted)}
-                  className={cx(
-                    'rounded-md border px-1.5 py-0.5 text-metadata',
-                    reacted ? 'border-text bg-grey-01' : 'border-grey-02 hover:bg-grey-01'
-                  )}
-                >
-                  {value}
-                </button>
-              );
-            })}
-            <SmallButton onClick={() => setMode('read')}>{SPACE_CHAT_VIEW_COPY.cancel}</SmallButton>
-          </div>
+          <ReactionPicker
+            reactions={reactions}
+            onPick={(value, added) => void react(value, added)}
+            onClose={() => setMode('read')}
+          />
         ) : null}
         {mode === 'confirm_delete' ? (
           <div className="mt-1 flex items-center gap-2" role="group" aria-label={SPACE_CHAT_VIEW_COPY.confirmDelete}>
@@ -560,38 +561,39 @@ function ChatRow({
       </div>
       {actionable && mode === 'read' && (onEdit || onDelete || onReact || onReply) ? (
         // Visible on hover and focus; always on a touch screen, which has no hover.
-        <div className="absolute top-1 right-2 flex gap-1 rounded-md border border-grey-02 bg-white opacity-0 shadow-light group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:static [@media(hover:none)]:self-start [@media(hover:none)]:border-0 [@media(hover:none)]:opacity-100 [@media(hover:none)]:shadow-none">
+        <div className="absolute top-1 right-2 flex gap-0.5 rounded-md border border-grey-02 bg-white p-0.5 opacity-0 shadow-light group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:static [@media(hover:none)]:self-start [@media(hover:none)]:border-0 [@media(hover:none)]:opacity-100 [@media(hover:none)]:shadow-none">
           {onReact ? (
-            <SmallButton onClick={() => setMode('reacting')} aria-label={`${SPACE_CHAT_VIEW_COPY.react} to message`}>
-              {SPACE_CHAT_VIEW_COPY.react}
-            </SmallButton>
+            <IconButton onClick={() => setMode('reacting')} label={`${SPACE_CHAT_VIEW_COPY.react} to message`}>
+              <SmileIcon />
+            </IconButton>
           ) : null}
           {onReply ? (
-            <SmallButton onClick={onReply} aria-label={`${SPACE_CHAT_VIEW_COPY.reply} to message`}>
-              {SPACE_CHAT_VIEW_COPY.reply}
-            </SmallButton>
+            <IconButton onClick={onReply} label={`${SPACE_CHAT_VIEW_COPY.reply} to message`}>
+              <ReplyIcon />
+            </IconButton>
           ) : null}
           {onEdit ? (
-            <SmallButton
+            <IconButton
               onClick={() => {
                 setError(null);
                 setMode('editing');
               }}
-              aria-label={`${SPACE_CHAT_VIEW_COPY.edit} message`}
+              label={`${SPACE_CHAT_VIEW_COPY.edit} message`}
             >
-              {SPACE_CHAT_VIEW_COPY.edit}
-            </SmallButton>
+              <PencilIcon />
+            </IconButton>
           ) : null}
           {onDelete ? (
-            <SmallButton
+            <IconButton
               onClick={() => {
                 setError(null);
                 setMode('confirm_delete');
               }}
-              aria-label={`${SPACE_CHAT_VIEW_COPY.delete} message`}
+              label={`${SPACE_CHAT_VIEW_COPY.delete} message`}
+              danger
             >
-              {SPACE_CHAT_VIEW_COPY.delete}
-            </SmallButton>
+              <TrashIcon />
+            </IconButton>
           ) : null}
         </div>
       ) : null}
@@ -599,17 +601,111 @@ function ChatRow({
   );
 }
 
-/** A root's replies, and the way into its thread. */
-function ThreadLine({ thread, onOpen }: { thread: ChatViewThread; onOpen: () => void }) {
+/** "Editor" or "Host" after a name. */
+export function RolePill({ role }: { role: 'editor' | 'host' }) {
+  return (
+    <span className="shrink-0 self-center rounded-sm bg-grey-01 px-1 text-footnoteMedium text-grey-04">
+      {role === 'host' ? SPACE_CHAT_VIEW_COPY.host : SPACE_CHAT_VIEW_COPY.editor}
+    </span>
+  );
+}
+
+function IconButton({
+  label,
+  onClick,
+  danger = false,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  danger?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className={cx(
+        'flex size-7 items-center justify-center rounded',
+        danger ? 'text-grey-04 hover:bg-red-02 hover:text-red-01' : 'text-grey-04 hover:bg-grey-01 hover:text-text'
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** The emoji a reaction can be, as a small popover under the message. */
+function ReactionPicker({
+  reactions,
+  onPick,
+  onClose,
+}: {
+  reactions: ChatViewReaction[];
+  onPick: (value: string, added: boolean) => void;
+  onClose: () => void;
+}) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    ref.current?.querySelector('button')?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    const onDown = (event: PointerEvent) => {
+      if (ref.current && !ref.current.contains(event.target as Node)) onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onDown);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onDown);
+    };
+  }, [onClose]);
+  return (
+    <div
+      ref={ref}
+      className="mt-1 flex w-fit flex-wrap items-center gap-0.5 rounded-lg border border-grey-02 bg-white p-1 shadow-dropdown"
+      role="group"
+      aria-label={SPACE_CHAT_VIEW_COPY.react}
+    >
+      {QUICK_REACTIONS.map(value => {
+        const reacted = reactions.some(reaction => reaction.value === value && reaction.reacted);
+        return (
+          <button
+            key={value}
+            type="button"
+            aria-label={`React ${value}`}
+            aria-pressed={reacted}
+            onClick={() => onPick(value, !reacted)}
+            className={cx(
+              'flex size-8 items-center justify-center rounded-md text-[18px]',
+              reacted ? 'bg-ctaTertiary' : 'hover:bg-grey-01'
+            )}
+          >
+            {value}
+          </button>
+        );
+      })}
+      <SmallButton onClick={onClose}>{SPACE_CHAT_VIEW_COPY.cancel}</SmallButton>
+    </div>
+  );
+}
+
+/** A root's replies, and the way into its thread. A call's card shows its people, so its line does not. */
+function ThreadLine({ thread, onOpen, call = false }: { thread: ChatViewThread; onOpen: () => void; call?: boolean }) {
   const last = thread.lastReplyAt ? replyTimeLabel(thread.lastReplyAt) : '';
   return (
     <button
       type="button"
       onClick={onOpen}
       data-testid="space-chat-thread-line"
-      className="mt-1 flex max-w-full items-center gap-2 text-footnoteMedium text-ctaPrimary"
+      className="mt-1 flex max-w-full min-w-0 items-center gap-2 text-chatMedium text-ctaPrimary"
     >
-      {thread.repliers.length > 0 ? (
+      {call ? (
+        <CommentIcon />
+      ) : thread.repliers.length > 0 ? (
         <AvatarGroup>
           {thread.repliers.map(person => (
             <AvatarGroup.Item key={person.id} size={20}>
@@ -620,7 +716,12 @@ function ThreadLine({ thread, onOpen }: { thread: ChatViewThread; onOpen: () => 
       ) : null}
       <span className="truncate">
         <span className="hover:underline">{SPACE_CHAT_VIEW_COPY.replies(thread.count)}</span>
-        {last ? <span className="font-normal text-grey-04"> · {SPACE_CHAT_VIEW_COPY.lastReply(last)}</span> : null}
+        {last ? (
+          <span className={call ? undefined : 'font-normal text-grey-04'}>
+            {' '}
+            · {SPACE_CHAT_VIEW_COPY.lastReply(last)}
+          </span>
+        ) : null}
       </span>
     </button>
   );
@@ -635,17 +736,22 @@ function ReplyQuote({
 }) {
   return (
     <p
-      className="mb-0.5 truncate border-l-2 border-grey-02 pl-2 text-footnote text-grey-04"
+      className="my-0.5 flex min-w-0 items-center gap-1.5 text-browseSection text-grey-04"
       data-testid="space-chat-reply-quote"
     >
-      {replyTo.found ? (
-        <>
-          <span className="text-footnoteMedium">{replyTo.authorName}</span>{' '}
-          {replyTo.deleted ? SPACE_CHAT_VIEW_COPY.deleted : quoteText(replyTo.body, mentionName)}
-        </>
-      ) : (
-        SPACE_CHAT_VIEW_COPY.originalMessage
-      )}
+      <span className="shrink-0">
+        <ReplyIcon size={12} />
+      </span>
+      <span className="truncate">
+        {replyTo.found ? (
+          <>
+            {replyTo.authorName}:{' '}
+            {replyTo.deleted ? SPACE_CHAT_VIEW_COPY.deleted : quoteText(replyTo.body, mentionName)}
+          </>
+        ) : (
+          SPACE_CHAT_VIEW_COPY.originalMessage
+        )}
+      </span>
     </p>
   );
 }
@@ -653,12 +759,15 @@ function ReplyQuote({
 function ReactionBar({
   reactions,
   onToggle,
+  onAdd,
 }: {
   reactions: ChatViewReaction[];
   onToggle?: (value: string, added: boolean) => Promise<void>;
+  /** Opens the picker for a reaction not on the message yet. */
+  onAdd?: () => void;
 }) {
   return (
-    <div className="mt-1 flex flex-wrap gap-1">
+    <div className="mt-1 flex flex-wrap items-center gap-1">
       {reactions.map(reaction => (
         <button
           key={reaction.value}
@@ -668,15 +777,26 @@ function ReactionBar({
           aria-label={`${reaction.value} ${reaction.count}`}
           onClick={() => void onToggle?.(reaction.value, !reaction.reacted)}
           className={cx(
-            'inline-flex items-center gap-1 rounded-full border px-1.5 py-px text-footnote disabled:cursor-default',
-            reaction.reacted ? 'border-text bg-grey-01 text-text' : 'border-grey-02 text-grey-04',
-            onToggle && 'hover:bg-grey-01'
+            'inline-flex h-6 items-center gap-1 rounded-full border px-2 text-chat disabled:cursor-default',
+            reaction.reacted ? 'border-ctaPrimary bg-ctaTertiary text-ctaPrimary' : 'border-grey-02 text-grey-04',
+            onToggle && !reaction.reacted && 'hover:bg-grey-01'
           )}
         >
           <span>{reaction.value}</span>
           <span className="tabular-nums">{reaction.count}</span>
         </button>
       ))}
+      {onAdd ? (
+        <button
+          type="button"
+          onClick={onAdd}
+          aria-label={SPACE_CHAT_VIEW_COPY.addReaction}
+          title={SPACE_CHAT_VIEW_COPY.addReaction}
+          className="inline-flex h-6 items-center rounded-full border border-grey-02 px-1.5 text-grey-04 hover:bg-grey-01 hover:text-text"
+        >
+          <SmileIcon size={14} />
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -1053,9 +1173,11 @@ function ChatComposer({
         <button
           type="submit"
           disabled={mention.draft.trim() === '' || cooling}
-          className="shrink-0 rounded-md bg-text px-3 py-1.5 text-metadataMedium text-white disabled:opacity-40"
+          aria-label={SPACE_CHAT_VIEW_COPY.send}
+          title={SPACE_CHAT_VIEW_COPY.send}
+          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-text text-white disabled:opacity-40"
         >
-          {SPACE_CHAT_VIEW_COPY.send}
+          <SendIcon />
         </button>
       </form>
     </div>
@@ -1096,10 +1218,14 @@ function sameId(a: string, b: string) {
 }
 
 /** Today's as a time, an older day's as its date. */
-function replyTimeLabel(iso: string) {
+/** "now", "5 min ago", then a time today, else a date. */
+export function replyTimeLabel(iso: string, now: number = Date.now()) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '';
-  return date.toDateString() === new Date().toDateString()
+  const ago = now - date.getTime();
+  if (ago >= 0 && ago < 60_000) return 'now';
+  if (ago >= 0 && ago < 3_600_000) return `${Math.floor(ago / 60_000)} min ago`;
+  return date.toDateString() === new Date(now).toDateString()
     ? timeLabel(iso)
     : new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(date);
 }

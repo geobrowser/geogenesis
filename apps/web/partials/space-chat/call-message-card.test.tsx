@@ -174,12 +174,13 @@ describe('CallMessageCard host', () => {
     expect(host()).toHaveTextContent('Person 2');
   });
 
-  it('names an ended call’s starter from the past calls, reading nothing more', async () => {
+  it('names an ended call’s starter from the past calls, over the view’s', async () => {
     mocks.past = { data: pastList(pastCall({ started_by: person(3) })), isPending: false };
+    mocks.guestView.mockResolvedValue(guestLobby({ status: 'ended', started_by: person(8) }));
     render(card(ended));
+    expect(host()).toHaveTextContent('Person 3');
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(host()).toHaveTextContent('Person 3');
-    expect(mocks.guestView).not.toHaveBeenCalled();
   });
 
   it('reads a scheduled call’s host from the call, once', async () => {
@@ -244,6 +245,37 @@ describe('CallMessageCard host', () => {
     rerender(card({ ...call, status: 'cancelled' }));
     expect(host()).not.toBeInTheDocument();
     expect(mocks.guestView).not.toHaveBeenCalled();
+  });
+});
+
+describe('CallMessageCard people (GEO-3885)', () => {
+  const people = () => screen.queryByTestId('space-chat-call-people');
+
+  it('shows who came to an ended call from its view, read once, first five', async () => {
+    mocks.past = { data: pastList(pastCall({ started_by: person(1) })), isPending: false };
+    const attendees = [1, 2, 3, 4, 5, 6].map(n => ({ ...person(n), role: 'listener' }));
+    mocks.guestView.mockResolvedValue(guestLobby({ status: 'ended', past: { attendees } }));
+    const { unmount } = render(card(ended));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(people()!.querySelectorAll('li')).toHaveLength(5);
+    unmount();
+    render(card(ended));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(mocks.guestView).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows no one while nobody is named, as signed out before the recording is published', async () => {
+    mocks.past = { data: pastList(pastCall({ started_by: person(1) })), isPending: false };
+    mocks.guestView.mockResolvedValue(guestLobby({ status: 'ended', past: { attendees: [] } }));
+    render(card(ended));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(people()).toBeNull();
+  });
+
+  it('shows who is in a live call from its row', () => {
+    cached({ ...row(), avatars: [person(1), person(2)] });
+    render(card());
+    expect(people()).toBeInTheDocument();
   });
 });
 

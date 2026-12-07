@@ -333,7 +333,9 @@ export function SpaceChatPanel({
     mentionName,
     errorMessage: spaceChatErrorMessage,
     renderCall: (message: ChatViewMessage, threadLine: React.ReactNode) =>
-      message.call ? <CallMessageCard spaceId={spaceId} call={message.call} threadLine={threadLine} /> : null,
+      message.call ? (
+        <CallMessageCard spaceId={spaceId} call={message.call} threadLine={threadLine} createdAt={message.createdAt} />
+      ) : null,
   };
   const listStatus = callMode ? (thread?.status ?? 'loading') : chat.status;
   const list = (
