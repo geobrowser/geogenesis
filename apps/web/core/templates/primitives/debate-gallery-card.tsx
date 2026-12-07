@@ -112,7 +112,7 @@ export function DebateGalleryCard({
           aria-label={`Watch debate: ${debate.claimTitle}`}
           data-geo-analytics-label={analyticsLabel}
           data-geo-analytics-intent={analyticsLabel ? 'play_debate' : undefined}
-          className="group/media block no-underline"
+          className="group/media block no-underline focus-visible:-outline-offset-4 focus-visible:outline-white"
         >
           {mediaContent}
         </Link>
@@ -126,7 +126,7 @@ export function DebateGalleryCard({
           aria-label={`Watch debate: ${debate.claimTitle}`}
           data-geo-analytics-label={analyticsLabel}
           data-geo-analytics-intent={analyticsLabel ? 'play_debate' : undefined}
-          className="group/media block w-full cursor-pointer border-0 bg-transparent p-0 text-left"
+          className="group/media block w-full cursor-pointer border-0 bg-transparent p-0 text-left focus-visible:-outline-offset-4 focus-visible:outline-white"
         >
           {mediaContent}
         </button>
