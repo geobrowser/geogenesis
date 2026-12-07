@@ -12,6 +12,7 @@ import { CallEntityLink } from '~/core/space-calls/call-entity-link';
 import { spaceCallPath, spaceCallSeriesPath } from '~/core/space-calls/routes';
 import type { CallListItem } from '~/core/space-calls/series/call-list';
 import {
+  callBadgeTime,
   callDateLabel,
   callLongDateLabel,
   callTimeLabel,
@@ -168,9 +169,7 @@ function CallTimeBadge({ startsAt }: { startsAt: string }) {
       <span className="text-footnoteMedium text-grey-04 uppercase">
         {date.toLocaleDateString('en-US', { weekday: 'short' })}
       </span>
-      <span className="text-metadataMedium font-semibold">
-        {date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hourCycle: 'h23' })}
-      </span>
+      <span className="text-metadataMedium font-semibold">{callBadgeTime(startsAt)}</span>
     </span>
   );
 }

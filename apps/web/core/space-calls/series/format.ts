@@ -108,3 +108,26 @@ export function seriesScheduleLabel(
         : `Every ${weekday}`;
   return [when, time].filter(Boolean).join(' · ');
 }
+
+/**
+ * "The room opens 10 min before · in 2 days", from the call's own open and start times; `null`
+ * when either is unreadable.
+ */
+export function roomOpensLabel(startsAt: string, opensAt: string, until: string): string | null {
+  const start = Date.parse(startsAt);
+  const open = Date.parse(opensAt);
+  if (Number.isNaN(start) || Number.isNaN(open)) return null;
+  const minutes = Math.round((start - open) / 60_000);
+  const when = minutes > 0 ? `The room opens ${minutes} min before` : 'The room opens at the start';
+  return `${when} · ${until}`;
+}
+
+/** "8:00", "17:30": a start on a 24-hour clock for a small badge, in `timeZone` (the viewer's when omitted). */
+export function callBadgeTime(iso: string, timeZone?: string): string | null {
+  const at = Date.parse(iso);
+  if (Number.isNaN(at)) return null;
+  const parts = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hourCycle: 'h23', timeZone })
+    .formatToParts(at)
+    .reduce<Record<string, string>>((acc, part) => ({ ...acc, [part.type]: part.value }), {});
+  return `${Number(parts.hour)}:${parts.minute}`;
+}
