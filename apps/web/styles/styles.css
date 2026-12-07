@@ -717,12 +717,13 @@
     appearance: none;
   }
 
-  a:focus,
-  button:focus,
-  input[type='button']:focus,
-  input[type='reset']:focus,
-  input[type='submit']:focus {
-    outline: 0;
+  a:focus-visible,
+  button:focus-visible,
+  input[type='button']:focus-visible,
+  input[type='reset']:focus-visible,
+  input[type='submit']:focus-visible {
+    outline: 2px solid var(--color-text);
+    outline-offset: 2px;
   }
 
   input::placeholder,
