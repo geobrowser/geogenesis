@@ -202,10 +202,8 @@ export function useMarkChannelRead(room: SpaceChatRoom | null, newestId: string 
 type ThreadCursor = { rootId: string; messageId: string; auth: SpaceChatAuth };
 
 /**
- * Writes a shown thread's (or call chat's) cursor: within `READ_CURSOR_DELAY_MS` of its newest reply
- * arriving, at most once per that delay, and at once when the tab hides or the thread closes. geo-chat
- * forwards it to clear the thread's notifications. `newestId` is the newest loaded reply, given only
- * once the thread's own read is in.
+ * Writes a shown thread's or call chat's cursor at most once per `READ_CURSOR_DELAY_MS`, and at once on
+ * hide or close. `newestId`: the newest loaded reply, null until the thread's read is in.
  */
 export function useMarkThreadRead(rootId: string | null, newestId: string | null, showing: boolean) {
   const { auth } = useSpaceChatAuth();
