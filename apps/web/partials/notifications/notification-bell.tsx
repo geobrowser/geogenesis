@@ -131,23 +131,25 @@ function NotificationPanel({
   return (
     <div className="flex flex-col" data-testid="notification-panel">
       <div className="flex items-center justify-between gap-3 px-3 pt-3 pb-2">
-        <div className="flex items-center gap-1" role="tablist" aria-label="Notifications">
+        <div className="flex items-center gap-1">
           {showTitle ? <span className="mr-2 text-smallTitle text-text">Notifications</span> : null}
-          {(['all', 'mentions'] as const).map(tab => (
-            <button
-              key={tab}
-              type="button"
-              role="tab"
-              aria-selected={kind === tab}
-              onClick={() => setKind(tab)}
-              className={cx(
-                'rounded-full px-2.5 py-1 text-metadataMedium transition-colors',
-                kind === tab ? 'bg-text text-white' : 'text-grey-04 hover:bg-grey-01 hover:text-text'
-              )}
-            >
-              {tab === 'all' ? 'All' : 'Mentions'}
-            </button>
-          ))}
+          <div className="flex items-center gap-1" role="tablist" aria-label="Notifications">
+            {(['all', 'mentions'] as const).map(tab => (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={kind === tab}
+                onClick={() => setKind(tab)}
+                className={cx(
+                  'rounded-full px-2.5 py-1 text-metadataMedium transition-colors',
+                  kind === tab ? 'bg-text text-white' : 'text-grey-04 hover:bg-grey-01 hover:text-text'
+                )}
+              >
+                {tab === 'all' ? 'All' : 'Mentions'}
+              </button>
+            ))}
+          </div>
         </div>
         <button
           type="button"
