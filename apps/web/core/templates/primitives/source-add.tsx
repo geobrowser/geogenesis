@@ -5,11 +5,13 @@ import * as React from 'react';
 import { ID } from '~/core/id';
 import { NavUtils } from '~/core/utils/utils';
 
+import { Link as LinkIcon } from '~/design-system/icons/link';
+
 import type { IngestionLink } from '../adapters/source-ingestion-links';
 import type { EntityActionCallbacks, EntityLinkRowModel, SourceAddStage } from '../models';
 import { publicationFromUrl } from '../ontology';
 import { cleanSourceUrl, isSameSourceUrl, parseXPostUrl, sourceHostname } from '../source-add/source-url';
-import { ADD_FORM_ACTIONS_CLASS, AddFormSurface, addFormAnalytics, useAddFormAutoFocus } from './entity-overflow-menu';
+import { AddFormSurface, addFormAnalytics, useAddFormAutoFocus } from './entity-overflow-menu';
 import { useUnlistedRows } from './use-pending-adds';
 
 const ADD_SOURCE_SURFACE = addFormAnalytics('Add source').surface;
@@ -224,6 +226,7 @@ export function AddSourcePopover({ label, adds }: { label: string; adds: SourceA
   const autoFocus = useAddFormAutoFocus();
   const analytics = addFormAnalytics(label);
   const errorId = React.useId();
+  const descriptionId = React.useId();
 
   const { restored, clearRestored } = adds;
   React.useEffect(() => {
@@ -255,6 +258,7 @@ export function AddSourcePopover({ label, adds }: { label: string; adds: SourceA
   return (
     <AddFormSurface
       label={label}
+      heading={<span className="text-[17px] leading-[22px]">{label}</span>}
       open={open}
       align="end"
       onClose={close}
@@ -268,10 +272,16 @@ export function AddSourcePopover({ label, adds }: { label: string; adds: SourceA
         noValidate
         data-geo-analytics-label={analytics.label}
         data-geo-analytics-intent="submit_add"
-        className="flex flex-col gap-2.5"
+        className="flex flex-col gap-4"
       >
-        <label className="flex flex-col gap-1">
-          <span className="text-[12.5px] font-medium text-grey-04">Link</span>
+        <p id={descriptionId} className="m-0 text-[14px] leading-[20px] text-grey-04">
+          Paste an article, post, or video URL to import its details.
+        </p>
+        <label className="flex h-11 items-center gap-2.5 rounded-lg border border-grey-02 bg-grey-01/40 px-3 transition-colors focus-within:border-grey-03 focus-within:bg-white focus-within:ring-2 focus-within:ring-ctaPrimary/10">
+          <span className="sr-only">Source URL</span>
+          <span aria-hidden className="shrink-0 text-grey-03">
+            <LinkIcon />
+          </span>
           <input
             type="text"
             autoFocus={autoFocus}
@@ -281,13 +291,13 @@ export function AddSourcePopover({ label, adds }: { label: string; adds: SourceA
             spellCheck={false}
             value={url}
             aria-invalid={error !== null}
-            aria-describedby={error ? errorId : undefined}
+            aria-describedby={error ? `${descriptionId} ${errorId}` : descriptionId}
             onChange={event => {
               setUrl(event.target.value);
               setError(null);
             }}
-            placeholder="Paste a link to an article, post or video"
-            className="h-9 w-full rounded-lg border border-grey-02 bg-white px-3 text-[13.5px] text-text placeholder:text-grey-03 focus:border-text focus:outline-hidden md:text-[16px]"
+            placeholder="Paste a link…"
+            className="h-full min-w-0 flex-1 border-0 bg-transparent text-[15px] text-text placeholder:text-grey-03 focus:outline-hidden md:text-[16px]"
           />
         </label>
 
@@ -297,13 +307,13 @@ export function AddSourcePopover({ label, adds }: { label: string; adds: SourceA
           </p>
         )}
 
-        <div className={ADD_FORM_ACTIONS_CLASS}>
+        <div className="flex items-center justify-end gap-2 border-t border-divider/60 pt-3 md:sticky md:bottom-0 md:bg-white">
           <button
             type="button"
             onClick={close}
             data-geo-analytics-label={`${analytics.label} cancel`}
             data-geo-analytics-intent="cancel_add"
-            className="inline-flex h-8 cursor-pointer items-center rounded-full border border-grey-02 bg-white px-3.5 text-[13px] font-medium text-text hover:border-text"
+            className="inline-flex h-9 cursor-pointer items-center rounded-lg border-0 bg-transparent px-3.5 text-[14px] font-medium text-grey-04 transition-colors hover:bg-grey-01 hover:text-text"
           >
             Cancel
           </button>
@@ -312,7 +322,7 @@ export function AddSourcePopover({ label, adds }: { label: string; adds: SourceA
             disabled={!url.trim()}
             data-geo-analytics-label={`${analytics.label} submit`}
             data-geo-analytics-intent="submit_add"
-            className="inline-flex h-8 cursor-pointer items-center rounded-full border border-text bg-text px-3.5 text-[13px] font-medium text-white disabled:opacity-40"
+            className="inline-flex h-9 cursor-pointer items-center rounded-lg border-0 bg-text px-4 text-[14px] font-medium text-white transition-colors hover:bg-ctaPrimary disabled:cursor-default disabled:bg-grey-01 disabled:text-grey-03"
           >
             {label}
           </button>

@@ -39,7 +39,7 @@ vi.mock('~/core/io/subgraph/fetch-pending-membership-space-ids', () => ({
 }));
 
 function featuredSpace(spaceId: string, name: string, image = `ipfs://${spaceId}`): FeaturedSpace {
-  return { spaceId, topicId: `topic-${spaceId}`, name, image, memberCount: 1 };
+  return { spaceId, curated: true, name, image, memberCount: 1 };
 }
 
 function spaceRow(id: string, name = id, image = PLACEHOLDER_SPACE_IMAGE) {

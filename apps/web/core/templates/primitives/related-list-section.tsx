@@ -5,6 +5,8 @@ import * as React from 'react';
 import cx from 'classnames';
 import Link from 'next/link';
 
+import { useNearViewport } from '~/core/hooks/use-near-viewport';
+
 import type {
   EntityLinkKind,
   EntityLinkRowModel,
@@ -25,7 +27,6 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   ArrowUpRightIcon,
-  ArticleIcon,
   ChevronRightIcon,
   DatasetIcon,
   DocumentIcon,
@@ -42,6 +43,7 @@ import {
   useFocusFirstAppended,
 } from './show-more';
 import { AddSourcePopover, SourceAddRows, useSourceAdds } from './source-add';
+import { SourceCardImage } from './source-card-image';
 import {
   TEMPLATE_CARD_SURFACE,
   TEMPLATE_INTERACTIVE_CARD_SURFACE,
@@ -81,7 +83,7 @@ function MediaIcon({ type }: { type: SourceMediaKind }) {
     case 'dataset':
       return <DatasetIcon className="size-4 text-ctaPrimary" />;
     case 'article':
-      return <ArticleIcon className="size-4 text-ctaPrimary" />;
+      return null;
     default:
       return <DocumentIcon className="size-4 text-grey-04" />;
   }
@@ -637,6 +639,7 @@ function CardText({ item, title, description }: { item: EntityLinkRowModel; titl
 }
 
 function RichMediaCard({ item }: { item: EntityLinkRowModel }) {
+  const { ref, nearViewport } = useNearViewport({ rootMargin: '300px' });
   const mediaType = inferMediaType(item);
   const leadQuote = item.quotes?.[0];
   const resolvedThumb = resolveTemplateImageUrl(item.thumbnailUrl);
@@ -748,14 +751,17 @@ function RichMediaCard({ item }: { item: EntityLinkRowModel }) {
   // Article, Report, Court Document, or Dataset
   const eyebrow = [item.publisher, item.date].filter(Boolean).join(' · ') || item.meta;
   return (
-    <article className={cardClasses}>
+    <article ref={ref} className={cardClasses}>
       <div className="flex flex-col gap-3">
-        {resolvedThumb && (
-          <CardClickable item={item}>
-            <div className="aspect-[16/9] w-full overflow-hidden rounded-lg bg-grey-01">
-              <img src={resolvedThumb} alt={item.title} className="h-full w-full object-cover" />
-            </div>
-          </CardClickable>
+        {(resolvedThumb || (mediaType === 'article' && item.externalUrl)) && (
+          <SourceCardImage
+            value={item.thumbnailUrl}
+            pageUrl={mediaType === 'article' ? item.externalUrl : undefined}
+            title={item.title}
+            enabled={nearViewport}
+          >
+            {image => <CardClickable item={item}>{image}</CardClickable>}
+          </SourceCardImage>
         )}
         <div className={cx('flex flex-col', CARD_TEXT_GAP)}>
           <CardMetaRow
