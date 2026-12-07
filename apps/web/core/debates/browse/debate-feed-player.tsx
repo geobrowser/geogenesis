@@ -2256,7 +2256,7 @@ function DebaterVideo({
         tabIndex={toggleHidden ? -1 : undefined}
         aria-hidden={toggleHidden || undefined}
         onClick={onToggle}
-        className="absolute inset-0 z-0"
+        className="absolute inset-0 z-0 focus-visible:outline-none focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-0 focus-visible:after:border-2 focus-visible:after:border-white"
       >
         {poster && (
           <img
