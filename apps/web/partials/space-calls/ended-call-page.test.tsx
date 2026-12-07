@@ -27,13 +27,22 @@ vi.mock('~/core/space-chat/hooks', () => ({
     return roomId ? replies.count : null;
   },
 }));
+const player = vi.hoisted(() => ({ props: null as unknown, past: undefined as unknown }));
 vi.mock('~/core/space-calls/recording/call-recording-player', () => ({
-  CallRecordingPlayer: () => <div data-testid="player" />,
+  CallRecordingPlayer: (props: unknown) => {
+    player.props = props;
+    return <div data-testid="player" />;
+  },
 }));
+vi.mock('~/core/space-calls/series/past-calls', () => ({ useSpacePastCalls: () => ({ data: player.past }) }));
 
 const { EndedCallPage, ENDED_CALL_COPY: COPY } = await import('./ended-call-page');
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  player.props = null;
+  player.past = undefined;
+});
 
 const person = (n: number, role: 'host' | 'listener' = 'listener') => ({
   user_id: `u${n}`,
@@ -98,7 +107,7 @@ function lobby({
 }
 
 describe('EndedCallPage', () => {
-  it('says which call it was, when, how long, who hosted, its description and agenda', () => {
+  it('says which call it was, when, how long, who hosted, and its agenda', () => {
     render(<EndedCallPage lobby={lobby()} past={past} />);
     expect(
       screen.getByRole('heading', { level: 1, name: callLongDateLabel('2026-11-11T17:00:00Z')! })
@@ -108,8 +117,39 @@ describe('EndedCallPage', () => {
     for (const part of ['Crypto calls', 'Ended', 'Nov 11, 2026', '1h 11m', 'Hosted by Person 1']) {
       expect(meta).toHaveTextContent(part);
     }
-    expect(screen.getByRole('region', { name: COPY.description })).toHaveTextContent('Open discussion');
+    expect(screen.queryByRole('region', { name: COPY.description })).not.toBeInTheDocument();
+    expect(screen.queryByText('Open discussion')).not.toBeInTheDocument();
     expect(screen.getByText('Intros')).toBeInTheDocument();
+  });
+
+  it('shows the series description as the agenda when the call has none', () => {
+    const view = lobby();
+    view.call!.agenda = null;
+    render(<EndedCallPage lobby={view} past={past} />);
+    expect(screen.getByText('discussion')).toBeInTheDocument();
+    expect(screen.getByText(COPY.fromSeries)).toBeInTheDocument();
+  });
+
+  it('says where its entity went, with a link to it', () => {
+    const view = lobby();
+    (view.call as { entity_id?: string }).entity_id = 'e1';
+    render(<EndedCallPage lobby={view} past={past} />);
+    const card = screen.getByTestId('ended-call-entity');
+    expect(card).toHaveTextContent(COPY.publishedTo('Crypto'));
+    expect(within(card).getByRole('link', { name: /Open entity/ })).toHaveAttribute(
+      'href',
+      expect.stringContaining('e1')
+    );
+  });
+
+  it('shows a published recording as its still behind a play button, signed on play', () => {
+    player.past = {
+      pages: [
+        { calls: [{ call_id: 'call1', recording: { thumbnail_url: 'https://still/1.jpg' } }], next_cursor: null },
+      ],
+    };
+    render(<EndedCallPage lobby={lobby({ guest: true, recording: { ...READY, published: true } })} past={past} />);
+    expect(player.props).toMatchObject({ poster: 'https://still/1.jpg', signOnPlay: true });
   });
 
   it('keeps a one-off’s name as its title', () => {
