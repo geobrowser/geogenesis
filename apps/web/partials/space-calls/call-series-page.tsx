@@ -218,7 +218,12 @@ function CallSeriesPageInner({ spaceId, seriesId }: { spaceId: string; seriesId:
       ) : null}
 
       <PastCallsGrid
-        title={past.calls.length > 0 ? `${CALL_SERIES_COPY.past} · ${past.calls.length}` : CALL_SERIES_COPY.past}
+        title={
+          // A count only once every page is read: geo-chat sends no total.
+          past.calls.length > 0 && !past.hasMore
+            ? `${CALL_SERIES_COPY.past} · ${past.calls.length}`
+            : CALL_SERIES_COPY.past
+        }
         testId="call-series-past"
         footer={
           past.hasMore ? (

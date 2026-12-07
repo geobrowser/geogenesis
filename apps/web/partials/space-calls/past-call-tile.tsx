@@ -10,8 +10,8 @@ import { callDateLabel, pastCallClockLabel } from '~/core/space-calls/series/for
 
 import { VideoIcon } from '~/partials/community-calls/icons';
 
-/** The grid the tiles sit in: as many 240 px columns as fit. */
-export const PAST_CALL_GRID_CLASS = 'grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4';
+/** The grid the tiles sit in: as many 200 px columns as fit, four across the space page. */
+export const PAST_CALL_GRID_CLASS = 'grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4';
 
 /**
  * An ended call as a tile: the recording's still (a placeholder until one is published and ready),

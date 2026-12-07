@@ -169,7 +169,7 @@ function CallTimeBadge({ startsAt }: { startsAt: string }) {
         {date.toLocaleDateString('en-US', { weekday: 'short' })}
       </span>
       <span className="text-metadataMedium font-semibold">
-        {date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: false })}
+        {date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hourCycle: 'h23' })}
       </span>
     </span>
   );
@@ -178,7 +178,7 @@ function CallTimeBadge({ startsAt }: { startsAt: string }) {
 /** "● Live · 16 here" on a live call's green card. */
 export function LiveCallPill({ headcount }: { headcount: number }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-green/15 px-2 py-0.5 text-footnoteMedium text-green-ink">
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-green/15 px-2 py-0.5 text-chatMedium text-green-ink">
       <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-green" />
       {headcount > 0 ? `Live · ${headcount} here` : 'Live'}
     </span>
