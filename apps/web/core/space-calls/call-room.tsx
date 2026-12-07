@@ -18,6 +18,7 @@ import { PreJoinDeviceCheck } from '~/partials/community-calls/pre-join';
 import { CallChatPanel } from '~/partials/space-chat/call-chat-panel';
 
 import { CALL_ASIDE_COPY, CallAside, type CallAsideTab, liveCallAgenda } from './call-aside';
+import { CallReactions } from './call-reactions';
 import { CallScreenStage } from './call-screen-stage';
 import { useChatUnreadMark } from './chat-unread';
 import { callRecordingOf } from './recording/api';
@@ -48,7 +49,10 @@ export function CallRoom({
   const capabilities = useRoomCapabilities();
   const chatEnabled = useFeatureFlag('spaceChat');
   // The agenda beside the chat is the scheduled-calls feature's (GEO-3885).
-  const agendaEnabled = useFeatureFlag('spaceCalls') && lobby.call != null;
+  const spaceCalls = useFeatureFlag('spaceCalls');
+  const agendaEnabled = spaceCalls && lobby.call != null;
+  // Reactions are the scheduled-calls feature's too.
+  const reactions = spaceCalls;
   const [asideTab, setAsideTab] = React.useState<CallAsideTab>('chat');
   const chatSpaceId = lobby.call?.space_id ?? capabilities.space?.id ?? null;
   const chatOn = capabilities.spaceChat && chatEnabled && chatSpaceId !== null;
@@ -90,9 +94,17 @@ export function CallRoom({
       people={
         <>
           <StageRecordingPrompt notice={stageNotice.notice} onAcknowledge={stageNotice.acknowledge} onLeave={onLeave} />
-          <CallScreenStage members={lobby.members}>
-            <LobbyPeople lobby={lobby} viewerId={currentUserId} ownAvailable={undefined} disagreements={null} />
-          </CallScreenStage>
+          {reactions ? (
+            <CallReactions>
+              <CallScreenStage members={lobby.members}>
+                <LobbyPeople lobby={lobby} viewerId={currentUserId} ownAvailable={undefined} disagreements={null} />
+              </CallScreenStage>
+            </CallReactions>
+          ) : (
+            <CallScreenStage members={lobby.members}>
+              <LobbyPeople lobby={lobby} viewerId={currentUserId} ownAvailable={undefined} disagreements={null} />
+            </CallScreenStage>
+          )}
         </>
       }
       // The space's chat as the call's aside (GEO-3422), so the conversation outlives the call.
