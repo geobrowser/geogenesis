@@ -39,7 +39,8 @@ describe('CallReactions', () => {
     render(<CallReactions>people</CallReactions>);
     fireEvent.click(screen.getByRole('button', { name: 'Send a reaction' }));
     fireEvent.click(screen.getByRole('button', { name: '👏' }));
-    expect(mocks.send).toHaveBeenCalledWith(expect.any(Uint8Array), { reliable: false });
+    expect(mocks.send).toHaveBeenCalledWith(expect.anything(), { reliable: false });
+    expect(JSON.parse(new TextDecoder().decode(mocks.send.mock.calls[0]![0]))).toEqual({ emoji: '👏' });
     expect(screen.getByText('👏')).toBeInTheDocument();
     act(() => mocks.onMessage?.({ payload: new TextEncoder().encode(JSON.stringify({ emoji: '🎉' })) }));
     expect(screen.getByText('🎉')).toBeInTheDocument();
