@@ -4546,13 +4546,16 @@ export function localTurnStartsInSeconds(
   countdown: DebateCountdown,
   localSlot: ParticipantSlot | null
 ): number | null {
-  // Open rounds counts in for three seconds; fixed formats retain five. Result windows
-  // read their saved duration so a debate already underway keeps its original count-in.
+  // Open rounds counts in for three seconds; fixed formats retain five, except after an early end,
+  // where the handoff's first seconds say who ended it before the count-in. Result windows read
+  // their saved duration so a debate already underway keeps its original count-in.
   const countInSeconds = isOpenRoundsDebate(debate)
     ? countdown.openRounds?.phase === 'result'
       ? openRoundCountInMs(debate.open_rounds) / 1_000
       : 3
-    : 5;
+    : countdown.yieldingSlot !== null && !countdown.preservesExistingCountIn
+      ? 3
+      : 5;
   if (!localSlot || countdown.remainingSeconds <= 0 || countdown.remainingSeconds > countInSeconds) return null;
 
   if (countdown.effectiveStatus === 'preflight') {

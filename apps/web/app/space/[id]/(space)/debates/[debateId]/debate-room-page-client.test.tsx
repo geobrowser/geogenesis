@@ -5392,17 +5392,23 @@ describe('DebateRoomPageClient', () => {
       ],
     });
 
-    it('tells the incoming debater who ended it, over their count-in', async () => {
+    it('tells the incoming debater who ended it, then counts them in under it', async () => {
+      mocks.getServerTime.mockRejectedValue(new Error('Clock endpoint unavailable'));
       vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-07-02T00:00:20.500Z'));
       mocks.debate = bobYielded();
 
-      render(<DebateRoomPageClient spaceId="space-1" debateId="debate-1" />);
+      const view = render(<DebateRoomPageClient spaceId="space-1" debateId="debate-1" />);
 
       const cue = await screen.findByText("Bri ended their turn, you're up");
       expect(debateVideoTile('local')).toContainElement(cue);
-      expect(within(debateVideoTile('local')).getByText('Your turn in')).toBeInTheDocument();
-      expect(within(debateVideoTile('local')).getByText('5')).toBeInTheDocument();
+      expect(screen.queryByText('Your turn in')).not.toBeInTheDocument();
       expect(within(debateVideoTile('remote')).getByText('Ending turn…')).toBeInTheDocument();
+
+      vi.mocked(Date.now).mockReturnValue(Date.parse('2026-07-02T00:00:22.500Z'));
+      view.rerender(<DebateRoomPageClient spaceId="space-1" debateId="debate-1" />);
+      await waitFor(() => expect(within(debateVideoTile('local')).getByText('Your turn in')).toBeInTheDocument());
+      expect(within(debateVideoTile('local')).getByText('3')).toBeInTheDocument();
+      expect(within(debateVideoTile('local')).getByText("Bri ended their turn, you're up")).toBeInTheDocument();
     });
 
     it('leaves the debater who ended it with "Ending turn…" and no cue', async () => {
