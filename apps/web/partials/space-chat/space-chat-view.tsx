@@ -316,7 +316,7 @@ function ChatHeader({ header }: { header: ChatViewHeader }) {
   return (
     <div className="flex items-center justify-between gap-3 border-b border-grey-02 px-3 py-2">
       <div className="min-w-0">
-        <h2 className="text-metadataMedium text-text">{header.title}</h2>
+        {header.title ? <h2 className="text-metadataMedium text-text">{header.title}</h2> : null}
         <p className="text-footnote text-grey-04">{header.subtitle}</p>
       </div>
       {people.length > 0 || header.actions ? (

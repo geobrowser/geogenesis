@@ -52,7 +52,7 @@ vi.mock('~/core/space-calls/recording/ended-call-recording', () => ({
   useEndedCallRecording: () => null,
 }));
 vi.mock('~/core/space-chat/hooks', () => ({
-  useCallChatReplyCount: (roomId: string | null) => (roomId ? 3 : null),
+  useCallChatReplyTotal: (roomId: string | null) => (roomId ? 3 : null),
 }));
 vi.mock('~/partials/space-chat/call-chat-panel', () => ({
   CallChatPanel: (props: Record<string, unknown>) => <div data-testid="call-chat">{JSON.stringify(props)}</div>,
@@ -113,6 +113,7 @@ describe('an ended call’s chat', () => {
       callId: 'call1',
       spaceId: 'space1',
       roomId: 'room1',
+      untitled: true,
       className: 'min-h-0 flex-1',
     });
     expect(screen.getByText('Messages in thread').nextSibling).toHaveTextContent('3');

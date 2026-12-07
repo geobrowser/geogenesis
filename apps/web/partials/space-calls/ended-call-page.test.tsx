@@ -22,7 +22,7 @@ vi.mock('~/core/space-calls/recording/hooks', () => ({
 }));
 const replies = vi.hoisted(() => ({ count: null as number | null, read: vi.fn() }));
 vi.mock('~/core/space-chat/hooks', () => ({
-  useCallChatReplyCount: (roomId: string | null, callId: string) => {
+  useCallChatReplyTotal: (roomId: string | null, callId: string) => {
     replies.read(roomId, callId);
     return roomId ? replies.count : null;
   },

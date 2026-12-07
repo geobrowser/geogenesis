@@ -122,6 +122,12 @@ describe('SpaceChatView', () => {
     expect(screen.queryByRole('group', { name: SPACE_CHAT_VIEW_COPY.react })).not.toBeInTheDocument();
   });
 
+  it('draws a header with no title as its line alone', () => {
+    renderView({ header: { title: null, subtitle: 'Also posts to # general', people: [] } });
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+    expect(screen.getByText('Also posts to # general')).toBeInTheDocument();
+  });
+
   it('pills an editor’s name', () => {
     renderView({
       messages: [

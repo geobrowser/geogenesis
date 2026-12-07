@@ -44,6 +44,7 @@ import { normId } from '~/core/utils/norm-id';
 import { CloseSmall } from '~/design-system/icons/close-small';
 
 import { CallMessageCard } from './call-message-card';
+import { CommentIcon } from './chat-icons';
 import { SPACE_CHAT_VIEW_COPY, SpaceChatView } from './space-chat-view';
 import type { ChatViewAuthor, ChatViewComposer, ChatViewMessage } from './types';
 
@@ -459,7 +460,10 @@ const ALSO_POSTS_TO_CHANNEL = `# ${GENERAL_CHANNEL}`;
 /** A call chat's header line: its messages are a thread in #general, once there are any. */
 export function SpaceChatAlsoPostsTo({ spaceId, rootId = null }: { spaceId: string; rootId?: string | null }) {
   return (
-    <>
+    <span className="inline-flex flex-wrap items-center gap-1">
+      <span aria-hidden className="text-grey-04">
+        <CommentIcon size={12} />
+      </span>
       {SPACE_CHAT_COPY.alsoPostsTo}{' '}
       <Link
         href={rootId ? spaceChatMessagePath(spaceId, GENERAL_CHANNEL, rootId) : spaceChatTabPath(spaceId)}
@@ -467,7 +471,7 @@ export function SpaceChatAlsoPostsTo({ spaceId, rootId = null }: { spaceId: stri
       >
         {ALSO_POSTS_TO_CHANNEL}
       </Link>
-    </>
+    </span>
   );
 }
 

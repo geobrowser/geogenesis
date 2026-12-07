@@ -23,7 +23,7 @@ import {
 import { pastCallDateLabel, pastCallLengthLabel } from '~/core/space-calls/recording/past-call-card';
 import { spaceCallSeriesPath, spaceCallsTabPath } from '~/core/space-calls/routes';
 import { callTimeLabel, callTitle } from '~/core/space-calls/series/format';
-import { useCallChatReplyCount } from '~/core/space-chat/hooks';
+import { useCallChatReplyTotal } from '~/core/space-chat/hooks';
 import { renderMarkdownDocument } from '~/core/state/editor/markdown-render';
 import { useFeatureFlag } from '~/core/state/feature-flags';
 import { NavUtils } from '~/core/utils/utils';
@@ -69,8 +69,8 @@ export function EndedCallPage({
   const recording = useEndedCallRecording(lobby);
   const call = lobby.call;
   const roomId = call?.chat_room_id ?? null;
-  // From the chat's own reads; no stat without a chat.
-  const messageCount = useCallChatReplyCount(chat ? roomId : null, lobby.lobby_id);
+  // From the chat's reads once open, else one read of its root; no stat without a chat.
+  const messageCount = useCallChatReplyTotal(chat ? roomId : null, lobby.lobby_id);
   if (!call) return null;
   const description = call.series?.description?.trim() ?? '';
 

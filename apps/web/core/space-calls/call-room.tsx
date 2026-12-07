@@ -76,6 +76,7 @@ export function CallRoom({
       roomId={lobby.call?.chat_room_id ?? null}
       onArrival={chatUnread.onArrival}
       shown={chatShown}
+      untitled={agendaEnabled}
       className="max-md:h-[60dvh] min-h-0 flex-1"
     />
   );
