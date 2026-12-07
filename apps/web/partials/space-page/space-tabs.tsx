@@ -8,6 +8,7 @@ import { usePersonalSpaceId } from '~/core/hooks/use-personal-space-id';
 import { ID } from '~/core/id';
 import { profileDebateNavigationCount } from '~/core/profile/profile-debate-visibility';
 import { hasRecordToShow } from '~/core/profile/profile-proposer';
+import { liveSpaceCall } from '~/core/space-calls/api';
 import { useSpaceCalls } from '~/core/space-calls/hooks';
 import { spaceCallsTabPath } from '~/core/space-calls/routes';
 import { spaceUnreadCount, unreadLabel } from '~/core/space-chat/channels';
@@ -327,19 +328,22 @@ export function SpaceTabs({
   const leadingTabs = leadingSpaceTabs(spaceId, overviewHref, isTopicSpace);
   const systemTabsBefore: SystemTab[] = [...leadingTabs];
   if (showCommunity) systemTabsBefore.push({ label: 'Community', href: `/space/${spaceId}/community` });
-  // Calls follow Community (GEO-3420), except where geo-chat says the space has none (a personal one).
+  // Calls (GEO-3420), except where geo-chat says the space has none (a personal one).
   const callsQuery = useSpaceCalls(spaceId, showCommunity && isSpaceCallsEnabled, { live: false });
   const showCalls = showCommunity && isSpaceCallsEnabled && callsQuery.data?.supported !== false;
-  const callsTab = showCalls ? [{ label: 'Calls', href: spaceCallsTabPath(spaceId) }] : [];
-  systemTabsBefore.push(...callsTab);
-  // Chat follows Calls (GEO-3422), except where geo-chat says the space has no rooms.
+  const callsLive = liveSpaceCall(callsQuery.data) !== null;
+  const callsTab = showCalls
+    ? [{ label: 'Calls', href: spaceCallsTabPath(spaceId), ...(callsLive ? { live: true } : {}) }]
+    : [];
+  // Chat (GEO-3422), except where geo-chat says the space has no rooms.
   const chatRooms = useSpaceChatRooms(spaceId, showCommunity && isSpaceChatEnabled);
   const showChat = showCommunity && isSpaceChatEnabled && chatRooms.data?.supported !== false;
   const chatUnread = chatRooms.data?.channelsEnabled ? unreadLabel(spaceUnreadCount(chatRooms.data.rooms)) : null;
   const chatTab = showChat
     ? [{ label: 'Chat', href: spaceChatTabPath(spaceId), ...(chatUnread ? { badge: chatUnread } : {}) }]
     : [];
-  systemTabsBefore.push(...chatTab);
+  // Chat, then Calls: the two tabs only the flags show, in the design's order.
+  systemTabsBefore.push(...chatTab, ...callsTab);
 
   const systemTabsAfter: SystemTab[] = [];
 
@@ -431,8 +435,8 @@ export function SpaceTabs({
     ? [
         ...baseTabs.slice(0, leadingTabs.length),
         { label: 'Community', href: `/space/${spaceId}/community`, priority: 1 as const },
-        ...callsTab.map(tab => ({ ...tab, priority: 1 as const })),
         ...chatTab.map(tab => ({ ...tab, priority: 1 as const })),
+        ...callsTab.map(tab => ({ ...tab, priority: 1 as const })),
         ...baseTabs.slice(leadingTabs.length),
       ]
     : baseTabs;
