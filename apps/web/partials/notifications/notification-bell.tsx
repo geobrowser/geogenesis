@@ -412,7 +412,7 @@ function NotificationRow({
       </button>
     );
   }
-  if (href.startsWith('/')) {
+  if (href.startsWith('/') && !href.startsWith('//')) {
     return (
       <PrefetchLink href={href} className={rowClass} onClick={onOpen} data-testid="notification-row">
         {body}

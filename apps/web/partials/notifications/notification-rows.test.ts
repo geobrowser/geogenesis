@@ -59,12 +59,18 @@ describe('bell rows', () => {
     expect(chatLink(chat({ call: { id: 'c1', name: 'Weekly', status: 'ended' } }))).toBe(`/space/${SPACE}/calls/c1`);
   });
 
-  it('keeps a same-site link in the app and drops anything not http', () => {
-    expect(itemLink(item({ url: 'https://geobrowser.io/space/x?y=1' }), 'https://geobrowser.io')).toBe('/space/x?y=1');
-    expect(itemLink(item({ url: 'https://other.example/a' }), 'https://geobrowser.io')).toBe('https://other.example/a');
-    expect(itemLink(item({ url: '/p' }), null)).toBe('/p');
-    expect(itemLink(item({ url: 'javascript:alert(1)' }), null)).toBeNull();
-    expect(itemLink(item({ url: null }), null)).toBeNull();
+  it('keeps a same-origin link in the app and sends every other http link off-site', () => {
+    const origin = 'https://geobrowser.io';
+    const link = (url: string | null, at: string | null = origin) => itemLink(item({ url }), at);
+    expect(link('https://geobrowser.io/space/x?y=1')).toBe('/space/x?y=1');
+    expect(link('/p')).toBe('/p');
+    expect(link('https://other.example/a')).toBe('https://other.example/a');
+    expect(link('//evil.com/a')).toBe('https://evil.com/a');
+    expect(link('/\\evil.com/a')).toBe('https://evil.com/a');
+    expect(link('https://geobrowser.io//evil.com/a')).toBe('https://geobrowser.io//evil.com/a');
+    expect(link('javascript:alert(1)')).toBeNull();
+    expect(link('/p', null)).toBeNull();
+    expect(link(null)).toBeNull();
   });
 
   const text = (parts: { text: string; bold?: boolean }[]) =>

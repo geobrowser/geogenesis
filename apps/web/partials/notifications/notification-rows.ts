@@ -27,19 +27,25 @@ export function chatLink(chat: ChatNotification): string {
   return spaceChatMessagePath(chat.spaceId, chatChannel(chat), chat.rootId ?? chat.messageId);
 }
 
-/** A same-site absolute link becomes a path, so it opens in this tab's app. */
+/**
+ * A same-origin http(s) link becomes a path, so it opens in this tab's app; any other http(s) link stays
+ * absolute and opens elsewhere. `//host` and `/\host` resolve off-site, so they are never paths.
+ */
 export function itemLink(item: FeedItem, origin: string | null): string | null {
   if (item.chat) return chatLink(item.chat);
-  const url = item.url;
-  if (!url) return null;
-  if (url.startsWith('/')) return url;
+  if (!item.url) return null;
+  let parsed: URL;
   try {
-    const parsed = new URL(url);
-    if (origin && parsed.origin === origin) return `${parsed.pathname}${parsed.search}${parsed.hash}`;
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.toString() : null;
+    parsed = new URL(item.url, origin ?? undefined);
   } catch {
     return null;
   }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+  // A path that starts `//` would itself read as another host, so it stays absolute.
+  if (origin && parsed.origin === origin && !parsed.pathname.startsWith('//')) {
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  }
+  return parsed.toString();
 }
 
 /** The call's name, else the space's, else the channel. */
