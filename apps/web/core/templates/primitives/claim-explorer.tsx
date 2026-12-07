@@ -362,7 +362,7 @@ export function ClaimListRow({ rank, claim, hideKindOnPhone = true, details }: C
           {claim.href ? (
             <Link
               href={claim.href}
-              className="group/claim text-left text-text no-underline"
+              className="group/claim inline-block text-left text-text no-underline"
               data-geo-analytics-label="Template claim row"
               data-geo-analytics-intent="open_claim"
             >
