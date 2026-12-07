@@ -45,9 +45,8 @@ const NO_PARTICIPANTS: ChatPerson[] = [];
 const MOBILE_SHEET_TOP_OFFSET_PX = 120;
 
 /**
- * The bell (GEO-2999): signed in, `spaceChat` on, and only once geo-notifications answers the count,
- * so a service without the feed shows nothing. The panel takes the debates hub's place: a column on
- * the right on desktop, a sheet on a phone.
+ * The bell (GEO-2999): shown once geo-notifications answers the count. Its panel takes the debates
+ * hub's place: a right-hand column on desktop, a sheet on a phone.
  */
 export function NotificationBell({ compact = false }: { compact?: boolean }) {
   // The compact Explore bar has no room budgeted for it, so it neither shows nor polls there.
