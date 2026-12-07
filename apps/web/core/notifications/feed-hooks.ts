@@ -1,8 +1,10 @@
 'use client';
 
-import { type Query, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import * as React from 'react';
+
+import { atom, useAtomValue, useSetAtom } from 'jotai';
 
 import { useFeatureFlag } from '~/core/state/feature-flags';
 import { usePrivy } from '~/core/wallet/auth-hooks';
@@ -38,9 +40,11 @@ function unsupported(error: unknown) {
   return error instanceof NotificationsRequestError && (error.status === 404 || error.status === 503);
 }
 
-function isUnsupported(query: Query<UnreadState, Error, UnreadState, readonly unknown[]>) {
-  return query.state.data?.supported === false;
-}
+/**
+ * Set when the count answers 404 or 503. It disables every bell query until the next page load, so no
+ * poll, focus or invalidation asks again.
+ */
+export const bellUnsupportedAtom = atom(false);
 
 /**
  * Whether the bell can show: signed in, `spaceChat` on, the service configured and this person
@@ -51,29 +55,41 @@ export function useBellAccess() {
   const flag = useFeatureFlag('spaceChat');
   const baseUrl = geoNotificationsApiUrl();
   const registration = useNotificationRegistration();
+  const unsupported = useAtomValue(bellUnsupportedAtom);
   const privyUserId = user?.id ?? null;
-  const enabled = flag && baseUrl !== null && ready && authenticated && privyUserId !== null && registration.isSuccess;
+  const enabled =
+    flag &&
+    !unsupported &&
+    baseUrl !== null &&
+    ready &&
+    authenticated &&
+    privyUserId !== null &&
+    registration.isSuccess;
   return { enabled, baseUrl, privyUserId, getAccessToken };
 }
 
 /** The badge: polled while the tab is visible, and on focus. Never calls geo-chat. */
 export function useUnreadCount() {
   const { enabled, baseUrl, privyUserId, getAccessToken } = useBellAccess();
+  const setUnsupported = useSetAtom(bellUnsupportedAtom);
   return useQuery<UnreadState, Error, UnreadState, readonly unknown[]>({
     queryKey: bellQueryKeys.unread(privyUserId),
     queryFn: async ({ signal }) => {
       try {
         return { supported: true, unread: await getUnreadCount(baseUrl!, await token(getAccessToken), signal) };
       } catch (error) {
-        if (unsupported(error)) return { supported: false };
+        if (unsupported(error)) {
+          setUnsupported(true);
+          return { supported: false };
+        }
         throw error;
       }
     },
     enabled,
-    staleTime: query => (isUnsupported(query) ? Number.POSITIVE_INFINITY : 30_000),
-    refetchInterval: query => (isUnsupported(query) ? false : UNREAD_POLL_MS),
+    staleTime: 30_000,
+    refetchInterval: UNREAD_POLL_MS,
     refetchIntervalInBackground: false,
-    refetchOnWindowFocus: query => !isUnsupported(query),
+    refetchOnWindowFocus: true,
     retry: false,
   });
 }

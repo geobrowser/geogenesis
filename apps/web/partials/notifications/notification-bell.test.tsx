@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 
 import * as React from 'react';
 
+import { Provider as JotaiProvider, createStore } from 'jotai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NotificationsRequestError } from '~/core/notifications/api';
@@ -62,7 +63,7 @@ vi.mock('~/design-system/prefetch-link', () => ({
 }));
 
 const { NotificationBell } = await import('./notification-bell');
-const { bellQueryKeys } = await import('~/core/notifications/bell-keys');
+const { bellQueryKeys, refreshUnreadAfterRead, UNREAD_AFTER_READ_MS } = await import('~/core/notifications/bell-keys');
 const { useDebatesHub } = await import('~/core/debates/matchmaking/use-debates-hub');
 
 function HubProbe() {
@@ -114,14 +115,19 @@ const debateItem: FeedItem = {
 };
 const unknownItem: FeedItem = { ...debateItem, id: 'n3', type: 'brand_new', title: null, body: null, url: null };
 
-function renderBell(props: { compact?: boolean } = {}) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderBell(props: { compact?: boolean } = {}, client = newClient(), store = createStore()) {
   render(
-    <QueryClientProvider client={client}>
-      <NotificationBell {...props} />
-    </QueryClientProvider>
+    <JotaiProvider store={store}>
+      <QueryClientProvider client={client}>
+        <NotificationBell {...props} />
+      </QueryClientProvider>
+    </JotaiProvider>
   );
   return client;
+}
+
+function newClient() {
+  return new QueryClient({ defaultOptions: { queries: { retry: false } } });
 }
 
 beforeEach(() => {
@@ -198,6 +204,37 @@ describe('NotificationBell', () => {
     }
   });
 
+  it.each([404, 503])('asks no more after a %s, whatever invalidates the count', async status => {
+    mocks.count.mockRejectedValue(new NotificationsRequestError('unavailable', status));
+    const client = renderBell();
+    await waitFor(() => expect(mocks.count).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+    expect(screen.queryByTestId('notification-bell')).not.toBeInTheDocument();
+
+    // A chat cursor write's refresh, then a direct invalidation of everything the bell holds.
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      refreshUnreadAfterRead(client);
+      await act(async () => {
+        vi.advanceTimersByTime(UNREAD_AFTER_READ_MS);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: bellQueryKeys.all });
+    });
+    expect(mocks.count).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('notification-bell')).not.toBeInTheDocument();
+
+    // The next page load asks again.
+    cleanup();
+    mocks.count.mockResolvedValue(2);
+    renderBell();
+    expect(await screen.findByTestId('notification-badge')).toHaveTextContent('2');
+    expect(mocks.count).toHaveBeenCalledTimes(2);
+  });
+
   it('lists chat rows from their chat fields and others generically, then marks and closes on open', async () => {
     renderBell();
     fireEvent.click(await screen.findByTestId('notification-bell'));
@@ -259,12 +296,13 @@ describe('NotificationBell', () => {
   });
 
   it('keeps one panel open at a time with the debates hub', async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
-      <QueryClientProvider client={client}>
-        <HubProbe />
-        <NotificationBell />
-      </QueryClientProvider>
+      <JotaiProvider store={createStore()}>
+        <QueryClientProvider client={newClient()}>
+          <HubProbe />
+          <NotificationBell />
+        </QueryClientProvider>
+      </JotaiProvider>
     );
     fireEvent.click(screen.getByTestId('hub-probe'));
     expect(screen.getByTestId('hub-probe')).toHaveTextContent('hub open');
