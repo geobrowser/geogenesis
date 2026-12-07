@@ -48,7 +48,7 @@ export function PastCallTile({ spaceId, call }: { spaceId: string; call: PastCal
   );
 }
 
-/** The signed still, or a camera mark when there is none or it no longer loads. */
+/** The signed still, or a camera mark when there is none or it fails to load (an expired signature). */
 function PastCallStill({ url }: { url: string | null }) {
   const [failed, setFailed] = React.useState(false);
   if (url && !failed) {
