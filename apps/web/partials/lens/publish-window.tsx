@@ -14,10 +14,12 @@ import {
   bindAccount,
   chromeChannel,
   forgetHandoff,
+  markAttempted,
   report,
   reportPublished,
   requestDraft,
   takeHandoff,
+  wasAttempted,
 } from '~/core/lens/handoff';
 import { FlagOntologyNotReadyError } from '~/core/lens/publish-flag';
 import { FlagSignerChangedError, FlagSpaceNotReadyError, usePublishFlag } from '~/core/lens/use-publish-flag';
@@ -143,6 +145,10 @@ export function PublishWindow({ channelFor = chromeChannel }: { channelFor?: (ex
 
   const spaceId = authenticated && isRegistered && personalSpaceId ? personalSpaceId : null;
 
+  // Set once a write starts, and kept across a reload: from then on the flag may land, so a cancel
+  // can't say nothing was published.
+  const attempted = React.useRef(false);
+
   // Once per page load, StrictMode's second effect included: the extension counts each delivery.
   const started = React.useRef(false);
   React.useEffect(() => {
@@ -155,6 +161,7 @@ export function PublishWindow({ channelFor = chromeChannel }: { channelFor?: (ex
     }
     const channel = channelFor(start.handoff.extensionId);
     handoffRef.current = { nonce: start.handoff.nonce, channel };
+    attempted.current = wasAttempted(window, start.handoff.nonce);
     // A delivered draft that can't be shown ends the handoff, so the extension isn't left checking.
     const endDelivered = (reason: EndReason) => {
       dispatch({ type: 'invalid', reason });
@@ -163,7 +170,7 @@ export function PublishWindow({ channelFor = chromeChannel }: { channelFor?: (ex
         type: 'cancelled',
         v: PROTOCOL_VERSION,
         nonce: start.handoff.nonce,
-        attempted: false,
+        attempted: attempted.current,
         reason,
       });
     };
@@ -192,8 +199,6 @@ export function PublishWindow({ channelFor = chromeChannel }: { channelFor?: (ex
   }, [channelFor]);
 
   const phase = state.kind === 'review' ? state.phase : null;
-  // Set once a write starts: from then on the flag may land, so a cancel can't say nothing was published.
-  const attempted = React.useRef(false);
 
   // A press made while the personal space was still being set up binds once it is ready.
   const waitingForSpace = phase?.kind === 'waiting-for-space';
@@ -235,6 +240,7 @@ export function PublishWindow({ channelFor = chromeChannel }: { channelFor?: (ex
     const handoff = handoffRef.current;
     const onAttempt = () => {
       attempted.current = true;
+      if (handoff) markAttempted(window, handoff.nonce);
     };
     publish(draft, { signer, spaceId: boundSpace, onAttempt }).then(
       flag => {

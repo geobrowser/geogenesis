@@ -45,10 +45,30 @@ export function takeHandoff(
   return { kind: 'ok', handoff };
 }
 
-/** Forgets the handoff once the flag is published or cancelled. */
+/** The nonce whose write has started in this tab, so a reload still knows the flag may land. */
+const ATTEMPT_SESSION_KEY = 'geo-lens-attempted';
+
+export function markAttempted(win: Pick<Window, 'sessionStorage'>, nonce: string) {
+  try {
+    win.sessionStorage.setItem(ATTEMPT_SESSION_KEY, nonce);
+  } catch {
+    /* Storage is off: only this page load remembers the attempt. */
+  }
+}
+
+export function wasAttempted(win: Pick<Window, 'sessionStorage'>, nonce: string): boolean {
+  try {
+    return win.sessionStorage.getItem(ATTEMPT_SESSION_KEY) === nonce;
+  } catch {
+    return false;
+  }
+}
+
+/** Forgets the handoff and its attempt once the flag is published or cancelled. */
 export function forgetHandoff(win: Pick<Window, 'sessionStorage'>) {
   try {
     win.sessionStorage.removeItem(HANDOFF_SESSION_KEY);
+    win.sessionStorage.removeItem(ATTEMPT_SESSION_KEY);
   } catch {
     /* Nothing kept. */
   }

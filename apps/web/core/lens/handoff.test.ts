@@ -7,10 +7,12 @@ import {
   bindAccount,
   chromeChannel,
   forgetHandoff,
+  markAttempted,
   report,
   reportPublished,
   requestDraft,
   takeHandoff,
+  wasAttempted,
 } from './handoff';
 import { parseHandoffFragment } from './handoff-fragment';
 import { testDraft, testWire } from './test-draft';
@@ -99,11 +101,24 @@ describe('takeHandoff', () => {
     expect(takeHandoff(win, [EXT])).toEqual({ kind: 'invalid', reason: 'missing' });
   });
 
-  it('forgets the handoff', () => {
+  it('forgets the handoff and its attempt', () => {
     const win = fakeWindow(`https://www.geobrowser.io/lens/publish#n=${NONCE}&x=${EXT}`);
     takeHandoff(win, [EXT]);
+    markAttempted(win, NONCE);
     forgetHandoff(win);
     expect(win.storage.size).toBe(0);
+    expect(wasAttempted(win, NONCE)).toBe(false);
+  });
+
+  it('remembers an attempt for its nonce only, across a reload', () => {
+    const win = fakeWindow(`https://www.geobrowser.io/lens/publish#n=${NONCE}&x=${EXT}`);
+    takeHandoff(win, [EXT]);
+    expect(wasAttempted(win, NONCE)).toBe(false);
+    markAttempted(win, NONCE);
+    const reloaded = fakeWindow('https://www.geobrowser.io/lens/publish', Object.fromEntries(win.storage));
+    expect(takeHandoff(reloaded, [EXT])).toMatchObject({ kind: 'ok' });
+    expect(wasAttempted(reloaded, NONCE)).toBe(true);
+    expect(wasAttempted(reloaded, 'another-nonce')).toBe(false);
   });
 });
 

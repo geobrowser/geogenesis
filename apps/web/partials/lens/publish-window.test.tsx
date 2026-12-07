@@ -219,6 +219,28 @@ describe('PublishWindow', () => {
     expect(ext.sent).toContainEqual({ type: 'cancelled', v: 1, nonce: NONCE, attempted: true });
   });
 
+  it('remembers an attempt across a reload, so a later cancel still says it was attempted', async () => {
+    openWindow();
+    const ext = extension();
+    // The write starts and never settles: the window reloads while it is pending.
+    mocks.publish.mockImplementationOnce((_draft, { onAttempt }: { onAttempt: () => void }) => {
+      onAttempt();
+      return new Promise(() => {});
+    });
+    render(<PublishWindow channelFor={ext.channelFor} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Publish' }));
+    await waitFor(() => expect(mocks.publish).toHaveBeenCalled());
+    cleanup();
+
+    render(<PublishWindow channelFor={ext.channelFor} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    expect((await screen.findByTestId('lens-cancelled')).textContent).toBe(
+      'Closed. Geo Lens will check whether it was published.'
+    );
+    expect(ext.sent).toContainEqual({ type: 'cancelled', v: 1, nonce: NONCE, attempted: true });
+    expect(window.sessionStorage.length).toBe(0);
+  });
+
   it('goes back to review when the signer changes while waiting for the space, and publishes nothing', async () => {
     mocks.space = { personalSpaceId: null, isRegistered: false };
     mocks.pending = { isPending: true, topicId: null };
