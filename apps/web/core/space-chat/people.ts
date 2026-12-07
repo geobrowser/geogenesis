@@ -23,6 +23,8 @@ export type ChatPerson = {
   /** Seeds the generated avatar. */
   avatarSeed: string;
   profileLink: string | null;
+  /** Among the space's editors (first page), for the Editor pill. */
+  editor?: boolean;
 };
 
 const EMPTY: SpaceParticipantProfile[] = [];
@@ -55,7 +57,11 @@ export function useSpaceChatParticipants(spaceId: string, enabled: boolean) {
   const memberList = members.participants ?? EMPTY;
   return React.useMemo(() => {
     const byId = new Map<string, ChatPerson>();
-    for (const profile of [...editorList, ...memberList]) {
+    for (const profile of editorList) {
+      const person = personFromProfile(profile);
+      if (!byId.has(person.id)) byId.set(person.id, { ...person, editor: true });
+    }
+    for (const profile of memberList) {
       const person = personFromProfile(profile);
       if (!byId.has(person.id)) byId.set(person.id, person);
     }

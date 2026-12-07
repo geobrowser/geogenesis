@@ -13,6 +13,8 @@ import { useJoinSpace } from '~/core/hooks/use-join-space';
 import { useIsMembershipPending } from '~/core/hooks/use-pending-memberships';
 import { usePrivySignIn } from '~/core/hooks/use-privy-sign-in';
 import { useSpace } from '~/core/hooks/use-space';
+import { useSpaceCalls } from '~/core/space-calls/hooks';
+import { useSpacePastCalls } from '~/core/space-calls/series/past-calls';
 import type { SpaceChatMessage, SpaceChatRoom, SpaceChatThreadTarget } from '~/core/space-chat/api';
 import { useMarkChannelRead } from '~/core/space-chat/channel-hooks';
 import { GENERAL_CHANNEL, channelName, postPolicy } from '~/core/space-chat/channels';
@@ -186,6 +188,11 @@ export function SpaceChatPanel({
     [people, selfId]
   );
   const draw = React.useMemo(() => messageDrawer(state, people, self, viewer), [people, self, state, viewer]);
+  // A call's chat, or a call's thread on the Chat tab, pills its hosts.
+  const rootCallId = threadRootId
+    ? (state?.messages.find(message => sameMessageId(message.id, threadRootId))?.call?.call_id ?? null)
+    : null;
+  const hostSeeds = useCallHostSeeds(spaceId, callId ?? rootCallId);
   const messages = React.useMemo(
     () =>
       draw(
@@ -193,18 +200,20 @@ export function SpaceChatPanel({
         callMode
           ? entry => Boolean(entry.call_id && callId && sameMessageId(entry.call_id, callId))
           : entry => !entry.call_id && !entry.thread_root_id,
-        callMode ? threadRootId : null
+        callMode ? threadRootId : null,
+        callMode ? hostSeeds : undefined
       ),
-    [callId, callMode, draw, drawn, threadRootId]
+    [callId, callMode, draw, drawn, hostSeeds, threadRootId]
   );
   const threadMessages = React.useMemo(
     () =>
       draw(
         replies,
         entry => Boolean(entry.thread_root_id && threadRootId && sameMessageId(entry.thread_root_id, threadRootId)),
-        threadRootId
+        threadRootId,
+        hostSeeds
       ),
-    [draw, replies, threadRootId]
+    [draw, hostSeeds, replies, threadRootId]
   );
   const threadRoot = React.useMemo(() => {
     const root = threadRootId ? state?.messages.find(message => sameMessageId(message.id, threadRootId)) : undefined;
@@ -542,6 +551,27 @@ function personIds(state: SpaceChatState | undefined, selfId: string | null) {
   return [...ids];
 }
 
+const NO_HOSTS: ReadonlySet<string> = new Set();
+
+/**
+ * A call's hosts by personal space id: its row's hosts and starter while live, its starter once
+ * ended. Reads the space's lists the call card shares; none without a call.
+ */
+function useCallHostSeeds(spaceId: string, callId: string | null): ReadonlySet<string> {
+  const { data: list } = useSpaceCalls(spaceId, callId !== null);
+  const past = useSpacePastCalls(spaceId, callId !== null);
+  const row = callId ? list?.calls.find(item => sameMessageId(item.call_id, callId)) : undefined;
+  const pastRow = callId
+    ? past.data?.pages.flatMap(page => page.calls).find(item => sameMessageId(item.call_id, callId))
+    : undefined;
+  const key = [...(row?.hosts ?? []), row?.started_by, pastRow?.started_by]
+    .filter((person): person is NonNullable<typeof person> => Boolean(person))
+    .map(person => normId(person.profile_space_id))
+    .sort()
+    .join(',');
+  return React.useMemo(() => (key ? new Set(key.split(',')) : NO_HOSTS), [key]);
+}
+
 /** Messages as the view draws them, oldest first, then the viewer's unconfirmed sends to the same place. */
 function messageDrawer(
   state: SpaceChatState | undefined,
@@ -551,8 +581,9 @@ function messageDrawer(
 ) {
   const byId = new Map((state?.messages ?? []).map(message => [normId(message.id), message]));
   // The viewer's own messages show their profile under either wire id.
-  const author = (id: string) =>
+  const person = (id: string) =>
     (self && isViewerId(viewer, id) ? self : null) ?? people.get(normId(id)) ?? unknownPerson(id);
+  const author = (id: string): ChatViewAuthor => person(id);
   // Inside its thread, an answer to the root needs no quote.
   const replyTo = (id: string | null, threadRootId: string | null): ChatViewMessage['replyTo'] => {
     if (!id || (threadRootId && sameMessageId(id, threadRootId))) return undefined;
@@ -579,12 +610,19 @@ function messageDrawer(
   return (
     newestFirst: SpaceChatMessage[],
     isHere: (entry: PendingSpaceChatMessage) => boolean,
-    threadRootId: string | null
+    threadRootId: string | null,
+    /** A call's hosts by personal space id, pilled Host in its chat or thread. */
+    hosts: ReadonlySet<string> = NO_HOSTS
   ): ChatViewMessage[] => {
     if (!state) return [];
+    const withRole = (id: string): ChatViewAuthor => {
+      const who = person(id);
+      const role = hosts.has(normId(who.avatarSeed)) ? 'host' : who.editor ? 'editor' : null;
+      return { ...who, role };
+    };
     const stored = [...newestFirst].reverse().map((message): ChatViewMessage => ({
       id: message.id,
-      author: author(message.author_id),
+      author: withRole(message.author_id),
       body: message.body,
       createdAt: message.created_at,
       editedAt: message.edited_at,
@@ -599,7 +637,7 @@ function messageDrawer(
       ...stored,
       ...state.pending.filter(isHere).map(entry => ({
         id: `pending:${entry.client_nonce}`,
-        author: self,
+        author: withRole(self.id),
         body: entry.body,
         createdAt: entry.created_at,
         editedAt: null,

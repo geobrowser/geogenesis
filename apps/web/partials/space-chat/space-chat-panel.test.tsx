@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => ({
   threaded: undefined as boolean | undefined,
   thread: null as unknown,
   markRead: vi.fn(),
+  calls: undefined as unknown,
 }));
 
 vi.mock('~/core/debates/hooks', () => ({
@@ -58,6 +59,8 @@ vi.mock('./call-message-card', () => ({
     </div>
   ),
 }));
+vi.mock('~/core/space-calls/hooks', () => ({ useSpaceCalls: () => ({ data: mocks.calls }) }));
+vi.mock('~/core/space-calls/series/past-calls', () => ({ useSpacePastCalls: () => ({ data: undefined }) }));
 vi.mock('~/core/space-chat/channel-hooks', () => ({ useMarkChannelRead: mocks.markRead }));
 vi.mock('~/core/space-chat/hooks', () => ({
   useChatViewer: () => (mocks.authenticated ? { userId: 'viewer', personId: mocks.personId } : null),
@@ -106,6 +109,7 @@ beforeEach(() => {
   mocks.personId = null;
   mocks.threaded = undefined;
   mocks.thread = null;
+  mocks.calls = undefined;
 });
 afterEach(cleanup);
 
@@ -557,6 +561,14 @@ describe('SpaceChatPanel threads and calls (GEO-3885)', () => {
     expect(mocks.send).toHaveBeenCalledWith('hey', null, { kind: 'thread', rootId: 'a1' });
     fireEvent.click(screen.getByRole('button', { name: SPACE_CHAT_VIEW_COPY.closeThread }));
     expect(onOpenThread).toHaveBeenCalledWith(null);
+  });
+
+  it('pills the call’s host in its thread', () => {
+    mocks.thread = ready;
+    mocks.messages = [reply('a2'), wire('a1', { author_id: 'viewer', thread, call: { call_id: 'c', name: 'Weekly' } })];
+    mocks.calls = { calls: [{ call_id: 'c', hosts: [{ profile_space_id: 'them' }], started_by: null }] };
+    panel({ openMessageId: 'a2' });
+    expect(screen.getByText(SPACE_CHAT_VIEW_COPY.host)).toBeInTheDocument();
   });
 
   it('draws a flat list, with no thread, from a geo-chat without them', () => {
