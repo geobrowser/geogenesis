@@ -9,6 +9,14 @@ import { copyShareLink } from '~/core/sharing/share-handoff';
 import { createShareLink } from '~/core/sharing/share-link';
 import { CallEntityLink } from '~/core/space-calls/call-entity-link';
 import {
+  CALL_HEADER_COPY,
+  CallHeaderCrumbs,
+  CallRecordingClock,
+  callHeaderWhen,
+  onStageCount,
+} from '~/core/space-calls/call-header';
+import { callRecordingOf } from '~/core/space-calls/recording/api';
+import {
   EndCallPublishChoice,
   callRecordingMetaLabel,
   canManageCallRecording,
@@ -99,7 +107,16 @@ export function LobbyHeader({
   const hostLists = memberLobby ? <LobbyHostListsChip lobby={memberLobby} /> : null;
   const { noun, recording } = useRoomCapabilities();
   const recordingLabel = callRecordingMetaLabel(lobby);
-  const metaLabel = recording ? callMetaLabel(lobby, recordingLabel) : lobbyMetaLabel(lobby);
+  // Behind `spaceCalls`, a call's header links its place, dates it and times its recording.
+  const callDesign = useFeatureFlag('spaceCalls') && noun === 'call';
+  const recordingClock = callDesign && callRecordingOf(lobby)?.status === 'recording';
+  const metaLabel = recording
+    ? callDesign
+      ? [callMetaLabel(lobby, recordingClock ? null : recordingLabel), callHeaderWhen(lobby.starts_at)]
+          .filter(Boolean)
+          .join(' · ')
+      : callMetaLabel(lobby, recordingLabel)
+    : lobbyMetaLabel(lobby);
   // Rendered only behind `spaceCalls` with an entity recorded; otherwise the header is unchanged.
   const entityLink =
     useFeatureFlag('spaceCalls') && lobby.call?.entity_id ? (
@@ -131,20 +148,25 @@ export function LobbyHeader({
   return (
     <header className="flex flex-wrap items-center gap-4 border-b border-grey-02 px-8 py-4">
       <div className="flex min-w-0 flex-[1_1_360px] flex-col gap-1.5">
-        <Text as="p" variant="footnoteMedium" color="grey-04">
-          {noun === 'call'
-            ? LOBBY_HEADER_COPY.callBreadcrumb(lobby.call?.space_name ?? null)
-            : LOBBY_HEADER_COPY.breadcrumb}
-        </Text>
+        {callDesign ? (
+          <CallHeaderCrumbs lobby={lobby} />
+        ) : (
+          <Text as="p" variant="footnoteMedium" color="grey-04">
+            {noun === 'call'
+              ? LOBBY_HEADER_COPY.callBreadcrumb(lobby.call?.space_name ?? null)
+              : LOBBY_HEADER_COPY.breadcrumb}
+          </Text>
+        )}
         <div className="flex flex-wrap items-center gap-3">
           <Text as="h1" variant="largeTitle">
             {lobby.name}
           </Text>
           <LivePill lobby={lobby} />
         </div>
-        {entityLink ? (
+        {entityLink || recordingClock ? (
           <Text as="p" variant="metadata" color="grey-04" className="flex flex-wrap items-center gap-2">
             <span>{metaLabel}</span>
+            {recordingClock ? <CallRecordingClock lobby={lobby} /> : null}
             {entityLink}
           </Text>
         ) : (
@@ -165,7 +187,8 @@ export function LobbyHeader({
 }
 
 function LivePill({ lobby, small = false }: { lobby: LobbyPageView; small?: boolean }) {
-  const { debates } = useRoomCapabilities();
+  const { debates, noun } = useRoomCapabilities();
+  const stage = useFeatureFlag('spaceCalls') && noun === 'call';
   return (
     <span
       className={cx(
@@ -176,6 +199,7 @@ function LivePill({ lobby, small = false }: { lobby: LobbyPageView; small?: bool
       <span aria-hidden className={cx('rounded-full bg-green', small ? 'size-1.5' : 'size-2')} />
       Live · {hereLabel(lobbyHeadcount(lobby))}
       {debates ? ` · ${debatingLabel(debatingCount(lobby.members))}` : null}
+      {stage ? ` · ${CALL_HEADER_COPY.onStage(onStageCount(lobby.members))}` : null}
     </span>
   );
 }
