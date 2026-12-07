@@ -8,6 +8,7 @@ import { useFeatureFlag } from '~/core/state/feature-flags';
 import { usePrivy } from '~/core/wallet/auth-hooks';
 
 import { NotificationsRequestError, geoNotificationsApiUrl } from './api';
+import { bellQueryKeys } from './bell-keys';
 import {
   type FeedItem,
   type FeedKind,
@@ -22,11 +23,7 @@ import { useNotificationRegistration } from './hooks';
 /** The badge polls this often while the tab is visible. */
 export const UNREAD_POLL_MS = 60_000;
 
-export const bellQueryKeys = {
-  root: (privyUserId: string | null) => ['notifications', 'bell', privyUserId] as const,
-  unread: (privyUserId: string | null) => ['notifications', 'bell', privyUserId, 'unread'] as const,
-  feed: (privyUserId: string | null, kind: FeedKind) => ['notifications', 'bell', privyUserId, 'feed', kind] as const,
-};
+export { bellQueryKeys };
 
 /** `supported: false`: the service has no bell yet (404) or is down for good (503); asked again on the next page load. */
 export type UnreadState = { supported: true; unread: number } | { supported: false };
@@ -118,6 +115,8 @@ export function useMarkNotificationsRead() {
         withRead(page, item => marked.has(item.id))
       );
     },
+    // A failed mark is read again, so it doesn't stay shown as read.
+    onError: () => queryClient.invalidateQueries({ queryKey: [...root, 'feed'] }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: bellQueryKeys.unread(privyUserId) }),
   });
 

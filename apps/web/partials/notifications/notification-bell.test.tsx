@@ -62,6 +62,7 @@ vi.mock('~/design-system/prefetch-link', () => ({
 }));
 
 const { NotificationBell } = await import('./notification-bell');
+const { bellQueryKeys } = await import('~/core/notifications/bell-keys');
 const { useDebatesHub } = await import('~/core/debates/matchmaking/use-debates-hub');
 
 function HubProbe() {
@@ -211,6 +212,28 @@ describe('NotificationBell', () => {
     fireEvent.click(row);
     await waitFor(() => expect(mocks.markRead).toHaveBeenCalledWith('https://n.example', 'tok', ['n1']));
     await waitFor(() => expect(screen.queryByTestId('notification-panel')).not.toBeInTheDocument());
+  });
+
+  it('drops the optimistic read when marking a row fails', async () => {
+    mocks.markRead.mockRejectedValue(new Error('500'));
+    const client = renderBell();
+    fireEvent.click(await screen.findByTestId('notification-bell'));
+    fireEvent.click((await screen.findByText(headline)).closest('a')!);
+    await waitFor(() => expect(mocks.markRead).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(client.getQueryState(bellQueryKeys.feed('did:privy:1', 'all'))?.isInvalidated).toBe(true)
+    );
+  });
+
+  it('keeps the optimistic read when marking a row succeeds', async () => {
+    const client = renderBell();
+    fireEvent.click(await screen.findByTestId('notification-bell'));
+    fireEvent.click((await screen.findByText(headline)).closest('a')!);
+    await waitFor(() => expect(mocks.markRead).toHaveBeenCalled());
+    await act(async () => {});
+    const feed = client.getQueryState<FeedPage>(bellQueryKeys.feed('did:privy:1', 'all'));
+    expect(feed?.isInvalidated).toBe(false);
+    expect(feed?.data?.items.find(item => item.id === 'n1')?.read).toBe(true);
   });
 
   it('marks all read up to the newest listed, and reads the badge again', async () => {
