@@ -63,7 +63,7 @@ export function ExploreDecisionRow({
           className={cx(
             'relative isolate grid h-[50px] min-w-0 flex-1 grid-cols-[1fr_1.12fr] items-stretch rounded-[32px] bg-[#efefef] text-[#151515] md:h-11',
             "after:absolute after:top-[17px] after:left-[47.17%] after:-z-10 after:h-4 after:w-px after:bg-[#d7d7d7] after:content-[''] md:after:top-[14px]",
-            '@max-[330px]/reactions:grid-cols-[1fr_1.19fr] @max-[330px]/reactions:after:left-[45.66%]'
+            'reactions-narrow:grid-cols-[1fr_1.19fr] reactions-narrow:after:left-[45.66%]'
           )}
         >
           {halves.map(position => (
@@ -116,7 +116,7 @@ function DecisionHalf({
     'group/vote relative flex min-w-0 items-center justify-center gap-[5px] whitespace-nowrap',
     'text-[15px] font-medium tracking-[-0.35px] md:gap-[3px]',
     position ? 'rounded-l-[32px] pl-3 md:pl-0' : 'rounded-r-[32px] pr-4 md:pr-0',
-    '@max-[330px]/reactions:gap-[3px] @max-[330px]/reactions:px-0 @max-[330px]/reactions:text-[14px]',
+    'reactions-narrow:gap-[3px] reactions-narrow:px-0 reactions-narrow:text-[14px]',
     'focus-visible:z-10'
   );
   const content = (
@@ -124,7 +124,7 @@ function DecisionHalf({
       <span
         data-explore-vote-thumb=""
         aria-hidden="true"
-        className="grid shrink-0 place-items-center [&_svg]:size-5 @max-[330px]/reactions:[&_svg]:size-[17px] md:[&_svg]:size-[18px] [&>span]:col-start-1 [&>span]:row-start-1 [&>span]:transition-opacity [&>span]:duration-[95ms] [&>span]:ease-out motion-reduce:[&>span]:transition-none"
+        className="grid shrink-0 place-items-center [&_svg]:size-5 md:[&_svg]:size-[18px] reactions-narrow:[&_svg]:size-[17px] [&>span]:col-start-1 [&>span]:row-start-1 [&>span]:transition-opacity [&>span]:duration-[95ms] [&>span]:ease-out motion-reduce:[&>span]:transition-none"
       >
         <span className={selected ? 'opacity-0' : 'opacity-100'}>
           <ResponsePositionIcon responseKind={responseKind} position={position} />
