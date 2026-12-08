@@ -66,10 +66,7 @@ export function normalizeTripName(name: string): string | null {
 const text = (value: unknown, max: number): string | null =>
   typeof value === 'string' && value.length <= max ? value : null;
 
-/**
- * A trip item read back from storage, the network or a workspace, or null when it does not have
- * the item's shape. Display fields are a snapshot taken when the place was saved.
- */
+/** A stored or received trip item, or null when it lacks the shape. Display fields are a save-time snapshot. */
 export function parseTripItem(value: unknown): TravelTripItem | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const v = value as Record<string, unknown>;

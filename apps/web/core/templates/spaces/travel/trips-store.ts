@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query';
+import { type QueryClient, type QueryKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import * as React from 'react';
 
@@ -9,15 +9,10 @@ import { embeddedWalletAddress, findEmbeddedWallet } from '~/core/wallet/embedde
 
 import { importLocalTrips } from './trips/import-local-trips';
 import { LOCAL_TRIPS_STORAGE_KEY, LocalTripsRepository } from './trips/local-trips-repository';
-import {
-  fetchRelaySession,
-  providerSigner,
-  signInToRelay,
-  type RelaySessionStatus,
-} from './trips/relay-sign-in';
+import { type RelaySessionStatus, fetchRelaySession, providerSigner, signInToRelay } from './trips/relay-sign-in';
 import { RemoteTripsRepository } from './trips/remote-trips-repository';
-import { newTripId, type TravelTrip, type TravelTripItem } from './trips/trip-model';
-import { TripsError, unwrap, type TripsRepository } from './trips/trips-repository';
+import { type TravelTrip, type TravelTripItem, newTripId } from './trips/trip-model';
+import { TripsError, type TripsRepository, unwrap } from './trips/trips-repository';
 import { trackTravelPlaceAddedToTrip, trackTravelTripCreated } from './travel-analytics';
 
 export {
@@ -30,11 +25,8 @@ export {
 } from './trips/trip-model';
 
 /**
- * Trips over React Query. The list comes from one `TripsRepository`: the person's private GeoDB
- * workspace (through the trips route) when Relay is configured and they are signed in to it,
- * otherwise this browser's localStorage. The first save while Relay is configured signs in to
- * Relay with the Geo account's embedded wallet, imports the local trips, and saves there.
- * Every change is applied to the cached list at once and rolled back if the repository refuses.
+ * Trips over React Query, from the Relay workspace when configured and signed in, else localStorage.
+ * The first save with Relay configured signs in, imports local trips, then saves there.
  */
 
 export const TRIPS_QUERY_ROOT = ['travel-trips'] as const;
@@ -183,7 +175,8 @@ export function useTripActions() {
     if (!source.relay?.enabled || !source.geoWallet) return localRepository;
     if (!(await signIn(source.relay))) return localRepository;
     const report = await importLocalTrips(localRepository, remoteRepository);
-    if (report.error) console.warn('[trips] Import of local trips stopped; they stay on this device', report.error.code);
+    if (report.error)
+      console.warn('[trips] Import of local trips stopped; they stay on this device', report.error.code);
     return remoteRepository;
   }, [source.kind, source.relay, source.geoWallet, signIn]);
 
@@ -194,7 +187,8 @@ export function useTripActions() {
         await applyToRepository(repository, change);
       } catch (error) {
         // A Relay session that ended: sign in again quietly and retry once.
-        if (!(error instanceof TripsError && error.code === 'sign_in_required' && repository.kind === 'relay')) throw error;
+        if (!(error instanceof TripsError && error.code === 'sign_in_required' && repository.kind === 'relay'))
+          throw error;
         if (!source.relay || !(await signIn(source.relay))) throw error;
         await applyToRepository(repository, change);
       }
@@ -246,7 +240,8 @@ export function useTripActions() {
       removeItem: (tripId: string, itemId: string) => mutate({ type: 'removeItem', tripId, itemId }),
       /** Adds the place, or removes it when the trip holds it already. */
       toggleItem(trip: TravelTrip, item: TravelTripItem) {
-        if (trip.items.some(existing => existing.id === item.id)) mutate({ type: 'removeItem', tripId: trip.id, itemId: item.id });
+        if (trip.items.some(existing => existing.id === item.id))
+          mutate({ type: 'removeItem', tripId: trip.id, itemId: item.id });
         else {
           mutate({ type: 'addItem', tripId: trip.id, item });
           trackTravelPlaceAddedToTrip(item.kind);

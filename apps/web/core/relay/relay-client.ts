@@ -1,9 +1,8 @@
 import type { RelayConfig } from './config';
 
 /**
- * The Relay HTTP calls private trips make, under a person's session: the SIWE ceremony, session
- * refresh, verify and revoke, the workspace routes, read grants and admitted writes. Request and
- * response shapes follow geobrowser/web's Tables client (`apps/tables/src/lib/node/relay`).
+ * Relay HTTP calls for private trips (SIWE, sessions, workspaces, grants, admitted writes); shapes
+ * follow Tables' relay client.
  */
 
 export type Credentials = {
@@ -40,7 +39,10 @@ export type ReadGrant = {
   readonly spaces: readonly WorkspaceDescriptor[];
 };
 
-export type GraphOutcome = { readonly phase: 'missing' | 'pending' | 'applied' | 'refused'; readonly bytes: Uint8Array };
+export type GraphOutcome = {
+  readonly phase: 'missing' | 'pending' | 'applied' | 'refused';
+  readonly bytes: Uint8Array;
+};
 
 /** Relay's refusal: its code and field, never free text. `status` 503 for a transport failure. */
 export class RelayError extends Error {
@@ -89,8 +91,8 @@ export class RelayClient {
   }
 
   /**
-   * `POST /v1/auth/siwe/verify`. Relay answers the access token in the body and the refresh
-   * credential only in its app cookie, `geo_refresh.<appId>`, read here and never forwarded.
+   * `POST /v1/auth/siwe/verify`. The refresh credential comes only in the `geo_refresh.<appId>`
+   * cookie; read here, never forwarded.
    */
   async siweVerify(challenge: SiweChallenge, signature: string): Promise<Credentials> {
     const path = '/v1/auth/siwe/verify';
@@ -178,7 +180,10 @@ export class RelayClient {
     return active;
   }
 
-  /** `POST /v1/knowledge/read-grant` (Relay C17 v2): one grant over the named workspaces, proved by the app's signer. */
+  /**
+   * `POST /v1/knowledge/read-grant` (Relay C17 v2): one grant over the named workspaces, proved by the
+   * app's signer.
+   */
   async readGrant(held: Credentials, signer: ServiceSigner, spaceIds: readonly string[]): Promise<ReadGrant> {
     const result = await this.json(
       '/v1/knowledge/read-grant',
@@ -195,13 +200,15 @@ export class RelayClient {
       throw invalid('grant');
     }
     const author = typeof result.author === 'string' && UUID_V4.test(result.author) ? result.author : null;
-    return { grant: result.grant, expiresAt: result.expiresAt as number, author, spaces: result.spaces.map(descriptor) };
+    return {
+      grant: result.grant,
+      expiresAt: result.expiresAt as number,
+      author,
+      spaces: result.spaces.map(descriptor),
+    };
   }
 
-  /**
-   * `POST /v1/knowledge/authorize` for a write, as the app's signer: names the person's author
-   * (Relay founds their Person on first use) when a read grant named none.
-   */
+  /** `POST /v1/knowledge/authorize` as the app's signer: names the person's author when a read grant named none. */
   async authorizeWrite(held: Credentials, signer: ServiceSigner, workspace: string): Promise<{ author: string }> {
     const result = await this.json(
       '/v1/knowledge/authorize',
@@ -215,9 +222,8 @@ export class RelayClient {
   }
 
   /**
-   * `POST /v1/knowledge/write` (admitted mode): the person's session as bearer and the app's
-   * service token beside it. The body is the GeoDB edit in Relay's transport envelope. Sent once:
-   * a lost reply is recovered with `receipt` under the same key.
+   * `POST /v1/knowledge/write` (admitted mode): person bearer plus app service token, body in Relay's
+   * envelope. Sent once; recover a lost reply with `receipt` under the same key.
    */
   write(held: Credentials, signer: ServiceSigner, workspace: string, key: string, body: Uint8Array) {
     return this.graph('write', held, signer, workspace, key, body);
@@ -260,7 +266,8 @@ export class RelayClient {
     const phase = response.headers.get('x-graph-outcome');
     const bytes = new Uint8Array(await response.arrayBuffer());
     if (bytes.byteLength > 1024 * 1024) throw invalid('outcome');
-    if (phase !== 'missing' && phase !== 'pending' && phase !== 'applied' && phase !== 'refused') throw invalid('outcome');
+    if (phase !== 'missing' && phase !== 'pending' && phase !== 'applied' && phase !== 'refused')
+      throw invalid('outcome');
     return { phase, bytes };
   }
 

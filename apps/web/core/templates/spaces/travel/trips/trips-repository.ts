@@ -1,9 +1,8 @@
 import type { TravelTrip, TravelTripItem } from './trip-model';
 
 /**
- * Where a person's trips live: this browser (`LocalTripsRepository`) or their private GeoDB
- * workspace through Relay (`RelayTripsRepository` on the server, `RemoteTripsRepository` in the
- * browser). Every operation answers a result rather than throwing.
+ * Where a person's trips live: this browser or their private GeoDB workspace via Relay. Operations
+ * return results, never throw.
  */
 export interface TripsRepository {
   readonly kind: 'local' | 'relay';
@@ -17,24 +16,11 @@ export interface TripsRepository {
 }
 
 /**
- * - `sign_in_required`: no Relay session, or it ended; sign in again and retry.
- * - `account_changed`: the Relay session belongs to another Geo account than the one signed in.
- * - `unavailable`: Relay or GeoDB could not be reached, or answered late; retryable.
- * - `refused`: Relay or GeoDB refused the write.
- * - `conflict`: the outcome is unknown or the workspace moved; read again before retrying.
- * - `not_found`: no such trip.
- * - `invalid`: the input was refused before anything was sent.
- * - `storage`: the browser could not store the change.
+ * Retry after: sign_in_required (sign in), unavailable. Read again first: conflict (outcome unknown).
+ * Final: account_changed, refused, not_found, invalid (checked before sending), storage (browser).
  */
 export type TripsErrorCode =
-  | 'sign_in_required'
-  | 'account_changed'
-  | 'unavailable'
-  | 'refused'
-  | 'conflict'
-  | 'not_found'
-  | 'invalid'
-  | 'storage';
+  'sign_in_required' | 'account_changed' | 'unavailable' | 'refused' | 'conflict' | 'not_found' | 'invalid' | 'storage';
 
 export const TRIPS_ERROR_CODES: readonly TripsErrorCode[] = [
   'sign_in_required',
@@ -56,7 +42,8 @@ export class TripsError extends Error {
   }
 }
 
-export type TripsResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: TripsError };
+export type TripsResult<T> =
+  { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: TripsError };
 
 export const ok = <T>(value: T): TripsResult<T> => ({ ok: true, value });
 export const okVoid: TripsResult<void> = { ok: true, value: undefined };

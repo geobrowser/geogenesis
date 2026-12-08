@@ -1,10 +1,6 @@
 /**
- * Makes the Travel trips Relay signer key. The seed goes only to the path given; this prints
- * what Relay's service registration needs and the env vars the app reads.
- *
- *   bun scripts/relay-signer-keygen.ts <seed-file>
- *
- * Keep the seed out of the repo. RELAY_SIGNER_SEED is the file's 64 hex digits.
+ * Makes the Travel trips Relay signer key: `bun scripts/relay-signer-keygen.ts <seed-file>`.
+ * The seed goes only to that file; keep it out of the repo.
  */
 import { makeSignerKey } from './lib/relay-signer-key';
 

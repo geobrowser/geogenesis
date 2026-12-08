@@ -1,8 +1,8 @@
 import { getAddress, isAddress } from 'viem';
 
 import type { RelayConfig } from './config';
-import { RelayError, type RelayClient, type Credentials } from './relay-client';
-import { SessionCookieCodec, type RelaySessionValue } from './session-cookie';
+import { type Credentials, type RelayClient, RelayError } from './relay-client';
+import { type RelaySessionValue, SessionCookieCodec } from './session-cookie';
 
 /** How long a signed-in Relay session is kept here: Tables' account lifetime. */
 export const SESSION_LIFETIME_MS = 30 * 24 * 60 * 60_000;
@@ -10,13 +10,11 @@ export const SESSION_LIFETIME_MS = 30 * 24 * 60 * 60_000;
 const REFRESH_MARGIN_MS = 30_000;
 
 /**
- * - `geo_sign_in_required`: no Geo account is signed in on this request.
- * - `sign_in_required`: no Relay session, or it ended.
- * - `account_changed`: the Relay session was opened for another Geo account; it has been cleared.
- * - `wallet_mismatch`: the wallet asked to sign is not the Geo account's.
- * - `invalid`: a malformed request.
+ * geo_sign_in_required: no Geo account; sign_in_required: no Relay session; account_changed: session
+ * was another account's (cleared); wallet_mismatch: not the Geo wallet; invalid: malformed.
  */
-export type RelayAuthCode = 'geo_sign_in_required' | 'sign_in_required' | 'account_changed' | 'wallet_mismatch' | 'invalid';
+export type RelayAuthCode =
+  'geo_sign_in_required' | 'sign_in_required' | 'account_changed' | 'wallet_mismatch' | 'invalid';
 
 export class RelayAuthError extends Error {
   readonly code: RelayAuthCode;
@@ -49,10 +47,8 @@ export type SignedInSession = {
 };
 
 /**
- * One browser's Relay session for the Geo account signed in on it, kept in the sealed cookie.
- * Every read checks the Geo account (`geoWallet`, from the wallet session cookie): a session
- * opened for another account is cleared and refused, so switching accounts never reads or
- * writes as the previous one.
+ * One browser's Relay session, in the sealed cookie. Every use checks it belongs to the Geo account
+ * signed in now (`geoWallet`); otherwise it is cleared and refused.
  */
 export class RelaySessions {
   readonly client: RelayClient;
@@ -96,7 +92,8 @@ export class RelaySessions {
   /** Relay verifies the signature over the held message; the session replaces the ceremony. */
   async verify(jar: CookieJar, geoWallet: string | null, signature: unknown): Promise<void> {
     if (!geoWallet) throw new RelayAuthError('geo_sign_in_required');
-    if (typeof signature !== 'string' || !/^0x[0-9a-fA-F]{2,8192}$/.test(signature)) throw new RelayAuthError('invalid');
+    if (typeof signature !== 'string' || !/^0x[0-9a-fA-F]{2,8192}$/.test(signature))
+      throw new RelayAuthError('invalid');
     const held = this.open(jar);
     const challenge = held?.value.ceremony?.challenge;
     if (!held || !challenge) throw new RelayAuthError('sign_in_required');
@@ -111,7 +108,8 @@ export class RelaySessions {
       credentials = await this.client.siweVerify(challenge, signature);
       await this.client.verify(credentials);
     } catch (error) {
-      if (error instanceof RelayError && error.status < 500) throw new RelayAuthError('sign_in_required', { cause: error });
+      if (error instanceof RelayError && error.status < 500)
+        throw new RelayAuthError('sign_in_required', { cause: error });
       throw error;
     }
     const value: RelaySessionValue = {

@@ -1,7 +1,7 @@
-import { relayConfig, type RelayConfig } from './config';
+import { type RelayConfig, relayConfig } from './config';
 import { RelayClient } from './relay-client';
 import { RelaySessions } from './relay-sessions';
-import { createServiceSigner, type ServiceSignerProvider } from './service-signer';
+import { type ServiceSignerProvider, createServiceSigner } from './service-signer';
 
 export type RelayRuntime = {
   readonly config: RelayConfig;
@@ -13,8 +13,8 @@ export type RelayRuntime = {
 let cached: { env: string | undefined; runtime: RelayRuntime | null } | null = null;
 
 /**
- * The process's Relay runtime, or null while `RELAY_ISSUER` is unset. Built once per process;
- * a partial configuration throws `RelayNotConfigured` on every call.
+ * The process's Relay runtime, or null while `RELAY_ISSUER` is unset. Throws `RelayNotConfigured` on
+ * partial config.
  */
 export function relayRuntime(): RelayRuntime | null {
   if (cached && cached.env === process.env.RELAY_ISSUER) return cached.runtime;
@@ -26,7 +26,12 @@ export function relayRuntime(): RelayRuntime | null {
 
 export function buildRuntime(config: RelayConfig, send: typeof fetch = fetch, now?: () => number): RelayRuntime {
   const client = new RelayClient(config, send, now);
-  return { config, client, sessions: new RelaySessions(config, client), signer: createServiceSigner(config, send, now) };
+  return {
+    config,
+    client,
+    sessions: new RelaySessions(config, client),
+    signer: createServiceSigner(config, send, now),
+  };
 }
 
 export function resetRelayRuntimeForTests(): void {

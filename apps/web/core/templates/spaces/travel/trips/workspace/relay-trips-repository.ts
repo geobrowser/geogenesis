@@ -1,27 +1,26 @@
 import { createHash, randomUUID } from 'node:crypto';
 
-import type { EditRequest } from '~/vendor/geodb-host/edit';
-
 import { graphEnvelope } from '~/core/relay/graph-envelope';
-import { RelayError, type Credentials, type RelayClient, type ServiceSigner } from '~/core/relay/relay-client';
+import { type Credentials, type RelayClient, RelayError, type ServiceSigner } from '~/core/relay/relay-client';
 import type { SignedInSession } from '~/core/relay/relay-sessions';
 import type { ServiceSignerProvider } from '~/core/relay/service-signer';
 
 import { TRAVEL_SPACES } from '../../ontology';
-import { normalizeTripName, type TravelTrip, type TravelTripItem, categoryForKind } from '../trip-model';
-import { fail, ok, okVoid, TripsError, type TripsRepository, type TripsResult } from '../trips-repository';
+import { type TravelTrip, type TravelTripItem, categoryForKind, normalizeTripName } from '../trip-model';
+import { TripsError, type TripsRepository, type TripsResult, fail, ok, okVoid } from '../trips-repository';
 import {
   MY_TRIPS_WORKSPACE_NAME,
+  type TripEditContext,
   TripEditInvalid,
   createTripEdit,
   deleteTripEdit,
   parseTripDetails,
   renameTripEdit,
   setTripItemsEdit,
-  type TripEditContext,
 } from './trip-graph';
 import type { TripsCodec } from './trips-codec';
 import type { TripsWorkspaceReader, WorkspaceTrip } from './trips-reader';
+import type { EditRequest } from '~/vendor/geodb-host/edit';
 
 type Workspace = { readonly id: string; readonly branch: string };
 
@@ -40,10 +39,8 @@ export type RelayTripsDeps = {
 };
 
 /**
- * Trips in the person's private "My trips" GeoDB workspace, for one request, under their Relay
- * session. Reads go through `TripsWorkspaceReader` with a Relay read grant; each change is one
- * GeoDB edit, sealed, sent to Relay's `POST /v1/knowledge/write` in admitted mode (the person's
- * session and the app's service token, no per-workspace delegation).
+ * One request's trips in the person's "My trips" workspace: reads by read grant, each change one
+ * sealed admitted write.
  */
 export class RelayTripsRepository implements TripsRepository {
   readonly kind = 'relay' as const;
@@ -75,7 +72,10 @@ export class RelayTripsRepository implements TripsRepository {
       const now = this.now();
       const items = input.initialItem ? [{ ...input.initialItem, addedAt: now }] : [];
       // The key is the trip's, so a retried create is the same transaction.
-      await this.write(ctx => createTripEdit(ctx, { tripId: input.id, name, items, now }), derivedKey(`create:${input.id}`));
+      await this.write(
+        ctx => createTripEdit(ctx, { tripId: input.id, name, items, now }),
+        derivedKey(`create:${input.id}`)
+      );
       return { id: input.id, name, createdAt: now, updatedAt: now, items };
     });
   }
@@ -141,9 +141,8 @@ export class RelayTripsRepository implements TripsRepository {
   }
 
   /**
-   * The person's "My trips" workspace: the one this session remembered, else reserved under a
-   * key derived from the person's subject (so every device finds the same one) and provisioned
-   * with the app's signer when Relay does not yet list it as active.
+   * The "My trips" workspace: remembered in the session, else reserved under a key derived from the
+   * subject (same on every device) and provisioned when Relay does not list it.
    */
   private async findWorkspace(): Promise<Workspace> {
     if (this.workspace) return this.workspace;
@@ -160,10 +159,7 @@ export class RelayTripsRepository implements TripsRepository {
     return workspace;
   }
 
-  /**
-   * One edit, sealed: `ApplyAndSeal` in one request, else `ApplyEdit` then `SaveBranch` on a
-   * Relay that refuses the compound kind. A lost reply is checked once by its receipt.
-   */
+  /** One sealed edit: ApplyAndSeal, else ApplyEdit then SaveBranch. A lost reply is checked once by its receipt. */
   private async write(build: (ctx: TripEditContext) => EditRequest, key: string = this.newKey()): Promise<void> {
     const { author, signer } = await this.read();
     const workspace = await this.findWorkspace();
@@ -178,7 +174,11 @@ export class RelayTripsRepository implements TripsRepository {
         throw error;
       }
       const applied = await this.send(workspace, signer, key, graphEnvelope(0, encoded.request, encoded.values));
-      const seal = this.deps.codec.encodeSaveBranch({ branch: workspace.branch, key: sealKey, target: applied.versionSeq });
+      const seal = this.deps.codec.encodeSaveBranch({
+        branch: workspace.branch,
+        key: sealKey,
+        target: applied.versionSeq,
+      });
       await this.send(workspace, signer, sealKey, graphEnvelope(1, seal, new Uint8Array()));
     }
     this.access = null;
@@ -192,11 +192,13 @@ export class RelayTripsRepository implements TripsRepository {
     } catch (error) {
       if (!(error instanceof RelayError && error.status === 503)) throw error;
       outcome = await client.receipt(this.credentials, signer, workspace.id, key).catch(() => null);
-      if (!outcome) throw new TripsError('conflict', 'The save may not have gone through. Reload and check.', { cause: error });
+      if (!outcome)
+        throw new TripsError('conflict', 'The save may not have gone through. Reload and check.', { cause: error });
       // No receipt: the write never landed, so a retry is safe.
       if (outcome.phase === 'missing') throw new TripsError('unavailable', undefined, { cause: error });
     }
-    if (outcome.phase === 'refused') throw new TripsError('refused', undefined, { cause: codec.refusalName(outcome.bytes) });
+    if (outcome.phase === 'refused')
+      throw new TripsError('refused', undefined, { cause: codec.refusalName(outcome.bytes) });
     if (outcome.phase !== 'applied') throw new TripsError('conflict', 'The save is still pending. Reload in a moment.');
     const receipt = codec.readReceipt(outcome.bytes);
     if (!receipt.durable) throw new TripsError('conflict', 'The save is still pending. Reload in a moment.');

@@ -1,4 +1,4 @@
-import { isWorkspaceTripId, type TravelTrip } from './trip-model';
+import { type TravelTrip, isWorkspaceTripId } from './trip-model';
 import type { TripsError, TripsRepository } from './trips-repository';
 
 export type ImportReport = {
@@ -9,10 +9,8 @@ export type ImportReport = {
 };
 
 /**
- * Copies local trips into `target`, oldest first, then clears the local store once every trip
- * and place went in. A trip whose id is not a workspace id (the prototype's `trip_…`) gets a new
- * id derived once per trip and kept for its retries by `idFor`. Places a trip already holds in
- * the target are skipped, so running it again after a partial import adds nothing twice.
+ * Copies local trips into `target`, oldest first; clears local only when all went in. Non-workspace
+ * ids get a stable derived id and held places are skipped, so a rerun adds nothing twice.
  */
 export async function importLocalTrips(
   source: TripsRepository & { clear(): void },
@@ -51,7 +49,10 @@ export async function importLocalTrips(
 
 /** A workspace id for a prototype trip: SHA-256 of its local id, as a UUIDv4. */
 export async function importedTripId(localId: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`geo.travel.trip-import.v1:${localId}`));
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(`geo.travel.trip-import.v1:${localId}`)
+  );
   const bytes = new Uint8Array(digest).slice(0, 16);
   bytes[6] = (bytes[6]! & 0x0f) | 0x40;
   bytes[8] = (bytes[8]! & 0x3f) | 0x80;

@@ -1,17 +1,15 @@
-import { keyFromSeed, signDigest } from '~/vendor/relay-service/keys';
-import { RelayRefusal } from '~/vendor/relay-service/client';
-import { RelayService } from '~/vendor/relay-service/session';
-
 import type { RelayConfig } from './config';
 import { RelayError, type ServiceSigner } from './relay-client';
+import { RelayRefusal } from '~/vendor/relay-service/client';
+import { keyFromSeed, signDigest } from '~/vendor/relay-service/keys';
+import { RelayService } from '~/vendor/relay-service/session';
 
 const READ_ACTION = 'knowledge.read';
 const WRITE_ACTION = 'knowledge.write';
 
 /**
- * The app's registered web-signer service (`roles: ["executor", "delegate"]` in its manifest):
- * its own session proves admitted writes and read grants for the signed-in person. The seed
- * comes from `RELAY_SIGNER_SEED` and never leaves this process.
+ * The app's registered web-signer service: its session proves admitted writes and read grants. The
+ * seed never leaves this process.
  */
 export function createServiceSigner(config: RelayConfig, send: typeof fetch = fetch, now?: () => number) {
   const key = keyFromSeed(config.signer.seed);

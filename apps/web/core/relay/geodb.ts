@@ -5,10 +5,7 @@ import { join } from 'node:path';
 
 import { Codec } from '~/vendor/geodb-host/codec';
 
-/**
- * The vendored GeoDB WASM client (`vendor/geodb-host`), loaded once per process and checked
- * against its pinned SHA-256 (`client.json`), so a changed file never runs.
- */
+/** The vendored GeoDB WASM client, loaded once per process; refuses a file whose SHA-256 differs from `client.json`. */
 let codec: Promise<Codec> | null = null;
 let wasm: Promise<ArrayBuffer> | null = null;
 
@@ -19,7 +16,8 @@ export function geodbWasm(): Promise<ArrayBuffer> {
       readFile(join(dir, 'geodb-client.wasm')),
       readFile(join(dir, 'client.json'), 'utf8').then(text => JSON.parse(text) as { sha256: string }),
     ]);
-    if (createHash('sha256').update(bytes).digest('hex') !== release.sha256) throw new Error('GeoDB client digest mismatch');
+    if (createHash('sha256').update(bytes).digest('hex') !== release.sha256)
+      throw new Error('GeoDB client digest mismatch');
     return Uint8Array.from(bytes).buffer;
   })().catch(error => {
     wasm = null;

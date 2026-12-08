@@ -6,9 +6,8 @@ import { keyFromSeed, readSeedFile } from '../../vendor/relay-service/keys';
 export type SignerKeyReport = { publicKeyHex: string; keyIdHex: string; subject: string };
 
 /**
- * Makes a Relay signer key: a fresh 32-byte seed written only to `seedPath` (mode 0600, refused if
- * the file exists), read back through relay-service's own reader, and what Relay's registration
- * needs: the public key, its key id and a fresh service subject (UUIDv4, dashless).
+ * Writes a fresh 32-byte seed only to `seedPath` (0600, never overwrites) and returns what Relay's
+ * registration needs: public key, key id and a fresh service subject.
  */
 export function makeSignerKey(seedPath: string): SignerKeyReport {
   const seed = randomBytes(32);

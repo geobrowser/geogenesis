@@ -38,9 +38,8 @@ export function siweChainFor(chains: readonly number[]): number | null {
 }
 
 /**
- * Privy wallet → Relay's SIWE message → signature → Relay session cookie. The embedded wallet
- * signs without a prompt (`showWalletUIs: false`); an EOA signature is valid on any chain, so
- * the Geo chain need not be one Relay admits.
+ * Embedded wallet signs Relay's SIWE message (no prompt) for a session cookie. An EOA signature is
+ * valid on any chain, so the Geo chain need not be one Relay admits.
  */
 export async function signInToRelay(signer: MessageSigner, chains: readonly number[], send: typeof fetch = fetch) {
   const chainId = siweChainFor(chains);
@@ -67,7 +66,9 @@ export async function signOutOfRelay(send: typeof fetch = fetch): Promise<void> 
     hinted = true;
   }
   if (!hinted) return;
-  await send('/api/geodb-auth/sign-out', { method: 'POST', credentials: 'same-origin', keepalive: true }).catch(() => {});
+  await send('/api/geodb-auth/sign-out', { method: 'POST', credentials: 'same-origin', keepalive: true }).catch(
+    () => {}
+  );
 }
 
 /** A `MessageSigner` over an EIP-1193 provider, as Privy's embedded wallet gives one. */

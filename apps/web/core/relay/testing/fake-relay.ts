@@ -1,16 +1,12 @@
 import { createPublicKey, randomUUID, verify as verifySignature } from 'node:crypto';
 import { recoverMessageAddress } from 'viem';
 
+import { readGraphEnvelope } from '../graph-envelope';
 import type { EditRequest, EditValue } from '~/vendor/geodb-host/edit';
 
-import { readGraphEnvelope } from '../graph-envelope';
-
 /**
- * An in-memory Relay for tests: the HTTP calls private trips make, with the checks that matter
- * to us done for real (SIWE signatures recovered with viem, service assertions verified with
- * Ed25519, the origin a ceremony is bound to, bearer and service tokens, idempotent keys). Edits
- * arrive in Relay's envelope, encoded by `fakeCodec` (JSON) instead of the GeoDB WASM module, and
- * are applied to an in-memory graph that `fakeReader` reads back.
+ * In-memory Relay for tests. Checks SIWE signatures, Ed25519 service assertions, origins, tokens and
+ * idempotent keys for real; edits are JSON (`fakeCodec`) applied to a graph `fakeReader` reads back.
  */
 
 const hex32 = () => randomUUID().replace(/-/g, '');
@@ -98,7 +94,8 @@ export class FakeRelay {
     try {
       return await this.route(method, url, headers, raw);
     } catch (error) {
-      if (error instanceof Refusal) return json(error.status, { error: error.code, ...(error.field ? { field: error.field } : {}) });
+      if (error instanceof Refusal)
+        return json(error.status, { error: error.code, ...(error.field ? { field: error.field } : {}) });
       throw error;
     }
   };
@@ -149,7 +146,12 @@ export class FakeRelay {
         const input = body();
         this.service(input.serviceToken, input.proof);
         const ws = this.ownWorkspace(session, input.workspace);
-        return json(200, { ...this.descriptor(ws), grant: 'w', expiresAt: this.now() + 5_000, author: this.authorOf(session.subjectId) });
+        return json(200, {
+          ...this.descriptor(ws),
+          grant: 'w',
+          expiresAt: this.now() + 5_000,
+          author: this.authorOf(session.subjectId),
+        });
       }
       case 'POST /v1/knowledge/write':
         return this.write(url, headers, raw as Uint8Array);
@@ -185,7 +187,8 @@ export class FakeRelay {
   private challenge(headers: Headers, input: Record<string, unknown>) {
     if (headers.get('origin') !== this.webOrigin) throw new Refusal(403, 'forbidden_origin');
     if (input.appId !== this.appId) throw new Refusal(400, 'malformed', 'appId');
-    if (typeof input.chainId !== 'number' || !this.chains.includes(input.chainId)) throw new Refusal(400, 'malformed', 'chainId');
+    if (typeof input.chainId !== 'number' || !this.chains.includes(input.chainId))
+      throw new Refusal(400, 'malformed', 'chainId');
     const ceremonyId = hex32();
     const address = String(input.address);
     const message = [
@@ -211,11 +214,16 @@ export class FakeRelay {
       throw new Refusal(401, 'invalid_credential');
     }
     ceremony.used = true;
-    const recovered = await recoverMessageAddress({ message: ceremony.message, signature: input.signature as `0x${string}` });
+    const recovered = await recoverMessageAddress({
+      message: ceremony.message,
+      signature: input.signature as `0x${string}`,
+    });
     if (recovered.toLowerCase() !== ceremony.address.toLowerCase()) throw new Refusal(401, 'invalid_credential');
     const subjectId = this.subjectOf(ceremony.address);
     const issued = this.issue(subjectId, hex32());
-    return json(200, issued.body, { 'set-cookie': `geo_refresh.${this.appId}=${issued.refresh}; Path=/v1/auth; HttpOnly; Secure` });
+    return json(200, issued.body, {
+      'set-cookie': `geo_refresh.${this.appId}=${issued.refresh}; Path=/v1/auth; HttpOnly; Secure`,
+    });
   }
 
   private refreshSession(headers: Headers, input: Record<string, unknown>) {
@@ -242,7 +250,14 @@ export class FakeRelay {
     const key = String(input.key);
     const held = [...this.workspaces.values()].find(ws => ws.key === key && ws.owner === session.subjectId);
     if (held) return { id: held.id };
-    const ws: Workspace = { id: hex32(), branch: hex32(), key, owner: session.subjectId, provisioned: false, linked: false };
+    const ws: Workspace = {
+      id: hex32(),
+      branch: hex32(),
+      key,
+      owner: session.subjectId,
+      provisioned: false,
+      linked: false,
+    };
     this.workspaces.set(ws.id, ws);
     return { id: ws.id };
   }
@@ -327,8 +342,12 @@ export class FakeRelay {
     for (const intent of edit.intents) {
       if (intent.op === 'createEntity') entity(intent.entity).deleted = false;
       else if (intent.op === 'deleteEntity' && typeof intent.entity === 'string') entity(intent.entity).deleted = true;
-      else if (intent.op === 'unset' && typeof intent.entity === 'string') entity(intent.entity).props.delete(intent.property);
-      else if ((intent.op === 'add' || intent.op === 'set' || intent.op === 'put') && typeof intent.entity === 'string') {
+      else if (intent.op === 'unset' && typeof intent.entity === 'string')
+        entity(intent.entity).props.delete(intent.property);
+      else if (
+        (intent.op === 'add' || intent.op === 'set' || intent.op === 'put') &&
+        typeof intent.entity === 'string'
+      ) {
         const props = entity(intent.entity).props;
         const next: Statement = { statement: intent.statement, value: intent.value, position: intent.position ?? null };
         if (intent.op === 'set') props.set(intent.property, [next]);
@@ -342,7 +361,9 @@ export class FakeRelay {
     const graph = this.graphs.get(branch) ?? new Map<string, EntityState>();
     return [...graph.entries()]
       .filter(([, state]) => !state.deleted)
-      .filter(([, state]) => (state.props.get(typesProperty) ?? []).some(s => s.value.kind === 'reference' && s.value.ref === type))
+      .filter(([, state]) =>
+        (state.props.get(typesProperty) ?? []).some(s => s.value.kind === 'reference' && s.value.ref === type)
+      )
       .map(([id, state]) => ({ id, props: state.props }));
   }
 
@@ -365,7 +386,8 @@ export class FakeRelay {
   }
 
   private service(token: unknown, proof: unknown): void {
-    if (typeof token !== 'string' || !this.services.has(token)) throw new Refusal(403, 'forbidden_action', 'serviceToken');
+    if (typeof token !== 'string' || !this.services.has(token))
+      throw new Refusal(403, 'forbidden_action', 'serviceToken');
     if (typeof proof !== 'string' || !/^[0-9a-f]{64}$/.test(proof)) throw new Refusal(400, 'malformed', 'proof');
   }
 
@@ -376,7 +398,16 @@ export class FakeRelay {
   }
 
   private descriptor(ws: Workspace) {
-    return { id: ws.id, branch: ws.branch, name: 'My trips', description: '', visibility: 'private', role: 'owner', revision: 1, state: 'active' };
+    return {
+      id: ws.id,
+      branch: ws.branch,
+      name: 'My trips',
+      description: '',
+      visibility: 'private',
+      role: 'owner',
+      revision: 1,
+      state: 'active',
+    };
   }
 
   private subjectOf(address: string): string {

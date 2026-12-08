@@ -1,8 +1,6 @@
 /**
- * Relay's transport envelope for a GeoDB write (from geobrowser/web `apps/tables/src/lib/node/relay/workspace.ts`):
- * kind 0 `ApplyEdit`, 1 `SaveBranch`, 2 `ApplyAndSeal` (an edit and its seal in one request,
- * the seal key's 16 bytes after the kind), then the request and its declared values, each
- * behind a little-endian u32 length. GeoDB owns both payloads' encoding.
+ * Relay's envelope for a GeoDB write (as Tables' `relay/workspace.ts`): a kind byte (0 ApplyEdit,
+ * 1 SaveBranch, 2 ApplyAndSeal + 16-byte seal key), then request and values, each u32-LE prefixed.
  */
 export function graphEnvelope(kind: 0 | 1 | 2, request: Uint8Array, values: Uint8Array, sealKey?: string): Uint8Array {
   const header = kind === 2 ? 25 : 9;

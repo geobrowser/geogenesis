@@ -1,16 +1,15 @@
-import { createNodeWebSocket } from '~/vendor/geodb-host/node-socket';
-import { GeodbHost, encoders, pagesOf, type Proof } from '~/vendor/geodb-host/host';
-import { SPEAKS_READS_AND_SEARCH } from '~/vendor/geodb-host/module';
-import { entityIdOf, textOf } from '~/vendor/geoql-state/cell';
-import { prepare } from '~/vendor/geoql-state/prepare';
-import { scalar, scalarList } from '~/vendor/geoql-state/fragment';
-import { readPage, type Stored } from '~/vendor/geoql-state/reader';
-import { writeDocument } from '~/vendor/geoql-state/writer';
-
 import { geodbCodec, geodbWasm } from '~/core/relay/geodb';
 
 import { TRIP_ITEMS_MAX } from '../trip-model';
 import { TRIP_GRAPH } from './trip-graph';
+import { GeodbHost, type Proof, encoders, pagesOf } from '~/vendor/geodb-host/host';
+import { SPEAKS_READS_AND_SEARCH } from '~/vendor/geodb-host/module';
+import { createNodeWebSocket } from '~/vendor/geodb-host/node-socket';
+import { entityIdOf, textOf } from '~/vendor/geoql-state/cell';
+import { scalar, scalarList } from '~/vendor/geoql-state/fragment';
+import { prepare } from '~/vendor/geoql-state/prepare';
+import { type Stored, readPage } from '~/vendor/geoql-state/reader';
+import { writeDocument } from '~/vendor/geoql-state/writer';
 
 /** One trip as the workspace holds it: its name, its places' ids in order, and the details JSON. */
 export type WorkspaceTrip = {
@@ -24,8 +23,8 @@ export type WorkspaceTrip = {
 export type WorkspaceReadAccess = { readonly branch: string; readonly proof: Proof };
 
 /**
- * How the server reads a workspace's trips. Today: the GeoDB client over the node's WebSocket
- * with a Relay read grant, as Tables reads. An HTTPS read from Relay can replace it behind this.
+ * How the server reads a workspace's trips: today the GeoDB client over WebSocket with a read grant;
+ * HTTPS can replace it.
  */
 export interface TripsWorkspaceReader {
   readTrips(access: WorkspaceReadAccess): Promise<readonly WorkspaceTrip[]>;
@@ -100,7 +99,9 @@ export class GeodbTripsReader implements TripsWorkspaceReader {
             WebSocket: createNodeWebSocket(),
             commandTimeoutMs: 15_000,
             maxInFlight: 2,
-            ...(codec.features().errorDecode ? { decodeError: (payload: Uint8Array) => codec.decodeError(payload) } : {}),
+            ...(codec.features().errorDecode
+              ? { decodeError: (payload: Uint8Array) => codec.decodeError(payload) }
+              : {}),
           })
       )
       .catch(error => {

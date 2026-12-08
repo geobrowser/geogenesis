@@ -1,20 +1,8 @@
 import { subjectHex } from '~/vendor/relay-service/assertion';
 
 /**
- * Relay and GeoDB configuration for private trips, from the environment. Everything stays off
- * while `RELAY_ISSUER` is unset; with it set, a missing or malformed value is an error rather
- * than a guess.
- *
- * - `RELAY_ISSUER`: Relay's public origin (e.g. https://relay.geobrowser.io), the sessions' audience.
- * - `RELAY_API_ORIGIN` (optional): where this server sends its Relay requests, if not the issuer.
- * - `RELAY_COMMUNITY_ID`, `RELAY_APP_ID`: this app's registration.
- * - `RELAY_ACTIONS`: JSON array of the actions the app's sessions ask for.
- * - `RELAY_WEB_ORIGIN`: the origin registered for the app (the SIWE ceremony is bound to it).
- * - `RELAY_SIWE_CHAINS` (optional): JSON array of chain ids Relay admits for SIWE; default [1, 8453].
- * - `RELAY_SESSION_KEY`: 64 hex digits, the key session cookies are sealed with.
- * - `RELAY_SIGNER_SUBJECT`, `RELAY_SIGNER_KID`, `RELAY_SIGNER_SEED` (64 hex digits): the app's
- *   registered web-signer service, which proves admitted writes and read grants.
- * - `GEODB_NODE_WS_URL`, `GEODB_NODE_PIN` (64 hex digits): the GeoDB node private reads go to.
+ * Relay and GeoDB settings for private trips. Off while `RELAY_ISSUER` is unset; once set, a
+ * missing or malformed value throws `RelayNotConfigured`. The variables are read below.
  */
 export type RelayConfig = {
   readonly issuer: string;

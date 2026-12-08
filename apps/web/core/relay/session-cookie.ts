@@ -4,11 +4,8 @@ import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import type { Credentials, SiweChallenge } from './relay-client';
 
 /**
- * The Relay session, held in one encrypted HttpOnly cookie with no server store (Tables'
- * `StatelessSessionStore`, reduced to one account). The plaintext is raw-DEFLATE'd JSON sealed
- * with AES-256-GCM under a key derived from `RELAY_SESSION_KEY` by HKDF-SHA256. The associated
- * data binds the deployment's origin, community, app, the cookie's name and its expiry, so a
- * cookie never opens under another deployment or with its expiry changed.
+ * The Relay session in one HttpOnly cookie, no server store: DEFLATE'd JSON under AES-256-GCM (HKDF
+ * of `RELAY_SESSION_KEY`), with origin, community, app, cookie name and expiry bound as AAD.
  */
 export type RelaySessionValue = {
   readonly v: 1;

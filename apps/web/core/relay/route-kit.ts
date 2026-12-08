@@ -1,9 +1,8 @@
-import { isSameOrigin } from '~/app/api/same-origin';
-
 import { RelayNotConfigured } from './config';
 import { RelayError } from './relay-client';
-import { RelayAuthError, type RelayAuthCode } from './relay-sessions';
-import { relayRuntime, type RelayRuntime } from './runtime';
+import { type RelayAuthCode, RelayAuthError } from './relay-sessions';
+import { type RelayRuntime, relayRuntime } from './runtime';
+import { isSameOrigin } from '~/app/api/same-origin';
 
 const NO_STORE = { 'cache-control': 'private, no-store', vary: 'Cookie' } as const;
 
@@ -24,10 +23,8 @@ const AUTH_STATUS: Record<RelayAuthCode, number> = {
 };
 
 /**
- * One Relay route: refuses a cross-site POST, answers 404 while Relay is off and 503 on a partial
- * configuration, reads a JSON object body of at most `maxBody` bytes with only the named keys,
- * and answers private, uncached JSON. Relay's own refusals keep their code; nothing is logged
- * of tokens, messages or signatures.
+ * One Relay route: refuses cross-site POSTs, 404 while Relay is off, 503 on partial config, strict
+ * JSON bodies (named keys, `maxBody` bytes), private uncached replies. Logs no tokens or signatures.
  */
 export function relayRoute<K extends string>(options: {
   method: 'GET' | 'POST';
@@ -72,7 +69,11 @@ export function errorReply(error: unknown): Response {
   return refusal('internal_error', 500);
 }
 
-async function readBody(request: Request, keys: readonly string[], maxBody: number): Promise<Record<string, unknown> | null> {
+async function readBody(
+  request: Request,
+  keys: readonly string[],
+  maxBody: number
+): Promise<Record<string, unknown> | null> {
   const text = await request.text().catch(() => null);
   if (text === null || text.length > maxBody) return null;
   if (!text) return {};

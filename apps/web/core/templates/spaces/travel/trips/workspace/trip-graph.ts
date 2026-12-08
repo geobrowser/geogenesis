@@ -2,23 +2,18 @@ import { SystemIds } from '@geoprotocol/geo-sdk/lite';
 
 import { createHash } from 'node:crypto';
 
+import {
+  TRIP_ITEMS_MAX,
+  type TravelTripItem,
+  isWorkspaceTripId,
+  normalizeTripName,
+  parseTripItem,
+} from '../trip-model';
 import type { EditIntent, EditRequest } from '~/vendor/geodb-host/edit';
 
-import { TRIP_ITEMS_MAX, isWorkspaceTripId, normalizeTripName, parseTripItem, type TravelTripItem } from '../trip-model';
-
 /**
- * Trips in a person's private "My trips" workspace, as GeoDB statements:
- *
- * - A trip is an entity typed Collection (Tables' Collection class, so Tables lists it as one)
- *   with a Name.
- * - Each place is a Collection Item relation (Geo's `COLLECTION_ITEM_RELATION_TYPE`) from the
- *   trip to the public Travel entity, positioned in the trip's order. These are the trip.
- * - `TRIP_DETAILS` holds one JSON text: the trip's times and a display snapshot of each place,
- *   taken when it was saved, so a trip renders without reading the public spaces. A place the
- *   relations hold and the snapshot lacks still shows, by id.
- *
- * Every change rewrites the trip's item relations whole (`unset`, then `add` in order), as
- * Tables rewrites a changed cell, so no read needs statement ids.
+ * A trip is a Collection entity with a Name and Collection Item relations, in order, to public Travel
+ * entities; `tripDetails` holds times and display snapshots. Changes rewrite the items whole.
  */
 export const TRIP_GRAPH = {
   types: SystemIds.TYPES_PROPERTY as string,
@@ -48,7 +43,10 @@ export class TripEditInvalid extends Error {}
 
 /** A statement id: the edit's key and a label, hashed to a UUIDv4, so a retry writes the same statements. */
 export function statementId(ctx: TripEditContext, label: string): string {
-  const bytes = createHash('sha256').update(`geo.travel.trips.v1:${ctx.branch}:${ctx.key}:${label}`).digest().subarray(0, 16);
+  const bytes = createHash('sha256')
+    .update(`geo.travel.trips.v1:${ctx.branch}:${ctx.key}:${label}`)
+    .digest()
+    .subarray(0, 16);
   bytes[6] = (bytes[6]! & 0x0f) | 0x40;
   bytes[8] = (bytes[8]! & 0x3f) | 0x80;
   return bytes.toString('hex');
