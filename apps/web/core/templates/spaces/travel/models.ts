@@ -78,29 +78,39 @@ export interface TravelSpaceStatsModel {
   readonly flagshipCities: number;
 }
 
-/** Home data that comes from its own GeoDB call, so it can fail on its own. */
-export type TravelHomeShelfId =
-  'stats' | 'cities' | 'destinations' | 'regions' | 'attractions' | 'airports' | 'airlines' | 'dining' | 'stays';
-
-export interface TravelSpaceHomeModel {
-  readonly spaceId: string;
-  readonly spaceName: string;
-  readonly reading: string | null;
-  readonly stats: TravelSpaceStatsModel;
-  readonly destinations: readonly TravelPlaceCardModel[];
-  readonly destinationsCursor: string | null;
-  /** GeoDB requires the first page's reading on every continuation. */
-  readonly destinationsReading: string | null;
-  readonly travelRegions: readonly TravelPlaceCardModel[];
-  readonly attractions: readonly TravelPlaceCardModel[];
-  readonly attractionsCursor: string | null;
-  readonly attractionsReading: string | null;
-  readonly flagshipCities: readonly TravelFlagshipCityModel[];
-  readonly featuredDining: readonly TravelPlaceCardModel[];
-  readonly featuredStays: readonly TravelPlaceCardModel[];
-  readonly airports: readonly TravelCarrierRowModel[];
-  readonly airlines: readonly TravelCarrierRowModel[];
-  readonly mapPins: readonly TravelMapPinModel[];
-  /** Shelves whose GeoDB call failed. A shelf that loaded but is empty is not listed. */
-  readonly failedShelves: readonly TravelHomeShelfId[];
+/** A shelf's data, `failed` when its GeoDB call failed. A shelf that loaded empty is not failed. */
+export interface TravelShelf<T> {
+  readonly data: T;
+  readonly failed: boolean;
 }
+
+/** One page of places, with what GeoDB needs to continue it. */
+export interface TravelPlacePage {
+  readonly items: readonly TravelPlaceCardModel[];
+  readonly cursor: string | null;
+  /** GeoDB requires the first page's reading on every continuation. */
+  readonly reading: string | null;
+}
+
+/** What each home shelf resolves to. None of them reject. */
+export interface TravelHomeShelfData {
+  /** Null when the space's counts didn't load. */
+  readonly stats: TravelSpaceStatsModel | null;
+  /** Falls back to the static city list, so it never fails. */
+  readonly cities: readonly TravelFlagshipCityModel[];
+  readonly destinations: TravelShelf<TravelPlacePage>;
+  readonly regions: TravelShelf<readonly TravelPlaceCardModel[]>;
+  readonly attractions: TravelShelf<TravelPlacePage>;
+  readonly dining: TravelShelf<readonly TravelPlaceCardModel[]>;
+  readonly stays: TravelShelf<readonly TravelPlaceCardModel[]>;
+  readonly airports: TravelShelf<readonly TravelCarrierRowModel[]>;
+  readonly airlines: TravelShelf<readonly TravelCarrierRowModel[]>;
+  readonly mapPins: readonly TravelMapPinModel[];
+}
+
+export type TravelHomeShelfId = keyof TravelHomeShelfData;
+
+/** Shelves started on the server, streamed to the client. Only the active tab's are present. */
+export type TravelHomeShelves = {
+  readonly [K in TravelHomeShelfId]?: Promise<TravelHomeShelfData[K]>;
+};

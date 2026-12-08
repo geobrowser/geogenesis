@@ -1,14 +1,23 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import * as React from 'react';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { TravelSpaceHomeModel } from '../models';
+import { TRAVEL_TAB_SHELVES } from '../home-tabs';
+import type {
+  TravelCarrierRowModel,
+  TravelFlagshipCityModel,
+  TravelHomeShelfId,
+  TravelHomeShelves,
+  TravelMapPinModel,
+  TravelPlaceCardModel,
+  TravelSpaceStatsModel,
+} from '../models';
 import { fetchCityAttractionsClient, fetchMoreTravelPlacesClient } from '../queries.client';
 import { TravelSpaceHome } from './travel-space-home';
 
-const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+const router = vi.hoisted(() => ({ refresh: vi.fn(), replace: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 
 vi.mock('~/core/templates/primitives/geo-map-canvas', () => ({
@@ -52,10 +61,26 @@ vi.mock('../queries.client', () => ({
   searchTravelSpaceClient: vi.fn(async () => []),
 }));
 
-const MOCK_MODEL: TravelSpaceHomeModel = {
+interface HomeFixture {
+  spaceId: string;
+  stats: TravelSpaceStatsModel;
+  destinations: TravelPlaceCardModel[];
+  destinationsCursor: string | null;
+  destinationsReading: string | null;
+  travelRegions: TravelPlaceCardModel[];
+  attractions: TravelPlaceCardModel[];
+  attractionsCursor: string | null;
+  attractionsReading: string | null;
+  flagshipCities: TravelFlagshipCityModel[];
+  featuredDining: TravelPlaceCardModel[];
+  featuredStays: TravelPlaceCardModel[];
+  airports: TravelCarrierRowModel[];
+  airlines: TravelCarrierRowModel[];
+  mapPins: TravelMapPinModel[];
+}
+
+const MOCK_MODEL: HomeFixture = {
   spaceId: '50c40aa5b7284f6ebcc3c643deaa30f2',
-  spaceName: 'Travel',
-  reading: 'r1',
   stats: {
     destinations: 6363,
     attractions: 1514,
@@ -290,35 +315,67 @@ const MOCK_MODEL: TravelSpaceHomeModel = {
       subtitle: 'Greece',
     },
   ],
-  failedShelves: [],
 };
+
+/** Every shelf, resolved; `failed` shelves resolve as failed with the fixture's data. */
+function shelvesFrom(model: HomeFixture, failed: readonly TravelHomeShelfId[] = []): Required<TravelHomeShelves> {
+  const shelf = <T,>(id: TravelHomeShelfId, data: T) => Promise.resolve({ data, failed: failed.includes(id) });
+  return {
+    stats: Promise.resolve(failed.includes('stats') ? null : model.stats),
+    cities: Promise.resolve(model.flagshipCities),
+    destinations: shelf('destinations', {
+      items: model.destinations,
+      cursor: model.destinationsCursor,
+      reading: model.destinationsReading,
+    }),
+    regions: shelf('regions', model.travelRegions),
+    attractions: shelf('attractions', {
+      items: model.attractions,
+      cursor: model.attractionsCursor,
+      reading: model.attractionsReading,
+    }),
+    dining: shelf('dining', model.featuredDining),
+    stays: shelf('stays', model.featuredStays),
+    airports: shelf('airports', model.airports),
+    airlines: shelf('airlines', model.airlines),
+    mapPins: Promise.resolve(model.mapPins),
+  };
+}
+
+function only(shelves: Required<TravelHomeShelves>, ids: readonly TravelHomeShelfId[]): TravelHomeShelves {
+  return Object.fromEntries(ids.map(id => [id, shelves[id]]));
+}
+
+function renderHome(model: HomeFixture = MOCK_MODEL, failed: readonly TravelHomeShelfId[] = []) {
+  return render(<TravelSpaceHome spaceId={model.spaceId} shelves={shelvesFrom(model, failed)} />);
+}
 
 describe('TravelSpaceHome', () => {
   afterEach(() => {
     cleanup();
   });
 
-  it('renders the Discover tab with cities, regions, destinations, attractions, and dining', () => {
-    render(<TravelSpaceHome model={MOCK_MODEL} />);
+  it('renders the Discover tab with cities, regions, destinations, attractions, and dining', async () => {
+    renderHome();
 
     expect(screen.getByRole('heading', { name: 'Travel' })).toBeTruthy();
-    expect(screen.getByText('6,363')).toBeTruthy();
+    expect(await screen.findByText('6,363')).toBeTruthy();
+    expect(await screen.findByText('Sukiyabashi Jiro')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Cities' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Vacation Destinations' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Luxury Hotels' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Best Restaurants' })).toBeTruthy();
-    expect(screen.getByText('Amalfi Coast')).toBeTruthy();
-    expect(screen.getAllByText('Santorini').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('Colosseum').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('Sukiyabashi Jiro')).toBeTruthy();
-    expect(screen.getByText('Park Hyatt Tokyo')).toBeTruthy();
+    expect(await screen.findByText('Amalfi Coast')).toBeTruthy();
+    expect((await screen.findAllByText('Santorini')).length).toBeGreaterThanOrEqual(1);
+    expect((await screen.findAllByText('Colosseum')).length).toBeGreaterThanOrEqual(1);
+    expect(await screen.findByText('Park Hyatt Tokyo')).toBeTruthy();
   });
 
-  it('switches to Eat & Stay and filters restaurants by Michelin star', () => {
-    render(<TravelSpaceHome model={MOCK_MODEL} />);
+  it('switches to Eat & Stay and filters restaurants by Michelin star', async () => {
+    renderHome();
 
     fireEvent.click(screen.getByRole('tab', { name: /Eat & Stay/i }));
-    expect(screen.getByText('Sukiyabashi Jiro')).toBeTruthy();
+    expect(await screen.findByText('Sukiyabashi Jiro')).toBeTruthy();
     expect(screen.getByText('Bistro Paul Bert')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /★ Michelin/i }));
@@ -326,11 +383,11 @@ describe('TravelSpaceHome', () => {
     expect(screen.queryByText('Bistro Paul Bert')).toBeNull();
   });
 
-  it('switches to Destinations and toggles UNESCO filter and List layout', () => {
-    render(<TravelSpaceHome model={MOCK_MODEL} />);
+  it('switches to Destinations and toggles UNESCO filter and List layout', async () => {
+    renderHome();
 
     fireEvent.click(screen.getByRole('tab', { name: /Destinations/i }));
-    expect(screen.getByText('Santorini')).toBeTruthy();
+    expect(await screen.findByText('Santorini')).toBeTruthy();
     expect(screen.getByText('Amalfi Coast')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'UNESCO Heritage' }));
@@ -341,11 +398,11 @@ describe('TravelSpaceHome', () => {
     expect(screen.getByText('Amalfi Coast')).toBeTruthy();
   });
 
-  it('switches to Airports & Airlines and toggles between Airports and Airlines', () => {
-    render(<TravelSpaceHome model={MOCK_MODEL} />);
+  it('switches to Airports & Airlines and toggles between Airports and Airlines', async () => {
+    renderHome();
 
     fireEvent.click(screen.getByRole('tab', { name: /Airports & Airlines/i }));
-    expect(screen.getByText('Haneda Airport')).toBeTruthy();
+    expect(await screen.findByText('Haneda Airport')).toBeTruthy();
     expect(screen.queryByText('All Nippon Airways')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /Airlines/i }));
@@ -353,39 +410,39 @@ describe('TravelSpaceHome', () => {
   });
 
   it('navigates to Attractions with the clicked city selected when clicking a city card', async () => {
-    render(<TravelSpaceHome model={MOCK_MODEL} />);
+    renderHome();
 
-    fireEvent.click(screen.getByRole('button', { name: /France\s*Paris/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /France\s*Paris/i }));
     expect(screen.getByRole('tab', { name: /Attractions/i }).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByRole('heading', { name: 'Paris Attractions & Sights' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Paris Attractions & Sights' })).toBeTruthy();
     expect(await screen.findByText('Eiffel Tower')).toBeTruthy();
   });
 
-  it('shows an error with retry, not an empty state, for a shelf whose GeoDB call failed', () => {
-    render(<TravelSpaceHome model={{ ...MOCK_MODEL, airports: [], failedShelves: ['airports'] }} />);
+  it('shows an error with retry, not an empty state, for a shelf whose GeoDB call failed', async () => {
+    renderHome({ ...MOCK_MODEL, airports: [] }, ['airports']);
 
     fireEvent.click(screen.getByRole('tab', { name: /Airports & Airlines/i }));
-    expect(screen.getByRole('alert').textContent).toContain('Airports didn’t load');
+    expect((await screen.findByRole('alert')).textContent).toContain('Airports didn’t load');
     expect(screen.queryByText(/No matching airports/)).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(router.refresh).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the empty state for a shelf that loaded with nothing in it', () => {
-    render(<TravelSpaceHome model={{ ...MOCK_MODEL, airports: [], failedShelves: [] }} />);
+  it('keeps the empty state for a shelf that loaded with nothing in it', async () => {
+    renderHome({ ...MOCK_MODEL, airports: [] });
 
     fireEvent.click(screen.getByRole('tab', { name: /Airports & Airlines/i }));
-    expect(screen.getByText(/No matching airports/)).toBeTruthy();
+    expect(await screen.findByText(/No matching airports/)).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('shows a retry for a city whose attractions failed, and refetches on retry', async () => {
     const fetchCity = vi.mocked(fetchCityAttractionsClient);
     fetchCity.mockRejectedValueOnce(new Error('GeoDB down'));
-    render(<TravelSpaceHome model={MOCK_MODEL} />);
+    renderHome();
 
-    fireEvent.click(screen.getByRole('button', { name: /France\s*Paris/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /France\s*Paris/i }));
     expect((await screen.findByRole('alert')).textContent).toContain('Attractions in Paris didn’t load');
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -399,15 +456,69 @@ describe('TravelSpaceHome', () => {
     loadMore
       .mockResolvedValueOnce({ items: [], cursor: 'c2', reading: 'r2' })
       .mockResolvedValueOnce({ items: [], cursor: null, reading: 'r2' });
-    render(<TravelSpaceHome model={{ ...MOCK_MODEL, destinationsCursor: 'c1', destinationsReading: 'r1' }} />);
+    renderHome({ ...MOCK_MODEL, destinationsCursor: 'c1', destinationsReading: 'r1' });
 
     fireEvent.click(screen.getByRole('tab', { name: /Destinations/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Load more destinations' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more destinations' }));
     await waitFor(() => expect(loadMore).toHaveBeenCalledTimes(1));
     expect(loadMore.mock.calls[0]![0]).toMatchObject({ kind: 'destination', cursor: 'c1', reading: 'r1' });
 
     fireEvent.click(await screen.findByRole('button', { name: 'Load more destinations' }));
     await waitFor(() => expect(loadMore).toHaveBeenCalledTimes(2));
     expect(loadMore.mock.calls[1]![0]).toMatchObject({ cursor: 'c2', reading: 'r2' });
+  });
+
+  it('renders the header and tabs before any shelf resolves, with a skeleton per shelf', () => {
+    const pending = new Promise<never>(() => {});
+    const shelves = Object.fromEntries(TRAVEL_TAB_SHELVES.discover.map(id => [id, pending]));
+    render(<TravelSpaceHome spaceId={MOCK_MODEL.spaceId} shelves={shelves} />);
+
+    expect(screen.getByRole('heading', { name: 'Travel' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /Destinations/i })).toBeTruthy();
+    expect(screen.getByLabelText('Loading Cities')).toBeTruthy();
+    expect(screen.getByLabelText('Loading Luxury Hotels')).toBeTruthy();
+  });
+
+  it('shows each shelf as it resolves while slower ones keep their skeleton', async () => {
+    const shelves = { ...shelvesFrom(MOCK_MODEL), stays: new Promise<never>(() => {}) };
+    render(<TravelSpaceHome spaceId={MOCK_MODEL.spaceId} shelves={shelves} />);
+
+    expect(await screen.findByText('Sukiyabashi Jiro')).toBeTruthy();
+    expect(screen.getByLabelText('Loading Luxury Hotels')).toBeTruthy();
+    expect(screen.queryByText('Park Hyatt Tokyo')).toBeNull();
+  });
+
+  it('asks the server for a tab whose shelves aren’t loaded, and shows them when they arrive', async () => {
+    router.replace.mockReset();
+    const all = shelvesFrom(MOCK_MODEL);
+    const { rerender } = render(
+      <TravelSpaceHome spaceId={MOCK_MODEL.spaceId} shelves={only(all, TRAVEL_TAB_SHELVES.discover)} />
+    );
+    await screen.findByText('Sukiyabashi Jiro');
+
+    fireEvent.click(screen.getByRole('tab', { name: /Airports & Airlines/i }));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/?tab=transit', { scroll: false }));
+    expect(screen.queryByText('Haneda Airport')).toBeNull();
+
+    // Async act: a promise first seen on a rerender only resumes once act flushes its ping.
+    await act(async () =>
+      rerender(<TravelSpaceHome spaceId={MOCK_MODEL.spaceId} shelves={only(all, TRAVEL_TAB_SHELVES.transit)} />)
+    );
+    expect(await screen.findByText('Haneda Airport')).toBeTruthy();
+
+    // Discover's shelves were kept, so going back only updates the URL.
+    router.replace.mockReset();
+    fireEvent.click(screen.getByRole('tab', { name: 'Discover' }));
+    expect(await screen.findByText('Sukiyabashi Jiro')).toBeTruthy();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it('only updates the URL for a tab whose shelves are already loaded', async () => {
+    router.replace.mockReset();
+    renderHome();
+    fireEvent.click(screen.getByRole('tab', { name: /Destinations/i }));
+    expect(await screen.findByText('Santorini')).toBeTruthy();
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(window.location.search).toBe('?tab=destinations');
   });
 });

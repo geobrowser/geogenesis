@@ -126,6 +126,34 @@ export function SpaceGridSkeleton({ count = 8, heightClassName = 'h-[260px]' }: 
   );
 }
 
+/** Grey stand-in for a `SpaceHorizontalGallery` while its shelf streams in. */
+export function SpaceGallerySkeleton({ title, rows = 2, count = 8 }: { title?: string; rows?: 1 | 2; count?: number }) {
+  return (
+    <section aria-busy="true" aria-label={title ? `Loading ${title}` : 'Loading'} className="space-y-3">
+      {title ? (
+        <h2 className="m-0 text-[20px] leading-snug font-semibold tracking-[-0.015em] text-text">{title}</h2>
+      ) : (
+        <div className="h-6 w-48 animate-pulse rounded bg-grey-01" />
+      )}
+      <div
+        className={cx(
+          'grid auto-cols-[264px] grid-flow-col gap-4 overflow-hidden',
+          rows === 2 ? 'grid-rows-2' : 'grid-rows-1'
+        )}
+      >
+        {Array.from({ length: count }).map((_, idx) => (
+          <div key={idx} className={cx(TEMPLATE_CARD_SURFACE, 'h-[120px] animate-pulse bg-grey-01/60')} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** Grey stand-in for a map while its pins stream in. */
+export function SpaceMapSkeleton({ heightClassName = 'h-[420px]' }: { heightClassName?: string }) {
+  return <div aria-busy="true" className={cx('w-full animate-pulse rounded-xl bg-grey-01/60', heightClassName)} />;
+}
+
 /** Centered bottom confirmation toast that stays clear of side widgets and modal overlays. */
 export function SpaceToast({
   message,

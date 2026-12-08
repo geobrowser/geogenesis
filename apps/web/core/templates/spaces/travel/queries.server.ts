@@ -4,15 +4,18 @@ import 'server-only';
 
 import { fetchGeoDbRows, fetchGeoDbScreen, fetchGeoDbSpaces } from '~/core/io/geodb';
 
-import type { TravelHomeShelfId, TravelPlaceCardModel, TravelSpaceHomeModel, TravelSpaceStatsModel } from './models';
-import {
-  FLAGSHIP_CITY_SPACES,
-  type FlagshipCitySpec,
-  TRAVEL_SPACES,
-  TRAVEL_TYPES,
-  type TravelVenueKind,
-  getVenueTypeIdForCity,
-} from './ontology';
+import { TRAVEL_TAB_SHELVES } from './home-tabs';
+import type {
+  TravelCarrierRowModel,
+  TravelHomeShelfData,
+  TravelHomeShelfId,
+  TravelHomeShelves,
+  TravelHomeTabId,
+  TravelPlaceCardModel,
+  TravelPlacePage,
+  TravelShelf,
+} from './models';
+import { FLAGSHIP_CITY_SPACES, TRAVEL_SPACES, TRAVEL_TYPES, getVenueTypeIdForCity } from './ontology';
 import {
   ATTRACTION_PROPERTIES,
   CARRIER_PROPERTIES,
@@ -25,170 +28,157 @@ import {
   rankByVisualRichness,
 } from './travel-rows';
 
-async function fetchCityVenueSample(city: FlagshipCitySpec, kind: TravelVenueKind, pageSize = 8) {
-  const typeId = getVenueTypeIdForCity(city, kind);
-  const page = await fetchGeoDbRows(city.spaceId, {
-    typeId,
-    properties: VENUE_PROPERTIES,
-    pageSize,
-    revalidate: 30,
-  });
-  return mapRowsToPlaceCards(page, kind, city.spaceId, city.name, city.country);
+/** Curated data that changes rarely. */
+const REVALIDATE_S = 300;
+/** Shelves the page reads fine without: counts, the live city list, regions, venue samples. */
+const OPTIONAL_TIMEOUT_MS = 4_000;
+/** Paris, Tokyo, NYC, Rome, London, Kyoto. */
+const VENUE_SAMPLE_CITIES = FLAGSHIP_CITY_SPACES.slice(0, 6);
+
+const EMPTY_PAGE: TravelPlacePage = { items: [], cursor: null, reading: null };
+
+async function settle<T>(work: Promise<T>, fallback: T): Promise<TravelShelf<T>> {
+  try {
+    return { data: await work, failed: false };
+  } catch {
+    return { data: fallback, failed: true };
+  }
 }
 
-/**
- * Loads the complete Travel Space Home payload on the server in parallel against the GeoDB API.
- *
- * Uses `Promise.allSettled` so any optional subspace or city feed degrading never blocks the
- * rest of the page from rendering, and dynamically discovers all city spaces under the Cities hub.
- */
-export const loadTravelSpaceHome = cache(loadTravelSpaceHomeUncached);
+const loadCities = cache(async () => {
+  const spaces = await fetchGeoDbSpaces({ revalidate: REVALIDATE_S, timeoutMs: OPTIONAL_TIMEOUT_MS }).catch(() => []);
+  return buildDynamicCityList(spaces);
+});
 
-async function loadTravelSpaceHomeUncached(spaceId: string = TRAVEL_SPACES.ROOT): Promise<TravelSpaceHomeModel> {
-  const sampleCities = FLAGSHIP_CITY_SPACES.slice(0, 6); // Paris, Tokyo, NYC, Rome, London, Kyoto
+const loadStats = cache(async (spaceId: string): Promise<TravelHomeShelfData['stats']> => {
+  const [screen, cities] = await Promise.all([
+    fetchGeoDbScreen(spaceId, { revalidate: REVALIDATE_S, timeoutMs: OPTIONAL_TIMEOUT_MS }).catch(() => null),
+    loadCities(),
+  ]);
+  if (!screen) return null;
+  const count = new Map<string, number>();
+  for (const t of screen.schema.types ?? []) {
+    if (typeof t.members === 'number') count.set(t.id, t.members);
+  }
+  return {
+    destinations: count.get(TRAVEL_TYPES.DESTINATION) ?? 0,
+    attractions: count.get(TRAVEL_TYPES.ATTRACTION) ?? 0,
+    regions: count.get(TRAVEL_TYPES.TRAVEL_REGION) ?? 0,
+    airports: count.get(TRAVEL_TYPES.AIRPORT) ?? 0,
+    airlines: count.get(TRAVEL_TYPES.AIRLINE) ?? 0,
+    flightRoutes: count.get(TRAVEL_TYPES.FLIGHT_ROUTE) ?? 0,
+    flagshipCities: cities.length,
+  };
+});
 
-  const [
-    screenResult,
-    spacesResult,
-    destinationsResult,
-    regionsResult,
-    attractionsResult,
-    airportsResult,
-    airlinesResult,
-    ...cityVenueResults
-  ] = await Promise.allSettled([
-    fetchGeoDbScreen(spaceId, { revalidate: 30 }),
-    fetchGeoDbSpaces({ revalidate: 30 }),
-    fetchGeoDbRows(spaceId, {
-      subspaces: true,
-      typeId: TRAVEL_TYPES.DESTINATION,
-      properties: DESTINATION_PROPERTIES,
-      pageSize: 32,
-      revalidate: 30,
-    }),
+const loadPlacePage = cache(
+  (spaceId: string, kind: 'destination' | 'attraction'): Promise<TravelShelf<TravelPlacePage>> =>
+    settle(
+      fetchGeoDbRows(spaceId, {
+        subspaces: true,
+        typeId: kind === 'destination' ? TRAVEL_TYPES.DESTINATION : TRAVEL_TYPES.ATTRACTION,
+        properties: kind === 'destination' ? DESTINATION_PROPERTIES : ATTRACTION_PROPERTIES,
+        pageSize: 32,
+        revalidate: REVALIDATE_S,
+      }).then(page => ({
+        items: rankByVisualRichness(mapRowsToPlaceCards(page, kind, TRAVEL_SPACES.WORLD_DESTINATIONS)),
+        cursor: page.cursor ?? null,
+        reading: page.reading ?? null,
+      })),
+      EMPTY_PAGE
+    )
+);
+
+const loadRegions = cache((spaceId: string): Promise<TravelShelf<readonly TravelPlaceCardModel[]>> =>
+  settle(
     fetchGeoDbRows(spaceId, {
       subspaces: true,
       typeId: TRAVEL_TYPES.TRAVEL_REGION,
       properties: DESTINATION_PROPERTIES,
       pageSize: 20,
-      revalidate: 30,
-    }),
-    fetchGeoDbRows(spaceId, {
-      subspaces: true,
-      typeId: TRAVEL_TYPES.ATTRACTION,
-      properties: ATTRACTION_PROPERTIES,
-      pageSize: 32,
-      revalidate: 30,
-    }),
-    fetchGeoDbRows(spaceId, {
-      subspaces: true,
-      typeId: TRAVEL_TYPES.AIRPORT,
-      properties: CARRIER_PROPERTIES,
-      pageSize: 24,
-      revalidate: 30,
-    }),
-    fetchGeoDbRows(spaceId, {
-      subspaces: true,
-      typeId: TRAVEL_TYPES.AIRLINE,
-      properties: CARRIER_PROPERTIES,
-      pageSize: 24,
-      revalidate: 30,
-    }),
-    ...sampleCities.map(city => fetchCityVenueSample(city, 'restaurant', 6)),
-    ...sampleCities.map(city => fetchCityVenueSample(city, 'hotel', 5)),
+      revalidate: REVALIDATE_S,
+      timeoutMs: OPTIONAL_TIMEOUT_MS,
+    }).then(page => rankByVisualRichness(mapRowsToPlaceCards(page, 'region', TRAVEL_SPACES.WORLD_DESTINATIONS))),
+    []
+  )
+);
+
+const loadCarriers = cache(
+  (spaceId: string, kind: 'airport' | 'airline'): Promise<TravelShelf<readonly TravelCarrierRowModel[]>> =>
+    settle(
+      fetchGeoDbRows(spaceId, {
+        subspaces: true,
+        typeId: kind === 'airport' ? TRAVEL_TYPES.AIRPORT : TRAVEL_TYPES.AIRLINE,
+        properties: CARRIER_PROPERTIES,
+        pageSize: 24,
+        revalidate: REVALIDATE_S,
+      }).then(page => mapRowsToCarriers(page, kind, TRAVEL_SPACES.GLOBAL_AIRLINES)),
+      []
+    )
+);
+
+/** One sample per city, merged: failed only when every city failed. */
+const loadVenueSample = cache(
+  async (kind: 'restaurant' | 'hotel'): Promise<TravelShelf<readonly TravelPlaceCardModel[]>> => {
+    const results = await Promise.allSettled(
+      VENUE_SAMPLE_CITIES.map(async city => {
+        const page = await fetchGeoDbRows(city.spaceId, {
+          typeId: getVenueTypeIdForCity(city, kind),
+          properties: VENUE_PROPERTIES,
+          pageSize: kind === 'restaurant' ? 6 : 5,
+          revalidate: REVALIDATE_S,
+          timeoutMs: OPTIONAL_TIMEOUT_MS,
+        });
+        return mapRowsToPlaceCards(page, kind, city.spaceId, city.name, city.country);
+      })
+    );
+    return {
+      data: rankByVisualRichness(results.flatMap(res => (res.status === 'fulfilled' ? res.value : []))),
+      failed: results.every(res => res.status === 'rejected'),
+    };
+  }
+);
+
+const loadMapPins = cache(async (spaceId: string) => {
+  const [destinations, attractions, flagshipCities, airports] = await Promise.all([
+    loadPlacePage(spaceId, 'destination'),
+    loadPlacePage(spaceId, 'attraction'),
+    loadCities(),
+    loadCarriers(spaceId, 'airport'),
   ]);
-
-  const screen = screenResult.status === 'fulfilled' ? screenResult.value : null;
-  const liveSpaces = spacesResult.status === 'fulfilled' ? spacesResult.value : [];
-  const destinationsPage = destinationsResult.status === 'fulfilled' ? destinationsResult.value : null;
-  const regionsPage = regionsResult.status === 'fulfilled' ? regionsResult.value : null;
-  const attractionsPage = attractionsResult.status === 'fulfilled' ? attractionsResult.value : null;
-  const airportsPage = airportsResult.status === 'fulfilled' ? airportsResult.value : null;
-  const airlinesPage = airlinesResult.status === 'fulfilled' ? airlinesResult.value : null;
-
-  const failedShelves: TravelHomeShelfId[] = [];
-  const shelfResults: [TravelHomeShelfId, PromiseSettledResult<unknown>][] = [
-    ['stats', screenResult],
-    ['cities', spacesResult],
-    ['destinations', destinationsResult],
-    ['regions', regionsResult],
-    ['attractions', attractionsResult],
-    ['airports', airportsResult],
-    ['airlines', airlinesResult],
-  ];
-  for (const [shelf, result] of shelfResults) {
-    if (result.status === 'rejected') failedShelves.push(shelf);
-  }
-
-  const memberCountByType = new Map<string, number>();
-  for (const t of screen?.schema.types ?? []) {
-    if (typeof t.members === 'number') {
-      memberCountByType.set(t.id, t.members);
-    }
-  }
-
-  const destinations = rankByVisualRichness(
-    mapRowsToPlaceCards(destinationsPage, 'destination', TRAVEL_SPACES.WORLD_DESTINATIONS)
-  );
-  const travelRegions = rankByVisualRichness(
-    mapRowsToPlaceCards(regionsPage, 'region', TRAVEL_SPACES.WORLD_DESTINATIONS)
-  );
-  const attractions = rankByVisualRichness(
-    mapRowsToPlaceCards(attractionsPage, 'attraction', TRAVEL_SPACES.WORLD_DESTINATIONS)
-  );
-  const airports = mapRowsToCarriers(airportsPage, 'airport', TRAVEL_SPACES.GLOBAL_AIRLINES);
-  const airlines = mapRowsToCarriers(airlinesPage, 'airline', TRAVEL_SPACES.GLOBAL_AIRLINES);
-
-  const diningResults = cityVenueResults.slice(0, sampleCities.length);
-  const stayResults = cityVenueResults.slice(sampleCities.length);
-
-  const featuredDining = rankByVisualRichness(
-    diningResults.flatMap(res => (res.status === 'fulfilled' ? (res.value as TravelPlaceCardModel[]) : []))
-  );
-  const featuredStays = rankByVisualRichness(
-    stayResults.flatMap(res => (res.status === 'fulfilled' ? (res.value as TravelPlaceCardModel[]) : []))
-  );
-  // Dining and stays merge one call per city: failed only when every city failed.
-  if (diningResults.every(res => res.status === 'rejected')) failedShelves.push('dining');
-  if (stayResults.every(res => res.status === 'rejected')) failedShelves.push('stays');
-
-  const flagshipCities = buildDynamicCityList(liveSpaces);
-
-  const stats: TravelSpaceStatsModel = {
-    destinations: memberCountByType.get(TRAVEL_TYPES.DESTINATION) ?? destinations.length,
-    attractions: memberCountByType.get(TRAVEL_TYPES.ATTRACTION) ?? attractions.length,
-    regions: memberCountByType.get(TRAVEL_TYPES.TRAVEL_REGION) ?? travelRegions.length,
-    airports: memberCountByType.get(TRAVEL_TYPES.AIRPORT) ?? airports.length,
-    airlines: memberCountByType.get(TRAVEL_TYPES.AIRLINE) ?? airlines.length,
-    flightRoutes: memberCountByType.get(TRAVEL_TYPES.FLIGHT_ROUTE) ?? 0,
-    flagshipCities: flagshipCities.length,
-  };
-
-  const mapPins = buildInitialMapPins({
-    destinations,
-    attractions,
+  return buildInitialMapPins({
+    destinations: destinations.data.items,
+    attractions: attractions.data.items,
     flagshipCities,
-    airports,
+    airports: airports.data,
   });
+});
 
-  return {
-    spaceId,
-    spaceName: screen?.schema.spaceName ?? 'Travel',
-    reading: screen?.schema.reading ?? null,
-    stats,
-    destinations,
-    destinationsCursor: destinationsPage?.cursor ?? null,
-    destinationsReading: destinationsPage?.reading ?? null,
-    travelRegions,
-    attractions,
-    attractionsCursor: attractionsPage?.cursor ?? null,
-    attractionsReading: attractionsPage?.reading ?? null,
-    flagshipCities,
-    featuredDining,
-    featuredStays,
-    airports,
-    airlines,
-    mapPins,
-    failedShelves,
-  };
+const SHELF_LOADERS: { [K in TravelHomeShelfId]: (spaceId: string) => Promise<TravelHomeShelfData[K]> } = {
+  stats: loadStats,
+  cities: () => loadCities(),
+  destinations: spaceId => loadPlacePage(spaceId, 'destination'),
+  regions: loadRegions,
+  attractions: spaceId => loadPlacePage(spaceId, 'attraction'),
+  dining: () => loadVenueSample('restaurant'),
+  stays: () => loadVenueSample('hotel'),
+  airports: spaceId => loadCarriers(spaceId, 'airport'),
+  airlines: spaceId => loadCarriers(spaceId, 'airline'),
+  mapPins: loadMapPins,
+};
+
+type MutableShelves = { -readonly [K in TravelHomeShelfId]?: Promise<TravelHomeShelfData[K]> };
+
+function startShelf<K extends TravelHomeShelfId>(shelves: MutableShelves, id: K, spaceId: string) {
+  shelves[id] = SHELF_LOADERS[id](spaceId) as MutableShelves[K];
+}
+
+/**
+ * Starts the shelves `tab` renders without awaiting them; each streams into its own Suspense
+ * boundary. Loaders are per-request `cache()`d, so shared inputs (cities, map pin sources) load once.
+ */
+export function startTravelHomeShelves(spaceId: string, tab: TravelHomeTabId): TravelHomeShelves {
+  const shelves: MutableShelves = {};
+  for (const id of TRAVEL_TAB_SHELVES[tab]) startShelf(shelves, id, spaceId);
+  return shelves;
 }

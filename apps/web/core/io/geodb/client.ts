@@ -124,6 +124,8 @@ export interface FetchGeoDbSpacesOptions {
   storeId?: string;
   signal?: AbortSignal;
   revalidate?: number;
+  /** Abort after this many ms (default 12 s). */
+  timeoutMs?: number;
 }
 
 /** Lists all public spaces registered in the GeoDB Knowledge API (including parentId & hierarchyRank). */
@@ -134,6 +136,7 @@ export async function fetchGeoDbSpaces(options: FetchGeoDbSpacesOptions = {}): P
   const payload = await requestGeoDbJson<GeoPublicSpaceSummary[] | { spaces?: GeoPublicSpaceSummary[] }>(url, {
     signal: options.signal,
     revalidate: options.revalidate,
+    timeoutMs: options.timeoutMs,
   });
   if (Array.isArray(payload)) return payload;
   return payload.spaces ?? [];
@@ -146,6 +149,8 @@ export interface FetchGeoDbScreenOptions {
   spaces?: readonly string[];
   signal?: AbortSignal;
   revalidate?: number;
+  /** Abort after this many ms (default 12 s). */
+  timeoutMs?: number;
 }
 
 /** Fetches a public space's schema, subspace hierarchy, and initial rows in one round trip. */
@@ -159,6 +164,7 @@ export function fetchGeoDbScreen(spaceId: string, options: FetchGeoDbScreenOptio
   return requestGeoDbJson<GeoPublicScreen>(url, {
     signal: options.signal,
     revalidate: options.revalidate,
+    timeoutMs: options.timeoutMs,
   });
 }
 
@@ -177,6 +183,8 @@ export interface FetchGeoDbRowsOptions {
   bbox?: string;
   signal?: AbortSignal;
   revalidate?: number;
+  /** Abort after this many ms (default 12 s). */
+  timeoutMs?: number;
 }
 
 /** Fetches typed entity rows for a space (optionally composing descendant subspaces or explicit spaces). */
@@ -205,6 +213,7 @@ export function fetchGeoDbRows(spaceId: string, options: FetchGeoDbRowsOptions):
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(queryParams),
       signal: options.signal,
+      timeoutMs: options.timeoutMs,
     });
   }
 
@@ -212,6 +221,7 @@ export function fetchGeoDbRows(spaceId: string, options: FetchGeoDbRowsOptions):
   return requestGeoDbJson<GeoTablePage>(url, {
     signal: options.signal,
     revalidate: options.revalidate,
+    timeoutMs: options.timeoutMs,
   });
 }
 
@@ -223,6 +233,8 @@ export interface FetchGeoDbEntityOptions {
   reading?: string;
   signal?: AbortSignal;
   revalidate?: number;
+  /** Abort after this many ms (default 12 s). */
+  timeoutMs?: number;
 }
 
 /** Fetches all statements (plus optional backlinks, property labels & source spaces) for one entity. */
@@ -242,6 +254,7 @@ export function fetchGeoDbEntity(
   return requestGeoDbJson<GeoEntityResponse>(url, {
     signal: options.signal,
     revalidate: options.revalidate,
+    timeoutMs: options.timeoutMs,
   });
 }
 

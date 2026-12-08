@@ -2,25 +2,25 @@ import * as React from 'react';
 
 import { SpaceSocialHeader } from '../../space-app/space-social-header';
 import type { SpaceHomeRenderProps } from '../../space-registry';
+import { normalizeTravelTab } from './home-tabs';
 import { TravelSpaceHome } from './home/travel-space-home';
-import { loadTravelSpaceHome } from './queries.server';
+import { startTravelHomeShelves } from './queries.server';
 
 /**
- * Code-split server entry for the Travel Space home page.
- *
- * Loaded lazily via `core/templates/space-registry.ts` so non-Travel routes never bundle
- * Travel queries, views, or the WebGPU map engine.
+ * Server entry for the Travel home, loaded lazily via `space-registry.ts`. Returns the shell at once:
+ * only the active tab's shelves are started, and each streams in behind its own skeleton.
  */
 export async function renderSpaceHome({
   spaceId,
   initialTab,
   gaiaSpace,
 }: SpaceHomeRenderProps): Promise<React.ReactNode> {
-  const model = await loadTravelSpaceHome(spaceId);
+  const tab = normalizeTravelTab(initialTab);
   return (
     <TravelSpaceHome
-      model={model}
-      initialTab={initialTab}
+      spaceId={spaceId}
+      initialTab={tab}
+      shelves={startTravelHomeShelves(spaceId, tab)}
       socialHeader={
         gaiaSpace ? (
           <React.Suspense fallback={null}>

@@ -36,7 +36,9 @@ export {
   type EntityTypeTag,
 } from './space-entity-detail';
 export {
+  SpaceGallerySkeleton,
   SpaceGridSkeleton,
+  SpaceMapSkeleton,
   SpaceLayoutToggle,
   SpacePillRow,
   SpaceToast,
