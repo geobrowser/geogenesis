@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 
+import { StrictMode } from 'react';
 import type { ReactNode } from 'react';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -150,6 +151,56 @@ describe('moments files on request', () => {
     await act(async () => olderRead.resolve(media('unavailable')));
 
     expect(statusOf('debate-a')).toBe('preparing');
+  });
+
+  // Writing the answer cancels the reopened step's read, which then hands back the older `unavailable`.
+  it('does not ask again when the answer cuts short the read of a reopened step', async () => {
+    const { wrapper, statusOf } = setup();
+    mocks.getDebateMedia.mockResolvedValueOnce(media('unavailable'));
+    const answer = deferred<DebateMediaResponse>();
+    mocks.requestDebateMomentExport.mockReturnValueOnce(answer.promise).mockResolvedValue(media('preparing'));
+
+    const { rerender } = renderHook(useDownloadStep, { wrapper, initialProps: { debateId: 'debate-a', open: true } });
+    await waitFor(() => expect(mocks.requestDebateMomentExport).toHaveBeenCalledTimes(1));
+    const reopenRead = deferred<DebateMediaResponse>();
+    mocks.getDebateMedia.mockReturnValueOnce(reopenRead.promise);
+    rerender({ debateId: 'debate-a', open: false });
+    rerender({ debateId: 'debate-a', open: true });
+    await waitFor(() => expect(mocks.getDebateMedia).toHaveBeenCalledTimes(2));
+
+    await act(async () => answer.resolve(media('preparing')));
+    await act(async () => reopenRead.resolve(media('preparing')));
+    await act(async () => new Promise(r => setTimeout(r, 0)));
+
+    expect(statusOf('debate-a')).toBe('preparing');
+    expect(mocks.requestDebateMomentExport).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks once per opening under StrictMode double effects', async () => {
+    const { wrapper: inner } = setup();
+    const wrapper = ({ children }: { children: ReactNode }) => <StrictMode>{inner({ children })}</StrictMode>;
+    mocks.getDebateMedia.mockResolvedValue(media('unavailable'));
+    mocks.requestDebateMomentExport.mockResolvedValue(media('unavailable'));
+
+    renderHook(useDownloadStep, { wrapper, initialProps: { debateId: 'debate-a', open: true } });
+    await waitFor(() => expect(mocks.requestDebateMomentExport).toHaveBeenCalledTimes(1));
+    await act(async () => new Promise(r => setTimeout(r, 0)));
+
+    expect(mocks.requestDebateMomentExport).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks again on a later opening when the last request was refused', async () => {
+    const { wrapper } = setup();
+    mocks.getDebateMedia.mockResolvedValue(media('unavailable'));
+    mocks.requestDebateMomentExport.mockResolvedValue(media('unavailable'));
+
+    const { rerender } = renderHook(useDownloadStep, { wrapper, initialProps: { debateId: 'debate-a', open: true } });
+    await waitFor(() => expect(mocks.requestDebateMomentExport).toHaveBeenCalledTimes(1));
+    rerender({ debateId: 'debate-a', open: false });
+    rerender({ debateId: 'debate-a', open: true });
+
+    await waitFor(() => expect(mocks.requestDebateMomentExport).toHaveBeenCalledTimes(2));
+    expect(mocks.requestDebateMomentExport.mock.calls[1][0]).toBe('debate-a');
   });
 });
 

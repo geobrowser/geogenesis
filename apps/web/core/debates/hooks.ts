@@ -1829,6 +1829,8 @@ export function useRequestDebateMediaProcessing(debateId: string) {
   });
 }
 
+const momentExportRequestKey = ['debates', 'moment-export-request'] as const;
+
 /**
  * GEO-3925. Asks geo-chat to make the moments files, and shows its answer at once: a queued request
  * comes back `preparing`, which turns the rows to "being made" without waiting for the next read.
@@ -1837,12 +1839,18 @@ export function useRequestDebateMediaProcessing(debateId: string) {
  * The debate id rides the call, not the hook: a pending mutation takes the options of each later
  * render, so an id read from the hook would file debate A's answer under debate B's media once the
  * caller moved on.
+ *
+ * Callers ask through `requestIfUnavailable`, which asks nothing while a request for that debate is
+ * still out or once the cache no longer says `unavailable`. Writing an answer cancels reads in
+ * flight, and a cancelled read hands its caller the older `unavailable` it started from, so a read
+ * alone can't tell whether to ask.
  */
 export function useRequestDebateMomentExport() {
   const queryClient = useQueryClient();
   const { accountKey, authenticated, getPrivyIdentityToken } = useGeoChatAuth();
 
-  return useMutation({
+  const mutation = useMutation({
+    mutationKey: momentExportRequestKey,
     mutationFn: (debateId: string) =>
       requestDebateMomentExport(
         debateId,
@@ -1857,6 +1865,23 @@ export function useRequestDebateMomentExport() {
       queryClient.setQueryData(queryKey, media);
     },
   });
+  const { mutate } = mutation;
+
+  const requestIfUnavailable = React.useCallback(
+    (debateId: string) => {
+      const asking = queryClient.isMutating({
+        mutationKey: momentExportRequestKey,
+        predicate: pending => pending.state.variables === debateId,
+      });
+      const status = queryClient.getQueryData<DebateMediaResponse>(debateQueryKeys.media(debateId))?.moment_export
+        ?.status;
+      if (asking > 0 || status !== 'unavailable') return;
+      mutate(debateId);
+    },
+    [queryClient, mutate]
+  );
+
+  return { ...mutation, requestIfUnavailable };
 }
 
 export function useDebateMediaArtifactUrl() {

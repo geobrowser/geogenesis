@@ -20,7 +20,7 @@ export function useMomentExportOnOpen(
   open: boolean,
   refetchMedia: () => Promise<MediaRead> | MediaRead | void
 ) {
-  const { mutate } = useRequestDebateMomentExport();
+  const { requestIfUnavailable } = useRequestDebateMomentExport();
   // The opening in progress. Each opening is its own object, so a read that comes back after the step
   // closed, reopened or moved to another debate can tell it is no longer the current one.
   const opening = React.useRef<{ debateId: string } | null>(null);
@@ -36,7 +36,7 @@ export function useMomentExportOnOpen(
     void Promise.resolve(refetchMedia()).then(read => {
       // That opening is over: whichever one replaced it asks for itself.
       if (opening.current !== current || !read || read.isError) return;
-      if (read.data?.moment_export?.status === 'unavailable') mutate(debateId);
+      if (read.data?.moment_export?.status === 'unavailable') requestIfUnavailable(debateId);
     });
-  }, [open, debateId, refetchMedia, mutate]);
+  }, [open, debateId, refetchMedia, requestIfUnavailable]);
 }

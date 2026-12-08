@@ -44,7 +44,7 @@ vi.mock('~/core/debates/hooks', () => ({
       refetch: mocks.mediaRefetch,
     };
   },
-  useRequestDebateMomentExport: () => ({ mutate: mocks.requestMomentExport }),
+  useRequestDebateMomentExport: () => ({ requestIfUnavailable: mocks.requestMomentExport }),
 }));
 vi.mock('~/core/hooks/use-toast', () => ({ useToast: () => [null, mocks.toast] }));
 vi.mock('../social-video-share', async importOriginal => ({

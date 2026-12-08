@@ -112,7 +112,7 @@ vi.mock('./hooks', () => ({
     mocks.mediaOptions(options);
     return { data: mocks.media, refetch: mocks.mediaRefetch };
   },
-  useRequestDebateMomentExport: () => ({ mutate: mocks.requestMomentExport }),
+  useRequestDebateMomentExport: () => ({ requestIfUnavailable: mocks.requestMomentExport }),
   useHandleDebateSharePrompt: () => ({ mutate: mocks.handleMutate, isPending: false }),
   useAcceptDebateChallenge: () => ({
     mutate: mocks.acceptChallengeMutate,
