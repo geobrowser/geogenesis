@@ -2,10 +2,13 @@
 
 import * as React from 'react';
 
+import { usePathname } from 'next/navigation';
+
 import {
   CLAIM_PAGE_CONTENT_INSET_CLASS,
   CLAIM_PAGE_CONTENT_MAX_WIDTH,
   ClaimPageView,
+  resolveClaimTab,
 } from '~/core/claims/browse/claim-page-view';
 import { ClaimDebatePage } from '~/core/claims/page/claim-debate-page';
 import { FollowButton } from '~/core/follows/follow-button';
@@ -216,6 +219,7 @@ export function EntityPageBody(props: EntityPageBodyProps) {
   );
   const targetEntityType = commentTargetEntityType(entity);
   const exploreRedesign = useFeatureFlag('exploreRedesign');
+  const pathname = usePathname();
 
   const previewImageUrl = props.variant === 'sidePanel' ? props.previewImageUrl : undefined;
   const entityMediaUrl = useEntityMediaUrl(entityId, spaceId);
@@ -244,13 +248,22 @@ export function EntityPageBody(props: EntityPageBodyProps) {
   // makes both custom routes self-blocking. Side panels own their edit intent and do not use this.
   const routeEditInitializer = props.variant === 'route' ? <AutomaticModeToggle /> : null;
 
-  // The redesigned claim page (GEO-3974) replaces the cover and template on the route only: the side
-  // panel, edit mode (which never reaches this view) and the flag off keep today's page.
-  if (customView === 'claim' && exploreRedesign && props.variant === 'route' && !isEditing) {
+  // The redesigned claim page (GEO-3974) replaces the cover and template on the claim's own route
+  // only: the side panel, edit mode (which never reaches this view), the record tab routes
+  // (/claims, /debates, /sources...) and the flag off keep today's page.
+  if (
+    customView === 'claim' &&
+    exploreRedesign &&
+    props.variant === 'route' &&
+    !isEditing &&
+    resolveClaimTab({ pathname: pathname ?? '', authoredTabId: null, panel: null }) === 'overview'
+  ) {
     return (
       <>
         {routeEditInitializer}
-        <ClaimDebatePage claimId={entityId} spaceId={spaceId} />
+        {/* Keyed: the route reuses this body between entities, and the page's arrival params, tab,
+            composer and added rows belong to one claim. */}
+        <ClaimDebatePage key={`${spaceId}:${entityId}`} claimId={entityId} spaceId={spaceId} />
       </>
     );
   }

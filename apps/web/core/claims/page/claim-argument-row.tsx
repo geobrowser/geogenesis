@@ -134,7 +134,7 @@ function ArgumentTally({ vote, onEdit }: { vote: TemplateVoteBinding; onEdit: ()
     <button
       type="button"
       onClick={onEdit}
-      aria-label={`Change vote: ${label}, ${share} percent, ${total} votes`}
+      aria-label={`Change vote: ${label}, ${share} percent, ${total} ${total === 1 ? 'vote' : 'votes'}`}
       data-geo-analytics-label="Change vote"
       data-geo-analytics-intent="claim_vote_edit"
       className={cx(

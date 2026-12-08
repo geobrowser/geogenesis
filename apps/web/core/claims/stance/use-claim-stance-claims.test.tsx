@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEMPLATE_ONTOLOGY } from '~/core/templates/ontology';
 
 import type { ClaimStancePage } from './claim-stance-query';
-import { useClaimStanceClaims, useClaimStanceCounts } from './use-claim-stance-claims';
+import { keepWhileRescoping, useClaimStanceClaims, useClaimStanceCounts } from './use-claim-stance-claims';
 
 const CLAIM = 'cccccccccccccccccccccccccccccccc';
 const PAGE = '11111111111111111111111111111111';
@@ -113,5 +113,57 @@ describe('useClaimStanceClaims', () => {
         curatedIds: { supporting: ['cur'], opposing: [] },
       })
     );
+  });
+});
+
+describe('when the viewer space arrives after the first fetch', () => {
+  it('keeps the rows and the count on screen while it refetches with the wider scope', async () => {
+    let release: (page: ClaimStancePage) => void = () => {};
+    const { result, rerender } = renderHook(
+      () => useClaimStanceClaims({ claimId: CLAIM, spaceId: PAGE, side: 'supporting', pageSize: 3 }),
+      { wrapper }
+    );
+    await waitFor(() => expect(result.current.status).toBe('success'));
+    expect(result.current.totalCount).toBe(4);
+
+    mocks.fetchPage.mockImplementation(() => new Promise<ClaimStancePage>(resolve => (release = resolve)));
+    mocks.fetchCounts.mockImplementation(() => new Promise(() => {}));
+    mocks.viewerSpaceId = '22222222222222222222222222222222';
+    rerender();
+
+    await waitFor(() =>
+      expect(mocks.fetchPage).toHaveBeenLastCalledWith(
+        expect.objectContaining({ spaceIds: [PAGE, '22222222222222222222222222222222'] })
+      )
+    );
+    // Still the first answer, not the skeleton and no blank count.
+    expect(result.current.status).toBe('success');
+    expect(result.current.rows.map(r => r.entityId)).toEqual(['cur', 'a', 'b']);
+    expect(result.current.totalCount).toBe(4);
+    // A placeholder's cursor belongs to the old scope: no next page is asked for from it.
+    const calls = mocks.fetchPage.mock.calls.length;
+    act(() => result.current.fetchNextPage());
+    expect(mocks.fetchPage.mock.calls.length).toBe(calls);
+
+    await act(async () => release({ rows: [row('v')], hasNextPage: false, endCursor: null }));
+    await waitFor(() => expect(result.current.rows.map(r => r.entityId)).toEqual(['cur', 'v']));
+  });
+
+  it('never shows another claim\'s rows while a new claim loads', () => {
+    expect(
+      keepWhileRescoping(['claim-stance', 'claims', 'other', 'x', 'supporting', 20])('prev', {
+        queryKey: ['claim-stance', 'claims', 'mine', 'y', 'supporting', 20],
+      })
+    ).toBeUndefined();
+    expect(
+      keepWhileRescoping(['claim-stance', 'claims', 'mine', 'x', 'opposing', 20])('prev', {
+        queryKey: ['claim-stance', 'claims', 'mine', 'y', 'supporting', 20],
+      })
+    ).toBeUndefined();
+    expect(
+      keepWhileRescoping(['claim-stance', 'claims', 'mine', 'x', 'supporting', 20])('prev', {
+        queryKey: ['claim-stance', 'claims', 'mine', 'y', 'supporting', 20],
+      })
+    ).toBe('prev');
   });
 });

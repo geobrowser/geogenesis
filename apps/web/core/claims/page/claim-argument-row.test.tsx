@@ -84,7 +84,7 @@ describe('ArgumentVoteControl', () => {
     render(
       <ArgumentVoteControl title="A claim" vote={binding({ userVote: 'agree', agreeCount: 1, disagreeCount: 0 })} />
     );
-    expect(screen.getByRole('button', { name: 'Change vote: Agree, 100 percent, 1 votes' })).toHaveTextContent(
+    expect(screen.getByRole('button', { name: 'Change vote: Agree, 100 percent, 1 vote' })).toHaveTextContent(
       '1 Vote'
     );
   });
