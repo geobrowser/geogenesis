@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { capStream } from './cap-stream';
+
 const ALLOWED_IMAGE_HOSTS = new Set([
   'commons.wikimedia.org',
   'upload.wikimedia.org',
@@ -9,6 +11,45 @@ const ALLOWED_IMAGE_HOSTS = new Set([
 ]);
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const MAX_REDIRECTS = 3;
+const FETCH_TIMEOUT_MS = 12_000;
+const CACHE_CONTROL = 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800';
+
+function isAllowedImageUrl(url: URL): boolean {
+  return (url.protocol === 'https:' || url.protocol === 'http:') && ALLOWED_IMAGE_HOSTS.has(url.hostname);
+}
+
+type FetchResult = { ok: true; response: Response } | { ok: false; status: number };
+
+/** Follows redirects by hand so every hop is checked against the host allowlist. */
+async function fetchAllowedImage(start: URL, signal: AbortSignal): Promise<FetchResult> {
+  let target = start;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const response = await fetch(target.toString(), {
+      headers: {
+        'User-Agent': 'GeoBrowser/1.0 (https://geobrowser.io; travel-images)',
+        Accept: 'image/avif,image/webp,image/jpeg,image/png,*/*;q=0.8',
+      },
+      redirect: 'manual',
+      signal,
+    });
+
+    if (response.status < 300 || response.status >= 400) return { ok: true, response };
+
+    await response.body?.cancel().catch(() => {});
+    const location = response.headers.get('location');
+    if (!location) return { ok: false, status: 502 };
+    let next: URL;
+    try {
+      next = new URL(location, target);
+    } catch {
+      return { ok: false, status: 502 };
+    }
+    if (!isAllowedImageUrl(next)) return { ok: false, status: 403 };
+    target = next;
+  }
+  return { ok: false, status: 508 };
+}
 
 /**
  * Cached, host-allowlisted image proxy for Wikimedia Commons & IPFS knowledge graph thumbnails.
@@ -29,40 +70,41 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Invalid url parameter' }, { status: 400 });
   }
 
-  if ((target.protocol !== 'https:' && target.protocol !== 'http:') || !ALLOWED_IMAGE_HOSTS.has(target.hostname)) {
+  if (!isAllowedImageUrl(target)) {
     return NextResponse.json({ error: 'Image host not allowed' }, { status: 403 });
   }
 
   try {
-    const upstream = await fetch(target.toString(), {
-      headers: {
-        'User-Agent': 'GeoBrowser/1.0 (https://geobrowser.io; travel-images)',
-        Accept: 'image/avif,image/webp,image/jpeg,image/png,*/*;q=0.8',
-      },
-      redirect: 'follow',
-      signal: AbortSignal.timeout(12_000),
-    });
+    const result = await fetchAllowedImage(target, AbortSignal.timeout(FETCH_TIMEOUT_MS));
+    if (!result.ok) {
+      return new NextResponse(null, { status: result.status === 403 ? 403 : 502 });
+    }
+    const upstream = result.response;
 
-    if (!upstream.ok) {
+    if (!upstream.ok || !upstream.body) {
+      await upstream.body?.cancel().catch(() => {});
       return new NextResponse(null, { status: upstream.status === 404 ? 404 : 502 });
     }
 
     const contentType = upstream.headers.get('content-type') ?? 'image/jpeg';
     if (!contentType.startsWith('image/')) {
+      await upstream.body.cancel().catch(() => {});
       return new NextResponse(null, { status: 415 });
     }
 
-    const buffer = await upstream.arrayBuffer();
-    if (buffer.byteLength === 0 || buffer.byteLength > MAX_IMAGE_BYTES) {
-      return new NextResponse(null, { status: 502 });
+    const declaredLength = upstream.headers.get('content-length');
+    if (declaredLength !== null) {
+      const length = Number(declaredLength);
+      if (!Number.isFinite(length) || length <= 0 || length > MAX_IMAGE_BYTES) {
+        await upstream.body.cancel().catch(() => {});
+        return new NextResponse(null, { status: 502 });
+      }
     }
 
-    return new NextResponse(buffer, {
+    // No Content-Length: fetch may have decoded a compressed body, so the upstream length can be wrong.
+    return new NextResponse(capStream(upstream.body, MAX_IMAGE_BYTES), {
       status: 200,
-      headers: {
-        'Content-Type': contentType,
-        'Cache-Control': 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800',
-      },
+      headers: { 'Content-Type': contentType, 'Cache-Control': CACHE_CONTROL },
     });
   } catch {
     return new NextResponse(null, { status: 502 });
