@@ -15,8 +15,11 @@ const MAX_REDIRECTS = 3;
 const FETCH_TIMEOUT_MS = 12_000;
 const CACHE_CONTROL = 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800';
 
+// Raster only: an SVG from a public IPFS gateway could carry script and runs on our origin.
+const ALLOWED_CONTENT_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif']);
+
 function isAllowedImageUrl(url: URL): boolean {
-  return (url.protocol === 'https:' || url.protocol === 'http:') && ALLOWED_IMAGE_HOSTS.has(url.hostname);
+  return url.protocol === 'https:' && ALLOWED_IMAGE_HOSTS.has(url.hostname);
 }
 
 type FetchResult = { ok: true; response: Response } | { ok: false; status: number };
@@ -86,8 +89,8 @@ export async function GET(request: NextRequest) {
       return new NextResponse(null, { status: upstream.status === 404 ? 404 : 502 });
     }
 
-    const contentType = upstream.headers.get('content-type') ?? 'image/jpeg';
-    if (!contentType.startsWith('image/')) {
+    const contentType = (upstream.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
+    if (!ALLOWED_CONTENT_TYPES.has(contentType)) {
       await upstream.body.cancel().catch(() => {});
       return new NextResponse(null, { status: 415 });
     }
@@ -104,7 +107,12 @@ export async function GET(request: NextRequest) {
     // No Content-Length: fetch may have decoded a compressed body, so the upstream length can be wrong.
     return new NextResponse(capStream(upstream.body, MAX_IMAGE_BYTES), {
       status: 200,
-      headers: { 'Content-Type': contentType, 'Cache-Control': CACHE_CONTROL },
+      headers: {
+        'Content-Type': contentType,
+        'Cache-Control': CACHE_CONTROL,
+        'Content-Security-Policy': "default-src 'none'; sandbox",
+        'X-Content-Type-Options': 'nosniff',
+      },
     });
   } catch {
     return new NextResponse(null, { status: 502 });

@@ -32,6 +32,8 @@ describe('GET /api/geodb/image', () => {
     const res = await get(IMG);
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toContain('s-maxage=86400');
+    expect(res.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox");
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
     expect((await res.arrayBuffer()).byteLength).toBe(8);
     expect(fetchMock.mock.calls[0]![1]).toMatchObject({ redirect: 'manual' });
   });
@@ -77,6 +79,36 @@ describe('GET /api/geodb/image', () => {
   it('refuses a non-image content type', async () => {
     fetchMock.mockResolvedValue(new Response('<html/>', { status: 200, headers: { 'content-type': 'text/html' } }));
     expect((await get(IMG)).status).toBe(415);
+  });
+
+  // An SVG pinned on a public IPFS gateway can carry script; served from our origin it would run.
+  it.each(['image/svg+xml', 'image/svg+xml; charset=utf-8', 'image/x-icon', 'image/'])(
+    'refuses %s with 415',
+    async contentType => {
+      fetchMock.mockResolvedValue(
+        new Response('<svg><script>alert(1)</script></svg>', { status: 200, headers: { 'content-type': contentType } })
+      );
+      expect((await get('https://gateway.pinata.cloud/ipfs/bafyevil')).status).toBe(415);
+    }
+  );
+
+  it.each(['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif', 'IMAGE/PNG; charset=binary'])(
+    'serves raster type %s',
+    async contentType => {
+      fetchMock.mockResolvedValue(image(4, { 'content-type': contentType }));
+      const res = await get(IMG);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe(contentType.split(';')[0]!.toLowerCase());
+    }
+  );
+
+  it('refuses http: urls, and a redirect down to http:', async () => {
+    expect((await get('http://upload.wikimedia.org/a.jpg')).status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fetchMock.mockResolvedValueOnce(redirect('http://upload.wikimedia.org/b.jpg'));
+    expect((await get(IMG)).status).toBe(403);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('passes a 404 through and maps other failures to 502', async () => {

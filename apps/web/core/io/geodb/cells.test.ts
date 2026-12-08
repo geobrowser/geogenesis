@@ -48,6 +48,9 @@ describe('GeoDB cell helpers', () => {
     expect(resolveKnowledgeImageUrl('https://thumb.wikimedia.org/example.jpg')).toBe(
       '/api/geodb/image?url=' + encodeURIComponent('https://thumb.wikimedia.org/example.jpg')
     );
+    expect(resolveKnowledgeImageUrl('http://upload.wikimedia.org/a.jpg')).toBe(
+      '/api/geodb/image?url=' + encodeURIComponent('https://upload.wikimedia.org/a.jpg')
+    );
     expect(resolveKnowledgeImageUrl('https://example.com/photo.jpg')).toBe('https://example.com/photo.jpg');
     expect(resolveKnowledgeImageUrl('https://thumb.wikimedia.org/Tuscany_in_Italy.svg.png')).toBeNull();
     expect(resolveKnowledgeImageUrl('')).toBeNull();

@@ -149,7 +149,8 @@ export function cellPoint(row: GeoTableRow, propertyId: string): GeoPoint | null
 }
 
 const IMAGE_FILENAME_RE = /^[^/\\]+\.(?:jpe?g|png|webp|gif|avif|tiff?)$/i;
-const NON_PHOTO_IMAGE_RE = /(?:\.svg(?:\.png)?(?:[?#]|$)|(?:^|[/_-])(?:flag_of|coat_of_arms|locator|location_map|pat_map|_in_[a-z]+\.))/i;
+const NON_PHOTO_IMAGE_RE =
+  /(?:\.svg(?:\.png)?(?:[?#]|$)|(?:^|[/_-])(?:flag_of|coat_of_arms|locator|location_map|pat_map|_in_[a-z]+\.))/i;
 const WIKIMEDIA_HOST_RE = /^https?:\/\/(?:commons|upload|thumb)\.wikimedia\.org\//i;
 
 /**
@@ -169,7 +170,9 @@ export function resolveKnowledgeImageUrl(raw: string | null | undefined, width =
 
   if (/^https?:\/\//i.test(trimmed)) {
     if (WIKIMEDIA_HOST_RE.test(trimmed)) {
-      return `/api/geodb/image?url=${encodeURIComponent(trimmed)}`;
+      // The image proxy is https-only; Wikimedia serves every file over https.
+      const secure = trimmed.replace(/^http:/i, 'https:');
+      return `/api/geodb/image?url=${encodeURIComponent(secure)}`;
     }
     return trimmed;
   }
