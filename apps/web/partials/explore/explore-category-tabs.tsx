@@ -86,7 +86,7 @@ export function ExploreCategoryTabs({ tabs, selectedId, onSelect }: Props) {
   return (
     <div
       ref={railRef}
-      className="pointer-events-auto relative z-1 max-w-[calc(100%-224px)] [scrollbar-width:none] overflow-x-auto overscroll-x-contain mobile:max-w-full mobile:min-w-0 mobile:flex-[0_1_auto] lg:min-[640px]:max-w-[calc(100%-188px)] [&::-webkit-scrollbar]:hidden"
+      className="pointer-events-auto relative z-1 max-w-[calc(100%-224px)] [scrollbar-width:none] overflow-x-auto overscroll-x-contain md:max-w-full md:min-w-0 lg:min-[768px]:max-w-[calc(100%-188px)] [&::-webkit-scrollbar]:hidden"
     >
       <div ref={lineRef} role="tablist" aria-label="Debate categories" className="relative flex w-max items-center">
         <div
@@ -107,8 +107,9 @@ export function ExploreCategoryTabs({ tabs, selectedId, onSelect }: Props) {
               onKeyDown={event => onKeyDown(event, index)}
               data-geo-analytics-label={`Explore tab ${tab.label}`}
               data-geo-analytics-intent="switch_explore_tab"
+              // Calibre 18px matches the prototype's Geist 15px, as the left nav does (left-nav.tsx).
               className={cx(
-                'relative z-1 h-11 rounded-[30px] px-6 text-[15px] font-medium tracking-[-0.43px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-text md:px-3.5 lg:min-[768px]:px-4',
+                'relative z-1 h-11 rounded-[30px] px-6 text-[18px] font-medium tracking-[-0.35px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-text md:px-3.5 lg:min-[768px]:px-4',
                 selected ? 'text-[#151515]' : 'text-[#555] hover:text-[#151515]'
               )}
             >
