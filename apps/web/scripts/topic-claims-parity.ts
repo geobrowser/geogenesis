@@ -5,9 +5,9 @@
  * page's variables, and orders them with the page's own pure steps (`computeTopicClaimOrder`), all
  * reads landed. Every title (and every claim dropped for an empty name) comes from a real `GeoStore`
  * fed the way a signed-out visit feeds it (see `browserOrder`). The gaia side asks
- * `topicClaims(topicId, spaceId, claimsLimit: 40)`. A pair matches when the first 40 ids, their order
- * and each claim's space agree. A mismatch is retried once, since both sides read live rows through
- * caches of up to 60 s.
+ * `topicClaims(topicId, spaceId, claimsLimit: 40)`. A pair matches when the first 40 ids, their order,
+ * each claim's space and each claim's title agree. A mismatch is retried once, since both sides read
+ * live rows through caches of up to 60 s.
  *
  * Sample: every Featured topic slot (Topic tagged Featured in a DAO space), then up to `--extra`
  * more: two busy pairs whose topic is the space's own topic, the pairs with a recent agenda claim,
@@ -72,7 +72,14 @@ if (process.argv.includes('--help')) {
 }
 
 type Pair = { topicId: string; spaceId: string; label: string };
-type GaiaRow = { position: number; entityId: string; claimSpaceId: string; claimGroup: string; source: string };
+type GaiaRow = {
+  position: number;
+  entityId: string;
+  claimSpaceId: string;
+  name: string | null;
+  claimGroup: string;
+  source: string;
+};
 
 const hex = (id: string) => ID.uuidToHex(id);
 
@@ -347,7 +354,7 @@ async function gaiaOrder(pair: Pair): Promise<GaiaRow[]> {
   const data = await gql<{ topicClaims: GaiaRow[] }>(
     `query($topicId: UUID!, $spaceId: UUID!) {
       topicClaims(topicId: $topicId, spaceId: $spaceId, claimsLimit: ${LIVE_CLAIMS_LIMIT}) {
-        position entityId claimSpaceId claimGroup source
+        position entityId claimSpaceId name claimGroup source
       }
     }`,
     { topicId: pair.topicId, spaceId: pair.spaceId }
@@ -364,11 +371,12 @@ function firstDifference(browser: readonly TopicClaimOrderRow[], gaia: readonly 
     const g = gaia[i];
     const bKey = b ? `${hex(b.seed.id)}@${hex(b.seed.spaceId)}` : '-';
     const gKey = g ? `${hex(g.entityId)}@${hex(g.claimSpaceId)}` : '-';
-    if (bKey === gKey) continue;
+    // Same claim in the same space: it still differs when the titles do (the store names the page's).
+    if (bKey === gKey && b?.seed.title === g?.name) continue;
     return {
       position: i + 1,
-      browser: b ? `${bKey} (${b.source}/${b.group}, ${b.votes} votes, "${b.seed.title}")` : '-',
-      gaia: g ? `${gKey} (${g.source}/${g.claimGroup})` : '-',
+      browser: b ? `${bKey} (${b.source}/${b.group}, ${b.votes} votes, ${JSON.stringify(b.seed.title)})` : '-',
+      gaia: g ? `${gKey} (${g.source}/${g.claimGroup}, ${JSON.stringify(g.name)})` : '-',
     };
   }
   return null;
