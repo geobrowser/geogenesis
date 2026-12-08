@@ -20,6 +20,9 @@ vi.mock('~/core/hooks/use-space-labels', () => ({
   spaceLabel: () => undefined,
 }));
 
+/** The scroller (the section around it is a region by its heading too). */
+const rail = () => document.querySelector<HTMLElement>('[role="region"][tabindex="0"]') as HTMLElement;
+
 function row(id: string): ExploreFeedRow {
   return {
     entityId: id,
@@ -126,8 +129,8 @@ describe('ClaimDebatesRail', () => {
     const scrollTo = vi.fn();
     HTMLElement.prototype.scrollTo = scrollTo as unknown as HTMLElement['scrollTo'];
     render(<ClaimDebatesRail claimName="C" rows={[row('a'), row('b')]} {...props} />);
-    const rail = screen.getByRole('region');
-    fireEvent.keyDown(rail, { key: 'ArrowRight' });
+    const scroller = rail();
+    fireEvent.keyDown(scroller, { key: 'ArrowRight' });
     expect(scrollTo).toHaveBeenCalledTimes(1);
     // A key on a control inside a tile is that control's.
     fireEvent.keyDown(screen.getAllByTestId('tile')[0], { key: 'ArrowRight' });
@@ -165,7 +168,7 @@ describe('ClaimDebatesRail', () => {
       />
     );
     act(() => {
-      fireEvent.scroll(screen.getByRole('region'));
+      fireEvent.scroll(rail());
     });
     expect(fetchNextPage).not.toHaveBeenCalled();
   });
