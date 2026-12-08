@@ -13,17 +13,25 @@ import { SPACE_CHAT_VIEW_COPY } from './space-chat-view';
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),
   guestView: vi.fn(),
+  memberView: vi.fn(),
+  authenticated: false,
   past: { data: undefined as unknown, isPending: false },
 }));
 vi.mock('~/core/debates/debate-gateway', () => ({ useDebateGatewayScope: () => undefined }));
 vi.mock('~/core/debates/api', async importOriginal => ({
   ...(await importOriginal<typeof import('~/core/debates/api')>()),
   getDebateLobbyGuestView: mocks.guestView,
+  getDebateLobby: mocks.memberView,
 }));
 vi.mock('~/core/debates/hooks', () => ({
   debateQueryKeys: { lobby: (accountKey: string | null, id: string) => ['lobby', accountKey, id] },
   debateQueryNetworkOptions: { retry: false, refetchOnReconnect: false, refetchOnWindowFocus: false },
-  useGeoChatAuth: () => ({ ready: true, authenticated: false, accountKey: null, getPrivyIdentityToken: vi.fn() }),
+  useGeoChatAuth: () => ({
+    ready: true,
+    authenticated: mocks.authenticated,
+    accountKey: mocks.authenticated ? 'acct' : null,
+    getPrivyIdentityToken: vi.fn(),
+  }),
 }));
 vi.mock('~/core/space-calls/api', async importOriginal => ({
   ...(await importOriginal<typeof import('~/core/space-calls/api')>()),
@@ -63,6 +71,8 @@ beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
   mocks.list.mockReset();
   mocks.guestView.mockReset();
+  mocks.memberView.mockReset();
+  mocks.authenticated = false;
   mocks.past = { data: undefined, isPending: false };
 });
 afterEach(() => {
@@ -175,13 +185,12 @@ describe('CallMessageCard host', () => {
     expect(host()).toHaveTextContent('Person 2');
   });
 
-  it('names an ended call’s starter from the past calls, over the view’s', async () => {
+  it('names an ended call’s starter from the past calls, reading nothing more signed out', async () => {
     mocks.past = { data: pastList(pastCall({ started_by: person(3) })), isPending: false };
-    mocks.guestView.mockResolvedValue(guestLobby({ status: 'ended', started_by: person(8) }));
     render(card(ended));
-    expect(host()).toHaveTextContent('Person 3');
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(host()).toHaveTextContent('Person 3');
+    expect(mocks.guestView).not.toHaveBeenCalled();
   });
 
   it('reads a scheduled call’s host from the call, once', async () => {
@@ -252,22 +261,40 @@ describe('CallMessageCard host', () => {
 describe('CallMessageCard people (GEO-3885)', () => {
   const people = () => screen.queryByTestId('space-chat-call-people');
 
-  it('shows who came to an ended call from its view, read once, first five', async () => {
+  it('shows who came to an ended call from its view, read once, first five, signed in', async () => {
+    mocks.authenticated = true;
     mocks.past = { data: pastList(pastCall({ started_by: person(1) })), isPending: false };
     const attendees = [1, 2, 3, 4, 5, 6].map(n => ({ ...person(n), role: 'listener' }));
-    mocks.guestView.mockResolvedValue(guestLobby({ status: 'ended', past: { attendees } }));
+    mocks.memberView.mockResolvedValue({ hosts: [], call: { status: 'ended', past: { attendees } } });
     const { unmount } = render(card(ended));
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(people()!.querySelectorAll('li')).toHaveLength(5);
     unmount();
     render(card(ended));
     await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(mocks.guestView).toHaveBeenCalledTimes(1);
+    expect(mocks.memberView).toHaveBeenCalledTimes(1);
   });
 
-  it('shows no one while nobody is named, as signed out before the recording is published', async () => {
+  it('reads nothing signed out once the past calls name the host', async () => {
     mocks.past = { data: pastList(pastCall({ started_by: person(1) })), isPending: false };
-    mocks.guestView.mockResolvedValue(guestLobby({ status: 'ended', past: { attendees: [] } }));
+    render(card(ended));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(mocks.guestView).not.toHaveBeenCalled();
+    expect(people()).toBeNull();
+  });
+
+  it('shows who came signed out from the view read for the host, once the recording is published', async () => {
+    mocks.past = { data: pastList(pastCall({})), isPending: false };
+    const attendees = [1, 2].map(n => ({ ...person(n), role: 'listener' }));
+    mocks.guestView.mockResolvedValue(guestLobby({ status: 'ended', started_by: person(1), past: { attendees } }));
+    render(card(ended));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(people()!.querySelectorAll('li')).toHaveLength(2);
+  });
+
+  it('shows no one while nobody is named', async () => {
+    mocks.past = { data: pastList(pastCall({})), isPending: false };
+    mocks.guestView.mockResolvedValue(guestLobby({ status: 'ended', started_by: person(1), past: { attendees: [] } }));
     render(card(ended));
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(people()).toBeNull();

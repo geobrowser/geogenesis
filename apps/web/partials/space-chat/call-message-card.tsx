@@ -6,6 +6,7 @@ import cx from 'classnames';
 import Link from 'next/link';
 
 import type { DebateLobbyPerson, SpaceCallStatus } from '~/core/debates/api';
+import { useGeoChatAuth } from '~/core/debates/hooks';
 import { HostName } from '~/core/debates/lobbies/lobby-host-names';
 import { hubPillClassName } from '~/core/debates/matchmaking/hub-pill-button';
 import { useNearViewport } from '~/core/hooks/use-near-viewport';
@@ -100,8 +101,11 @@ export function CallMessageCard({
   const pastRow = past.data?.pages.flatMap(page => page.calls).find(item => sameMessageId(item.call_id, call.call_id));
   const recorded = pastRow?.recording != null;
   const { ref, nearViewport } = useNearViewport();
-  // An ended call's view names who came, and the host a scheduled call's past row does not.
-  const view = useCallCardView(call.call_id, ended && past.isPending !== true && nearViewport).data;
+  // An ended call's view names the host a scheduled call's past row does not, and who came. Signed
+  // out it is read only for the host: who came stays hidden there until the recording is published.
+  const { authenticated } = useGeoChatAuth();
+  const readView = ended && past.isPending !== true && (authenticated || !pastRow?.started_by);
+  const view = useCallCardView(call.call_id, readView && nearViewport).data;
   const host: DebateLobbyPerson | null = live
     ? (row?.started_by ?? row?.hosts[0] ?? null)
     : ended
