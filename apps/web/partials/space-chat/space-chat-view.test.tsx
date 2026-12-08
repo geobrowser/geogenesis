@@ -145,6 +145,7 @@ describe('SpaceChatView', () => {
     expect(within(row).getByRole('button', { name: '🎉 2' })).toBeInTheDocument();
     expect(within(row).getByRole('button', { name: 'Reply to message' })).toBeInTheDocument();
     expect(within(row).queryByRole('button', { name: 'Edit message' })).not.toBeInTheDocument();
+    expect(within(row).getByTestId('space-chat-message-actions')).toHaveClass('-top-3');
     await act(async () => fireEvent.click(within(row).getByRole('button', { name: '🎉 2' })));
     expect(onReact).toHaveBeenCalledWith('1', '🎉', true);
   });

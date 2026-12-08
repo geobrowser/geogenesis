@@ -507,7 +507,14 @@ function ChatRow({
     <>
       {actionable && mode === 'read' && (edit || onDelete || onReact || onReply) ? (
         // Visible on hover and focus; always on a touch screen, which has no hover.
-        <div className="absolute top-1 right-2 flex gap-0.5 rounded-md border border-grey-02 bg-white p-0.5 opacity-0 shadow-light group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:static [@media(hover:none)]:self-start [@media(hover:none)]:border-0 [@media(hover:none)]:opacity-100 [@media(hover:none)]:shadow-none">
+        <div
+          className={cx(
+            'absolute right-2 flex gap-0.5 rounded-md border border-grey-02 bg-white p-0.5 opacity-0 shadow-light group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:static [@media(hover:none)]:self-start [@media(hover:none)]:border-0 [@media(hover:none)]:opacity-100 [@media(hover:none)]:shadow-none',
+            // Over a card's row edge, clear of the card's Join or Watch.
+            card ? '-top-3 z-10' : 'top-1'
+          )}
+          data-testid="space-chat-message-actions"
+        >
           {onReact ? (
             <IconButton onClick={() => setMode('reacting')} label={`${SPACE_CHAT_VIEW_COPY.react} to message`}>
               <SmileIcon />
