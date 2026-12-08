@@ -1134,7 +1134,7 @@ describe('DebateExploreFeedCard', () => {
         'md:[--debate-card-chrome:212px]'
       );
       expect(surface(container).style.getPropertyValue('--debate-card-media-width')).toBe(
-        'clamp(280px, calc((100svh - 76px - var(--debate-card-chrome)) * 480 / 578), 100%)'
+        'clamp(280px, calc((100svh - var(--app-head-height, 44px) - 32px - var(--debate-card-chrome)) * 480 / 578), 100%)'
       );
       expect(media(container)).toHaveClass('mx-auto', 'w-[var(--debate-card-media-width)]', 'max-w-full');
       // The claim and the votes are outside the media frame, so they keep the card's full width.
