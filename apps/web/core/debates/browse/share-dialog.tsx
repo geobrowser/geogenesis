@@ -10,6 +10,7 @@ import { observeOperation } from '~/core/analytics-operations';
 import type { Debate } from '~/core/debates/api';
 import { debatesAppDebateUrl } from '~/core/debates/debates-app-url';
 import { useDebateMedia } from '~/core/debates/hooks';
+import { useMomentExportOnOpen } from '~/core/debates/use-moment-export-on-open';
 import { useToast } from '~/core/hooks/use-toast';
 import { pushMarketingEvent } from '~/core/marketing-events';
 import { observeShareLinkHandoff } from '~/core/sharing/share-handoff';
@@ -63,9 +64,11 @@ const LINKEDIN_TEXT_MAX = 700;
 export function DebateShareDialog({ open, onOpenChange, debate, spaceId, openerRef }: Props) {
   const shareScope = { overlay: 'modal', overlay_entity_id: debate.id, overlay_entity_type: 'debate' } as const;
   const getContext = useActionContext('share_dialog', 'debate', debate.id, shareScope);
-  const media = useDebateMedia(debate.id, open);
-  const socialVideoReady = hasSocialVideo(media.data);
   const [step, setStep] = React.useState<'share' | 'captions'>('share');
+  const downloadStepOpen = open && step === 'captions';
+  // While the download step is open and the moments files are being made, ask every 10 s (GEO-3925).
+  const media = useDebateMedia(debate.id, open, { pollMomentExport: downloadStepOpen });
+  const socialVideoReady = hasSocialVideo(media.data);
   const [, setToast] = useToast();
 
   const [isTouchDevice, setIsTouchDevice] = React.useState(false);
@@ -78,11 +81,10 @@ export function DebateShareDialog({ open, onOpenChange, debate, spaceId, openerR
   }, [open]);
 
   // The moment files follow the reel, which an editor can change after the sheet loaded, and a
-  // signed-out viewer gets no live invalidation. Ask again whenever the download step opens.
+  // signed-out viewer gets no live invalidation. Ask again whenever the download step opens, and
+  // if that read says an older debate has no moments files, ask geo-chat to make them.
   const refetchMedia = media.refetch;
-  React.useEffect(() => {
-    if (step === 'captions') void refetchMedia();
-  }, [step, refetchMedia]);
+  useMomentExportOnOpen(debate.id, downloadStepOpen, refetchMedia);
 
   React.useEffect(() => {
     if (open) pushMarketingEvent('geo_share_open', { debate_id: debate.id, space_id: spaceId });

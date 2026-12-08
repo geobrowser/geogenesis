@@ -89,6 +89,7 @@ import {
   rejectDebateRematchRequest,
   replaceDebateSchedule,
   requestDebateMediaProcessing,
+  requestDebateMomentExport,
   retryDebatePhaseBoundaryRequest,
   saveOpenRoundPick,
   updateDebateAvailability,
@@ -1661,9 +1662,35 @@ export function useRecordingPlaybackUrl() {
   }, [accountKey, getPrivyIdentityToken, queryClient]);
 }
 
-export function useDebateMedia(debateId: string, enabled: boolean) {
+/** How often the download step asks again while the moments files are being made (GEO-3925). */
+export const MOMENT_EXPORT_POLL_MS = 10_000;
+/** When the download step stops asking. The rows stay "being made"; a later open asks again. */
+export const MOMENT_EXPORT_POLL_CAP_MS = 15 * 60_000;
+
+/**
+ * Polls while the moments files are being made, for at most the cap since polling began. A row
+ * waiting out a failed attempt's hour reads `preparing` all that time, so the cap is what stops it.
+ */
+export function momentExportRefetchInterval(
+  data: Pick<DebateMediaResponse, 'moment_export'> | undefined,
+  pollingSince: number | null,
+  now = Date.now()
+): number | false {
+  if (pollingSince === null || data?.moment_export?.status !== 'preparing') return false;
+  return now - pollingSince < MOMENT_EXPORT_POLL_CAP_MS ? MOMENT_EXPORT_POLL_MS : false;
+}
+
+export function useDebateMedia(
+  debateId: string,
+  enabled: boolean,
+  { pollMomentExport = false }: { pollMomentExport?: boolean } = {}
+) {
   const { accountKey, authenticated, getPrivyIdentityToken } = useGeoChatAuth();
   useDebateGatewayScope({ scope: 'debate', debate_id: debateId }, enabled && authenticated);
+  // Restarts the cap each time the caller turns polling on, so a reopened step gets its own 15 minutes.
+  const [pollingSince, setPollingSince] = React.useState<number | null>(null);
+  const polling = enabled && pollMomentExport;
+  React.useEffect(() => setPollingSince(polling ? Date.now() : null), [polling]);
 
   return useQuery({
     ...debateQueryNetworkOptions,
@@ -1676,6 +1703,7 @@ export function useDebateMedia(debateId: string, enabled: boolean) {
         signal
       ),
     enabled,
+    refetchInterval: query => momentExportRefetchInterval(query.state.data, polling ? pollingSince : null),
   });
 }
 
@@ -1797,6 +1825,28 @@ export function useRequestDebateMediaProcessing(debateId: string) {
     onSuccess: media => {
       queryClient.setQueryData(debateQueryKeys.media(debateId), media);
       void queryClient.invalidateQueries({ queryKey: debateQueryKeys.media(debateId) });
+    },
+  });
+}
+
+/**
+ * GEO-3925. Asks geo-chat to make the moments files, and shows its answer at once: a queued request
+ * comes back `preparing`, which turns the rows to "being made" without waiting for the next read.
+ * A refused or failed call changes nothing on screen.
+ */
+export function useRequestDebateMomentExport(debateId: string) {
+  const queryClient = useQueryClient();
+  const { accountKey, authenticated, getPrivyIdentityToken } = useGeoChatAuth();
+
+  return useMutation({
+    mutationFn: () =>
+      requestDebateMomentExport(
+        debateId,
+        authenticated ? getPrivyIdentityToken : undefined,
+        authenticated ? accountKey : null
+      ),
+    onSuccess: media => {
+      queryClient.setQueryData(debateQueryKeys.media(debateId), media);
     },
   });
 }

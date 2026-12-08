@@ -298,7 +298,7 @@ function ChoiceRow({
     option.status === 'unavailable'
       ? 'Not available for this debate'
       : option.status === 'being_made'
-        ? 'Being made. Check back in a few minutes.'
+        ? 'Being made. Usually ready in about 5 minutes.'
         : option.status === 'preparing'
           ? `Preparing…${option.progressPercent !== null ? ` ${option.progressPercent}%` : ''}`
           : option.status === 'error'
@@ -308,12 +308,14 @@ function ChoiceRow({
               ? `Ready. Tap to ${readyAction}.`
               : null;
   const inactive = option.status === 'unavailable' || option.status === 'being_made';
+  // Both are work in progress: a file on its way to this device, or moments files the server is making.
+  const busy = option.status === 'preparing' || option.status === 'being_made';
   return (
     <button
       type="button"
       onClick={() => onChoose(option.variant)}
       disabled={disabled || inactive || option.status === 'preparing'}
-      aria-busy={option.status === 'preparing' || undefined}
+      aria-busy={busy || undefined}
       data-geo-analytics-label={`Debate download ${moment ? 'Moments' : 'Full debate'} ${VARIANT_LABELS[option.variant]}`}
       data-geo-analytics-intent="debate_share_action"
       className={cx(
@@ -333,7 +335,7 @@ function ChoiceRow({
           </span>
         )}
       </span>
-      {option.status === 'preparing' && <Spinner />}
+      {busy && <Spinner />}
     </button>
   );
 }

@@ -29,6 +29,8 @@ const mocks = vi.hoisted(() => ({
     moment_export?: { status: string; moment_count: number; reduced_clips: number } | null;
   },
   mediaRefetch: vi.fn(),
+  mediaOptions: vi.fn(),
+  requestMomentExport: vi.fn(),
   leaveRematchMutate: vi.fn(),
   push: vi.fn(),
   /** The room view the page at `/debate/{id}` loaded, read by the coordinator from the cache. */
@@ -106,7 +108,11 @@ vi.mock('./hooks', () => ({
     isError: mocks.promptsError,
   }),
   useDebateMediaArtifactUrl: () => ({ mutate: mocks.mediaMutate, error: null }),
-  useDebateMedia: () => ({ data: mocks.media, refetch: mocks.mediaRefetch }),
+  useDebateMedia: (_debateId: string, _enabled: boolean, options?: { pollMomentExport?: boolean }) => {
+    mocks.mediaOptions(options);
+    return { data: mocks.media, refetch: mocks.mediaRefetch };
+  },
+  useRequestDebateMomentExport: () => ({ mutate: mocks.requestMomentExport }),
   useHandleDebateSharePrompt: () => ({ mutate: mocks.handleMutate, isPending: false }),
   useAcceptDebateChallenge: () => ({
     mutate: mocks.acceptChallengeMutate,
@@ -254,6 +260,8 @@ beforeEach(() => {
   mocks.myLobbyFetching = false;
   mocks.media = { artifacts: [{ kind: 'social_video' }] };
   mocks.mediaRefetch.mockReset();
+  mocks.mediaOptions.mockReset();
+  mocks.requestMomentExport.mockReset();
   mocks.push.mockReset();
   mocks.mediaMutate.mockReset();
   mocks.handleMutate.mockReset();
@@ -2261,11 +2269,76 @@ describe('DebateCoordinator', () => {
 
       render(<DebateCoordinator />);
       fireEvent.click(await screen.findByRole('button', { name: 'Download video' }));
-      expect(mocks.mediaRefetch).not.toHaveBeenCalled();
+      // Opening the step reads the media once.
+      expect(mocks.mediaRefetch).toHaveBeenCalledTimes(1);
       fireEvent.click(screen.getByRole('button', { name: '4:5 video' }));
 
       expect(await screen.findByText('Could not prepare the video. Tap to retry.')).toBeInTheDocument();
-      expect(mocks.mediaRefetch).toHaveBeenCalledTimes(1);
+      expect(mocks.mediaRefetch).toHaveBeenCalledTimes(2);
+    });
+
+    describe('made on request', () => {
+      const exportStatus = (status: string) => ({
+        artifacts: [{ kind: 'social_video' }],
+        moment_export: { status, moment_count: 5, reduced_clips: 0 },
+      });
+      const freshRead = (media: unknown) => mocks.mediaRefetch.mockResolvedValue({ data: media, isError: false });
+      const openStep = async () => fireEvent.click(await screen.findByRole('button', { name: 'Download video' }));
+
+      it('asks for the moment files once when the fresh read has none, and again after reopening', async () => {
+        showSharePrompt();
+        // The cached read predates the step; only the read made on opening counts.
+        mocks.media = exportStatus('ready');
+        freshRead(exportStatus('unavailable'));
+
+        const view = render(<DebateCoordinator />);
+        await openStep();
+        await waitFor(() => expect(mocks.requestMomentExport).toHaveBeenCalledTimes(1));
+        view.rerender(<DebateCoordinator />);
+        await act(async () => {});
+        expect(mocks.requestMomentExport).toHaveBeenCalledTimes(1);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+        await openStep();
+        await waitFor(() => expect(mocks.requestMomentExport).toHaveBeenCalledTimes(2));
+        expect(mocks.mediaRefetch).toHaveBeenCalledTimes(2);
+      });
+
+      it.each([
+        ['ready', exportStatus('ready')],
+        ['preparing', exportStatus('preparing')],
+        ['no moment export', { artifacts: [{ kind: 'social_video' }] }],
+      ])('asks for nothing when the fresh read says %s', async (_name, media) => {
+        showSharePrompt();
+        freshRead(media);
+
+        render(<DebateCoordinator />);
+        await openStep();
+        await waitFor(() => expect(mocks.mediaRefetch).toHaveBeenCalledTimes(1));
+        await act(async () => {});
+        expect(mocks.requestMomentExport).not.toHaveBeenCalled();
+      });
+
+      it('shows the rows as being made and polls only while the step is open', async () => {
+        showSharePrompt();
+        mocks.media = exportStatus('preparing');
+        freshRead(exportStatus('preparing'));
+
+        render(<DebateCoordinator />);
+        expect(mocks.mediaOptions).toHaveBeenLastCalledWith({ pollMomentExport: false });
+        await openStep();
+        expect(mocks.mediaOptions).toHaveBeenLastCalledWith({ pollMomentExport: true });
+        for (const name of ['9:16 video', '4:5 video', 'Cover image']) {
+          const row = screen.getByRole('button', { name: new RegExp(name) });
+          expect(row).toBeDisabled();
+          expect(row).toHaveAttribute('aria-busy', 'true');
+          expect(row).toHaveTextContent(`${name}Being made. Usually ready in about 5 minutes.`);
+          expect(row.querySelector('svg')).not.toBeNull();
+        }
+
+        fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+        expect(mocks.mediaOptions).toHaveBeenLastCalledWith({ pollMomentExport: false });
+      });
     });
 
     it('offers no moment rows when the server sends no moment export', async () => {

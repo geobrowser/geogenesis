@@ -4184,6 +4184,25 @@ export async function requestDebateMediaProcessing(
   });
 }
 
+/**
+ * GEO-3925. Asks geo-chat to make the moments files for a debate that has none yet (an older debate,
+ * or a cut the reel has moved past), and answers with the same media response as the GET. Readable by
+ * anyone who can read the debate, so the token is sent only when signed in, as `getDebateMedia` does.
+ * The server dedupes per reel: a call that changes nothing answers with the status as it stands.
+ */
+export async function requestDebateMomentExport(
+  debateId: string,
+  getPrivyIdentityToken?: GetPrivyIdentityToken,
+  accountKey?: string | null
+) {
+  return geoChatRequest<DebateMediaResponse>(`/debates/${debateId}/media/moment-export`, {
+    method: 'POST',
+    auth: 'optional',
+    getPrivyIdentityToken,
+    accountKey,
+  });
+}
+
 export async function getDebateMediaArtifactUrl(
   debateId: string,
   request: DebateMediaArtifactUrlRequest,

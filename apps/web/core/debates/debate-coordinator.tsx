@@ -67,6 +67,7 @@ import {
 import { useCurrentGeoChatUserId } from './use-current-geo-chat-user-id';
 import { useDebateInteractionReporter } from './use-debate-interaction-reporter';
 import { useGeoChatAccountRecovery } from './use-geo-chat-account-recovery';
+import { useMomentExportOnOpen } from './use-moment-export-on-open';
 import { useScrollLock } from './use-scroll-lock';
 import { opponentLeftNoticeAtom } from '~/atoms';
 
@@ -702,7 +703,10 @@ function DebateSharePromptDialog({
   const [choosingCaptions, setChoosingCaptions] = React.useState(false);
   const sharingRef = React.useRef(false);
   const promptActionRef = React.useRef(false);
-  const media = useDebateMedia(prompt.debate_id, true);
+  const media = useDebateMedia(prompt.debate_id, true, { pollMomentExport: choosingCaptions });
+  // Unlike the share dialog, nothing re-read the media when this step opened. It reads it now, and
+  // asks for the moments files in the rare case this debate has none coming (GEO-3925).
+  useMomentExportOnOpen(prompt.debate_id, choosingCaptions, media.refetch);
 
   useScrollLock();
 
