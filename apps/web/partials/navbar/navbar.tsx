@@ -27,8 +27,8 @@ interface Props {
   showBrowseButton?: boolean;
   /**
    * `exploreRedesign` (GEO-3965): the account controls moved to `AccountCluster` and search to the
-   * left nav, so the bar keeps ☰, the mark and the breadcrumb, on /explore too (its compact phone
-   * bar had no ☰, and the drawer is now the only way to the nav on a phone).
+   * left nav, so the bar keeps ☰, the mark and the breadcrumb. On /explore it is not drawn at all:
+   * Explore's feed head (GEO-3966) takes its place, ☰ included.
    */
   redesign?: boolean;
 }
