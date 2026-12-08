@@ -1,0 +1,128 @@
+'use client';
+
+import * as React from 'react';
+
+import cx from 'classnames';
+import { useRouter, useSearchParams } from 'next/navigation';
+
+import { DEBATE_FEED_PARAM } from '~/core/debates/browse/debate-feed-url';
+import { DEBATE_TIME_PARAM, parseDebateTimeParam } from '~/core/debates/debate-timecode';
+
+import { Skeleton } from '~/design-system/skeleton';
+
+import { ExploreFeedCard } from '~/partials/explore/explore-feed-card';
+
+import { ClaimArgumentPanel } from './claim-argument-panel';
+import { RETURN_NONCE_PARAM, goBackToExplorer, tagReturnEntry } from './claim-page-return';
+import { useClaimDebatePageData } from './use-claim-debate-page-data';
+
+/** The URL without the one-shot arrival params, or null when it carries none. */
+export function strippedArrivalHref(href: string): string | null {
+  const url = new URL(href);
+  if (!url.searchParams.has(DEBATE_TIME_PARAM) && !url.searchParams.has(RETURN_NONCE_PARAM)) return null;
+  url.searchParams.delete(DEBATE_TIME_PARAM);
+  url.searchParams.delete(RETURN_NONCE_PARAM);
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
+/**
+ * The redesigned claim page (GEO-3974), behind `exploreRedesign`: a debate on this claim on the left
+ * — the `?debate=` one, else the best-ranked, else the claim's own card — and the Supporting /
+ * Opposing claims panel on the right. One column on phones, the panel under the debate.
+ *
+ * `t=` and `rt=` are read once on arrival and stripped: `t` opens the debate at that second and
+ * plays it (the Explore card it came from was playing), `rt` tags this entry so "← Explorer" can go
+ * back to the feed (see `claim-page-return.ts`).
+ */
+export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId: string }) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedDebateId = searchParams?.get(DEBATE_FEED_PARAM) || null;
+  const [arrival] = React.useState(() => ({
+    startAtSec: parseDebateTimeParam(searchParams?.get(DEBATE_TIME_PARAM)),
+    nonce: searchParams?.get(RETURN_NONCE_PARAM) ?? null,
+  }));
+
+  React.useLayoutEffect(() => {
+    tagReturnEntry(arrival.nonce, strippedArrivalHref(window.location.href));
+  }, [arrival.nonce]);
+
+  const data = useClaimDebatePageData({ claimId, spaceId, requestedDebateId });
+  const claimName = data.title ?? '';
+
+  return (
+    <section
+      aria-label={claimName || 'Claim'}
+      className="@container/claimpage w-full [--claim-back-height:54px] @max-[840px]/claimpage:[--claim-back-height:46px]"
+    >
+      <header className="sticky top-0 z-[5] flex h-[var(--claim-back-height)] items-center border-b border-[#ececec] bg-white px-6 @max-[840px]/claimpage:px-4">
+        <button
+          type="button"
+          onClick={() => goBackToExplorer(router)}
+          aria-label="Back to Explorer"
+          data-geo-analytics-label="Back to Explorer"
+          data-geo-analytics-intent="back_to_explore"
+          className="group/back inline-flex min-h-11 items-center gap-1 text-[16px] font-[450] tracking-[-0.35px] text-[#565656] hover:text-[#151515]"
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 20 20"
+            className="size-[19px] transition-transform duration-[160ms] group-hover/back:-translate-x-0.5 motion-reduce:transition-none"
+          >
+            <path
+              d="m12 4-6 6 6 6"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          Explorer
+        </button>
+      </header>
+
+      <div
+        className={cx(
+          'relative mx-auto mt-[var(--gutter)] mb-12 grid w-[calc(100%-2*var(--gutter))] max-w-[1124px] grid-cols-2 gap-[calc(2*var(--gutter))] border-b border-[#ececec] pb-[var(--gutter)] [--gutter:clamp(18px,3.35cqw,40px)]',
+          "before:absolute before:top-0 before:bottom-[var(--gutter)] before:left-1/2 before:w-px before:bg-[#ececec] before:content-['']",
+          '@max-[840px]/claimpage:max-w-[520px] @max-[840px]/claimpage:grid-cols-1 @max-[840px]/claimpage:gap-[22px] @max-[840px]/claimpage:[--gutter:16px] @max-[840px]/claimpage:before:hidden',
+          '@max-[380px]/claimpage:[--gutter:9px]'
+        )}
+      >
+        <div className="min-w-0">
+          {data.left ? (
+            <ExploreFeedCard
+              item={data.left.item}
+              listId="claim_page"
+              itemPosition={1}
+              look="explore"
+              titleAs="h1"
+              titleLinked={false}
+              hideJoinButton
+              debateStartAtSec={data.left.kind === 'debate' ? arrival.startAtSec : null}
+              debatePlayOnMount={data.left.kind === 'debate' && arrival.startAtSec !== null}
+            />
+          ) : data.isLeftMissing ? (
+            <h1 className="m-0 text-[22px] leading-[1.25] font-semibold tracking-[-0.5px] text-[#151515]">
+              {claimName}
+            </h1>
+          ) : (
+            <LeftSkeleton />
+          )}
+        </div>
+        <ClaimArgumentPanel claimId={claimId} claimName={claimName} spaceId={spaceId} />
+      </div>
+    </section>
+  );
+}
+
+function LeftSkeleton() {
+  return (
+    <div aria-busy="true" className="flex flex-col gap-4">
+      <Skeleton className="aspect-[4/5] w-full rounded-[20px]" />
+      <Skeleton className="h-6 w-3/4 rounded" />
+      <Skeleton className="h-[50px] w-full rounded-[32px]" />
+    </div>
+  );
+}

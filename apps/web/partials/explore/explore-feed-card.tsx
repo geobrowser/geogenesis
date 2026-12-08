@@ -69,6 +69,9 @@ type ExploreFeedCardProps = {
   titleAs?: 'h2' | 'h1';
   /** See `ExploreCardTitle`'s `linked`: false where the card's heading would link to the page it is on. */
   titleLinked?: boolean;
+  /** A debate's opening second and arrival playback; see `DebateExploreFeedCard`. The claim page only. */
+  debateStartAtSec?: number | null;
+  debatePlayOnMount?: boolean;
 };
 
 /** The analytics surface's `variant` for the redesigned cards, so the two looks can be told apart. */
@@ -216,6 +219,8 @@ function ExploreFeedCardBody(props: ExploreFeedCardProps) {
         look={props.look}
         titleAs={props.titleAs}
         titleLinked={props.titleLinked}
+        startAtSec={props.debateStartAtSec}
+        playOnMount={props.debatePlayOnMount}
       />
     );
   }

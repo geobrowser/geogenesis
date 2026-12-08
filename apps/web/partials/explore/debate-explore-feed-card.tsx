@@ -115,6 +115,18 @@ type DebateExploreFeedCardProps = {
   titleAs?: 'h2' | 'h1';
   /** See `ExploreCardTitle`'s `linked`. */
   titleLinked?: boolean;
+  /**
+   * Where the debate opens, in debate seconds (the claim page's `t=`, GEO-3974). Applied once, by the
+   * player, when its media is ready.
+   */
+  startAtSec?: number | null;
+  /**
+   * Start this card as if it had been tapped, once its media is mounted (the claim page's arrival
+   * from a playing Explore card). The card takes the tap itself, with its own owner id, so the one
+   * debate playing in the app is still decided in one place (`useDebateCardPlayback`). If the
+   * browser refuses sound without a gesture the player starts muted with its unmute control.
+   */
+  playOnMount?: boolean;
 };
 
 /**
@@ -141,6 +153,8 @@ export function DebateExploreFeedCard({
   look = 'default',
   titleAs,
   titleLinked,
+  startAtSec = null,
+  playOnMount = false,
 }: DebateExploreFeedCardProps) {
   const exploreLook = look === 'explore';
   // A Debate entity's id is its geo-chat debate id (see useDebateVotes), modulo hyphenation.
@@ -353,6 +367,14 @@ export function DebateExploreFeedCard({
     if (!active) container?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
   }, [active, container, tap]);
 
+  // Arrival playback: one tap of this card's own, the first time its media is mounted.
+  const playedOnMountRef = React.useRef(false);
+  React.useEffect(() => {
+    if (!playOnMount || !mediaMounted || playedOnMountRef.current) return;
+    playedOnMountRef.current = true;
+    if (tapToPlay) tap();
+  }, [mediaMounted, playOnMount, tap, tapToPlay]);
+
   // The panel is drawn by `ExploreDebateClaimsPanelHost`, so the app has one of it and a card that
   // unmounts (paging, or sitting inside the entity side panel this replaces) doesn't take it along.
   // A ref: the merged scope is a fresh object each render.
@@ -452,6 +474,7 @@ export function DebateExploreFeedCard({
               onOpenClaims={openClaims}
               tapToPlay={tapToPlay}
               onPlaybackRequest={tapToPlay ? tapToPlayNow : undefined}
+              initialSeekSeconds={startAtSec}
             />
           ) : item.debatePosters ? (
             <DebatePosterSkeleton debateId={debateId} posters={item.debatePosters} topSlot={topSlot} />
@@ -545,6 +568,7 @@ const DebateCardVideos = React.memo(function DebateCardVideos({
   onOpenClaims,
   tapToPlay,
   onPlaybackRequest,
+  initialSeekSeconds,
 }: {
   debate: Debate;
   stills: ExploreFeedItem['debatePosters'];
@@ -555,6 +579,7 @@ const DebateCardVideos = React.memo(function DebateCardVideos({
   onOpenClaims: () => void;
   tapToPlay: boolean;
   onPlaybackRequest?: () => void;
+  initialSeekSeconds: number | null;
 }) {
   return (
     <DebateFeedPlayer
@@ -570,6 +595,7 @@ const DebateCardVideos = React.memo(function DebateCardVideos({
       onOpenClaims={onOpenClaims}
       tapToPlay={tapToPlay}
       onPlaybackRequest={onPlaybackRequest}
+      initialSeekSeconds={initialSeekSeconds}
     />
   );
 });

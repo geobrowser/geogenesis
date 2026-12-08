@@ -7,6 +7,7 @@ import {
   CLAIM_PAGE_CONTENT_MAX_WIDTH,
   ClaimPageView,
 } from '~/core/claims/browse/claim-page-view';
+import { ClaimDebatePage } from '~/core/claims/page/claim-debate-page';
 import { FollowButton } from '~/core/follows/follow-button';
 import { useSpace } from '~/core/hooks/use-space';
 import { useUserIsEditing } from '~/core/hooks/use-user-is-editing';
@@ -214,6 +215,7 @@ export function EntityPageBody(props: EntityPageBodyProps) {
     isEditing
   );
   const targetEntityType = commentTargetEntityType(entity);
+  const exploreRedesign = useFeatureFlag('exploreRedesign');
 
   const previewImageUrl = props.variant === 'sidePanel' ? props.previewImageUrl : undefined;
   const entityMediaUrl = useEntityMediaUrl(entityId, spaceId);
@@ -241,6 +243,17 @@ export function EntityPageBody(props: EntityPageBodyProps) {
   // Claim and Topic both return before the generic EditorFooter, so keeping initialization there
   // makes both custom routes self-blocking. Side panels own their edit intent and do not use this.
   const routeEditInitializer = props.variant === 'route' ? <AutomaticModeToggle /> : null;
+
+  // The redesigned claim page (GEO-3974) replaces the cover and template on the route only: the side
+  // panel, edit mode (which never reaches this view) and the flag off keep today's page.
+  if (customView === 'claim' && exploreRedesign && props.variant === 'route' && !isEditing) {
+    return (
+      <>
+        {routeEditInitializer}
+        <ClaimDebatePage claimId={entityId} spaceId={spaceId} />
+      </>
+    );
+  }
 
   if (customView === 'claim') {
     const showClaimMedia = props.variant === 'sidePanel' || props.showCover !== false;

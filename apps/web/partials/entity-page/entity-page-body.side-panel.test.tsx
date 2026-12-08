@@ -30,6 +30,8 @@ const mocks = vi.hoisted(() => ({
   liveSourcePage: null as Record<string, unknown> | null,
   livePostPage: null as Record<string, unknown> | null,
   entityTemplatesV2: true,
+  exploreRedesign: false,
+  claimDebatePage: null as Record<string, unknown> | null,
   entityMediaUrl: null as string | null,
   previewImageUrl: null as string | null,
   space: null as { type: string; entity: { id: string; types: { id: string }[] } } | null,
@@ -44,7 +46,14 @@ vi.mock('~/core/follows/person-follow-counts', () => ({
 
 vi.mock('~/core/hooks/use-user-is-editing', () => ({ useUserIsEditing: () => mocks.editing }));
 vi.mock('~/core/state/feature-flags', () => ({
-  useFeatureFlag: (id: string) => (id === 'entityTemplatesV2' ? mocks.entityTemplatesV2 : false),
+  useFeatureFlag: (id: string) =>
+    id === 'entityTemplatesV2' ? mocks.entityTemplatesV2 : id === 'exploreRedesign' ? mocks.exploreRedesign : false,
+}));
+vi.mock('~/core/claims/page/claim-debate-page', () => ({
+  ClaimDebatePage: (props: Record<string, unknown>) => {
+    mocks.claimDebatePage = props;
+    return <div data-testid="claim-debate-page" />;
+  },
 }));
 vi.mock('~/core/templates/views', () => ({
   LiveClaimTemplateView: (props: Record<string, unknown>) => {
@@ -211,6 +220,8 @@ beforeEach(() => {
   mocks.liveSourcePage = null;
   mocks.livePostPage = null;
   mocks.entityTemplatesV2 = true;
+  mocks.exploreRedesign = false;
+  mocks.claimDebatePage = null;
   mocks.entityMediaUrl = null;
   mocks.previewImageUrl = null;
   mocks.isLoadingSpace = false;
@@ -451,6 +462,49 @@ describe('EntityPageBody claim side panel', () => {
     render(<EntityPageBody variant="sidePanel" {...SHARED} />);
 
     expect(screen.queryByTestId('automatic-mode-toggle')).not.toBeInTheDocument();
+  });
+});
+
+// GEO-3974: the redesigned claim page replaces the template on the claim route only.
+describe('EntityPageBody claim page under exploreRedesign', () => {
+  beforeEach(() => {
+    mocks.entity = { id: 'entity-1', types: [{ id: CLAIM_TYPE_ID }] };
+    mocks.exploreRedesign = true;
+  });
+
+  it('renders the claim debate page on the route, with route edit initialization', () => {
+    render(<EntityPageBody variant="route" {...SHARED} serverRelations={[]} coverSlot={<div data-testid="slot" />} />);
+
+    expect(screen.getByTestId('claim-debate-page')).toBeInTheDocument();
+    expect(mocks.claimDebatePage).toMatchObject({ claimId: 'entity-1', spaceId: 'space-1' });
+    expect(screen.getByTestId('automatic-mode-toggle')).toBeInTheDocument();
+    expect(screen.queryByTestId('live-claim-template')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('slot')).not.toBeInTheDocument();
+  });
+
+  it('keeps the template in the side panel', () => {
+    render(<EntityPageBody variant="sidePanel" {...SHARED} />);
+
+    expect(screen.queryByTestId('claim-debate-page')).not.toBeInTheDocument();
+    expect(screen.getByTestId('live-claim-template')).toBeInTheDocument();
+  });
+
+  it('keeps the standard editor while editing', () => {
+    mocks.editing = true;
+
+    render(<EntityPageBody variant="route" {...SHARED} serverRelations={[]} />);
+
+    expect(screen.queryByTestId('claim-debate-page')).not.toBeInTheDocument();
+    expect(screen.getByTestId('block-editor')).toBeInTheDocument();
+  });
+
+  it('keeps the template with the flag off', () => {
+    mocks.exploreRedesign = false;
+
+    render(<EntityPageBody variant="route" {...SHARED} serverRelations={[]} />);
+
+    expect(screen.queryByTestId('claim-debate-page')).not.toBeInTheDocument();
+    expect(screen.getByTestId('live-claim-template')).toBeInTheDocument();
   });
 });
 
