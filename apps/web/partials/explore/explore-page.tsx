@@ -19,6 +19,7 @@ import { EntityFeed } from '~/partials/feed/entity-feed';
 import { ExploreEmailCapturePopup } from './email-capture-popup';
 import { ExploreLiveLobbiesBanner } from './explore-live-lobbies-banner';
 import { ExploreWelcomeBanner } from './explore-welcome-banner';
+import { ExploreWelcomeCard } from './explore-welcome-card';
 import { feedTopicsAtom, heldTopicsFor } from '~/atoms/onboarding-feed-topics';
 
 const FOR_YOU_SORT_OPTIONS: readonly ExplorePageSort[] = ['for-you', 'best', 'top', 'new'];
@@ -122,6 +123,8 @@ export function ExplorePage({ sidePanel, walletAddress = null, entryEntityId = n
   const forYouEnabled = FOR_YOU_ENABLED_FOR_EVERYONE || forYouFlag;
   // GEO-3421. Published past calls between the cards; off, nothing is fetched or drawn.
   const pastCalls = usePastCallInterleave(useFeatureFlag('spaceCalls'));
+  // GEO-3963. The redesigned Explore; off, the page is as it was.
+  const redesign = useFeatureFlag('exploreRedesign');
 
   return (
     <EntityPageSidebarLayout sidebar={sidePanelEnabled ? sidePanel : null}>
@@ -131,9 +134,17 @@ export function ExplorePage({ sidePanel, walletAddress = null, entryEntityId = n
           reachable at all. It renders nothing until it is shown, so it costs the tab order
           nothing the rest of the time. */}
       <ExploreEmailCapturePopup />
-      <main className="min-w-0 pt-2">
+      <main className="min-w-0 pt-2 outline-none">
         <div className="mx-auto w-full max-w-[880px]">
-          <ExploreWelcomeBanner />
+          {/* GEO-3971. The redesign's welcome card is as wide as the feed's cards; dismissing either
+              one dismisses both, as they share a notice id. */}
+          {redesign ? (
+            <div className="mx-auto w-full max-w-[520px]">
+              <ExploreWelcomeCard />
+            </div>
+          ) : (
+            <ExploreWelcomeBanner />
+          )}
           {/* Under the welcome note, which a first-time visitor needs to read before a lobby means
               anything to them; it is dismissed for good, and the lobby banner then leads. */}
           <ExploreLiveLobbiesBanner />

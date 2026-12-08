@@ -36,7 +36,8 @@ vi.mock('~/core/topics/use-followed-topics', () => ({
   useFollowedTopics: () => ({ topicIds: mocks.followedTopicIds, isLoading: false }),
 }));
 
-vi.mock('./explore-welcome-banner', () => ({ ExploreWelcomeBanner: () => null }));
+vi.mock('./explore-welcome-banner', () => ({ ExploreWelcomeBanner: () => <div data-testid="welcome-banner" /> }));
+vi.mock('./explore-welcome-card', () => ({ ExploreWelcomeCard: () => <div data-testid="welcome-card" /> }));
 // Stubbed alongside its siblings above: the capture reaches Privy and wagmi for the account
 // shortcut it offers (GEO-2948), and this suite is about which column the layout reserves.
 vi.mock('./explore-live-lobbies-banner', () => ({ ExploreLiveLobbiesBanner: () => null }));
@@ -221,4 +222,22 @@ it.each([false, true])('remounts the feed for a new selected-card URL (For you e
   const { rerender } = render(<ExplorePage sidePanel={null} entryEntityId="first" />);
   rerender(<ExplorePage sidePanel={null} entryEntityId="second" />);
   expect(screen.getByTestId('feed')).toHaveAttribute('data-mounted-entry', 'second');
+});
+
+// GEO-3971. The redesign's welcome card replaces the old banner only with the flag on.
+describe('ExplorePage welcome', () => {
+  it('shows the old welcome banner with the redesign off', () => {
+    renderExplore();
+
+    expect(screen.getByTestId('welcome-banner')).toBeInTheDocument();
+    expect(screen.queryByTestId('welcome-card')).not.toBeInTheDocument();
+  });
+
+  it('shows the welcome card in the feed column with the redesign on', () => {
+    mocks.flags.exploreRedesign = true;
+    renderExplore();
+
+    expect(screen.queryByTestId('welcome-banner')).not.toBeInTheDocument();
+    expect(screen.getByTestId('welcome-card').parentElement).toHaveClass('max-w-[520px]');
+  });
 });

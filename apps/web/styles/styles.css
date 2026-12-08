@@ -963,3 +963,92 @@ html[data-sign-in-pending] #sign-in-pending {
     transform: rotate(360deg);
   }
 }
+
+/* GEO-3971: the Explore welcome card's portrait rings (partials/explore/explore-welcome-card.tsx),
+   from the prototype's welcome.css. Sizes are in the card's width (it is the `@container`): the
+   rings' wheel is 117% of it and starts above the card. Each ring is one composited image that turns;
+   the masks stay put, so portraits fade out as they pass down the sides. */
+html[data-explore-welcome-dismissed] [data-explore-announcement='exploreWelcomeCurator'] {
+  display: none;
+}
+.explore-welcome-surface {
+  --wheel-size: 117cqw;
+  --art-top: calc(-0.155 * var(--wheel-size));
+  --emblem-center: calc(63px - var(--art-top));
+}
+@container (max-width: 420px) {
+  .explore-welcome-surface {
+    --emblem-center: calc(51px - var(--art-top));
+  }
+}
+.explore-welcome-orbits {
+  position: absolute;
+  inset: var(--art-top) 0 0;
+  isolation: isolate;
+  overflow: hidden;
+  pointer-events: none;
+}
+.explore-welcome-ring {
+  --slots: 15;
+  --lap: 78s;
+  /* The outer ring is wider by its extra slots, so portraits sit the same distance apart on both. */
+  --orbit-inset: calc(var(--wheel-size) * (var(--slots) / 15 - 1) / 2);
+  --portrait-fade: linear-gradient(
+    to bottom,
+    #000 26%,
+    rgb(0 0 0 / 0.91) 33%,
+    rgb(0 0 0 / 0.61) 39%,
+    rgb(0 0 0 / 0.26) 45%,
+    rgb(0 0 0 / 0.06) 52%,
+    transparent 60%
+  );
+  position: absolute;
+  top: calc(-1 * var(--orbit-inset));
+  left: 50%;
+  translate: -50% 0;
+  z-index: 1;
+  width: calc(var(--wheel-size) + 2 * var(--orbit-inset));
+  aspect-ratio: 1;
+  overflow: hidden;
+  mask-image: var(--portrait-fade);
+  mask-size: 100% var(--wheel-size);
+  mask-position: center var(--orbit-inset);
+  mask-repeat: no-repeat;
+}
+.explore-welcome-ring[data-ring='outer'] {
+  --slots: 23;
+  --lap: 113s;
+  z-index: 0;
+}
+.explore-welcome-ring[data-ring='inner']::before {
+  content: '';
+  position: absolute;
+  inset: var(--emblem-center) 0 auto;
+  height: 100%;
+  translate: 0 -50%;
+  background: url('/explore-welcome/geo-dial-lines.svg') center / 165% auto no-repeat;
+  opacity: 0.17;
+  mask-image: radial-gradient(circle closest-side, #000 18%, transparent 90%);
+}
+.explore-welcome-ring img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .explore-welcome-ring img {
+    animation: explore-welcome-orbit var(--lap) linear infinite paused;
+  }
+  .explore-welcome-ring[data-ring='outer'] img {
+    animation-direction: reverse;
+  }
+  .explore-welcome-orbits[data-orbiting] img {
+    animation-play-state: running;
+  }
+}
+@keyframes explore-welcome-orbit {
+  to {
+    rotate: 1turn;
+  }
+}
