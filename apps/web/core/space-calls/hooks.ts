@@ -7,7 +7,7 @@ import * as React from 'react';
 import { useDebateGatewayScope } from '~/core/debates/debate-gateway';
 import { debateQueryKeys, debateQueryNetworkOptions, useGeoChatAuth } from '~/core/debates/hooks';
 
-import { type SpaceCallsResponse, listSpaceCalls, startSpaceCall } from './api';
+import { type SpaceCallsResponse, listSpaceCalls, liveSpaceCall, startSpaceCall } from './api';
 import { spaceCallKeys } from './query-keys';
 import { useRemovedCallSeries, withoutRemovedSeries } from './series/removed-series';
 
@@ -78,6 +78,16 @@ export function useSpaceCalls(spaceId: string, enabled = true, { live = true }: 
     refetchInterval: query =>
       spaceCallsRefetchInterval({ authenticated, live }, query.state.data, Date.now(), jitterMs),
   });
+}
+
+/**
+ * A space's calls list and its live call, if any: the header's join pill and the Calls tab's dot.
+ * One key for both. Only `poll` (the header's entry) keeps it current; the tab follows the same
+ * cache without a second poller or gateway scope.
+ */
+export function useSpaceCallsLive(spaceId: string, enabled = true, { poll = true }: { poll?: boolean } = {}) {
+  const query = useSpaceCalls(spaceId, enabled, { live: poll });
+  return { query, live: liveSpaceCall(query.data) };
 }
 
 /** Starts a call and stores its view, so the call page opens on it without a second read. */

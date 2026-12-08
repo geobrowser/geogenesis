@@ -8,8 +8,7 @@ import { usePersonalSpaceId } from '~/core/hooks/use-personal-space-id';
 import { ID } from '~/core/id';
 import { profileDebateNavigationCount } from '~/core/profile/profile-debate-visibility';
 import { hasRecordToShow } from '~/core/profile/profile-proposer';
-import { liveSpaceCall } from '~/core/space-calls/api';
-import { useSpaceCalls } from '~/core/space-calls/hooks';
+import { useSpaceCallsLive } from '~/core/space-calls/hooks';
 import { spaceCallsTabPath } from '~/core/space-calls/routes';
 import { spaceUnreadCount, unreadLabel } from '~/core/space-chat/channels';
 import { useSpaceChatRooms } from '~/core/space-chat/hooks';
@@ -329,10 +328,10 @@ export function SpaceTabs({
   const systemTabsBefore: SystemTab[] = [...leadingTabs];
   if (showCommunity) systemTabsBefore.push({ label: 'Community', href: `/space/${spaceId}/community` });
   // Calls (GEO-3420), except where geo-chat says the space has none (a personal one).
-  const callsQuery = useSpaceCalls(spaceId, showCommunity && isSpaceCallsEnabled, { live: false });
-  const showCalls = showCommunity && isSpaceCallsEnabled && callsQuery.data?.supported !== false;
-  // Fresh through the header's live read of the same list (SpaceCallEntry, on every space with Calls).
-  const callsLive = liveSpaceCall(callsQuery.data) !== null;
+  // The header's SpaceCallEntry polls this list; the tab follows it.
+  const calls = useSpaceCallsLive(spaceId, showCommunity && isSpaceCallsEnabled, { poll: false });
+  const showCalls = showCommunity && isSpaceCallsEnabled && calls.query.data?.supported !== false;
+  const callsLive = calls.live !== null;
   const callsTab = showCalls
     ? [{ label: 'Calls', href: spaceCallsTabPath(spaceId), ...(callsLive ? { live: true } : {}) }]
     : [];
