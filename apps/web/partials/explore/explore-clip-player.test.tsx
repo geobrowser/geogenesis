@@ -3,8 +3,11 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 
 import * as React from 'react';
 
+import { Provider, createStore } from 'jotai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ActionContextProvider } from '~/core/action-context-provider';
+import { tappedDebateAtom } from '~/core/debates/debate-playback-gate';
 import { joinPlaybackGroup } from '~/core/debates/moments-player/exclusive-playback';
 
 import { EXPLORE_CLIPS_PLAYBACK_GROUP, ExploreClipPlayer } from './explore-clip-player';
@@ -35,15 +38,20 @@ vi.mock('~/core/debates/moments-player/debate-moments-player', () => ({
   },
 }));
 
+/** The app's store, so a test can tap a debate elsewhere the way a side-panel card does. */
+let store: ReturnType<typeof createStore>;
+
 function Clip({ debateId, onScreen }: { debateId: string; onScreen: boolean }) {
   return (
-    <ExploreClipPlayer
-      debateId={debateId}
-      entityId={`entity-${debateId}`}
-      spaceId="space-1"
-      label={`Debate ${debateId}`}
-      onScreen={onScreen}
-    />
+    <Provider store={store}>
+      <ExploreClipPlayer
+        debateId={debateId}
+        entityId={`entity-${debateId}`}
+        spaceId="space-1"
+        label={`Debate ${debateId}`}
+        onScreen={onScreen}
+      />
+    </Provider>
   );
 }
 
@@ -61,6 +69,7 @@ let paused: ReturnType<typeof vi.fn<() => void>>;
 let leave: () => void;
 
 beforeEach(() => {
+  store = createStore();
   paused = vi.fn<() => void>();
   leave = joinPlaybackGroup(EXPLORE_CLIPS_PLAYBACK_GROUP, { pause: paused });
 });
@@ -84,15 +93,46 @@ describe('ExploreClipPlayer (GEO-3966)', () => {
     expect(screen.getByRole('region', { name: 'Debate a' })).toBeInTheDocument();
   });
 
-  it('names a clip played in Explore for analytics', () => {
+  it('names a clip played in Explore for analytics, with the feed card it was played from', () => {
+    render(
+      <ActionContextProvider value={{ feed_version: 'best-1+mix.1', item_position: 3 }}>
+        <Clip debateId="a" onScreen />
+      </ActionContextProvider>
+    );
+    play('a');
+
+    expect(mocks.capture).toHaveBeenCalledWith(
+      'element_clicked',
+      expect.objectContaining({
+        source: 'explore_feed_card',
+        element_action: 'play_explore_clip',
+        component: 'explore_feed_card',
+        target_id: 'entity-a',
+        feed_version: 'best-1+mix.1',
+        item_position: 3,
+        entity_id: 'entity-a',
+        space_id: 'space-1',
+      })
+    );
+  });
+
+  it('stops the clip it played when a debate is tapped elsewhere in the app', () => {
+    render(<Clip debateId="a" onScreen />);
+    play('a');
+    expect(paused).not.toHaveBeenCalled();
+
+    act(() => store.set(tappedDebateAtom, { debateId: 'panel-debate', owner: 'panel-card' }));
+    expect(paused).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes playback back from a debate tapped elsewhere when a clip starts', () => {
+    store.set(tappedDebateAtom, { debateId: 'panel-debate', owner: 'panel-card' });
     render(<Clip debateId="a" onScreen />);
     play('a');
 
-    expect(mocks.capture).toHaveBeenCalledWith('element_clicked', {
-      element_action: 'play_explore_clip',
-      entity_id: 'entity-a',
-      space_id: 'space-1',
-    });
+    expect(store.get(tappedDebateAtom)).toBeNull();
+    // Taking playback back is not a reason to stop the clip that just started.
+    expect(paused).not.toHaveBeenCalled();
   });
 
   it('stops the clip it played when the card scrolls off the screen', () => {

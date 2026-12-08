@@ -4,6 +4,7 @@ import * as React from 'react';
 
 import cx from 'classnames';
 import { useSetAtom } from 'jotai';
+import dynamic from 'next/dynamic';
 
 import { ActionSurfaceArticle, useActionScope } from '~/core/action-context-provider';
 import type { Debate } from '~/core/debates/api';
@@ -33,8 +34,15 @@ import { FullscreenLink } from '~/design-system/fullscreen-link';
 
 import { DebateExploreMetaRow } from './debate-explore-meta-row';
 import { ExploreCardTitle } from './explore-card-title';
-import { ExploreClipPlayer } from './explore-clip-player';
 import { openExploreDebateClaimsPanelAtom } from '~/atoms';
+
+// Clips (GEO-3966) load the moments player on first use, so every other debate card on every page
+// (Explore under other formats, profiles, topic feeds) doesn't carry it. It mounts only once the
+// card's media resolves, which is client-only already.
+const ExploreClipPlayer = dynamic(() => import('./explore-clip-player').then(module => module.ExploreClipPlayer), {
+  ssr: false,
+  loading: () => <DebateVideoSkeleton />,
+});
 
 /** Visibility thresholds, relative to the viewport height when the card is taller than it.
  * Strictly between them the card keeps whatever state it had. */

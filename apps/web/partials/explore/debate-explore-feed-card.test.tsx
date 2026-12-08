@@ -1585,19 +1585,21 @@ describe('DebateExploreFeedCard under an Explore format (GEO-3966)', () => {
     );
   }
 
-  it('plays the debate as clips under Clips, in place of the feed player', () => {
+  it('plays the debate as clips under Clips, in place of the feed player', async () => {
     renderInFormat('clips');
     intersectAll(0.7);
 
-    expect(screen.getByTestId('clip-player')).toHaveAttribute('data-on-screen', 'true');
+    // Loaded on first use (next/dynamic), so it lands a tick after the media resolves.
+    expect(await screen.findByTestId('clip-player')).toHaveAttribute('data-on-screen', 'true');
     expect(screen.queryByTestId('player')).toBeNull();
     // The rest of the card is the same card.
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(CLAIM_NAME);
   });
 
-  it('tells the clip when the card leaves the screen, and drops it outside the media window', () => {
+  it('tells the clip when the card leaves the screen, and drops it outside the media window', async () => {
     renderInFormat('clips');
     intersectAll(0.7);
+    await screen.findByTestId('clip-player');
     intersectOnScreen(0);
     expect(screen.getByTestId('clip-player')).toHaveAttribute('data-on-screen', 'false');
 
