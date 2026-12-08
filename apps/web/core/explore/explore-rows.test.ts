@@ -190,6 +190,51 @@ describe('composeExploreRows append-only (contract item 2)', () => {
     expect(textRows(second).map(row => row.item)).toEqual(textRows(first).map(row => row.item));
   });
 
+  it('rows that differ from the ones a gap was decided on: earlier gaps stay, later ones follow the rules again', () => {
+    const compose = feedSession();
+    const page1 = debates('a', 22);
+    const first = compose(page1, streams(40, 40)).rows;
+    const textAt = (rows: ExploreRow[]) =>
+      rows.flatMap(row => (row.kind === 'text' ? [[row.afterIndex, row.item.entityId] as const] : []));
+    // The reader's own page: a claim row at 5 and a debate arguing a claim placed further down.
+    const placedLater = textAt(first).find(([afterIndex]) => afterIndex > 8)!;
+    const own = [...page1];
+    own[5] = claim('fresh');
+    own[7] = debate('a7', placedLater[1]);
+    const second = compose(own, streams(40, 40)).rows;
+    expect(textAt(second).filter(([afterIndex]) => afterIndex < 4)).toEqual(
+      textAt(first).filter(([afterIndex]) => afterIndex < 4)
+    );
+    expectNoAdjacentText(second);
+    expect(ids(second)).not.toContain(`T:${placedLater[1]}`);
+  });
+
+  it('a shorter feed (the reader’s own first page) keeps the ledger: its rows and cards come back as they were', () => {
+    const compose = feedSession();
+    const feed = [...debates('a', 22), ...debates('b', 22)];
+    const both = ids(compose(feed, streams(40, 40)).rows);
+    const one = ids(compose(feed.slice(0, 22), streams(40, 40)).rows);
+    // Page 1 as it was, bar the card after its last row, which waits for the next row.
+    expect(one).toEqual(both.slice(0, one.length));
+    expect(one.at(-1)).toBe('a21');
+    expect(ids(compose(feed, streams(40, 40)).rows)).toEqual(both);
+  });
+
+  it('rows composed while disabled leave the ledger as it was', () => {
+    const compose = feedSession();
+    const feed = [claim('entry'), ...debates('a', 22)];
+    const before = ids(compose(feed, streams(40, 40)).rows);
+    // The entry card reloads (rows shifted): nothing is decided or forgotten meanwhile.
+    compose(feed.slice(1), streams(40, 40), { enabled: false });
+    // Newer inserts ahead in the queue would win any gap decided again.
+    const newer = streams(5, 5, 'n');
+    const later = {
+      claims: [...newer.claims, ...streams(40, 40).claims],
+      topics: [...newer.topics, ...streams(40, 40).topics],
+    };
+    expect(ids(compose(feed, later).rows)).toEqual(before);
+  });
+
   it('property: any sequence of new pages and arriving inserts only ever appends rows', () => {
     let seed = 7;
     const random = () => {

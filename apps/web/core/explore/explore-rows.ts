@@ -13,8 +13,11 @@ import { EXPLORE_MIX } from './explore-diversity';
  * APPEND-ONLY (A/C contract item 2). A row already composed never changes or moves:
  *
  * - Each gap is decided once, recorded in the ledger, and rebuilt from the ledger on every later
- *   compose. A slot is keyed by the feed index it follows, so a refetched debate page keeps every
- *   text card where it was.
+ *   compose. A slot is keyed by the feed index it follows, and the ledger keeps the rows it was
+ *   decided on: while the feed shows those rows, every text card stays where it was, whatever
+ *   replaced the pages (a refetch, the reader's own page after signing in or out, a placeholder).
+ * - Where the rows differ from the ones a gap was decided on, that gap and every later one are
+ *   decided again (the cards beside them changed anyway), so the rules below always hold.
  * - A gap is decided from the inserts that have arrived by then. Inserts that arrive later join the
  *   queue and fill later gaps ("late inserts roll forward").
  * - The gap after the last loaded feed row stays open until the next row is known, so a text card
@@ -51,6 +54,8 @@ export type ExploreRowLedger = {
   readonly mixedRows: ReadonlySet<number>;
   /** Insert ids taken or passed over (shown, a loaded debate's claim, seen). Never offered again. */
   readonly consumed: ReadonlySet<string>;
+  /** The feed rows the decided gaps were decided on (rows 0 to `decidedThrough`), by normalized id. */
+  readonly rowIds: readonly string[];
 };
 
 export function emptyExploreRowLedger(key: string, mix: ExploreMix = EXPLORE_MIX): ExploreRowLedger {
@@ -62,6 +67,49 @@ export function emptyExploreRowLedger(key: string, mix: ExploreMix = EXPLORE_MIX
     slots: new Map(),
     mixedRows: new Set(),
     consumed: new Set(),
+    rowIds: [],
+  };
+}
+
+/**
+ * The ledger cut back to its first `keep` gaps: the slots after them are released (their inserts can
+ * be offered again) and the rhythm state is replayed over the rows that stay.
+ */
+function truncateLedger(
+  ledger: ExploreRowLedger,
+  keep: number,
+  feed: readonly ExploreFeedItem[],
+  mix: ExploreMix
+): ExploreRowLedger {
+  const slots = new Map<number, { item: ExploreFeedItem; kind: ExploreTextKind }>();
+  const consumed = new Set(ledger.consumed);
+  for (const [index, slot] of ledger.slots) {
+    if (index < keep) slots.set(index, slot);
+    else consumed.delete(normId(slot.item.entityId));
+  }
+  let { credit, nextKind } = emptyExploreRowLedger(ledger.key, mix);
+  // The same steps as the decide loop in `composeExploreRows`, reading the kept slots instead of taking.
+  for (let index = 0; index < keep; index += 1) {
+    if (!isExploreDebate(feed[index]!)) continue;
+    credit += mix.textPerDebate;
+    if (credit < 1 - 1e-9) continue;
+    if (!isExploreDebate(feed[index + 1]!)) {
+      credit = Math.min(credit, 1);
+      continue;
+    }
+    credit -= 1;
+    const slot = slots.get(index);
+    if (slot) nextKind = slot.kind === 'claim' ? 'topic' : 'claim';
+  }
+  return {
+    key: ledger.key,
+    decidedThrough: keep,
+    credit,
+    nextKind,
+    slots,
+    mixedRows: new Set([...ledger.mixedRows].filter(index => index < keep)),
+    consumed,
+    rowIds: keep > 0 ? ledger.rowIds.slice(0, keep + 1) : [],
   };
 }
 
@@ -100,8 +148,9 @@ export type ComposeExploreRowsInput = {
   /** Whether a seen card is to be skipped (seen demotion on and this browser has seen it). */
   isSeen?: (entityId: string) => boolean;
   /**
-   * False while the old topic, type or multi-space filters are set: nothing is inserted into a
-   * narrowed feed (rows pass through, gaps stay undecided).
+   * False while the old topic, type or multi-space filters are set, or while the rows are not yet the
+   * ones the reader will see: nothing is decided and the ledger comes back unchanged (text cards
+   * show only where the rows still match the ones they were decided on).
    */
   enabled?: boolean;
   mix?: ExploreMix;
@@ -140,10 +189,18 @@ export function composeExploreRows({
     if (item.debateClaim) known.add(normId(item.debateClaim.entityId));
   }
 
-  let { decidedThrough, credit, nextKind } = previous;
-  let slots = previous.slots;
-  let mixedRows = previous.mixedRows;
-  let consumed = previous.consumed;
+  // A gap stands while both rows beside it are the ones it was decided on. A feed that is only
+  // shorter (a page not reloaded yet) keeps the ledger: its rows come back and so do their cards.
+  const feedIds = feed.map(item => normId(item.entityId));
+  let matching = 0;
+  const comparable = Math.min(feedIds.length, previous.rowIds.length);
+  while (matching < comparable && feedIds[matching] === previous.rowIds[matching]) matching += 1;
+  const current = matching < comparable ? truncateLedger(previous, Math.max(0, matching - 1), feed, mix) : previous;
+
+  let { decidedThrough, credit, nextKind } = current;
+  let slots = current.slots;
+  let mixedRows = current.mixedRows;
+  let consumed = current.consumed;
 
   const decideLimit = feed.length - 1;
   const holdFrom =
@@ -201,20 +258,33 @@ export function composeExploreRows({
     consumed = nextConsumed;
   }
 
-  const ledger: ExploreRowLedger =
-    slots === previous.slots && decidedThrough === previous.decidedThrough
-      ? previous
-      : { key: previous.key, decidedThrough, credit, nextKind, slots, mixedRows, consumed };
+  const composed: ExploreRowLedger =
+    slots === current.slots && decidedThrough === current.decidedThrough
+      ? current
+      : {
+          key: current.key,
+          decidedThrough,
+          credit,
+          nextKind,
+          slots,
+          mixedRows,
+          consumed,
+          rowIds: feedIds.slice(0, decidedThrough + 1),
+        };
+  // Rows that may still change (disabled) leave the ledger as it was, so a card hidden while they
+  // differ comes back when they match again.
+  const ledger = enabled ? composed : previous;
 
   const rows: ExploreRow[] = [];
   feed.forEach((item, index) => {
-    rows.push({ kind: 'item', item, index, mixed: ledger.mixedRows.has(index) });
-    const slot = ledger.slots.get(index);
+    rows.push({ kind: 'item', item, index, mixed: composed.mixedRows.has(index) });
+    // The gap after the last loaded row waits for the next row (only a shortened feed has one here).
+    const slot = index < feed.length - 1 ? composed.slots.get(index) : undefined;
     if (slot) rows.push({ kind: 'text', item: slot.item, textKind: slot.kind, afterIndex: index });
   });
 
   const remainingIn = (stream: readonly ExploreFeedItem[]) =>
-    stream.filter(item => isUsable(item, ledger.consumed, known, isSeen)).length;
+    stream.filter(item => isUsable(item, composed.consumed, known, isSeen)).length;
 
   return {
     rows,

@@ -1559,4 +1559,33 @@ describe('EntityFeed mix', () => {
       if (i > 0 && !id.startsWith('d')) expect(ids[i - 1]!.startsWith('d')).toBe(true);
     });
   });
+
+  it('keeps the rendered text cards when the reader’s own page lands with the same rows after signing in', () => {
+    const props = {
+      apiEndpoint: '/api/explore/feed',
+      initialSort: 'best' as const,
+      showSortFilter: true,
+      cdnFirstPage: true,
+      mix: true,
+    };
+    // Signed out, the debates beat the inserts: the gap after the lead closed empty.
+    mocks.pages = [debatePage('d')];
+    const view = render(<EntityFeed {...props} walletAddress={null} />);
+    mocks.insertsPages = [insertsPage()];
+    mocks.insertsStatus = 'success';
+    view.rerender(<EntityFeed {...props} walletAddress={null} />);
+    const signedOut = renderedIds();
+    expect(signedOut.slice(0, 2)).toEqual(['d0', 'd1']);
+    // Signed in on the page: placeholder first, then the reader's own page with the same rows.
+    mocks.isPlaceholderData = true;
+    mocks.itemAt = {};
+    view.rerender(<EntityFeed {...props} walletAddress="0xabc" />);
+    expect(renderedIds()).toEqual(signedOut);
+    mocks.pages = [debatePage('d')];
+    mocks.isPlaceholderData = false;
+    mocks.itemAt = {};
+    view.rerender(<EntityFeed {...props} walletAddress="0xabc" />);
+    // Nothing moves: no card slides in under the playing lead, none is swapped.
+    expect(renderedIds()).toEqual(signedOut);
+  });
 });
