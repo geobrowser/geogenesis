@@ -11,6 +11,7 @@ import type { SpaceChatRoom } from './api';
 import {
   READ_CURSOR_DELAY_MS,
   READ_CURSOR_RETRIES,
+  RETRY_AFTER_MAX_MS,
   retryDelay,
   useMarkChannelRead,
   useMarkThreadRead,
@@ -235,6 +236,20 @@ describe('retryDelay', () => {
     expect(retryDelay(new GeoChatRequestError('busy', null, 503, 30_000), 1)).toBe(30_000);
     // Elsewhere it is the jittered backoff.
     expect(retryDelay(new GeoChatRequestError('down', null, 500, 30_000), 0)).toBe(READ_CURSOR_DELAY_MS);
+  });
+
+  it('leaves a Retry-After past the cap to the next reply or view', () => {
+    expect(retryDelay(new GeoChatRequestError('busy', null, 503, RETRY_AFTER_MAX_MS), 0)).toBe(RETRY_AFTER_MAX_MS);
+    expect(retryDelay(new GeoChatRequestError('busy', null, 503, RETRY_AFTER_MAX_MS + 1), 0)).toBeNull();
+    // Past setTimeout's range, which would otherwise fire at once.
+    expect(retryDelay(new GeoChatRequestError('slow', null, 429, 2 ** 31), 0)).toBeNull();
+  });
+
+  it('treats a garbage Retry-After as absent, and uses the jittered backoff', () => {
+    vi.mocked(Math.random).mockReturnValue(0.5);
+    for (const garbage of [Number.NaN, Number.POSITIVE_INFINITY, -1_000]) {
+      expect(retryDelay(new GeoChatRequestError('slow', null, 429, garbage), 1)).toBe(READ_CURSOR_DELAY_MS);
+    }
   });
 
   it('gives up on a 4xx, and after the last retry', () => {

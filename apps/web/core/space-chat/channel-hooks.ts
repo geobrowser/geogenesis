@@ -127,16 +127,23 @@ export const READ_CURSOR_DELAY_MS = 5_000;
 /** Retries of a failed cursor write, while it stays shown, up to 5 s, 10 s, 20 s and 40 s apart. */
 export const READ_CURSOR_RETRIES = 4;
 
+/** The longest `Retry-After` a cursor write waits out by itself. */
+export const RETRY_AFTER_MAX_MS = 60_000;
+
 /**
- * When to try a failed cursor write again: geo-chat's `Retry-After` on a 429 or 503, else a random wait
- * up to the backoff, so viewers don't retry together. Null for a 4xx, or once the retries are spent.
+ * When to try a failed cursor write again: geo-chat's `Retry-After` on a 429 or 503 (null past the cap),
+ * else a random wait up to the backoff so viewers don't retry together. Null for a 4xx or spent retries.
  */
 export function retryDelay(error: unknown, attempt: number): number | null {
   if (attempt >= READ_CURSOR_RETRIES) return null;
   if (error instanceof GeoChatRequestError) {
     const passable = error.status >= 500 || error.status === 408 || error.status === 429;
     if (!passable) return null;
-    if ((error.status === 429 || error.status === 503) && error.retryAfterMs !== null) return error.retryAfterMs;
+    const asked = error.retryAfterMs;
+    if ((error.status === 429 || error.status === 503) && asked !== null && Number.isFinite(asked) && asked >= 0) {
+      // A longer pause is left to the next reply or view, which sends the cursor anyway.
+      return asked <= RETRY_AFTER_MAX_MS ? asked : null;
+    }
   }
   return Math.round(Math.random() * READ_CURSOR_DELAY_MS * 2 ** attempt);
 }
