@@ -157,7 +157,7 @@ export function ClaimArgumentPanel({
       <div
         data-claim-panel=""
         className={cx(
-          '@container/panel absolute inset-0 flex flex-col overflow-clip rounded-[inherit] border border-transparent bg-white',
+          'absolute inset-0 flex flex-col overflow-clip rounded-[inherit] border border-transparent bg-white',
           '@max-[840px]/claimpage:relative',
           composer.open && '@max-[840px]/claimpage:min-h-[min(445px,calc(100dvh-62px))]'
         )}
@@ -326,11 +326,11 @@ function StanceTabs({
       role="tablist"
       aria-label="Claim position"
       onKeyDown={onKeyDown}
-      className="relative isolate flex rounded-[40px] border border-[#ececec] bg-white/80 p-[5px] text-[15px] font-[450] @max-[380px]/panel:text-[14px] @max-[350px]/panel:p-1"
+      className="relative isolate flex rounded-[40px] border border-[#ececec] bg-white/80 p-[5px] text-[15px] font-[450] @max-[380px]/claimpage:text-[14px] @max-[350px]/claimpage:p-1"
     >
       <span
         aria-hidden="true"
-        className="absolute top-[5px] bottom-[5px] left-0 -z-10 rounded-[32px] bg-[#151515] transition-[transform,width] duration-[270ms] ease-[cubic-bezier(.2,.86,.22,1)] motion-reduce:transition-none @max-[350px]/panel:top-1 @max-[350px]/panel:bottom-1"
+        className="absolute top-[5px] bottom-[5px] left-0 -z-10 rounded-[32px] bg-[#151515] transition-[transform,width] duration-[270ms] ease-[cubic-bezier(.2,.86,.22,1)] motion-reduce:transition-none @max-[350px]/claimpage:top-1 @max-[350px]/claimpage:bottom-1"
         style={
           indicator
             ? { width: indicator.width, transform: `translateX(${indicator.left}px)` }
@@ -357,7 +357,7 @@ function StanceTabs({
             data-geo-analytics-intent="claim_page_tab"
             className={cx(
               'flex min-h-[max(38px,1.5rem)] min-w-0 flex-auto items-center justify-center gap-1.5 rounded-[30px] px-3 tracking-[-0.4px] whitespace-nowrap transition-colors duration-[160ms] motion-reduce:transition-none',
-              '@max-[380px]/panel:gap-1 @max-[380px]/panel:px-1.5 @max-[350px]/panel:text-[12.5px]',
+              '@max-[380px]/claimpage:gap-1 @max-[380px]/claimpage:px-1.5 @max-[350px]/claimpage:text-[12.5px]',
               selected ? 'text-white' : 'text-[#565656]'
             )}
           >

@@ -14,7 +14,7 @@ import { ResponsePositionIcon } from '~/design-system/icons/response-position-ic
 import { ExploreDecisionRow } from '~/partials/explore/explore-card/explore-decision-row';
 
 /** The panel's horizontal inset (guest.css `--panel-inset`), shared by rows, the empty line and the tabs. */
-export const PANEL_INSET_CLASS = 'px-[clamp(12px,calc(5cqw-32px),20px)] @max-[840px]/panel:px-4';
+export const PANEL_INSET_CLASS = 'px-[clamp(12px,calc(5cqw-32px),20px)] @max-[840px]/claimpage:px-4';
 
 /** A row's text block, as the prototype's `.argument p`. */
 const ROW_TEXT_CLASS =
@@ -42,7 +42,7 @@ export function ClaimArgumentRow({
 }) {
   return (
     <ActionContextProvider value={{ list_id: 'claim_page_stance', list_section_id: side, item_position: position }}>
-      <article className={cx('py-6 @max-[840px]/panel:py-5', PANEL_INSET_CLASS)} data-claim-argument="">
+      <article className={cx('py-6 @max-[840px]/claimpage:py-5', PANEL_INSET_CLASS)} data-claim-argument="">
         {kindLabel ? <p className="m-0 mb-[7px] text-[13px] text-[#656565]">{kindLabel}</p> : null}
         <p className={ROW_TEXT_CLASS}>{target.title}</p>
         {note ? <p className="m-0 mt-2 text-[14px] text-[#595959]">{note}</p> : null}
@@ -67,7 +67,11 @@ export function PendingArgumentRow({
   status: string;
 }) {
   return (
-    <article className={cx('py-6 @max-[840px]/panel:py-5', PANEL_INSET_CLASS)} aria-busy="true" data-claim-argument="">
+    <article
+      className={cx('py-6 @max-[840px]/claimpage:py-5', PANEL_INSET_CLASS)}
+      aria-busy="true"
+      data-claim-argument=""
+    >
       {kindLabel ? <p className="m-0 mb-[7px] text-[13px] text-[#656565]">{kindLabel}</p> : null}
       <p className={ROW_TEXT_CLASS}>{title}</p>
       {note ? <p className="m-0 mt-2 text-[14px] text-[#595959]">{note}</p> : null}
@@ -136,7 +140,7 @@ function ArgumentTally({ vote, onEdit }: { vote: TemplateVoteBinding; onEdit: ()
       className={cx(
         'inline-flex h-[50px] max-w-full items-center self-start overflow-hidden rounded-[30px] bg-[#efefef] whitespace-nowrap',
         'px-[clamp(12px,2cqw,29px)] text-[15px] font-[450] tracking-[-0.35px] text-[#151515] tabular-nums',
-        'hover:bg-[#e8e8e8] focus-visible:outline-offset-[-3px] @max-[380px]/panel:px-2.5 md:h-11'
+        'hover:bg-[#e8e8e8] focus-visible:outline-offset-[-3px] @max-[380px]/claimpage:px-2.5 md:h-11'
       )}
     >
       <span aria-hidden="true" className="mr-[5px] grid shrink-0 place-items-center [&_svg]:size-[19px]">
@@ -146,7 +150,7 @@ function ArgumentTally({ vote, onEdit }: { vote: TemplateVoteBinding; onEdit: ()
       <i aria-hidden="true" className="mx-[clamp(4px,1.25cqw,17px)] h-4 w-px shrink-0 bg-[#d5d5d5]" />
       <span
         aria-hidden="true"
-        className="mr-[9px] h-[5px] w-[clamp(20px,4cqw,56px)] shrink-0 rounded-[9px] bg-[#d5d5d5] @max-[380px]/panel:mr-[3px]"
+        className="mr-[9px] h-[5px] w-[clamp(20px,4cqw,56px)] shrink-0 rounded-[9px] bg-[#d5d5d5] @max-[380px]/claimpage:mr-[3px]"
       >
         <i
           className="block h-full rounded-[inherit] bg-[#161616] transition-[width] duration-[275ms] ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:transition-none"
