@@ -91,7 +91,10 @@ export type ComposeExploreRowsInput = {
   feed: readonly ExploreFeedItem[];
   /** Every inserts page that has arrived, flattened per stream in arrival order. */
   inserts: ExploreInsertStreams;
-  /** The first inserts request has answered or failed. Until then, gaps past the hold row wait. */
+  /**
+   * The first inserts request has answered or failed, and the feed rows are the reader's own (not a
+   * placeholder). Until then, gaps past the hold row wait.
+   */
   insertsSettled: boolean;
   ledger: ExploreRowLedger;
   /** Whether a seen card is to be skipped (seen demotion on and this browser has seen it). */
