@@ -4,6 +4,7 @@ import { normId } from '~/core/utils/norm-id';
 import type { ExploreFeedItem } from './explore-card-item';
 import { EXPLORE_PAGE_SIZE } from './explore-constants';
 import { EXPLORE_MIX } from './explore-diversity';
+import { type ExploreTrendingTopic, TRENDING_TOPICS_SHOWN } from './explore-trending-topics';
 
 /**
  * GEO-3964. The rows Explore renders with the `exploreRedesign` flag on: the debate feed's own items,
@@ -34,7 +35,12 @@ export type ExploreRow =
       /** Decided in a batch that placed at least one text card: analytics appends `+mix.1` at emit time. */
       mixed: boolean;
     }
-  | { kind: 'text'; item: ExploreFeedItem; textKind: ExploreTextKind; afterIndex: number };
+  | { kind: 'text'; item: ExploreFeedItem; textKind: ExploreTextKind; afterIndex: number }
+  /** GEO-3970. The trending strip, directly above the topic card that follows feed row `afterIndex`. */
+  | { kind: 'trending'; topics: readonly ExploreTrendingTopic[]; afterIndex: number };
+
+/** Fewer chips than this and there is no strip: two rows need two chips each. */
+export const TRENDING_TOPICS_MIN = 4;
 
 export type ExploreRowLedger = {
   /** What the ledger belongs to (the debate query key). A different key starts a fresh ledger. */
@@ -51,6 +57,11 @@ export type ExploreRowLedger = {
   readonly mixedRows: ReadonlySet<number>;
   /** Insert ids taken or passed over (shown, a loaded debate's claim, seen). Never offered again. */
   readonly consumed: ReadonlySet<string>;
+  /**
+   * GEO-3970. Decided with the first topic slot, once per scroll: the strip above that slot's card
+   * (its chips frozen), or null for none. Undefined until then.
+   */
+  readonly trending?: { afterIndex: number; topics: readonly ExploreTrendingTopic[] } | null;
 };
 
 export function emptyExploreRowLedger(key: string, mix: ExploreMix = EXPLORE_MIX): ExploreRowLedger {
@@ -100,6 +111,11 @@ export type ComposeExploreRowsInput = {
   /** Whether a seen card is to be skipped (seen demotion on and this browser has seen it). */
   isSeen?: (entityId: string) => boolean;
   /**
+   * GEO-3970. The trending topics where this view shows a strip (null: shown here but none to be
+   * had). Undefined where the view has no strip.
+   */
+  trending?: readonly ExploreTrendingTopic[] | null;
+  /**
    * False while the old topic, type or multi-space filters are set: nothing is inserted into a
    * narrowed feed (rows pass through, gaps stay undecided).
    */
@@ -130,6 +146,7 @@ export function composeExploreRows({
   insertsSettled,
   ledger: previous,
   isSeen,
+  trending: trendingInput,
   enabled = true,
   mix = EXPLORE_MIX,
 }: ComposeExploreRowsInput): ComposeExploreRowsResult {
@@ -144,6 +161,7 @@ export function composeExploreRows({
   let slots = previous.slots;
   let mixedRows = previous.mixedRows;
   let consumed = previous.consumed;
+  let trending = previous.trending;
 
   const decideLimit = feed.length - 1;
   const holdFrom =
@@ -187,6 +205,9 @@ export function composeExploreRows({
         if (item) {
           nextSlots.set(index, { item, kind });
           nextKind = kind === 'claim' ? 'topic' : 'claim';
+          if (kind === 'topic' && trending === undefined && trendingInput !== undefined) {
+            trending = trendingStrip(trendingInput, index, item.entityId);
+          }
           break;
         }
       }
@@ -204,13 +225,17 @@ export function composeExploreRows({
   const ledger: ExploreRowLedger =
     slots === previous.slots && decidedThrough === previous.decidedThrough
       ? previous
-      : { key: previous.key, decidedThrough, credit, nextKind, slots, mixedRows, consumed };
+      : { key: previous.key, decidedThrough, credit, nextKind, slots, mixedRows, consumed, trending };
 
   const rows: ExploreRow[] = [];
   feed.forEach((item, index) => {
     rows.push({ kind: 'item', item, index, mixed: ledger.mixedRows.has(index) });
     const slot = ledger.slots.get(index);
-    if (slot) rows.push({ kind: 'text', item: slot.item, textKind: slot.kind, afterIndex: index });
+    if (!slot) return;
+    if (ledger.trending?.afterIndex === index) {
+      rows.push({ kind: 'trending', topics: ledger.trending.topics, afterIndex: index });
+    }
+    rows.push({ kind: 'text', item: slot.item, textKind: slot.kind, afterIndex: index });
   });
 
   const remainingIn = (stream: readonly ExploreFeedItem[]) =>
@@ -221,6 +246,20 @@ export function composeExploreRows({
     ledger,
     remaining: { claims: remainingIn(inserts.claims), topics: remainingIn(inserts.topics) },
   };
+}
+
+/**
+ * The strip above a topic card: the trending topics without that card's own topic, as many as the
+ * strip shows, or null when too few are left to fill its two rows.
+ */
+function trendingStrip(
+  topics: readonly ExploreTrendingTopic[] | null,
+  afterIndex: number,
+  cardTopicId: string
+): ExploreRowLedger['trending'] {
+  const card = normId(cardTopicId);
+  const chips = (topics ?? []).filter(topic => normId(topic.id) !== card).slice(0, TRENDING_TOPICS_SHOWN);
+  return chips.length >= TRENDING_TOPICS_MIN ? { afterIndex, topics: chips } : null;
 }
 
 /** The debates in the order the reader sees them: what full screen steps through (contract item 1). */

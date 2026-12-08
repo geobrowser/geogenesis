@@ -14,6 +14,8 @@ import { normId } from '~/core/utils/norm-id';
 import { type ExploreFeedItem, toExploreFeedItem } from './explore-card-item';
 import { EXPLORE_FEED_POLICY } from './explore-feed-policy';
 import { EXPLORE_MIX_VERSION } from './explore-mix-version';
+import { readExploreTrendingTopics } from './explore-trending-cache';
+import type { ExploreTrendingTopic } from './explore-trending-topics';
 import { type ExploreSort, type ExploreTime, exploreBrowseSpaceIds, fetchExploreFeed } from './fetch-explore-feed';
 
 /**
@@ -52,6 +54,11 @@ export type ExploreInsertsPage = {
   ended: { claims: boolean; topics: boolean };
   /** A stream failed or ran late: this answer is short-lived, so the next one can do better. */
   partial: boolean;
+  /**
+   * GEO-3970. The Featured tab's trending topics, on the first page of Best (and For you, which asks
+   * for Best) only. Null when they were asked for and could not be had in time; absent elsewhere.
+   */
+  trending?: ExploreTrendingTopic[] | null;
 };
 
 /** Where each stream picks up: the claim feed's own cursor (`null` = its start), a topic offset; `ended` when done. */
@@ -215,8 +222,14 @@ export async function fetchExploreInserts(args: {
   cursor: ExploreInsertsCursor;
   budgetMs?: number;
   topicsPerPage?: number;
+  /** GEO-3970. Add the trending topics (its own short budget, see `explore-trending-cache`). */
+  withTrending?: boolean;
   /** Per-stream timings, for the route's log. */
-  onTiming?: (stream: 'claims' | 'topics', ms: number, outcome: 'ok' | 'timeout' | 'error' | 'skipped') => void;
+  onTiming?: (
+    stream: 'claims' | 'topics' | 'trending',
+    ms: number,
+    outcome: 'ok' | 'timeout' | 'error' | 'skipped'
+  ) => void;
 }): Promise<ExploreInsertsPage> {
   const budgetMs = args.budgetMs ?? EXPLORE_INSERT_STREAM_BUDGET_MS;
   const topicsPerPage = args.topicsPerPage ?? EXPLORE_INSERT_TOPICS_PER_PAGE;
@@ -231,6 +244,20 @@ export async function fetchExploreInserts(args: {
 
   const claimsCursor = args.cursor.claims;
   const topicsCursor = args.cursor.topics;
+
+  const trendingStarted = Date.now();
+  const trending = args.withTrending
+    ? readExploreTrendingTopics({ browse: args.browse, scopeSpaceIds: scope }).then(
+        topics => {
+          args.onTiming?.('trending', Date.now() - trendingStarted, topics === null ? 'timeout' : 'ok');
+          return topics;
+        },
+        () => {
+          args.onTiming?.('trending', Date.now() - trendingStarted, 'error');
+          return null;
+        }
+      )
+    : null;
 
   const [claims, topics] = await Promise.all([
     claimsCursor.ended || scope.length === 0
@@ -288,5 +315,8 @@ export async function fetchExploreInserts(args: {
     nextCursor: encodeInsertsCursor({ claims: nextClaims, topics: nextTopics }),
     ended: { claims: nextClaims.ended, topics: nextTopics.ended },
     partial: claims?.status === 'failed' || topics?.status === 'failed',
+    // Run alongside the streams under its own budget (0.8 s, below theirs); a cache hit answers at
+    // once, so at most it holds a fast cold-cache answer to that budget. Debates never wait on it.
+    ...(trending ? { trending: await trending } : {}),
   };
 }

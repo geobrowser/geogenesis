@@ -310,3 +310,82 @@ describe('composeExploreRows analytics tag', () => {
     expect(next[0]!.item).toBe(page1[0]);
   });
 });
+
+describe('composeExploreRows trending strip (GEO-3970)', () => {
+  const chip = (id: string) => ({ id, name: id, spaceId: 'space', imageUrl: null });
+  const chips = (...ids: string[]) => ids.map(chip);
+
+  function trendingSession() {
+    let ledger: ExploreRowLedger = emptyExploreRowLedger('k');
+    return (
+      feed: ExploreFeedItem[],
+      inserts: ExploreInsertStreams,
+      trending: ReturnType<typeof chips> | null | undefined
+    ) => {
+      const result = composeExploreRows({ feed, inserts, insertsSettled: true, ledger, trending });
+      ledger = result.ledger;
+      return result.rows;
+    };
+  }
+
+  const kinds = (rows: ExploreRow[]) =>
+    rows.map(row => (row.kind === 'trending' ? 'TRENDING' : row.kind === 'text' ? `T:${row.item.entityId}` : row.item.entityId));
+
+  it('sits directly above the first topic card, once, without the chip that card is about', () => {
+    const rows = trendingSession()(
+      debates('d', 22),
+      streams(10, 10),
+      chips('t0', 'x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7', 'x8')
+    );
+    const strips = rows.filter(row => row.kind === 'trending');
+    expect(strips).toHaveLength(1);
+    const at = rows.findIndex(row => row.kind === 'trending');
+    const below = rows[at + 1]!;
+    expect(below.kind === 'text' && below.textKind).toBe('topic');
+    expect(below.kind === 'text' && below.item.entityId).toBe('t0');
+    // No earlier topic card.
+    expect(rows.slice(0, at).some(row => row.kind === 'text' && row.textKind === 'topic')).toBe(false);
+    const strip = strips[0]!;
+    expect(strip.kind === 'trending' && strip.topics.map(topic => topic.id)).toEqual([
+      'x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7', 'x8',
+    ]);
+  });
+
+  it('is decided once: later pages and later trending answers never move or change it', () => {
+    const compose = trendingSession();
+    const first = compose(debates('a', 22), streams(10, 10), chips('p', 'q', 'r', 's', 'u'));
+    const next = compose(
+      [...debates('a', 22), ...debates('b', 22)],
+      streams(20, 20),
+      chips('other1', 'other2', 'other3', 'other4')
+    );
+    // Append-only: the first page's rows, strip included, are a prefix of the next compose.
+    expect(kinds(next).slice(0, kinds(first).length)).toEqual(kinds(first));
+    expect(next.filter(row => row.kind === 'trending')).toHaveLength(1);
+    const strip = next.find(row => row.kind === 'trending')!;
+    expect(strip.kind === 'trending' && strip.topics.map(topic => topic.id)).toEqual(['p', 'q', 'r', 's', 'u']);
+  });
+
+  it('shows nothing when this view has no strip, none could be had, or too few chips are left', () => {
+    expect(trendingSession()(debates('d', 22), streams(10, 10), undefined).some(r => r.kind === 'trending')).toBe(false);
+    expect(trendingSession()(debates('d', 22), streams(10, 10), null).some(r => r.kind === 'trending')).toBe(false);
+    // Four chips, one of them the card below: three left.
+    expect(
+      trendingSession()(debates('d', 22), streams(10, 10), chips('t0', 'a', 'b', 'c')).some(r => r.kind === 'trending')
+    ).toBe(false);
+  });
+
+  it('does not arrive late: a strip missing at the first topic card stays missing for the scroll', () => {
+    const compose = trendingSession();
+    compose(debates('a', 22), streams(10, 10), null);
+    const next = compose([...debates('a', 22), ...debates('b', 22)], streams(20, 20), chips('p', 'q', 'r', 's'));
+    expect(next.some(row => row.kind === 'trending')).toBe(false);
+  });
+
+  it('leaves the debate order and the text cards as they are without it', () => {
+    const withStrip = trendingSession()(debates('d', 22), streams(10, 10), chips('p', 'q', 'r', 's'));
+    const without = trendingSession()(debates('d', 22), streams(10, 10), undefined);
+    expect(withStrip.filter(row => row.kind !== 'trending')).toEqual(without);
+    expect(exploreDebateOrder(withStrip)).toEqual(exploreDebateOrder(without));
+  });
+});

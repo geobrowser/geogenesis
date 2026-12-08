@@ -1,0 +1,152 @@
+/*
+ * GEO-3970. The prototype's trending strip (guest.css `.trending-section` / `.trend-*`, release 20),
+ * as written there. Sizes are the prototype's; type is Calibre at the sizes that match its Geist
+ * (18px for 15px, as the left nav and tabs measured), so the strip reads like the chrome around it.
+ */
+
+.section {
+  --trend-edge: clamp(20px, 9%, 48px);
+  min-width: 0;
+  container-type: inline-size;
+  margin-block: 12px 6px;
+}
+
+.heading {
+  margin: 0 0 14px;
+  font-size: 25px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.7px;
+  color: #151515;
+}
+
+.lane {
+  overflow: clip;
+  padding-block: 5px;
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--trend-edge),
+    #000 calc(100% - var(--trend-edge)),
+    transparent
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--trend-edge),
+    #000 calc(100% - var(--trend-edge)),
+    transparent
+  );
+}
+
+.track {
+  display: flex;
+  width: max-content;
+  animation: trend-loop var(--loop-time, 90s) linear -2s infinite paused;
+}
+
+.lane:last-child .track {
+  animation-direction: reverse;
+  animation-delay: -9s;
+}
+
+/* Moves only while on screen (set by an IntersectionObserver). */
+.section[data-running] .track {
+  animation-play-state: running;
+}
+
+.group {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 100cqw;
+  gap: 10px;
+  padding-right: 10px;
+}
+
+.chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px 0 10px;
+  white-space: nowrap;
+  border: 1px solid #ececec;
+  border-radius: 999px;
+  background: white;
+  color: #202020;
+  box-shadow: 0 2px 5px #0000000c;
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: -0.3px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.chip:focus-visible {
+  outline: 2px solid #151515;
+  outline-offset: -3px;
+}
+
+.avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #f1f1f1;
+  color: #666;
+  font-size: 12px;
+}
+
+@keyframes trend-loop {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (hover: hover) {
+  .section .lane:hover .track {
+    animation-play-state: paused;
+  }
+  .chip:hover {
+    background: #f8f8f8;
+    border-color: #d8d8d8;
+  }
+}
+
+/* A keyboard reader gets a still, scrollable row: no copy to tab into, nothing moving under focus. */
+.lane:has(:focus-visible) {
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.lane:has(:focus-visible) .track {
+  animation: none;
+}
+.lane:has(:focus-visible) .group[aria-hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track {
+    animation: none;
+  }
+  .lane {
+    overflow-x: auto;
+    scrollbar-width: thin;
+    scroll-padding-inline: var(--trend-edge);
+  }
+  .group[aria-hidden] {
+    display: none;
+  }
+}

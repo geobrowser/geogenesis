@@ -84,6 +84,32 @@ describe('GET /api/explore/feed/inserts', () => {
     expect(sent()).toMatchObject({ cursor: { claims: { ended: false, cursor: null } } });
   });
 
+  it('asks for trending only on the Featured first page of Best or For you (GEO-3970)', async () => {
+    const asked = async (query: string) => {
+      mocks.inserts.mockClear();
+      await get(query);
+      return sent().withTrending;
+    };
+    expect(await asked('sort=best')).toBe(true);
+    expect(await asked('sort=for-you')).toBe(true);
+    expect(await asked('sort=new')).toBe(false);
+    expect(await asked('sort=top&time=week')).toBe(false);
+    expect(await asked('sort=best&cursor=x1.s.12')).toBe(false);
+    expect(await asked(`sort=best&spaceIds=${SPACE}`)).toBe(false);
+    // A tab space this reader can't see still names a tab, not Featured.
+    expect(await asked('sort=best&spaceIds=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb')).toBe(false);
+    expect(await asked('sort=best&only=topics')).toBe(false);
+  });
+
+  it('keeps an answer briefly when trending was asked for and missed its budget', async () => {
+    mocks.inserts.mockResolvedValue({ claims: [], topics: [], nextCursor: null, partial: false, trending: null });
+    expect((await get('sort=best')).headers.get('cache-control')).toBe('public, s-maxage=5');
+    mocks.inserts.mockResolvedValue({ claims: [], topics: [], nextCursor: null, partial: false, trending: [] });
+    expect((await get('sort=best')).headers.get('cache-control')).toBe(
+      'public, s-maxage=60, stale-while-revalidate=600'
+    );
+  });
+
   it('answers 503, never cached, when the Featured read failed and left no scope', async () => {
     mocks.context.mockResolvedValue({
       browse: { ...browse, featured: [], featuredError: true },

@@ -19,7 +19,7 @@ const PARTIAL_INSERTS_CACHE_CONTROL = 'public, s-maxage=5';
  * GEO-3964. The claims and topics Explore places between its debates, for the anonymous scope
  * (decision A2): the featured spaces, or the one space a tab names. See `fetch-explore-inserts`.
  *
- * `GET /api/explore/feed/inserts?sort=&time=&spaceIds=&cursor=` → `{claims, topics, nextCursor, partial}`.
+ * `GET /api/explore/feed/inserts?sort=&time=&spaceIds=&cursor=` → `{claims, topics, nextCursor, partial, trending?}`.
  * `only=topics` (GEO-3966, the Topics format) answers the topic stream alone (claims read as ended).
  */
 export async function GET(request: Request) {
@@ -30,7 +30,8 @@ export async function GET(request: Request) {
   // Only Top shows a time range (`SORTS_WITH_TIME_RANGE`); anywhere else a range is ignored.
   const time = sort === 'top' ? parseExploreTime(searchParams.get('time')) : 'all';
   const onlyTopics = searchParams.get('only') === 'topics';
-  const cursor = decodeInsertsCursor(searchParams.get('cursor'));
+  const rawCursor = searchParams.get('cursor');
+  const cursor = decodeInsertsCursor(rawCursor);
 
   try {
     const { browse } = await resolveExploreFeedRequestContext(undefined, { anonymous: true });
@@ -39,18 +40,24 @@ export async function GET(request: Request) {
     if (browse.featuredError && browseSidebarVisibleSpaces(browse).length === 0) return unavailable();
     const spaceFilterIds = narrowExploreSpaceFilter(browse, searchParams.get('spaceIds'));
     const timings: string[] = [];
+    // GEO-3970. Trending is the Featured tab's (no space named), on the first page of Best (For you
+    // asks for Best), and not in the Topics format.
+    const withTrending = sort === 'best' && !searchParams.get('spaceIds') && !rawCursor && !onlyTopics;
     const page = await fetchExploreInserts({
       browse,
       sort,
       time,
       spaceFilterIds,
       cursor: onlyTopics ? { ...cursor, claims: { ended: true } } : cursor,
+      withTrending,
       onTiming: (stream, ms, outcome) => timings.push(`${stream}=${ms}ms:${outcome}`),
     });
     if (page.partial) console.warn(`explore inserts partial ${timings.join(' ')}`);
+    // A cold trending cache answers null once; keep that briefly, as a late stream is kept.
+    const shortLived = page.partial || (withTrending && page.trending === null);
     return NextResponse.json(page, {
       headers: {
-        'cache-control': page.partial ? PARTIAL_INSERTS_CACHE_CONTROL : INSERTS_CACHE_CONTROL,
+        'cache-control': shortLived ? PARTIAL_INSERTS_CACHE_CONTROL : INSERTS_CACHE_CONTROL,
         'server-timing': timings.map((t, i) => `s${i};desc="${t}"`).join(', '),
       },
     });

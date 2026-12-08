@@ -49,6 +49,7 @@ import { Skeleton } from '~/design-system/skeleton';
 import type { ClaimCardVariant } from '~/partials/explore/claim-explore-feed-card';
 import { ExploreFeedCard } from '~/partials/explore/explore-feed-card';
 import { ExploreFeedEmpty } from '~/partials/explore/explore-feed-empty';
+import { ExploreTrendingTopics } from '~/partials/explore/explore-trending-topics';
 
 import { ExploreTypeFilterMenu } from './explore-type-filter-menu';
 import { feedEditionKey } from './feed-edition-key';
@@ -241,6 +242,11 @@ export type FeedInterleave = (feedLength: number) => {
   cards: ReadonlyMap<number, React.ReactNode>;
   replaces: ReadonlySet<string>;
 };
+
+/** Where the trending strip sits in the rows (-1: none), so the cards below keep their positions. */
+function withTrendingRowIndex<T extends { rows: readonly { kind: string }[] }>(composed: T) {
+  return { ...composed, trendingRowIndex: composed.rows.findIndex(row => row.kind === 'trending') };
+}
 
 // Moved to `core/explore/explore-feed-query` (GEO-3964) so full screen can page the same query
 // without this component; re-exported for the callers and tests that import them from here.
@@ -803,6 +809,14 @@ export function EntityFeed({
     spaceId: requestedSpaceIds[0] ?? null,
   });
   const inserts = useInfiniteQuery({ ...insertsOptions, enabled: mixActive });
+  // GEO-3970. The trending strip is the Featured tab's, on Best and For you with every format
+  // (decision A3); undefined tells the composer this view has none.
+  const showsTrending =
+    mixActive &&
+    (view?.format ?? 'all') === 'all' &&
+    requestedSpaceIds.length === 0 &&
+    (sort === 'best' || sort === 'for-you');
+  const trendingTopics = showsTrending ? (inserts.data?.pages[0]?.trending ?? null) : undefined;
   const insertStreams = React.useMemo(
     () => ({
       claims: (inserts.data?.pages ?? []).flatMap(page => page.claims ?? []),
@@ -850,14 +864,16 @@ export function EntityFeed({
       sameFeedOtherThanAccount(JSON.parse(current.key) as unknown[], JSON.parse(ledgerKey) as unknown[]) &&
       sameRowsThrough(ledgerRowsRef.current, items, current.decidedThrough)
     ) {
-      return composeExploreRows({
-        feed: items,
-        inserts: insertStreams,
-        insertsSettled: true,
-        ledger: current,
-        isSeen: isSeenInsert,
-        enabled: false,
-      });
+      return withTrendingRowIndex(
+        composeExploreRows({
+          feed: items,
+          inserts: insertStreams,
+          insertsSettled: true,
+          ledger: current,
+          isSeen: isSeenInsert,
+          enabled: false,
+        })
+      );
     }
     const previous = current?.key === ledgerKey ? current : emptyExploreRowLedger(ledgerKey);
     const result = composeExploreRows({
@@ -869,6 +885,7 @@ export function EntityFeed({
       insertsSettled: insertsSettled && !isPlaceholderData,
       ledger: previous,
       isSeen: isSeenInsert,
+      trending: trendingTopics,
       // Nothing is decided on rows the reader can't see yet: an `?entry=` card still loading would
       // shift every index under the decided gaps.
       enabled: mixActive && !awaitingEntry,
@@ -877,8 +894,19 @@ export function EntityFeed({
     // wrote here leaves the next one the same rows.
     ledgerRef.current = result.ledger;
     ledgerRowsRef.current = items;
-    return result;
-  }, [mix, ledgerKey, items, insertStreams, insertsSettled, isPlaceholderData, isSeenInsert, mixActive, awaitingEntry]);
+    return withTrendingRowIndex(result);
+  }, [
+    mix,
+    ledgerKey,
+    items,
+    insertStreams,
+    insertsSettled,
+    isPlaceholderData,
+    isSeenInsert,
+    mixActive,
+    awaitingEntry,
+    trendingTopics,
+  ]);
 
   // Keep the queue one debate page ahead: once a page is composed, fetch more inserts while either
   // stream has fewer unused cards than the next page needs. Bounded per debate page, so a stream that
@@ -1097,8 +1125,12 @@ export function EntityFeed({
               <p className="text-browseMenu text-grey-04">No entities match these filters yet.</p>
             )
           ) : composed ? (
-            composed.rows.map((row, rowIndex) =>
-              row.kind === 'text' ? (
+            composed.rows.map((row, index) => {
+              // The strip is not a card: the cards keep the positions they had without it.
+              const rowIndex = index - (composed.trendingRowIndex !== -1 && index > composed.trendingRowIndex ? 1 : 0);
+              return row.kind === 'trending' ? (
+                <ExploreTrendingTopics key="trending" topics={row.topics} />
+              ) : row.kind === 'text' ? (
                 <ExploreFeedCard
                   key={`text-${row.item.entityId}`}
                   itemPosition={rowIndex + 1}
@@ -1127,8 +1159,8 @@ export function EntityFeed({
                   )}
                   {interleaved?.cards.get(row.index)}
                 </React.Fragment>
-              )
-            )
+              );
+            })
           ) : (
             items.map((item, index) => (
               <React.Fragment key={`${item.entityId}-${item.spaceId}`}>
