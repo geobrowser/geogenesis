@@ -11,21 +11,15 @@ export const SESSION_LIFETIME_MS = 30 * 24 * 60 * 60_000;
 /** Refresh the access token when it has less than this left. */
 const REFRESH_MARGIN_MS = 30_000;
 
-/**
- * geo_sign_in_required: no Geo account; sign_in_required: no Relay session; account_changed: session
- * was another account's (cleared); wallet_mismatch: not the Geo wallet; invalid: malformed.
- * session_stale: a refresh lost to a concurrent one (cookie kept; retry once); message_refused:
- * Relay's SIWE message failed our check; session_too_large: the session does not fit the cookie.
- */
 export type RelayAuthCode =
-  | 'geo_sign_in_required'
-  | 'sign_in_required'
-  | 'account_changed'
-  | 'wallet_mismatch'
-  | 'invalid'
-  | 'session_stale'
-  | 'message_refused'
-  | 'session_too_large';
+  | 'geo_sign_in_required' // no Geo account
+  | 'sign_in_required' // no Relay session
+  | 'account_changed' // the session was another account's; cleared
+  | 'wallet_mismatch' // not the Geo wallet
+  | 'invalid' // malformed request
+  | 'session_stale' // a refresh lost to a concurrent one; cookie kept, retry once
+  | 'message_refused' // Relay's SIWE message failed our check
+  | 'session_too_large'; // the session does not fit the cookie
 
 export class RelayAuthError extends Error {
   readonly code: RelayAuthCode;

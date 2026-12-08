@@ -1,9 +1,6 @@
 import type { TravelTrip, TravelTripItem } from './trip-model';
 
-/**
- * Where a person's trips live: this browser or their private GeoDB workspace via Relay. Operations
- * return results, never throw.
- */
+/** Where a person's trips live (this browser or their Relay workspace); operations return results, never throw. */
 /** The trip's revision after a place change; null where trips carry none. */
 export type ItemChange = { readonly rev: number | null };
 
