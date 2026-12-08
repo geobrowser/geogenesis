@@ -6,7 +6,7 @@ import { useIsMembershipPending } from '~/core/hooks/use-pending-memberships';
 import { CreateSmall } from '~/design-system/icons/create-small';
 import { Pending } from '~/design-system/pending';
 
-import { EXPLORE_OFFER_PILL_CLASS } from './explore-card/explore-card-header';
+import { EXPLORE_OFFER_PILL_CLASS, EXPLORE_OFFER_PILL_PENDING_CLASS } from './explore-card/explore-card-header';
 
 type ExploreJoinSpaceButtonProps = {
   spaceId: string;
@@ -49,9 +49,7 @@ export function ExploreJoinSpaceButton({
     <Pending isPending={status === 'pending'} position="end">
       {variant === 'explore-pill' ? (
         showPendingLabel ? (
-          <span className={EXPLORE_OFFER_PILL_CLASS + ' border-[#d7d7d7] text-[#595959] hover:bg-white'}>
-            Membership pending
-          </span>
+          <span className={EXPLORE_OFFER_PILL_PENDING_CLASS}>Membership pending</span>
         ) : (
           <button
             type="button"
