@@ -202,6 +202,49 @@ describe('moments files on request', () => {
     await waitFor(() => expect(mocks.requestDebateMomentExport).toHaveBeenCalledTimes(2));
     expect(mocks.requestDebateMomentExport.mock.calls[1][0]).toBe('debate-a');
   });
+
+  it('asks again on a later opening when the last request failed', async () => {
+    const { wrapper } = setup();
+    mocks.getDebateMedia.mockResolvedValue(media('unavailable'));
+    mocks.requestDebateMomentExport.mockRejectedValueOnce(new Error('geo-chat down'));
+    mocks.requestDebateMomentExport.mockResolvedValue(media('preparing'));
+
+    const { rerender } = renderHook(useDownloadStep, { wrapper, initialProps: { debateId: 'debate-a', open: true } });
+    await waitFor(() => expect(mocks.requestDebateMomentExport).toHaveBeenCalledTimes(1));
+    await act(async () => new Promise(r => setTimeout(r, 0)));
+    rerender({ debateId: 'debate-a', open: false });
+    rerender({ debateId: 'debate-a', open: true });
+
+    await waitFor(() => expect(mocks.requestDebateMomentExport).toHaveBeenCalledTimes(2));
+  });
+
+  it("asks for the next debate while the last one's request is still out", async () => {
+    const { wrapper } = setup();
+    mocks.getDebateMedia.mockResolvedValue(media('unavailable'));
+    const answerA = deferred<DebateMediaResponse>();
+    mocks.requestDebateMomentExport.mockReturnValueOnce(answerA.promise).mockResolvedValue(media('preparing'));
+
+    const { rerender } = renderHook(useDownloadStep, { wrapper, initialProps: { debateId: 'debate-a', open: true } });
+    await waitFor(() => expect(mocks.requestDebateMomentExport).toHaveBeenCalledTimes(1));
+    rerender({ debateId: 'debate-b', open: true });
+
+    await waitFor(() => expect(mocks.requestDebateMomentExport).toHaveBeenCalledTimes(2));
+    expect(mocks.requestDebateMomentExport.mock.calls[1][0]).toBe('debate-b');
+    await act(async () => answerA.resolve(media('preparing')));
+  });
+
+  // An earlier request's `preparing` or `ready` stays in the cache; a new reel puts the server back
+  // to `unavailable`, and the opening's own read is what the ask goes on.
+  it('asks when the read says unavailable although the cache held an earlier ready', async () => {
+    const { client, wrapper } = setup();
+    client.setQueryData(debateQueryKeys.media('debate-a'), media('ready'));
+    mocks.getDebateMedia.mockResolvedValue(media('unavailable'));
+    mocks.requestDebateMomentExport.mockResolvedValue(media('preparing'));
+
+    renderHook(useDownloadStep, { wrapper, initialProps: { debateId: 'debate-a', open: true } });
+
+    await waitFor(() => expect(mocks.requestDebateMomentExport).toHaveBeenCalledTimes(1));
+  });
 });
 
 describe('useRequestDebateMomentExport', () => {
