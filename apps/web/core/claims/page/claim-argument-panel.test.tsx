@@ -174,4 +174,56 @@ describe('ClaimArgumentPanel', () => {
     rerender(<ClaimArgumentPanel claimId="c" claimName="Claim" spaceId="s" />);
     expect(screen.getByRole('tab', { name: /^Supporting claims/ })).toHaveTextContent('2');
   });
+
+  it('keeps counting a second add on the same side after the first one is counted', async () => {
+    const publishes: ((id: string) => void)[] = [];
+    mocks.add = () => new Promise(resolve => publishes.push(id => resolve({ ok: true, id, spaceId: 's' })));
+    // A fresh element each time: rerendering the same one would bail out.
+    const view = () => <ClaimArgumentPanel claimId="c" claimName="Claim" spaceId="s" />;
+    const { rerender } = render(view());
+    const supporting = () => screen.getByRole('tab', { name: /^Supporting claims/ });
+    const addClaim = async (title: string) => {
+      fireEvent.click(screen.getByRole('button', { name: 'Add a claim' }));
+      fireEvent.change(screen.getByRole('textbox', { name: 'Claim' }), { target: { value: title } });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Add supporting claim' }));
+      });
+    };
+
+    // The second claim is added while the first is still publishing.
+    await addClaim('First new claim');
+    await addClaim('Second new claim');
+    await act(async () => publishes[0]('first'));
+    await act(async () => publishes[1]('second'));
+    expect(supporting()).toHaveTextContent(/claims\s*3$/);
+
+    // The indexer has the first claim, not yet the second: the second still counts on top.
+    mocks.counts = { supporting: 2, opposing: 0 };
+    rerender(view());
+    expect(supporting()).toHaveTextContent(/claims\s*3$/);
+
+    mocks.counts = { supporting: 3, opposing: 0 };
+    rerender(view());
+    expect(supporting()).toHaveTextContent(/claims\s*3$/);
+  });
+
+  it("doesn't count an add made before the count loaded on top of a count that holds it", async () => {
+    mocks.counts = { supporting: null, opposing: null };
+    mocks.add = () => Promise.resolve({ ok: true, id: 'new-claim', spaceId: 's' });
+    // A fresh element each time: rerendering the same one would bail out.
+    const view = () => <ClaimArgumentPanel claimId="c" claimName="Claim" spaceId="s" />;
+    const { rerender } = render(view());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add a claim' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Claim' }), { target: { value: 'A new claim' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Add supporting claim' }));
+    });
+    fireEvent.click(screen.getByRole('tab', { name: /^Opposing claims/ }));
+
+    // The re-read count already holds the add.
+    mocks.counts = { supporting: 2, opposing: 0 };
+    rerender(view());
+    expect(screen.getByRole('tab', { name: /^Supporting claims/ })).toHaveTextContent(/claims\s*2$/);
+  });
 });
