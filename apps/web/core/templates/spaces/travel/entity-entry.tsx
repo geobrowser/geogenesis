@@ -40,11 +40,11 @@ export async function renderSpaceEntity({ spaceId, entityId }: SpaceEntityRender
 export async function getEntityMetadata({ spaceId, entityId }: SpaceEntityRenderProps): Promise<Metadata> {
   const model = await loadTravelEntityDetail(spaceId, entityId);
   if (!model) {
-    return { title: 'Place Not Found — Travel — Geo' };
+    return { title: 'Place Not Found — Travel' };
   }
-  const subtitleParts = [model.cityContext?.name, model.country?.name, 'Travel — Geo'].filter(Boolean);
+  const subtitleParts = [model.cityContext?.name, model.country?.name, 'Travel'].filter(Boolean);
   return {
     title: `${model.name} · ${subtitleParts.join(' · ')}`,
-    description: model.description ?? `Explore ${model.name} on Geo Travel.`,
+    description: model.description ?? `Explore ${model.name}.`,
   };
 }

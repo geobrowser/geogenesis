@@ -10,7 +10,7 @@ import { usePathname } from 'next/navigation';
 import { useGraphExplorerActive } from '~/core/graph-explorer/use-graph-explorer-active';
 import { isSpaceCallPath } from '~/core/space-calls/routes';
 import { useDiff } from '~/core/state/diff-store';
-import { isCustomGeoDbEntitySpace, isCustomGeoDbSpace } from '~/core/templates/space-registry';
+import { isCustomGeoDbEntitySpace, isCustomGeoDbSpace } from '~/core/templates/space-ids';
 
 import { debateFullscreenActiveAtom } from '~/atoms';
 

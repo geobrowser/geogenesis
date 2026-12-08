@@ -3,31 +3,14 @@ import type * as React from 'react';
 
 import { ID } from '~/core/id';
 
-/**
- * Known GeoDB Space IDs registered for bespoke Space-template rendering.
- *
- * Kept here as plain string literals so the registry never statically imports
- * any space's UI, queries, or map bundles.
- */
-export const TRAVEL_SPACE_ID = '50c40aa5b7284f6ebcc3c643deaa30f2';
-
-/**
- * All GeoDB spaces belonging to the Travel vertical (root hub, destinations & airlines subspaces,
- * and the 8 flagship city spaces) whose entity detail pages render with Travel's type templates.
- */
-export const TRAVEL_ENTITY_SPACE_IDS: readonly string[] = [
+import {
+  TRAVEL_ENTITY_SPACE_IDS,
   TRAVEL_SPACE_ID,
-  '175df800eba94814a18942ac6cfa95bb', // World Travel Destinations & Scenic Wonders
-  'b7f60ca9e8eb4bf6b1f3dd1b7057eac3', // Global Airlines & Aviation Carriers
-  '61559f89ee4447c3ad1dda9799fb57e1', // Paris
-  '434068c434ab44bc95f226612e2b829d', // Tokyo
-  '395e1c38cdda48248c313e833c3c708d', // New York City
-  '6f73718f9c634ad59f58ad82538ec211', // Rome
-  'ad51e2c83d1a43b4aef43614916647a5', // London
-  '9db6ccecf6274761ba1e97aa41d35794', // Kyoto
-  'cd61f0ec783345aaa85603d394c8da30', // San Francisco
-  '33f3e36db67a49439fe68e2379d76378', // Mexico City
-] as const;
+  isCustomGeoDbEntitySpace,
+  isCustomGeoDbSpace,
+} from './space-ids';
+
+export { TRAVEL_ENTITY_SPACE_IDS, TRAVEL_SPACE_ID, isCustomGeoDbEntitySpace, isCustomGeoDbSpace };
 
 export type SpaceTemplateDataSource = 'geodb' | 'legacy';
 
@@ -99,7 +82,7 @@ export const SPACE_TEMPLATE_REGISTRY: readonly SpaceTemplateRegistration[] = [
     entitySpaceIds: TRAVEL_ENTITY_SPACE_IDS,
     label: 'Travel',
     description:
-      'Explore world travel destinations, iconic attractions, curated city dining & stays, and interactive 2D/3D maps on Geo.',
+      'Explore world travel destinations, iconic attractions, curated city dining & stays, and interactive 2D/3D maps.',
     dataSource: 'geodb',
     bypassLegacyChrome: true,
     loadHomeModule: () => import('./spaces/travel/home-entry'),
@@ -127,16 +110,4 @@ export function resolveSpaceEntityTemplate(spaceId: string): SpaceTemplateRegist
     }
   }
   return null;
-}
-
-/** Returns true when a Space home is backed by the new GeoDB API and owns its own page chrome. */
-export function isCustomGeoDbSpace(spaceId: string): boolean {
-  const match = resolveSpaceTemplate(spaceId);
-  return match !== null && match.dataSource === 'geodb' && match.bypassLegacyChrome;
-}
-
-/** Returns true when a Space's entity detail routes are backed by the new GeoDB API. */
-export function isCustomGeoDbEntitySpace(spaceId: string): boolean {
-  const match = resolveSpaceEntityTemplate(spaceId);
-  return match !== null && match.dataSource === 'geodb' && match.bypassLegacyChrome;
 }

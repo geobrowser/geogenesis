@@ -1,6 +1,7 @@
 import type {
   GeoEntityResponse,
   GeoPublicScreen,
+  GeoPublicSpaceSummary,
   GeoSearchResponse,
   GeoSpatialBucketsResponse,
   GeoTablePage,
@@ -75,6 +76,27 @@ async function requestGeoDbJson<T>(
     clearTimeout(timer);
     externalSignal?.removeEventListener('abort', onExternalAbort);
   }
+}
+
+export interface FetchGeoDbSpacesOptions {
+  storeId?: string;
+  signal?: AbortSignal;
+  revalidate?: number;
+}
+
+/** Lists all public spaces registered in the GeoDB Knowledge API (including parentId & hierarchyRank). */
+export async function fetchGeoDbSpaces(
+  options: FetchGeoDbSpacesOptions = {}
+): Promise<GeoPublicSpaceSummary[]> {
+  const url = buildGeoDbUrl('spaces', {
+    store: options.storeId ?? DEFAULT_GEODB_STORE_ID,
+  });
+  const payload = await requestGeoDbJson<GeoPublicSpaceSummary[] | { spaces?: GeoPublicSpaceSummary[] }>(url, {
+    signal: options.signal,
+    revalidate: options.revalidate,
+  });
+  if (Array.isArray(payload)) return payload;
+  return payload.spaces ?? [];
 }
 
 export interface FetchGeoDbScreenOptions {

@@ -10,6 +10,10 @@ import {
 } from '~/core/templates/primitives/template-shell';
 
 import type { TravelFlagshipCityModel, TravelPlaceCardModel, TravelPlaceKind } from '../models';
+import { TravelShareButton } from '../share/travel-share-dialog';
+import { AddToTripControl } from '../trips/add-to-trip-control';
+import { tripItemFromPlaceCard } from '../trips-store';
+import { CardLiquidGlassButton, CardMapPinIcon } from './travel-glass-icons';
 
 const KIND_LABELS: Record<TravelPlaceKind, string> = {
   destination: 'Destination',
@@ -102,57 +106,76 @@ export function TravelPlaceCard({
   const entityHref = `/space/${item.spaceId}/${item.id}`;
 
   return (
-    <article className={cx(TEMPLATE_INTERACTIVE_CARD_SURFACE, 'group flex flex-col overflow-hidden', className)}>
-      <div className={cx('relative w-full overflow-hidden bg-grey-01', compact ? 'aspect-[16/9]' : 'aspect-[16/10]')}>
-        <Link href={entityHref} className="block h-full w-full">
-          <TravelPhoto src={item.imageUrl} alt={item.name} kind={item.kind} />
-        </Link>
+    <article className={cx(TEMPLATE_INTERACTIVE_CARD_SURFACE, 'group relative flex flex-col', className)}>
+      <div className="relative">
+        <div
+          className={cx(
+            'relative w-full overflow-hidden rounded-t-xl bg-grey-01',
+            compact ? 'aspect-[16/9]' : 'aspect-[16/10]'
+          )}
+        >
+          <Link href={entityHref} className="block h-full w-full">
+            <TravelPhoto src={item.imageUrl} alt={item.name} kind={item.kind} />
+          </Link>
 
-        {/* Top-left floating badges */}
-        <div className="pointer-events-none absolute top-2 left-2 flex flex-wrap gap-1">
-          {item.isUnesco && (
-            <span className="inline-flex h-5 items-center rounded-full bg-text/85 px-2 text-[10.5px] font-medium text-white backdrop-blur-sm">
-              UNESCO
-            </span>
-          )}
-          {item.michelinStars != null && item.michelinStars > 0 && (
-            <span className="inline-flex h-5 items-center rounded-full bg-text/85 px-2 text-[10.5px] font-medium text-white backdrop-blur-sm">
-              {'★'.repeat(Math.min(3, item.michelinStars))} Michelin
-            </span>
-          )}
-          {item.starRating != null && item.starRating > 0 && (
-            <span className="inline-flex h-5 items-center rounded-full bg-white/92 px-2 text-[10.5px] font-semibold text-text shadow-sm backdrop-blur-sm">
-              {item.starRating}★
-            </span>
-          )}
-          {item.kind === 'region' && (
-            <span className="inline-flex h-5 items-center rounded-full bg-purple/90 px-2 text-[10.5px] font-medium text-white backdrop-blur-sm">
-              Region
-            </span>
+          {/* Top-left floating badges */}
+          <div className="pointer-events-none absolute top-2 left-2 flex flex-wrap gap-1">
+            {item.isUnesco && (
+              <span className="inline-flex h-5 items-center rounded-full bg-text/85 px-2 text-[10.5px] font-medium text-white backdrop-blur-sm">
+                UNESCO
+              </span>
+            )}
+            {item.michelinStars != null && item.michelinStars > 0 && (
+              <span className="inline-flex h-5 items-center rounded-full bg-text/85 px-2 text-[10.5px] font-medium text-white backdrop-blur-sm">
+                {'★'.repeat(Math.min(3, item.michelinStars))} Michelin
+              </span>
+            )}
+            {item.starRating != null && item.starRating > 0 && (
+              <span className="inline-flex h-5 items-center rounded-full bg-white/92 px-2 text-[10.5px] font-semibold text-text shadow-sm backdrop-blur-sm">
+                {item.starRating}★
+              </span>
+            )}
+            {item.kind === 'region' && (
+              <span className="inline-flex h-5 items-center rounded-full bg-purple/90 px-2 text-[10.5px] font-medium text-white backdrop-blur-sm">
+                Region
+              </span>
+            )}
+          </div>
+
+          {/* Bottom-right price or duration callout */}
+          {(item.priceTier || item.tripDurationDays) && (
+            <div className="pointer-events-none absolute right-2 bottom-2">
+              <span className="inline-flex h-5 items-center rounded-full bg-white/92 px-2 text-[10.5px] font-semibold text-text shadow-sm backdrop-blur-sm">
+                {item.priceTier ?? `${item.tripDurationDays}d`}
+              </span>
+            </div>
           )}
         </div>
 
-        {/* Top-right map jump button */}
-        {item.coordinates && onFocusOnMap && (
-          <button
-            type="button"
-            onClick={() => onFocusOnMap(item)}
-            title={`Show ${item.name} on map`}
-            className="absolute top-2 right-2 inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border border-white/60 bg-white/92 px-2 text-[10.5px] font-medium text-text shadow-sm backdrop-blur-sm transition-colors hover:bg-white hover:text-ctaPrimary"
-          >
-            <span aria-hidden>◎</span>
-            <span>Map</span>
-          </button>
-        )}
-
-        {/* Bottom-right price or duration callout */}
-        {(item.priceTier || item.tripDurationDays) && (
-          <div className="pointer-events-none absolute right-2 bottom-2">
-            <span className="inline-flex h-5 items-center rounded-full bg-white/92 px-2 text-[10.5px] font-semibold text-text shadow-sm backdrop-blur-sm">
-              {item.priceTier ?? `${item.tripDurationDays}d`}
-            </span>
-          </div>
-        )}
+        {/* Top-right floating Liquid Clear icons (0kzh/glisse) positioned outside overflow-hidden so Trip popover never clips */}
+        <div className="absolute top-2 right-2 z-10 flex items-center gap-1">
+          <AddToTripControl item={tripItemFromPlaceCard(item)} variant="card" align="right" />
+          {item.coordinates && onFocusOnMap && (
+            <CardLiquidGlassButton
+              icon={<CardMapPinIcon />}
+              aria-label={`Show ${item.name} on map`}
+              title={`Show ${item.name} on map`}
+              onClick={event => {
+                event.preventDefault();
+                event.stopPropagation();
+                onFocusOnMap(item);
+              }}
+            />
+          )}
+          <TravelShareButton
+            variant="card"
+            payload={{
+              title: item.name,
+              text: [locationLine, item.description].filter(Boolean).join(' · ') || undefined,
+              pathOrUrl: entityHref,
+            }}
+          />
+        </div>
       </div>
 
       <div className={cx('flex flex-1 flex-col', compact ? 'gap-1 p-3' : 'gap-1.5 p-3.5')}>
@@ -258,6 +281,15 @@ export function TravelPlaceListRow({
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5">
+        <AddToTripControl item={tripItemFromPlaceCard(item)} variant="row" align="right" />
+        <TravelShareButton
+          variant="row"
+          payload={{
+            title: item.name,
+            text: [locationLine, item.description].filter(Boolean).join(' · ') || undefined,
+            pathOrUrl: entityHref,
+          }}
+        />
         {item.coordinates && onFocusOnMap && (
           <button
             type="button"

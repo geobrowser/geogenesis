@@ -5,7 +5,7 @@ import * as React from 'react';
 
 import type { GeoMapBounds, GeoMapHandle, GeoMapPin, GeoMapsWebModule, MapViewMode } from './geo-maps-types';
 
-const DEFAULT_GEO_MAPS_WEB_URL = 'https://tiles.geobrowser.io/web/v2/maps-web.js';
+const DEFAULT_GEO_MAPS_WEB_URL = 'https://tiles.geobrowser.io/web/v2/maps-web.js?v=2';
 
 export interface GeoMapCanvasPin extends GeoMapPin {
   /** Optional category tag used for visual accenting in fallback & hover states. */
@@ -39,7 +39,11 @@ let mapsWebModulePromise: Promise<GeoMapsWebModule> | null = null;
 function loadMapsWebModule(): Promise<GeoMapsWebModule> {
   if (!mapsWebModulePromise) {
     const moduleUrl = process.env.NEXT_PUBLIC_GEO_MAPS_WEB_URL?.trim() || DEFAULT_GEO_MAPS_WEB_URL;
-    mapsWebModulePromise = import(/* webpackIgnore: true */ moduleUrl) as Promise<GeoMapsWebModule>;
+    mapsWebModulePromise = (import(/* webpackIgnore: true */ moduleUrl) as Promise<GeoMapsWebModule>).catch(err => {
+      // Never cache a rejected module load across retries or hot reloads.
+      mapsWebModulePromise = null;
+      throw err;
+    });
   }
   return mapsWebModulePromise;
 }
@@ -52,6 +56,19 @@ function computePinsSignature(pins: readonly GeoMapPin[]): string {
   return `${pins.length}:${first.id},${first.lat.toFixed(4)},${first.lon.toFixed(4)}:${mid.id}:${last.id}`;
 }
 
+/** Computes an SVG viewBox that frames all pins cleanly without clipping edge longitudes like Tokyo/Sydney. */
+function computeFallbackViewBox(pins: readonly GeoMapPin[]): string {
+  if (pins.length === 0) return '0 0 1000 500';
+  if (pins.length === 1) {
+    const { x, y } = projectEquirectangular(pins[0]!.lon, pins[0]!.lat);
+    const w = 360;
+    const h = 210;
+    const vx = Math.max(0, Math.min(1000 - w, x - w / 2));
+    const vy = Math.max(0, Math.min(500 - h, y - h / 2));
+    return `${vx.toFixed(1)} ${vy.toFixed(1)} ${w} ${h}`;
+  }
+  return '0 0 1000 500';
+}
 /** Projects `(lon, lat)` onto a 1000x500 equirectangular SVG canvas for the non-WebGPU fallback. */
 function projectEquirectangular(lon: number, lat: number): { x: number; y: number } {
   const x = ((lon + 180) / 360) * 1000;
@@ -71,7 +88,7 @@ export function GeoMapCanvas({
   initialViewMode = '3d',
   initialBounds,
   heightClassName = 'h-[420px]',
-  ariaLabel = 'Interactive Geo map',
+  ariaLabel = 'Interactive map',
   selectedPinId = null,
   onSelectPin,
   onOpenEntity,
@@ -112,24 +129,40 @@ export function GeoMapCanvas({
     []
   );
 
+  const viewModeRef = React.useRef<MapViewMode>(viewMode);
+  viewModeRef.current = viewMode;
+  const initialBoundsRef = React.useRef<GeoMapBounds | undefined>(initialBounds);
+  initialBoundsRef.current = initialBounds;
+
   React.useEffect(() => {
     let disposed = false;
     const host = containerRef.current;
     if (!host) return;
 
+    // Give each effect run its own isolated full-size slot so React Strict Mode's
+    // double-mount never stacks two 100%-height `.geo-embed-host` elements in `host`.
+    host.replaceChildren();
+    const mountSlot = document.createElement('div');
+    mountSlot.className = 'h-full w-full';
+    host.appendChild(mountSlot);
+
+    setStatus('loading');
+
     loadMapsWebModule()
       .then(async ({ isGeoMapWebGpuSupported, mountGeoMap }) => {
         if (disposed) return;
         if (!isGeoMapWebGpuSupported()) {
+          mountSlot.remove();
           setStatus('fallback');
           return;
         }
         const initialPins = latestPinsRef.current;
-        const handle = await mountGeoMap(host, {
+        const mountBounds = initialBoundsRef.current;
+        const handle = await mountGeoMap(mountSlot, {
           pins: initialPins,
-          initialViewMode: viewMode,
+          initialViewMode: viewModeRef.current,
           showModeSwitch: false,
-          ...(initialBounds ? { initialBounds } : {}),
+          ...(mountBounds ? { initialBounds: mountBounds } : {}),
           onOpenEntity: id => {
             const matched = latestPinsRef.current.find(pin => pin.id === id);
             if (matched) onSelectPinRef.current?.(matched);
@@ -138,23 +171,27 @@ export function GeoMapCanvas({
         });
         if (disposed) {
           handle.destroy();
+          mountSlot.remove();
           return;
         }
         handleRef.current = handle;
         lastSigRef.current = computePinsSignature(initialPins);
         setStatus('ready');
       })
-      .catch(() => {
-        if (!disposed) setStatus('fallback');
+      .catch(err => {
+        mountSlot.remove();
+        if (!disposed) {
+          console.warn('[GeoMapCanvas] WebGPU map failed to mount; using 2D fallback:', err);
+          setStatus('fallback');
+        }
       });
 
     return () => {
       disposed = true;
       handleRef.current?.destroy();
       handleRef.current = null;
+      mountSlot.remove();
     };
-    // Mount once; pin and mode updates flow through dedicated effects below.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   React.useEffect(() => {
@@ -173,7 +210,7 @@ export function GeoMapCanvas({
   return (
     <div
       className={cx(
-        'relative w-full overflow-hidden rounded-xl border border-black/[0.06] bg-[#eef3fb]',
+        'relative w-full overflow-hidden rounded-xl border border-black/[0.06] bg-[#eef3fb] [&_.geo-elev-ctrl]:!hidden',
         heightClassName,
         className
       )}
@@ -190,7 +227,7 @@ export function GeoMapCanvas({
       {status === 'loading' && (
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#f3f6fc] via-[#eef3fb] to-[#e7eef9]">
           <div className="h-6 w-6 animate-spin rounded-full border-2 border-ctaPrimary/25 border-t-ctaPrimary" />
-          <span className="text-[13px] font-medium text-grey-04">Loading Geo 3D Map…</span>
+          <span className="text-[13px] font-medium text-grey-04">Loading 3D Map…</span>
         </div>
       )}
 
@@ -202,8 +239,8 @@ export function GeoMapCanvas({
           className="relative flex h-full w-full flex-col justify-between bg-gradient-to-b from-[#f4f7fc] via-[#eef3fb] to-[#e6edf8]"
         >
           <svg
-            viewBox="0 0 1000 500"
-            preserveAspectRatio="xMidYMid slice"
+            viewBox={computeFallbackViewBox(pins)}
+            preserveAspectRatio={pins.length === 1 ? 'xMidYMid slice' : 'xMidYMid meet'}
             className="h-full w-full select-none"
             aria-hidden="false"
           >

@@ -54,6 +54,17 @@ export interface GeoSubspaceScopeItem {
   depth: number;
 }
 
+export interface GeoPublicSpaceSummary {
+  id: string;
+  name: string;
+  kind?: string;
+  storeId?: string;
+  storeName?: string;
+  parentId?: string | null;
+  hierarchyRank?: number | null;
+  reading?: string | null;
+}
+
 export interface GeoSpaceSchema {
   storeId: string;
   space: string;

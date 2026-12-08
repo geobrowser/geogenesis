@@ -1,6 +1,6 @@
 import type { GeoPoint } from '~/core/io/geodb';
 
-export type TravelHomeTabId = 'discover' | 'destinations' | 'attractions' | 'eat-and-stay' | 'map' | 'transit';
+export type TravelHomeTabId = 'discover' | 'destinations' | 'attractions' | 'eat-and-stay' | 'map' | 'transit' | 'trips';
 
 export type TravelPlaceKind =
   | 'destination'

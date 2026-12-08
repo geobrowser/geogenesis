@@ -14,6 +14,33 @@ vi.mock('~/core/templates/primitives/geo-map-canvas', () => ({
 }));
 
 vi.mock('../queries', () => ({
+  fetchCityAttractionsClient: vi.fn(async () => [
+    {
+      id: 'paris-attr-1',
+      spaceId: '61559f89ee4447c3ad1dda9799fb57e1',
+      name: 'Eiffel Tower',
+      description: 'Wrought-iron lattice tower on the Champ de Mars.',
+      kind: 'attraction',
+      imageUrl: null,
+      coordinates: { lat: 48.8584, lon: 2.2945 },
+      country: 'France',
+      cityName: 'Paris',
+      neighborhood: '7th Arrondissement',
+      bestTimeToVisit: null,
+      tripDurationDays: null,
+      annualVisitors: null,
+      isUnesco: false,
+      wikipediaPageviews: null,
+      nearestAirport: null,
+      cuisine: null,
+      priceTier: null,
+      michelinStars: null,
+      starRating: null,
+      openingHours: null,
+      admissionFee: null,
+      bookingUrl: null,
+    },
+  ]),
   fetchCityVenuesClient: vi.fn(async () => []),
   fetchMoreTravelPlacesClient: vi.fn(async () => ({ items: [], cursor: null })),
   searchTravelSpaceClient: vi.fn(async () => []),
@@ -266,7 +293,7 @@ describe('TravelSpaceHome', () => {
     render(<TravelSpaceHome model={MOCK_MODEL} />);
 
     expect(screen.getByRole('heading', { name: 'Travel' })).toBeTruthy();
-    expect(screen.getByText(/6,363 destinations/i)).toBeTruthy();
+    expect(screen.getByText('6,363')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Cities' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Vacation Destinations' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Luxury Hotels' })).toBeTruthy();
@@ -314,5 +341,14 @@ describe('TravelSpaceHome', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Airlines/i }));
     expect(screen.getByText('All Nippon Airways')).toBeTruthy();
+  });
+
+  it('navigates to Attractions with the clicked city selected when clicking a city card', async () => {
+    render(<TravelSpaceHome model={MOCK_MODEL} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /France\s*Paris/i }));
+    expect(screen.getByRole('tab', { name: /Attractions/i }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('heading', { name: 'Paris Attractions & Sights' })).toBeTruthy();
+    expect(await screen.findByText('Eiffel Tower')).toBeTruthy();
   });
 });

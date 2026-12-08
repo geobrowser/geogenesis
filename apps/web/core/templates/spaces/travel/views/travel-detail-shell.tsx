@@ -12,6 +12,9 @@ import type { TravelEntityDetailModel, TravelEntityFactItem } from '../entity-mo
 import { TravelPlaceCard } from '../home/travel-cards';
 import { TravelHorizontalGallery } from '../home/travel-horizontal-gallery';
 import { TRAVEL_SPACES } from '../ontology';
+import { TravelShareButton } from '../share/travel-share-dialog';
+import { AddToTripControl } from '../trips/add-to-trip-control';
+import { tripItemFromEntityDetail } from '../trips-store';
 
 const GeoMapCanvas = dynamic(
   () => import('~/core/templates/primitives/geo-map-canvas').then(mod => mod.GeoMapCanvas),
@@ -20,7 +23,7 @@ const GeoMapCanvas = dynamic(
     loading: () => (
       <div className="flex h-[320px] w-full flex-col items-center justify-center gap-2 rounded-xl border border-black/[0.06] bg-gradient-to-br from-[#f3f6fc] via-[#eef3fb] to-[#e7eef9]">
         <div className="h-5 w-5 animate-spin rounded-full border-2 border-ctaPrimary/25 border-t-ctaPrimary" />
-        <span className="text-[12.5px] font-medium text-grey-04">Loading Geo 3D Map…</span>
+        <span className="text-[12.5px] font-medium text-grey-04">Loading 3D Map…</span>
       </div>
     ),
   }
@@ -35,40 +38,50 @@ export function formatCompactNumber(value: number): string {
 /** Breadcrumb strip returning cleanly to Travel Home or the enclosing City/Subspace. */
 export function TravelDetailBreadcrumb({ model }: { model: TravelEntityDetailModel }) {
   return (
-    <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-[13px] font-medium text-grey-04">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-[13px] font-medium text-grey-04">
+        <Link
+          href={`/space/${TRAVEL_SPACES.ROOT}`}
+          className="inline-flex items-center gap-1 text-grey-04 transition-colors hover:text-text"
+        >
+          <span aria-hidden>←</span>
+          <span>Travel</span>
+        </Link>
+        {model.cityContext && (
+          <>
+            <span aria-hidden className="text-grey-03">
+              /
+            </span>
+            <Link
+              href={`/space/${TRAVEL_SPACES.ROOT}?tab=eat-and-stay`}
+              className="text-grey-04 transition-colors hover:text-text"
+            >
+              {model.cityContext.name}
+            </Link>
+          </>
+        )}
+        {!model.cityContext && model.country?.name && (
+          <>
+            <span aria-hidden className="text-grey-03">
+              /
+            </span>
+            <span className="text-grey-04">{model.country.name}</span>
+          </>
+        )}
+        <span aria-hidden className="text-grey-03">
+          /
+        </span>
+        <span className="truncate text-text">{model.name}</span>
+      </nav>
+
       <Link
-        href={`/space/${TRAVEL_SPACES.ROOT}`}
-        className="inline-flex items-center gap-1 text-grey-04 transition-colors hover:text-text"
+        href={`/space/${TRAVEL_SPACES.ROOT}?tab=trips`}
+        className="inline-flex h-7 items-center gap-1 rounded-full border border-grey-02 bg-white px-3 text-[12px] font-medium text-text transition-colors hover:border-text"
       >
-        <span aria-hidden>←</span>
-        <span>Travel</span>
+        <span>My Trips</span>
+        <span aria-hidden>→</span>
       </Link>
-      {model.cityContext && (
-        <>
-          <span aria-hidden className="text-grey-03">
-            /
-          </span>
-          <Link
-            href={`/space/${TRAVEL_SPACES.ROOT}?tab=eat-and-stay`}
-            className="text-grey-04 transition-colors hover:text-text"
-          >
-            {model.cityContext.name}
-          </Link>
-        </>
-      )}
-      {!model.cityContext && model.country?.name && (
-        <>
-          <span aria-hidden className="text-grey-03">
-            /
-          </span>
-          <span className="text-grey-04">{model.country.name}</span>
-        </>
-      )}
-      <span aria-hidden className="text-grey-03">
-        /
-      </span>
-      <span className="truncate text-text">{model.name}</span>
-    </nav>
+    </div>
   );
 }
 
@@ -90,10 +103,10 @@ export function TravelDetailHero({
   const hasPhoto = Boolean(model.imageUrl && !imgFailed);
 
   return (
-    <section className={cx(TEMPLATE_CARD_SURFACE, 'overflow-hidden')}>
+    <section className={cx(TEMPLATE_CARD_SURFACE)}>
       <div className={cx('grid gap-0', hasPhoto ? 'grid-cols-12 lg:grid-cols-1' : 'grid-cols-1')}>
         {hasPhoto && (
-          <div className="relative col-span-7 min-h-[320px] max-h-[440px] overflow-hidden bg-grey-01 lg:col-span-1 lg:aspect-[16/9] lg:min-h-[240px]">
+          <div className="relative col-span-7 min-h-[320px] max-h-[440px] overflow-hidden rounded-l-xl bg-grey-01 lg:col-span-1 lg:aspect-[16/9] lg:min-h-[240px] lg:rounded-t-xl lg:rounded-bl-none">
             <img
               src={model.imageUrl!}
               alt={model.name}
@@ -149,22 +162,31 @@ export function TravelDetailHero({
             </dl>
           )}
 
-          {(primaryAction || model.wikipediaUrl) && (
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              {primaryAction}
-              {model.wikipediaUrl && (
-                <a
-                  href={model.wikipediaUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-grey-02 bg-white px-4 text-[13px] font-medium text-text transition-colors hover:border-text"
-                >
-                  <span>Wikipedia</span>
-                  <span aria-hidden>↗</span>
-                </a>
-              )}
-            </div>
-          )}
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <AddToTripControl item={tripItemFromEntityDetail(model)} variant="hero" align="left" />
+            <TravelShareButton
+              variant="hero"
+              payload={{
+                title: model.name,
+                text:
+                  [model.cityContext?.name, model.country?.name, model.description].filter(Boolean).join(' · ') ||
+                  undefined,
+                pathOrUrl: `/space/${model.spaceId}/${model.id}`,
+              }}
+            />
+            {primaryAction}
+            {model.wikipediaUrl && (
+              <a
+                href={model.wikipediaUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-grey-02 bg-white px-4 text-[13px] font-medium text-text transition-colors hover:border-text"
+              >
+                <span>Wikipedia</span>
+                <span aria-hidden>↗</span>
+              </a>
+            )}
+          </div>
         </div>
       </div>
     </section>
@@ -265,7 +287,7 @@ export function TravelProvenanceCard({ model }: { model: TravelEntityDetailModel
   return (
     <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-divider bg-white/80 px-4 py-3 text-[12px] text-grey-04">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-semibold text-text">Geo Knowledge Graph</span>
+        <span className="font-semibold text-text">Sources</span>
         {model.sources.map(src => (
           <span
             key={src.spaceId}
