@@ -22,6 +22,8 @@ export type ChatPerson = {
   avatarUrl: string | null;
   /** Seeds the generated avatar. */
   avatarSeed: string;
+  /** Personal space id, when the graph has a profile; what a call's hosts are matched on. */
+  spaceId?: string;
   profileLink: string | null;
   /** Among the space's editors (first page), for the Editor pill. */
   editor?: boolean;
@@ -37,6 +39,7 @@ function personFromProfile(
     name: profile.name || (profile.address.startsWith('0x') ? formatShortAddress(profile.address) : 'Anonymous'),
     avatarUrl: profile.avatarUrl,
     avatarSeed: profile.spaceId,
+    spaceId: normId(profile.spaceId),
     profileLink: profile.profileLink,
   };
 }

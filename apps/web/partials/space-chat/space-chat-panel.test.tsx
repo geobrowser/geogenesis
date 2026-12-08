@@ -12,6 +12,7 @@ import { SPACE_CHAT_VIEW_COPY } from './space-chat-view';
 const SPACE = '0243bd171b651379954685365870e6a6';
 
 const mocks = vi.hoisted(() => ({
+  people: new Map() as Map<string, unknown>,
   ready: true,
   authenticated: false,
   settingUp: false,
@@ -48,7 +49,7 @@ vi.mock('~/core/hooks/use-pending-memberships', () => ({ useIsMembershipPending:
 vi.mock('~/core/hooks/use-access-control', () => ({ useAccessControl: () => mocks.access }));
 vi.mock('~/core/space-chat/people', () => ({
   useSpaceChatParticipants: () => [],
-  useChatPeople: () => new Map(),
+  useChatPeople: () => mocks.people,
   unknownPerson: (id: string) => ({ id, name: id, avatarUrl: null, avatarSeed: id }),
 }));
 vi.mock('./call-message-card', () => ({
@@ -110,6 +111,7 @@ beforeEach(() => {
   mocks.threaded = undefined;
   mocks.thread = null;
   mocks.calls = undefined;
+  mocks.people = new Map();
 });
 afterEach(cleanup);
 
@@ -577,7 +579,14 @@ describe('SpaceChatPanel threads and calls (GEO-3885)', () => {
   it('pills the call’s host in its thread', () => {
     mocks.thread = ready;
     mocks.messages = [reply('a2'), wire('a1', { author_id: 'viewer', thread, call: { call_id: 'c', name: 'Weekly' } })];
-    mocks.calls = { calls: [{ call_id: 'c', hosts: [{ profile_space_id: 'them' }], started_by: null }] };
+    mocks.calls = { calls: [{ call_id: 'c', hosts: [{ profile_space_id: 's2' }], started_by: null }] };
+    const them = { id: 'them', name: 'Them', avatarUrl: null, avatarSeed: 'them', profileLink: null };
+    // Matched on the personal space id, not the avatar seed.
+    mocks.people = new Map([['them', them]]);
+    const { unmount } = panel({ openMessageId: 'a2' });
+    expect(screen.queryByText(SPACE_CHAT_VIEW_COPY.host)).not.toBeInTheDocument();
+    unmount();
+    mocks.people = new Map([['them', { ...them, spaceId: 's2' }]]);
     panel({ openMessageId: 'a2' });
     expect(screen.getByText(SPACE_CHAT_VIEW_COPY.host)).toBeInTheDocument();
   });

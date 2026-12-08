@@ -200,7 +200,7 @@ export function SpaceChatPanel({
   const rootCallId = threadRootId
     ? (state?.messages.find(message => sameMessageId(message.id, threadRootId))?.call?.call_id ?? null)
     : null;
-  const hostSeeds = useCallHostSeeds(spaceId, callId ?? rootCallId);
+  const hostSpaces = useCallHostSpaces(spaceId, callId ?? rootCallId);
   const messages = React.useMemo(
     () =>
       draw(
@@ -209,9 +209,9 @@ export function SpaceChatPanel({
           ? entry => Boolean(entry.call_id && callId && sameMessageId(entry.call_id, callId))
           : entry => !entry.call_id && !entry.thread_root_id,
         callMode ? threadRootId : null,
-        callMode ? hostSeeds : undefined
+        callMode ? hostSpaces : undefined
       ),
-    [callId, callMode, draw, drawn, hostSeeds, threadRootId]
+    [callId, callMode, draw, drawn, hostSpaces, threadRootId]
   );
   const threadMessages = React.useMemo(
     () =>
@@ -219,9 +219,9 @@ export function SpaceChatPanel({
         replies,
         entry => Boolean(entry.thread_root_id && threadRootId && sameMessageId(entry.thread_root_id, threadRootId)),
         threadRootId,
-        hostSeeds
+        hostSpaces
       ),
-    [draw, hostSeeds, replies, threadRootId]
+    [draw, hostSpaces, replies, threadRootId]
   );
   const threadRoot = React.useMemo(() => {
     const root = threadRootId ? state?.messages.find(message => sameMessageId(message.id, threadRootId)) : undefined;
@@ -589,7 +589,7 @@ const NO_HOSTS: ReadonlySet<string> = new Set();
  * A call's hosts by personal space id: its row's hosts and starter while live, its starter once
  * ended. Reads the space's lists the call card shares; none without a call.
  */
-function useCallHostSeeds(spaceId: string, callId: string | null): ReadonlySet<string> {
+function useCallHostSpaces(spaceId: string, callId: string | null): ReadonlySet<string> {
   const { data: list } = useSpaceCalls(spaceId, callId !== null);
   const past = useSpacePastCalls(spaceId, callId !== null);
   const row = callId ? list?.calls.find(item => sameMessageId(item.call_id, callId)) : undefined;
@@ -649,7 +649,7 @@ function messageDrawer(
     if (!state) return [];
     const withRole = (id: string): ChatViewAuthor => {
       const who = person(id);
-      const role = hosts.has(normId(who.avatarSeed)) ? 'host' : who.editor ? 'editor' : null;
+      const role = who.spaceId !== undefined && hosts.has(who.spaceId) ? 'host' : who.editor ? 'editor' : null;
       return { ...who, role };
     };
     const stored = [...newestFirst].reverse().map((message): ChatViewMessage => ({
