@@ -49,6 +49,16 @@ describe('ExploreWelcomeCard', () => {
     );
   });
 
+  // A reader who closed the card is hidden by CSS until the dismissed list is read; an eager <img>
+  // still downloads under `display: none`, a lazy one does not.
+  it('loads its images lazily, so a hidden card fetches nothing', () => {
+    renderCard();
+
+    const images = document.querySelectorAll('[data-explore-announcement] img');
+    expect(images).toHaveLength(3);
+    images.forEach(image => expect(image).toHaveAttribute('loading', 'lazy'));
+  });
+
   it('dismisses under the id the old banner already stored', async () => {
     const store = renderCard();
 

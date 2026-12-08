@@ -231,6 +231,8 @@ describe('ExplorePage welcome', () => {
 
     expect(screen.getByTestId('welcome-banner')).toBeInTheDocument();
     expect(screen.queryByTestId('welcome-card')).not.toBeInTheDocument();
+    // Only the redesign moves focus to <main>; off, its classes are master's.
+    expect(screen.getByRole('main')).toHaveClass('min-w-0 pt-2', { exact: true });
   });
 
   it('shows the welcome card in the feed column with the redesign on', () => {

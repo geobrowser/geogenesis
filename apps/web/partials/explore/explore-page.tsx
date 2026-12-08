@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 
+import cx from 'classnames';
 import { useAtomValue } from 'jotai';
 
 import { DEFAULT_EXPLORE_TYPE_IDS, EXPLORE_ENTITY_TYPES } from '~/core/explore/explore-constants';
@@ -134,7 +135,7 @@ export function ExplorePage({ sidePanel, walletAddress = null, entryEntityId = n
           reachable at all. It renders nothing until it is shown, so it costs the tab order
           nothing the rest of the time. */}
       <ExploreEmailCapturePopup />
-      <main className="min-w-0 pt-2 outline-none">
+      <main className={cx('min-w-0 pt-2', redesign && 'outline-none')}>
         <div className="mx-auto w-full max-w-[880px]">
           {/* GEO-3971. The redesign's welcome card is as wide as the feed's cards; dismissing either
               one dismisses both, as they share a notice id. */}

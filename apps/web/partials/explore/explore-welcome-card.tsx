@@ -111,7 +111,8 @@ export function ExploreAnnouncementCard({
 /**
  * "Welcome to geo!" over two rings of debaters' portraits turning slowly (welcome.css in the
  * prototype). Each ring is one composited image (public/explore-welcome), not a node per portrait;
- * with reduced motion they stand still.
+ * with reduced motion they stand still. The images are lazy so a reader who closed the card, hidden
+ * by CSS until the dismissed list is read, never downloads them.
  */
 export function ExploreWelcomeCard() {
   return (
@@ -128,6 +129,7 @@ export function ExploreWelcomeCard() {
           width={162}
           height={185}
           alt=""
+          loading="lazy"
           className="mx-auto mb-[17px] block h-auto w-[54px] @max-[420px]:mb-[13px] @max-[420px]:w-[46px]"
         />
         <h2
@@ -163,10 +165,10 @@ function WelcomeOrbits() {
   return (
     <div ref={ref} aria-hidden className="explore-welcome-orbits">
       <div className="explore-welcome-ring" data-ring="inner">
-        <img src="/explore-welcome/ring-inner.webp" alt="" decoding="async" />
+        <img src="/explore-welcome/ring-inner.webp" alt="" loading="lazy" decoding="async" />
       </div>
       <div className="explore-welcome-ring" data-ring="outer">
-        <img src="/explore-welcome/ring-outer.webp" alt="" decoding="async" />
+        <img src="/explore-welcome/ring-outer.webp" alt="" loading="lazy" decoding="async" />
       </div>
     </div>
   );
