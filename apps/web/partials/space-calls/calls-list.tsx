@@ -22,6 +22,7 @@ import {
 import { calendarCallName } from '~/core/space-calls/series/month';
 
 import { Avatar } from '~/design-system/avatar';
+import { LiveIndicator, LiveIndicatorDot } from '~/design-system/live-indicator';
 import { Text } from '~/design-system/text';
 
 /** The title of a section of live and upcoming cards, live first. */
@@ -177,10 +178,9 @@ function CallTimeBadge({ startsAt }: { startsAt: string }) {
 /** "● Live · 16 here" on a live call's green card. */
 export function LiveCallPill({ headcount }: { headcount: number }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-green/15 px-2 py-0.5 text-chatMedium text-green-ink">
-      <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-green" />
+    <LiveIndicator pulse className="px-2 py-0.5 text-chatMedium">
       {headcount > 0 ? `Live · ${headcount} here` : 'Live'}
-    </span>
+    </LiveIndicator>
   );
 }
 
@@ -301,7 +301,7 @@ export function SeriesLiveCard({ spaceId, call }: { spaceId: string; call: CallL
     >
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-metadataMedium text-green-ink">
-          <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-green" />
+          <LiveIndicatorDot pulse />
           Live now
         </span>
         {call.headcount > 0 ? <span className="text-chat text-grey-04">{`${call.headcount} here`}</span> : null}

@@ -22,6 +22,7 @@ import { sameMessageId } from '~/core/space-chat/state';
 
 import { Avatar } from '~/design-system/avatar';
 import { AvatarGroup } from '~/design-system/avatar-group';
+import { LiveIndicatorDot } from '~/design-system/live-indicator';
 
 import { PlayIcon, VideoCallIcon } from './chat-icons';
 
@@ -154,7 +155,7 @@ export function CallMessageCard({
           <div className="flex items-center justify-between gap-2.5">
             <p className="flex min-w-0 items-center gap-2 text-metadataMedium text-text">
               {live ? (
-                <span aria-hidden className="size-2 shrink-0 animate-pulse rounded-full bg-green" />
+                <LiveIndicatorDot size="md" pulse />
               ) : ended ? (
                 <span aria-hidden className="shrink-0 text-grey-04">
                   <VideoCallIcon />

@@ -21,6 +21,7 @@ import { spaceCallPath } from '~/core/space-calls/routes';
 import { useFeatureFlag } from '~/core/state/feature-flags';
 
 import { Ellipsis } from '~/design-system/icons/ellipsis';
+import { LiveIndicator } from '~/design-system/live-indicator';
 import { Text } from '~/design-system/text';
 
 import { GeoPublisherNotice } from '~/partials/space-calls/geo-publisher-notice';
@@ -187,17 +188,14 @@ function LivePill({ lobby, small = false }: { lobby: LobbyPageView; small?: bool
   const { debates, noun } = useRoomCapabilities();
   const stage = useFeatureFlag('spaceCalls') && noun === 'call';
   return (
-    <span
-      className={cx(
-        'inline-flex shrink-0 items-center gap-1.5 rounded-full bg-green/15 font-medium text-[#127A5B]',
-        small ? 'px-2 py-1 text-[14px] leading-[18px]' : 'px-2.5 py-1.5 text-metadata'
-      )}
+    <LiveIndicator
+      dot={small ? 'sm' : 'md'}
+      className={small ? 'px-2 py-1 text-[14px] leading-[18px]' : 'px-2.5 py-1.5 text-metadata'}
     >
-      <span aria-hidden className={cx('rounded-full bg-green', small ? 'size-1.5' : 'size-2')} />
       Live · {hereLabel(lobbyHeadcount(lobby))}
       {debates ? ` · ${debatingLabel(debatingCount(lobby.members))}` : null}
       {stage ? ` · ${CALL_HEADER_COPY.onStage(onStageCount(lobby.members))}` : null}
-    </span>
+    </LiveIndicator>
   );
 }
 

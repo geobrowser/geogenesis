@@ -20,6 +20,7 @@ import {
 } from '~/core/utils/entity-tab-navigation';
 
 import { Dots } from '~/design-system/dots';
+import { LiveIndicatorDot } from '~/design-system/live-indicator';
 import { PrefetchLink as Link } from '~/design-system/prefetch-link';
 import { useHorizontalOverflow } from '~/design-system/use-horizontal-overflow';
 
@@ -436,7 +437,7 @@ function Tab({
 export function LiveDot() {
   return (
     <span className="flex shrink-0 items-center" data-testid="tab-live-dot">
-      <span aria-hidden className="size-1.5 rounded-full bg-green" />
+      <LiveIndicatorDot />
       <span className="sr-only">live</span>
     </span>
   );
