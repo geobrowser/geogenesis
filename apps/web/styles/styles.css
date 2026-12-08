@@ -675,6 +675,13 @@
     --app-head-height: 44px;
   }
 
+  /* The entity side panel is fixed over the whole viewport, so the page's head is not above it: what
+     its content sits under is the panel's own 44px sticky header. Without this, under Explore's
+     taller feed head a debate card in the panel fit its media to the wrong head. */
+  [data-entity-side-panel] {
+    --app-head-height: 44px;
+  }
+
   body {
     @apply overflow-x-clip overflow-y-scroll bg-white;
     scrollbar-gutter: stable;

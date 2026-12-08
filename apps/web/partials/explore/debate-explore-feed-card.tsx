@@ -50,16 +50,19 @@ const DEACTIVATE_RATIO = 0.4;
  * `feedCardMedia` does, and the claim and the votes keep the card's full width under it. The two
  * tiles are `aspect-480/289` with no gap, so the media is `width × 578/480` tall, and its width is
  *
- *   `(100svh − 44px navbar − 32px feed gap − chrome) × 480/578`
+ *   `(100svh − head − 32px feed gap − chrome) × 480/578`
  *
- * where the chrome is everything in the card that is not the media:
+ * where the head is `--app-head-height`: the 44px navbar, or under `exploreRedesign` Explore's feed
+ * head (74px, about 94px in two rows on phones), so the card still fits under whichever is drawn
+ * (in the entity side panel, its own 44px header; styles.css);
+ * the chrome is everything in the card that is not the media:
  *   34 (16px padding top and bottom and the 1px outline) + 28 (the moments row the moments card
  *   draws above the clip on desktop, held now so that card does not move this one; 0 on phones,
  *   where its bar sits over the clip) + 40 (the 24px meta line under the media and the 16px above
  *   it) + 40 (the claim's 20px above and 20px below) + 54 (two 27px claim lines, the clamp) + 44
  *   (the vote row) = **240px on desktop, 212px on phones**.
  *
- * At 1366×768 that is (768 − 76 − 240) × 0.8304 = 375px of media; at 1440×900 it is 485px, capped
+ * Under the navbar, at 1366×768 that is (768 − 76 − 240) × 0.8304 = 375px of media; at 1440×900 it is 485px, capped
  * by the card to 448px (480 − 32). Never under 280px, where a face is too small to read, so a very
  * short window gives up the promise rather than the picture. The results row the app shows after a
  * vote (64px) is not reserved, as in the app: the vote row stays where it was tapped, and the
@@ -72,7 +75,8 @@ const DEACTIVATE_RATIO = 0.4;
  * Keep the arithmetic and the layout together — a change to the card's padding, the claim's size or
  * clamp, the vote row or the meta line moves the chrome, and nothing else will notice.
  */
-const DEBATE_CARD_MEDIA_WIDTH = 'clamp(280px, calc((100svh - 76px - var(--debate-card-chrome)) * 480 / 578), 100%)';
+const DEBATE_CARD_MEDIA_WIDTH =
+  'clamp(280px, calc((100svh - var(--app-head-height, 44px) - 32px - var(--debate-card-chrome)) * 480 / 578), 100%)';
 
 const DEBATE_CARD_STYLE = { '--debate-card-media-width': DEBATE_CARD_MEDIA_WIDTH } as React.CSSProperties;
 
