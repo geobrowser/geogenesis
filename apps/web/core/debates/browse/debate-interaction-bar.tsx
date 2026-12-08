@@ -98,7 +98,7 @@ export function DebateInteractionBar({
       : '[&_svg]:size-5 md:[&_svg]:size-[18px] @max-[330px]/reactions:[&_svg]:size-[17px]';
     const surfaceClass = cx(
       'rounded-[32px] bg-[#efefef] text-[#151515] transition-colors hover:bg-[#e3e3e3]',
-      topicActions ? 'h-[38px]' : 'h-[50px] md:h-11'
+      topicActions ? 'h-[38px] pointer-coarse:min-h-11' : 'h-[50px] md:h-11'
     );
     const shareButton = (
       <button
@@ -113,7 +113,7 @@ export function DebateInteractionBar({
           surfaceClass,
           iconClass,
           'flex shrink-0 items-center justify-center disabled:opacity-50',
-          topicActions ? 'w-[38px]' : 'w-[50px] @max-[330px]/reactions:w-11 md:w-11'
+          topicActions ? 'w-[38px] pointer-coarse:w-11' : 'w-[50px] @max-[330px]/reactions:w-11 md:w-11'
         )}
       >
         <Share />

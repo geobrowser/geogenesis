@@ -17,6 +17,7 @@ import { useNearViewport } from '~/core/hooks/use-near-viewport';
 import { useProfilesBySpaceIds } from '~/core/hooks/use-profiles-by-space-ids';
 import { EntityShareDialog } from '~/core/sharing/lazy-entity-share-dialog';
 import type { TopicConnectionCounts } from '~/core/topics/browse/use-topic-connection-counts';
+import type { Profile } from '~/core/types';
 
 import { Avatar } from '~/design-system/avatar';
 
@@ -138,7 +139,7 @@ function ExploreTopicCard({ item, titleAs: TitleTag = 'h2', titleLinked = true }
 
   return (
     <ActionSurfaceArticle ref={setContainer} className={EXPLORE_CARD_SHELL_CLASS} data-explore-topic-card="">
-      <ExploreCardHeader className="relative z-[1]">
+      <ExploreCardHeader className={EXPLORE_TOPIC_ROW_CLASS}>
         <TopicBadge />
         <ExploreOfferSlot ready>
           <FollowButton target={{ kind: 'topic', id: item.entityId, name: item.title }} variant="pill" />
@@ -147,10 +148,11 @@ function ExploreTopicCard({ item, titleAs: TitleTag = 'h2', titleLinked = true }
 
       {titleLinked ? (
         // No `opensSidePanel`: the topic's page. The link's `after` covers the card (the article is
-        // its containing block), which is what makes the whole card open it.
+        // its containing block), which is what makes the whole card open it; rounded like the card,
+        // so its corners don't reach past the card's.
         <ExploreCardEntityLink
           item={item}
-          className="group/title min-w-0 after:absolute after:inset-0 after:rounded-[inherit] after:content-['']"
+          className="group/title min-w-0 after:absolute after:inset-0 after:rounded-[24px] after:content-[''] md:after:rounded-[20px]"
         >
           {title}
         </ExploreCardEntityLink>
@@ -160,7 +162,7 @@ function ExploreTopicCard({ item, titleAs: TitleTag = 'h2', titleLinked = true }
 
       {description ? <p className={EXPLORE_TOPIC_DESCRIPTION_CLASS}>{description}</p> : null}
 
-      <div className="relative z-[1] mt-5 flex flex-wrap items-center gap-2 self-stretch">
+      <div className={cx(EXPLORE_TOPIC_ROW_CLASS, 'mt-5 flex flex-wrap items-center gap-2 self-stretch')}>
         <DebateInteractionBar
           variant="explore"
           layout="topic-actions"
@@ -187,6 +189,13 @@ function ExploreTopicCard({ item, titleAs: TitleTag = 'h2', titleLinked = true }
   );
 }
 
+/**
+ * The header and footer rows sit above the title's stretched link so their buttons keep their own
+ * clicks, but only the buttons: the rows' gaps, the badge and the followers pill let a click through
+ * to the link, so the whole card opens the topic.
+ */
+const EXPLORE_TOPIC_ROW_CLASS = 'pointer-events-none relative z-[1] [&_button]:pointer-events-auto';
+
 /** The prototype's `.topic-card h2`: 22/26 at 575, 20px under the header and 10px over the description; 19/23 on phones. */
 const EXPLORE_TOPIC_TITLE_CLASS =
   'mt-5 mb-2.5 text-[22px] leading-[26px] font-[575] tracking-[-0.38px] text-pretty text-[#151515] md:mt-[18px] md:text-[19px] md:leading-[23px]';
@@ -206,6 +215,10 @@ const NO_IDS: string[] = [];
  * Drawn only once there is someone to show and their profiles have answered, so it never shows an
  * empty pill, a "+0", or faces that swap from generated to real; with nobody following it is not
  * drawn at all. It sits at the end of a row that is as tall without it, so its arrival moves nothing.
+ *
+ * Once drawn it stays: when the faces change (the viewer follows, and leads them; or unfollows, and
+ * a fifth follower moves up), the last complete set stays up, count included, until the new faces
+ * answer, rather than the pill blinking out for a round trip.
  */
 export function TopicFollowerFaces({
   followers,
@@ -218,16 +231,40 @@ export function TopicFollowerFaces({
   const shownIds = React.useMemo(() => ids.slice(0, TOPIC_FOLLOWER_FACES), [ids]);
   const { profilesBySpaceId, isLoading } = useProfilesBySpaceIds(shownIds, enabled);
 
-  if (!followers || shownIds.length === 0 || isLoading) return null;
+  const nobody = !followers || shownIds.length === 0;
+  const live = nobody || isLoading ? null : { count: followers.count, shownIds, profilesBySpaceId };
+  const [held, setHeld] = React.useState(live);
+  // Derived state, set during render: React re-renders at once with it, before anything paints.
+  if (
+    live &&
+    (held?.count !== live.count || held.shownIds !== live.shownIds || held.profilesBySpaceId !== live.profilesBySpaceId)
+  ) {
+    setHeld(live);
+  } else if (nobody && held) {
+    setHeld(null);
+  }
+  const view = live ?? (nobody ? null : held);
+  if (!view) return null;
+  return <FollowerFacesPill {...view} />;
+}
 
-  const more = Math.max(0, followers.count - shownIds.length);
-  const label = `${followers.count.toLocaleString()} ${followers.count === 1 ? 'follower' : 'followers'}`;
+function FollowerFacesPill({
+  count,
+  shownIds,
+  profilesBySpaceId,
+}: {
+  count: number;
+  shownIds: string[];
+  profilesBySpaceId: Map<string, Profile>;
+}) {
+  const more = Math.max(0, count - shownIds.length);
+  const label = `${count.toLocaleString()} ${count === 1 ? 'follower' : 'followers'}`;
 
   return (
     <span
       data-topic-followers=""
       className={cx(
-        'ms-auto inline-flex h-[38px] items-center justify-center gap-2 rounded-[20px] bg-white px-2.5',
+        'ms-auto inline-flex h-[38px] items-center justify-center gap-2 rounded-[20px] bg-white px-2.5 pointer-coarse:min-h-11',
         'text-[15px] font-medium tracking-[-0.35px] text-[#151515] tabular-nums',
         'shadow-[0_0_0_0.5px_rgb(0_0_0/4%),0_0_4px_rgb(0_0_0/8%)]',
         shownIds.length >= TOPIC_FOLLOWER_FACES && 'min-w-[128px]'

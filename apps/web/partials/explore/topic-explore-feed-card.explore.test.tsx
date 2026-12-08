@@ -203,7 +203,11 @@ describe('TopicExploreFeedCardArticle look="explore"', () => {
     const { container } = renderCard();
 
     const pill = followersPill(container) as HTMLElement;
-    expect(within(pill).getAllByTestId('face').map(face => face.dataset.value)).toEqual(['p1', 'p2', 'p3', 'p4']);
+    expect(
+      within(pill)
+        .getAllByTestId('face')
+        .map(face => face.dataset.value)
+    ).toEqual(['p1', 'p2', 'p3', 'p4']);
     expect(within(pill).getAllByTestId('face')[0]).toHaveAttribute('data-url', 'ipfs://p1');
     expect(pill).toHaveTextContent('+396');
     expect(within(pill).getByText('400 followers')).toHaveClass('sr-only');
@@ -236,5 +240,60 @@ describe('TopicExploreFeedCardArticle look="explore"', () => {
     const { container } = renderCard();
 
     expect(followersPill(container)).toBeNull();
+  });
+
+  // Review round 1: following put the viewer's face first, whose profile wasn't loaded, and the pill
+  // blinked out for that round trip.
+  it('keeps the last faces up while new ones load, then swaps', () => {
+    mocks.followers = { count: 12, ids: ['p1', 'p2', 'p3', 'p4', 'p5'] };
+    mocks.profiles = new Map(['p1', 'p2', 'p3', 'p4'].map(id => [id, profile(id)]));
+    const { container, rerender } = renderCard();
+    // A fresh element each time: React skips a rerender handed the same element.
+    const card = () => <TopicExploreFeedCardArticle item={item()} counts={null} look="explore" />;
+
+    mocks.followers = { count: 13, ids: ['me', 'p1', 'p2', 'p3', 'p4', 'p5'] };
+    mocks.profilesLoading = true;
+    rerender(card());
+    let pill = followersPill(container) as HTMLElement;
+    expect(
+      within(pill)
+        .getAllByTestId('face')
+        .map(face => face.dataset.value)
+    ).toEqual(['p1', 'p2', 'p3', 'p4']);
+    expect(pill).toHaveTextContent('+8');
+
+    mocks.profilesLoading = false;
+    mocks.profiles = new Map(['me', 'p1', 'p2', 'p3'].map(id => [id, profile(id)]));
+    rerender(card());
+    pill = followersPill(container) as HTMLElement;
+    expect(
+      within(pill)
+        .getAllByTestId('face')
+        .map(face => face.dataset.value)
+    ).toEqual(['me', 'p1', 'p2', 'p3']);
+    expect(pill).toHaveTextContent('+9');
+    expect(within(pill).getByText('13 followers')).toBeInTheDocument();
+
+    mocks.followers = { count: 0, ids: [] };
+    rerender(card());
+    expect(followersPill(container)).toBeNull();
+  });
+
+  // Review round 1: the header and footer rows sat over the stretched link and swallowed clicks on
+  // their gaps and on the followers pill.
+  it('lets clicks outside the buttons through the header and footer to the link', () => {
+    mocks.followers = { count: 2, ids: ['p1', 'p2'] };
+    const { container } = renderCard();
+
+    const header = container.querySelector('[data-explore-card-header]') as HTMLElement;
+    const footer = followersPill(container)?.parentElement as HTMLElement;
+    for (const row of [header, footer]) {
+      expect(row).toHaveClass('pointer-events-none', '[&_button]:pointer-events-auto', 'z-[1]');
+    }
+    expect(screen.getByRole('link', { name: 'Wars & conflicts' })).toHaveClass(
+      'after:rounded-[24px]',
+      'md:after:rounded-[20px]'
+    );
+    expect(followersPill(container)).toHaveClass('pointer-coarse:min-h-11');
   });
 });

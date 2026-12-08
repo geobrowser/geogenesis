@@ -105,6 +105,9 @@ describe('DebateInteractionBar explore', () => {
     expect(share).toHaveAccessibleName('Share topic');
     expect(share).toHaveClass('h-[38px]', 'w-[38px]');
     expect(share).not.toHaveClass('w-[50px]');
+    // The prototype's pointer:coarse rule: 44px touch targets.
+    expect(comments).toHaveClass('pointer-coarse:min-h-11');
+    expect(share).toHaveClass('pointer-coarse:min-h-11', 'pointer-coarse:w-11');
   });
 
   it('draws no number where the count is unknown', () => {
