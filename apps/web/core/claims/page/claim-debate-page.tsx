@@ -16,7 +16,7 @@ import { ExploreFeedCard } from '~/partials/explore/explore-feed-card';
 import { ClaimArgumentPanel } from './claim-argument-panel';
 import { ClaimDebatesRail } from './claim-debates-rail';
 import { RETURN_NONCE_PARAM, goBackToExplorer, tagReturnEntry } from './claim-page-return';
-import { useClaimDebatePageData } from './use-claim-debate-page-data';
+import { arrivalStartAt, useClaimDebatePageData } from './use-claim-debate-page-data';
 
 /** The URL without the one-shot arrival params, or null when it carries none. */
 export function strippedArrivalHref(href: string): string | null {
@@ -59,6 +59,7 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
   );
   // The rail only once the left side is settled, so the debate it leads with is never a tile too.
   const showRail = data.left !== null && railRows.length > 0;
+  const startAtSec = arrivalStartAt(data.left, requestedDebateId, arrival.startAtSec);
 
   return (
     <section
@@ -111,8 +112,8 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
               titleAs="h1"
               titleLinked={false}
               hideJoinButton
-              debateStartAtSec={data.left.kind === 'debate' ? arrival.startAtSec : null}
-              debatePlayOnMount={data.left.kind === 'debate' && arrival.startAtSec !== null}
+              debateStartAtSec={startAtSec}
+              debatePlayOnMount={startAtSec !== null}
             />
           ) : data.isLeftMissing ? (
             <h1 className="m-0 text-[22px] leading-[1.25] font-semibold tracking-[-0.5px] text-[#151515]">

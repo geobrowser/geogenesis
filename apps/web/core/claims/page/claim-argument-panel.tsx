@@ -21,6 +21,18 @@ const SIDES: readonly ClaimStanceSide[] = ['supporting', 'opposing'];
 const TAB_LABEL: Record<ClaimStanceSide, string> = { supporting: 'Supporting claims', opposing: 'Opposing claims' };
 const NOTHING_LISTED: readonly string[] = [];
 
+/**
+ * The element the list scrolls in: the list itself on desktop, where it scrolls inside the panel,
+ * else the viewport (null), as on phones where the list grows with the page. An observer rooted on
+ * the viewport while the list scrolls inside the panel would see the sentinel only at the very end,
+ * so its look-ahead margin would never apply.
+ */
+export function listScrollRoot(list: HTMLElement | null): HTMLElement | null {
+  if (!list || typeof window === 'undefined') return null;
+  const overflowY = window.getComputedStyle(list).overflowY;
+  return overflowY === 'auto' || overflowY === 'scroll' ? list : null;
+}
+
 /** A claim the reader added from this page: publishing, then published and pinned on top of its side. */
 type AddedRow = {
   id: string;
@@ -115,7 +127,7 @@ export function ClaimArgumentPanel({
       entries => {
         if (entries.some(entry => entry.isIntersecting)) fetchNextPage();
       },
-      { rootMargin: '0px 0px 400px 0px' }
+      { root: listScrollRoot(listRef.current), rootMargin: '0px 0px 400px 0px' }
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
@@ -125,6 +137,15 @@ export function ClaimArgumentPanel({
     composer.setOpen(false);
     composer.reset();
   };
+
+  // Closing the composer (Cancel, Esc, ×, or a submit) unmounts the focused control: hand focus
+  // back to "+", which mounts again in its place, so a keyboard reader is not sent to the page top.
+  const plusRef = React.useRef<HTMLButtonElement>(null);
+  const wasOpenRef = React.useRef(composer.open);
+  React.useEffect(() => {
+    if (wasOpenRef.current && !composer.open) plusRef.current?.focus({ preventScroll: true });
+    wasOpenRef.current = composer.open;
+  }, [composer.open]);
 
   // Each group's first row position (1-based) after the pinned adds, for the analytics list context.
   const groupStarts = React.useMemo(() => {
@@ -230,6 +251,7 @@ export function ClaimArgumentPanel({
 
           {composer.open ? null : (
             <button
+              ref={plusRef}
               type="button"
               onClick={() => composer.setOpen(true)}
               aria-label="Add a claim"

@@ -1,6 +1,6 @@
 'use client';
 
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { type InfiniteData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 
 import * as React from 'react';
 
@@ -9,6 +9,8 @@ import { useViewerSpaceId } from '~/core/templates/adapters/use-viewer-sources';
 import { normId } from '~/core/utils/norm-id';
 
 import {
+  type ClaimStanceCounts,
+  type ClaimStancePage,
   type ClaimStanceRow,
   type ClaimStanceSide,
   claimStanceSpaceIds,
@@ -21,6 +23,25 @@ import {
 export type { ClaimStanceRow, ClaimStanceSide } from './claim-stance-query';
 
 const STANCE_STALE_TIME = 60_000;
+
+/** Where the scope (page + viewer space ids) sits in both query keys below. */
+const SCOPE_KEY_INDEX = 3;
+
+/**
+ * Keep showing the previous answer while only the scope changed: a signed-in reader's personal
+ * space arrives after the first fetch (`useViewerSpaceId` is null until it does), which re-keys the
+ * query. Without this the list drops to its skeleton and the tab counts vanish for that refetch.
+ * Any other key change (another claim, side, page size or curated set) never borrows it.
+ */
+export function keepWhileRescoping<T>(queryKey: readonly unknown[]) {
+  return (previous: T | undefined, previousQuery: { queryKey: readonly unknown[] } | undefined): T | undefined => {
+    if (previous === undefined || !previousQuery || previousQuery.queryKey.length !== queryKey.length) return undefined;
+    const sameButScope = queryKey.every(
+      (part, index) => index === SCOPE_KEY_INDEX || previousQuery.queryKey[index] === part
+    );
+    return sameButScope ? previous : undefined;
+  };
+}
 
 /**
  * The claim's curated Supported by / Opposed by rows, from the claim entity itself. `ready` once the
@@ -67,17 +88,19 @@ export function useClaimStanceCounts({
     [curated.opposing, curated.supporting]
   );
 
-  const counts = useQuery({
-    queryKey: [
-      'claim-stance',
-      'counts',
-      normId(claimId),
-      spaceKey,
-      idsKey(curatedIds.supporting),
-      idsKey(curatedIds.opposing),
-    ],
+  const countsKey = [
+    'claim-stance',
+    'counts',
+    normId(claimId),
+    spaceKey,
+    idsKey(curatedIds.supporting),
+    idsKey(curatedIds.opposing),
+  ];
+  const counts = useQuery<ClaimStanceCounts>({
+    queryKey: countsKey,
     enabled: enabled && curated.ready,
     queryFn: ({ signal }) => fetchClaimStanceCounts({ claimId, spaceIds, curatedIds, signal }),
+    placeholderData: keepWhileRescoping<ClaimStanceCounts>(countsKey),
     staleTime: STANCE_STALE_TIME,
   });
 
@@ -115,13 +138,15 @@ export function useClaimStanceClaims({
   const { spaceIds, spaceKey } = useStanceScope(spaceId);
   const counts = useClaimStanceCounts({ claimId, spaceId, enabled });
 
+  const listKey = ['claim-stance', 'claims', normId(claimId), spaceKey, side, pageSize];
   const list = useInfiniteQuery({
-    queryKey: ['claim-stance', 'claims', normId(claimId), spaceKey, side, pageSize],
+    queryKey: listKey,
     enabled,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam, signal }) =>
       fetchClaimStancePage({ claimId, side, spaceIds, first: pageSize, after: pageParam, signal }),
     getNextPageParam: page => (page.hasNextPage ? page.endCursor : undefined),
+    placeholderData: keepWhileRescoping<InfiniteData<ClaimStancePage, string | null>>(listKey),
     staleTime: STANCE_STALE_TIME,
   });
 

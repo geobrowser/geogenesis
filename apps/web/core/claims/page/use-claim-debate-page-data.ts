@@ -48,6 +48,20 @@ export function pickClaimPageDebate({
   return best ? { status: 'debate', row: best } : { status: 'none' };
 }
 
+/**
+ * The arrival seek (`t=`) for the left card: only when the left debate is the one `t` was measured
+ * on. A fallback debate (the requested id was unrelated or unwatchable) opens as it would without
+ * `t`, rather than at a second of another recording.
+ */
+export function arrivalStartAt(
+  left: ClaimPageLeft | null,
+  requestedDebateId: string | null,
+  startAtSec: number | null
+): number | null {
+  if (startAtSec === null || !left || left.kind !== 'debate' || !requestedDebateId) return null;
+  return normId(left.item.entityId) === normId(requestedDebateId) ? startAtSec : null;
+}
+
 /** A debate row whose Debate claims relation names this claim. */
 export function isClaimDebate(row: ExploreFeedRow, claimId: string): boolean {
   return isDebateEntity(row.types) && row.debateClaim !== null && normId(row.debateClaim.entityId) === normId(claimId);

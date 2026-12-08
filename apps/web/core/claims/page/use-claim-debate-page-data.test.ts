@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { DEBATE_TYPE_ID } from '~/core/debates/ontology';
 import type { ExploreFeedRow } from '~/core/explore/explore-card-item';
 
-import { pickClaimPageDebate } from './use-claim-debate-page-data';
+import { type ClaimPageLeft, arrivalStartAt, pickClaimPageDebate } from './use-claim-debate-page-data';
 
 const CLAIM = 'cccccccccccccccccccccccccccccccc';
 
@@ -105,5 +105,25 @@ describe('pickClaimPageDebate', () => {
         requestedRow: undefined,
       })
     ).toEqual({ status: 'pending' });
+  });
+});
+
+describe('arrivalStartAt', () => {
+  const left = (id: string, kind: ClaimPageLeft['kind'] = 'debate') =>
+    ({ kind, item: { entityId: id } }) as unknown as ClaimPageLeft;
+
+  it('seeks the requested debate', () => {
+    expect(arrivalStartAt(left('d2'), 'D2', 300)).toBe(300);
+  });
+
+  it('does not seek a fallback debate to another recording\'s second', () => {
+    expect(arrivalStartAt(left('d1'), 'junk', 300)).toBeNull();
+    expect(arrivalStartAt(left('d1'), null, 300)).toBeNull();
+  });
+
+  it('does not seek the claim card or without t', () => {
+    expect(arrivalStartAt(left('d2', 'claim'), 'd2', 300)).toBeNull();
+    expect(arrivalStartAt(left('d2'), 'd2', null)).toBeNull();
+    expect(arrivalStartAt(null, 'd2', 300)).toBeNull();
   });
 });

@@ -84,7 +84,7 @@ export function DebateInteractionBar({
   entityKind = 'debate',
 }: InteractionBarProps) {
   if (variant === 'explore') {
-    const iconClass = '[&_svg]:size-5 md:[&_svg]:size-[18px] @max-[330px]/reactions:[&_svg]:size-[17px]';
+    const iconClass = '[&_svg]:size-5 md:[&_svg]:size-[18px] reactions-narrow:[&_svg]:size-[17px]';
     const surfaceClass =
       'h-[50px] rounded-[32px] bg-[#efefef] text-[#151515] transition-colors hover:bg-[#e3e3e3] md:h-11';
     return (
@@ -100,7 +100,7 @@ export function DebateInteractionBar({
           className={cx(
             surfaceClass,
             iconClass,
-            'flex w-[50px] shrink-0 items-center justify-center disabled:opacity-50 @max-[330px]/reactions:w-11 md:w-11'
+            'flex w-[50px] shrink-0 items-center justify-center disabled:opacity-50 md:w-11 reactions-narrow:w-11'
           )}
         >
           <Share />
@@ -119,7 +119,7 @@ export function DebateInteractionBar({
             iconClass,
             'flex min-w-[72px] shrink-0 items-center justify-center gap-[5px] px-[11px] text-[15px] font-medium tracking-[-0.35px] whitespace-nowrap tabular-nums',
             'md:min-w-[54px] md:gap-[3px] md:px-[7px]',
-            '@max-[330px]/reactions:min-w-[46px] @max-[330px]/reactions:px-[5px] @max-[330px]/reactions:text-[14px]'
+            'reactions-narrow:min-w-[46px] reactions-narrow:px-[5px] reactions-narrow:text-[14px]'
           )}
         >
           <Comment />
