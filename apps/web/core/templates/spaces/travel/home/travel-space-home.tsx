@@ -1,0 +1,1040 @@
+'use client';
+
+import cx from 'classnames';
+import Link from 'next/link';
+import * as React from 'react';
+
+import { TEMPLATE_CARD_SURFACE } from '~/core/templates/primitives/template-shell';
+
+import type {
+  TravelCarrierRowModel,
+  TravelFlagshipCityModel,
+  TravelHomeTabId,
+  TravelMapPinModel,
+  TravelPlaceCardModel,
+  TravelSpaceHomeModel,
+} from '../models';
+import type { TravelVenueKind } from '../ontology';
+import { fetchCityVenuesClient, fetchMoreTravelPlacesClient } from '../queries';
+import {
+  FlagshipCityCard,
+  TravelEmptyFilterState,
+  TravelPlaceCard,
+  TravelPlaceListRow,
+} from './travel-cards';
+import { TravelHeroSearch } from './travel-hero-search';
+import { TravelHorizontalGallery } from './travel-horizontal-gallery';
+import { TravelMapSection } from './travel-map-section';
+
+type ViewLayout = 'gallery' | 'list';
+type SortMode = 'featured' | 'popular' | 'alpha';
+
+const VALID_TABS: readonly TravelHomeTabId[] = [
+  'discover',
+  'destinations',
+  'attractions',
+  'eat-and-stay',
+  'map',
+  'transit',
+];
+
+function normalizeTab(raw?: string): TravelHomeTabId {
+  if (!raw) return 'discover';
+  return (VALID_TABS as readonly string[]).includes(raw) ? (raw as TravelHomeTabId) : 'discover';
+}
+
+function SectionHeading({
+  title,
+  subtitle,
+  actionLabel,
+  onAction,
+}: {
+  title: string;
+  subtitle?: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}) {
+  return (
+    <div className="flex items-end justify-between gap-4 mobile:flex-col mobile:items-start">
+      <div>
+        <h2 className="m-0 text-[20px] leading-snug font-semibold tracking-[-0.015em] text-text">{title}</h2>
+        {subtitle && <p className="m-0 mt-0.5 text-[13.5px] text-grey-04">{subtitle}</p>}
+      </div>
+      {actionLabel && onAction && (
+        <button
+          type="button"
+          onClick={onAction}
+          className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-grey-02 bg-white px-3.5 text-[13px] font-medium text-text transition-colors hover:border-text"
+        >
+          <span>{actionLabel}</span>
+          <span aria-hidden>→</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+function LayoutToggle({ value, onChange }: { value: ViewLayout; onChange: (next: ViewLayout) => void }) {
+  return (
+    <div
+      role="group"
+      aria-label="Layout mode"
+      className="inline-flex items-center rounded-full border border-grey-02 bg-white p-0.5"
+    >
+      <button
+        type="button"
+        aria-pressed={value === 'gallery'}
+        onClick={() => onChange('gallery')}
+        className={cx(
+          'h-7 cursor-pointer rounded-full px-3 text-[12px] font-medium transition-colors',
+          value === 'gallery' ? 'bg-text text-white' : 'text-grey-04 hover:text-text'
+        )}
+      >
+        Gallery
+      </button>
+      <button
+        type="button"
+        aria-pressed={value === 'list'}
+        onClick={() => onChange('list')}
+        className={cx(
+          'h-7 cursor-pointer rounded-full px-3 text-[12px] font-medium transition-colors',
+          value === 'list' ? 'bg-text text-white' : 'text-grey-04 hover:text-text'
+        )}
+      >
+        List
+      </button>
+    </div>
+  );
+}
+
+function sortPlaces(items: readonly TravelPlaceCardModel[], sort: SortMode): TravelPlaceCardModel[] {
+  if (sort === 'featured') return [...items];
+  if (sort === 'alpha') {
+    return [...items].sort((a, b) => a.name.localeCompare(b.name));
+  }
+  return [...items].sort((a, b) => (b.wikipediaPageviews ?? 0) - (a.wikipediaPageviews ?? 0));
+}
+
+function topCountries(items: readonly TravelPlaceCardModel[], limit = 7): string[] {
+  const counts = new Map<string, number>();
+  for (const item of items) {
+    if (!item.country) continue;
+    counts.set(item.country, (counts.get(item.country) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, limit)
+    .map(([country]) => country);
+}
+
+export interface TravelSpaceHomeProps {
+  model: TravelSpaceHomeModel;
+  initialTab?: string;
+}
+
+export function TravelSpaceHome({ model, initialTab }: TravelSpaceHomeProps) {
+  const [activeTab, setActiveTab] = React.useState<TravelHomeTabId>(() => normalizeTab(initialTab));
+  const [focusedPin, setFocusedPin] = React.useState<TravelMapPinModel | null>(null);
+
+  // Paginated Destinations & Attractions state
+  const [destinations, setDestinations] = React.useState<TravelPlaceCardModel[]>(() => [...model.destinations]);
+  const [destinationsCursor, setDestinationsCursor] = React.useState<string | null>(model.destinationsCursor);
+  const [loadingMoreDest, setLoadingMoreDest] = React.useState(false);
+
+  const [attractions, setAttractions] = React.useState<TravelPlaceCardModel[]>(() => [...model.attractions]);
+  const [attractionsCursor, setAttractionsCursor] = React.useState<string | null>(model.attractionsCursor);
+  const [loadingMoreAttr, setLoadingMoreAttr] = React.useState(false);
+
+  // Destinations filters
+  const [destScope, setDestScope] = React.useState<'all' | 'regions' | 'unesco' | 'mapped'>('all');
+  const [destCountry, setDestCountry] = React.useState<string>('all');
+  const [destSearch, setDestSearch] = React.useState('');
+  const [destSort, setDestSort] = React.useState<SortMode>('featured');
+  const [destLayout, setDestLayout] = React.useState<ViewLayout>('gallery');
+
+  // Attractions filters
+  const [attrScope, setAttrScope] = React.useState<'all' | 'unesco' | 'mapped'>('all');
+  const [attrCountry, setAttrCountry] = React.useState<string>('all');
+  const [attrSearch, setAttrSearch] = React.useState('');
+  const [attrSort, setAttrSort] = React.useState<SortMode>('featured');
+  const [attrLayout, setAttrLayout] = React.useState<ViewLayout>('gallery');
+
+  // Eat & Stay filters + live city venue cache
+  const [selectedCitySlug, setSelectedCitySlug] = React.useState<string>('all');
+  const [venueKind, setVenueKind] = React.useState<TravelVenueKind>('restaurant');
+  const [priceTierFilter, setPriceTierFilter] = React.useState<string>('all');
+  const [michelinOnly, setMichelinOnly] = React.useState(false);
+  const [venueLayout, setVenueLayout] = React.useState<ViewLayout>('gallery');
+  const [cityVenueCache, setCityVenueCache] = React.useState<Record<string, TravelPlaceCardModel[]>>({});
+  const [loadingVenues, setLoadingVenues] = React.useState(false);
+
+  // Transit (Airports & Airlines) filters
+  const [transitKind, setTransitKind] = React.useState<'airport' | 'airline'>('airport');
+  const [transitQuery, setTransitQuery] = React.useState('');
+
+  const handleSelectTab = React.useCallback((next: TravelHomeTabId) => {
+    setActiveTab(next);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (next === 'discover') {
+        url.searchParams.delete('tab');
+      } else {
+        url.searchParams.set('tab', next);
+      }
+      window.history.replaceState(null, '', url.toString());
+    }
+  }, []);
+
+  const handleFocusPlaceOnMap = React.useCallback(
+    (item: TravelPlaceCardModel) => {
+      if (!item.coordinates) return;
+      setFocusedPin({
+        id: item.id,
+        spaceId: item.spaceId,
+        name: item.name,
+        kind: item.kind,
+        lat: item.coordinates.lat,
+        lon: item.coordinates.lon,
+        subtitle: [item.cityName, item.country].filter(Boolean).join(' · ') || undefined,
+        imageUrl: item.imageUrl,
+        country: item.country,
+        isUnesco: item.isUnesco,
+      });
+      handleSelectTab('map');
+    },
+    [handleSelectTab]
+  );
+
+  const handleExploreCity = React.useCallback(
+    (city: TravelFlagshipCityModel) => {
+      setSelectedCitySlug(city.slug);
+      setVenueKind('restaurant');
+      setPriceTierFilter('all');
+      setMichelinOnly(false);
+      handleSelectTab('eat-and-stay');
+    },
+    [handleSelectTab]
+  );
+
+  // Fetch venues live when user picks a specific city or cafe/bar category on Eat & Stay
+  React.useEffect(() => {
+    if (activeTab !== 'eat-and-stay') return;
+    if (selectedCitySlug === 'all' && (venueKind === 'restaurant' || venueKind === 'hotel')) return;
+
+    const targetSlug = selectedCitySlug === 'all' ? 'paris' : selectedCitySlug;
+    const cacheKey = `${targetSlug}:${venueKind}`;
+    if (cityVenueCache[cacheKey]) return;
+
+    const controller = new AbortController();
+    setLoadingVenues(true);
+    fetchCityVenuesClient(targetSlug, venueKind, controller.signal)
+      .then(items => {
+        if (!controller.signal.aborted) {
+          setCityVenueCache(prev => ({ ...prev, [cacheKey]: items }));
+          setLoadingVenues(false);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setLoadingVenues(false);
+      });
+
+    return () => controller.abort();
+  }, [activeTab, selectedCitySlug, venueKind, cityVenueCache]);
+
+  const handleLoadMoreDestinations = React.useCallback(async () => {
+    if (!destinationsCursor || loadingMoreDest) return;
+    setLoadingMoreDest(true);
+    try {
+      const next = await fetchMoreTravelPlacesClient({
+        spaceId: model.spaceId,
+        kind: 'destination',
+        cursor: destinationsCursor,
+      });
+      setDestinations(prev => {
+        const seen = new Set(prev.map(i => i.id));
+        const unique = next.items.filter(i => !seen.has(i.id));
+        return [...prev, ...unique];
+      });
+      setDestinationsCursor(next.cursor);
+    } finally {
+      setLoadingMoreDest(false);
+    }
+  }, [destinationsCursor, loadingMoreDest, model.spaceId]);
+
+  const handleLoadMoreAttractions = React.useCallback(async () => {
+    if (!attractionsCursor || loadingMoreAttr) return;
+    setLoadingMoreAttr(true);
+    try {
+      const next = await fetchMoreTravelPlacesClient({
+        spaceId: model.spaceId,
+        kind: 'attraction',
+        cursor: attractionsCursor,
+      });
+      setAttractions(prev => {
+        const seen = new Set(prev.map(i => i.id));
+        const unique = next.items.filter(i => !seen.has(i.id));
+        return [...prev, ...unique];
+      });
+      setAttractionsCursor(next.cursor);
+    } finally {
+      setLoadingMoreAttr(false);
+    }
+  }, [attractionsCursor, loadingMoreAttr, model.spaceId]);
+
+  const destCountryOptions = React.useMemo(
+    () => topCountries([...model.travelRegions, ...destinations], 8),
+    [model.travelRegions, destinations]
+  );
+  const attrCountryOptions = React.useMemo(() => topCountries(attractions, 8), [attractions]);
+
+  const filteredDestinations = React.useMemo(() => {
+    const base = destScope === 'regions' ? [...model.travelRegions] : [...model.travelRegions, ...destinations];
+    const q = destSearch.trim().toLowerCase();
+    const filtered = base.filter(item => {
+      if (destScope === 'unesco' && !item.isUnesco) return false;
+      if (destScope === 'mapped' && !item.coordinates) return false;
+      if (destCountry !== 'all' && item.country !== destCountry) return false;
+      if (q) {
+        const hay = `${item.name} ${item.country ?? ''} ${item.description ?? ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    return sortPlaces(filtered, destSort);
+  }, [model.travelRegions, destinations, destScope, destCountry, destSearch, destSort]);
+
+  const filteredAttractions = React.useMemo(() => {
+    const q = attrSearch.trim().toLowerCase();
+    const filtered = attractions.filter(item => {
+      if (attrScope === 'unesco' && !item.isUnesco) return false;
+      if (attrScope === 'mapped' && !item.coordinates) return false;
+      if (attrCountry !== 'all' && item.country !== attrCountry) return false;
+      if (q) {
+        const hay = `${item.name} ${item.country ?? ''} ${item.description ?? ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    return sortPlaces(filtered, attrSort);
+  }, [attractions, attrScope, attrCountry, attrSearch, attrSort]);
+
+  const activeVenues = React.useMemo(() => {
+    let source: readonly TravelPlaceCardModel[];
+    if (selectedCitySlug === 'all') {
+      if (venueKind === 'restaurant') source = model.featuredDining;
+      else if (venueKind === 'hotel') source = model.featuredStays;
+      else source = cityVenueCache[`paris:${venueKind}`] ?? [];
+    } else {
+      source = cityVenueCache[`${selectedCitySlug}:${venueKind}`] ?? [];
+    }
+
+    return source.filter(item => {
+      if (priceTierFilter !== 'all' && item.priceTier !== priceTierFilter) return false;
+      if (michelinOnly && !(item.michelinStars && item.michelinStars > 0)) return false;
+      return true;
+    });
+  }, [
+    selectedCitySlug,
+    venueKind,
+    model.featuredDining,
+    model.featuredStays,
+    cityVenueCache,
+    priceTierFilter,
+    michelinOnly,
+  ]);
+
+  const filteredCarriers = React.useMemo(() => {
+    const list: readonly TravelCarrierRowModel[] = transitKind === 'airport' ? model.airports : model.airlines;
+    const q = transitQuery.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter(item =>
+      `${item.name} ${item.code ?? ''} ${item.secondaryCode ?? ''} ${item.country ?? ''}`.toLowerCase().includes(q)
+    );
+  }, [model.airports, model.airlines, transitKind, transitQuery]);
+
+  // Combine initial pins with any newly paginated items that have coordinates
+  const allMapPins = React.useMemo(() => {
+    const seen = new Set(model.mapPins.map(p => p.id));
+    const extras: TravelMapPinModel[] = [];
+    for (const item of [...destinations, ...attractions]) {
+      if (!item.coordinates || seen.has(item.id)) continue;
+      seen.add(item.id);
+      extras.push({
+        id: item.id,
+        spaceId: item.spaceId,
+        name: item.name,
+        kind: item.kind,
+        lat: item.coordinates.lat,
+        lon: item.coordinates.lon,
+        subtitle: [item.country, item.isUnesco ? 'UNESCO' : null].filter(Boolean).join(' · ') || undefined,
+        imageUrl: item.imageUrl,
+        country: item.country,
+        isUnesco: item.isUnesco,
+      });
+    }
+    return extras.length > 0 ? [...model.mapPins, ...extras] : model.mapPins;
+  }, [model.mapPins, destinations, attractions]);
+
+  return (
+    <div className="min-h-screen bg-bg pb-20">
+      <TravelHeroSearch
+        spaceName={model.spaceName}
+        stats={model.stats}
+        activeTab={activeTab}
+        onSelectTab={handleSelectTab}
+      />
+
+      <main className="mx-auto max-w-[1200px] px-6 pt-7 mobile:px-4">
+        {/* ============================================================ DISCOVER */}
+        {activeTab === 'discover' && (
+          <div className="space-y-9">
+            {/* 1. Cities — compact full-bleed photo tiles with overlaid text shadow (2 rows × 4 cols) */}
+            <section aria-labelledby="travel-cities-heading" className="space-y-3">
+              <SectionHeading
+                title="Cities"
+                subtitle="Jump into curated city guides for dining, hotels, neighborhoods, and sights."
+                actionLabel="Eat & Stay"
+                onAction={() => handleSelectTab('eat-and-stay')}
+              />
+              <div className="grid grid-cols-4 gap-3 lg:grid-cols-2 mobile:grid-cols-2">
+                {model.flagshipCities.map(city => (
+                  <FlagshipCityCard key={city.slug} city={city} eager onExploreCity={handleExploreCity} />
+                ))}
+              </div>
+            </section>
+
+            {/* 2. Vacation Destinations — 2-row horizontally scrollable gallery */}
+            {(() => {
+              const seen = new Set<string>();
+              const vacationItems: TravelPlaceCardModel[] = [];
+              for (const item of [...model.travelRegions.slice(0, 6), ...destinations]) {
+                if (seen.has(item.id)) continue;
+                seen.add(item.id);
+                vacationItems.push(item);
+                if (vacationItems.length >= 16) break;
+              }
+              return (
+                <TravelHorizontalGallery
+                  title="Vacation Destinations"
+                  subtitle="Scenic regions, coastal escapes, islands, and iconic natural wonders."
+                  actionLabel={`See all ${model.stats.destinations.toLocaleString()}`}
+                  onAction={() => {
+                    setDestScope('all');
+                    handleSelectTab('destinations');
+                  }}
+                  rows={2}
+                  columnWidthClassName="auto-cols-[264px]"
+                >
+                  {vacationItems.map(item => (
+                    <TravelPlaceCard
+                      key={item.id}
+                      item={item}
+                      compact
+                      onFocusOnMap={handleFocusPlaceOnMap}
+                      className="snap-start"
+                    />
+                  ))}
+                </TravelHorizontalGallery>
+              );
+            })()}
+
+            {/* 3. Luxury Hotels — 2-row horizontally scrollable gallery */}
+            {model.featuredStays.length > 0 && (
+              <TravelHorizontalGallery
+                title="Luxury Hotels"
+                subtitle="Grand hotels, historic stays, and boutique sanctuaries across flagship cities."
+                actionLabel="All hotels"
+                onAction={() => {
+                  setSelectedCitySlug('all');
+                  setVenueKind('hotel');
+                  handleSelectTab('eat-and-stay');
+                }}
+                rows={2}
+                columnWidthClassName="auto-cols-[264px]"
+              >
+                {model.featuredStays.slice(0, 16).map(item => (
+                  <TravelPlaceCard
+                    key={item.id}
+                    item={item}
+                    compact
+                    onFocusOnMap={handleFocusPlaceOnMap}
+                    className="snap-start"
+                  />
+                ))}
+              </TravelHorizontalGallery>
+            )}
+
+            {/* 4. Best Restaurants — 2-row horizontally scrollable gallery */}
+            {model.featuredDining.length > 0 && (
+              <TravelHorizontalGallery
+                title="Best Restaurants"
+                subtitle="Michelin-starred dining rooms, celebrated bistros, and omakase counters."
+                actionLabel="All restaurants"
+                onAction={() => {
+                  setSelectedCitySlug('all');
+                  setVenueKind('restaurant');
+                  handleSelectTab('eat-and-stay');
+                }}
+                rows={2}
+                columnWidthClassName="auto-cols-[264px]"
+              >
+                {model.featuredDining.slice(0, 16).map(item => (
+                  <TravelPlaceCard
+                    key={item.id}
+                    item={item}
+                    compact
+                    onFocusOnMap={handleFocusPlaceOnMap}
+                    className="snap-start"
+                  />
+                ))}
+              </TravelHorizontalGallery>
+            )}
+
+            {/* 5. Explore on the Geo 3D Map */}
+            <TravelMapSection
+              mode="embedded"
+              pins={allMapPins}
+              flagshipCities={model.flagshipCities}
+              focusedPin={focusedPin}
+              onOpenFullMap={() => handleSelectTab('map')}
+              onSelectCityGuide={handleExploreCity}
+            />
+
+            {/* 6. Iconic Attractions — 2-row horizontally scrollable gallery (deduped against Destinations) */}
+            <TravelHorizontalGallery
+              title="Iconic Attractions & Landmarks"
+              subtitle="World monuments, historic sites, and must-see sights with map coordinates."
+              actionLabel={`See all ${model.stats.attractions.toLocaleString()}`}
+              onAction={() => handleSelectTab('attractions')}
+              rows={2}
+              columnWidthClassName="auto-cols-[264px]"
+            >
+              {(() => {
+                const shownDestIds = new Set(destinations.slice(0, 12).map(d => d.id));
+                const distinctAttractions = attractions.filter(a => !shownDestIds.has(a.id));
+                const galleryAttractions = distinctAttractions.length >= 6 ? distinctAttractions : attractions;
+                return galleryAttractions.slice(0, 16).map(item => (
+                  <TravelPlaceCard
+                    key={item.id}
+                    item={item}
+                    compact
+                    onFocusOnMap={handleFocusPlaceOnMap}
+                    className="snap-start"
+                  />
+                ));
+              })()}
+            </TravelHorizontalGallery>
+          </div>
+        )}
+
+        {/* ======================================================== DESTINATIONS */}
+        {activeTab === 'destinations' && (
+          <div className="space-y-5">
+            <div className={cx(TEMPLATE_CARD_SURFACE, 'flex flex-col gap-3.5 p-4')}>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      ['all', 'All Destinations'],
+                      ['regions', `Travel Regions (${model.travelRegions.length})`],
+                      ['unesco', 'UNESCO Heritage'],
+                      ['mapped', 'On the Map'],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={destScope === id}
+                      onClick={() => setDestScope(id)}
+                      className={cx(
+                        'inline-flex h-8 cursor-pointer items-center rounded-full border px-3 text-[13px] font-medium transition-colors',
+                        destScope === id
+                          ? 'border-text bg-text text-white'
+                          : 'border-grey-02 bg-white text-text hover:border-text'
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="search"
+                    value={destSearch}
+                    onChange={e => setDestSearch(e.target.value)}
+                    placeholder="Filter loaded destinations…"
+                    className="h-8 w-48 rounded-full border border-grey-02 bg-white px-3 text-[13px] text-text outline-none focus:border-ctaPrimary"
+                  />
+                  <select
+                    aria-label="Sort destinations"
+                    value={destSort}
+                    onChange={e => setDestSort(e.target.value as SortMode)}
+                    className="h-8 cursor-pointer rounded-full border border-grey-02 bg-white px-3 text-[12px] font-medium text-text outline-none"
+                  >
+                    <option value="featured">Sort: Featured</option>
+                    <option value="popular">Sort: Popularity</option>
+                    <option value="alpha">Sort: A–Z</option>
+                  </select>
+                  <LayoutToggle value={destLayout} onChange={setDestLayout} />
+                </div>
+              </div>
+
+              {destCountryOptions.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-divider pt-3">
+                  <span className="mr-1 text-[11px] font-semibold tracking-wider text-grey-04 uppercase">Country:</span>
+                  <button
+                    type="button"
+                    onClick={() => setDestCountry('all')}
+                    className={cx(
+                      'inline-flex h-7 cursor-pointer items-center rounded-full px-2.5 text-[12px] font-medium transition-colors',
+                      destCountry === 'all' ? 'bg-ctaTertiary text-ctaPrimary' : 'bg-grey-01 text-grey-04 hover:text-text'
+                    )}
+                  >
+                    All
+                  </button>
+                  {destCountryOptions.map(country => (
+                    <button
+                      key={country}
+                      type="button"
+                      onClick={() => setDestCountry(country)}
+                      className={cx(
+                        'inline-flex h-7 cursor-pointer items-center rounded-full px-2.5 text-[12px] font-medium transition-colors',
+                        destCountry === country
+                          ? 'bg-ctaTertiary text-ctaPrimary'
+                          : 'bg-grey-01 text-grey-04 hover:text-text'
+                      )}
+                    >
+                      {country}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {filteredDestinations.length === 0 ? (
+              <TravelEmptyFilterState
+                title="No matching destinations"
+                message="Try widening your country or filter selection to see more destinations from the Travel space."
+                onReset={() => {
+                  setDestScope('all');
+                  setDestCountry('all');
+                  setDestSearch('');
+                }}
+              />
+            ) : destLayout === 'gallery' ? (
+              <div className="grid grid-cols-4 gap-4 xl:grid-cols-3 md:grid-cols-2 mobile:grid-cols-1">
+                {filteredDestinations.map(item => (
+                  <TravelPlaceCard key={item.id} item={item} onFocusOnMap={handleFocusPlaceOnMap} />
+                ))}
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2.5">
+                {filteredDestinations.map(item => (
+                  <TravelPlaceListRow key={item.id} item={item} onFocusOnMap={handleFocusPlaceOnMap} />
+                ))}
+              </div>
+            )}
+
+            {destinationsCursor && destScope !== 'regions' && (
+              <div className="flex justify-center pt-2">
+                <button
+                  type="button"
+                  disabled={loadingMoreDest}
+                  onClick={handleLoadMoreDestinations}
+                  className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border border-grey-02 bg-white px-5 text-[13.5px] font-medium text-text shadow-sm transition-colors hover:border-text disabled:opacity-50"
+                >
+                  {loadingMoreDest ? 'Loading more destinations…' : 'Load more destinations'}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ========================================================= ATTRACTIONS */}
+        {activeTab === 'attractions' && (
+          <div className="space-y-5">
+            <div className={cx(TEMPLATE_CARD_SURFACE, 'flex flex-col gap-3.5 p-4')}>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      ['all', 'All Attractions'],
+                      ['unesco', 'UNESCO Heritage'],
+                      ['mapped', 'On the Map'],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={attrScope === id}
+                      onClick={() => setAttrScope(id)}
+                      className={cx(
+                        'inline-flex h-8 cursor-pointer items-center rounded-full border px-3 text-[13px] font-medium transition-colors',
+                        attrScope === id
+                          ? 'border-text bg-text text-white'
+                          : 'border-grey-02 bg-white text-text hover:border-text'
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="search"
+                    value={attrSearch}
+                    onChange={e => setAttrSearch(e.target.value)}
+                    placeholder="Filter loaded attractions…"
+                    className="h-8 w-48 rounded-full border border-grey-02 bg-white px-3 text-[13px] text-text outline-none focus:border-ctaPrimary"
+                  />
+                  <select
+                    aria-label="Sort attractions"
+                    value={attrSort}
+                    onChange={e => setAttrSort(e.target.value as SortMode)}
+                    className="h-8 cursor-pointer rounded-full border border-grey-02 bg-white px-3 text-[12px] font-medium text-text outline-none"
+                  >
+                    <option value="featured">Sort: Featured</option>
+                    <option value="popular">Sort: Popularity</option>
+                    <option value="alpha">Sort: A–Z</option>
+                  </select>
+                  <LayoutToggle value={attrLayout} onChange={setAttrLayout} />
+                </div>
+              </div>
+
+              {attrCountryOptions.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-divider pt-3">
+                  <span className="mr-1 text-[11px] font-semibold tracking-wider text-grey-04 uppercase">Country:</span>
+                  <button
+                    type="button"
+                    onClick={() => setAttrCountry('all')}
+                    className={cx(
+                      'inline-flex h-7 cursor-pointer items-center rounded-full px-2.5 text-[12px] font-medium transition-colors',
+                      attrCountry === 'all' ? 'bg-ctaTertiary text-ctaPrimary' : 'bg-grey-01 text-grey-04 hover:text-text'
+                    )}
+                  >
+                    All
+                  </button>
+                  {attrCountryOptions.map(country => (
+                    <button
+                      key={country}
+                      type="button"
+                      onClick={() => setAttrCountry(country)}
+                      className={cx(
+                        'inline-flex h-7 cursor-pointer items-center rounded-full px-2.5 text-[12px] font-medium transition-colors',
+                        attrCountry === country
+                          ? 'bg-ctaTertiary text-ctaPrimary'
+                          : 'bg-grey-01 text-grey-04 hover:text-text'
+                      )}
+                    >
+                      {country}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {filteredAttractions.length === 0 ? (
+              <TravelEmptyFilterState
+                title="No matching attractions"
+                message="Reset your attraction filters to browse all iconic sights and landmarks."
+                onReset={() => {
+                  setAttrScope('all');
+                  setAttrCountry('all');
+                  setAttrSearch('');
+                }}
+              />
+            ) : attrLayout === 'gallery' ? (
+              <div className="grid grid-cols-4 gap-4 xl:grid-cols-3 md:grid-cols-2 mobile:grid-cols-1">
+                {filteredAttractions.map(item => (
+                  <TravelPlaceCard key={item.id} item={item} onFocusOnMap={handleFocusPlaceOnMap} />
+                ))}
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2.5">
+                {filteredAttractions.map(item => (
+                  <TravelPlaceListRow key={item.id} item={item} onFocusOnMap={handleFocusPlaceOnMap} />
+                ))}
+              </div>
+            )}
+
+            {attractionsCursor && (
+              <div className="flex justify-center pt-2">
+                <button
+                  type="button"
+                  disabled={loadingMoreAttr}
+                  onClick={handleLoadMoreAttractions}
+                  className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border border-grey-02 bg-white px-5 text-[13.5px] font-medium text-text shadow-sm transition-colors hover:border-text disabled:opacity-50"
+                >
+                  {loadingMoreAttr ? 'Loading more attractions…' : 'Load more attractions'}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ========================================================== EAT & STAY */}
+        {activeTab === 'eat-and-stay' && (
+          <div className="space-y-5">
+            <div className={cx(TEMPLATE_CARD_SURFACE, 'flex flex-col gap-3.5 p-4')}>
+              {/* City picker */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-pressed={selectedCitySlug === 'all'}
+                  onClick={() => setSelectedCitySlug('all')}
+                  className={cx(
+                    'inline-flex h-8 cursor-pointer items-center rounded-full border px-3.5 text-[13px] font-medium transition-colors',
+                    selectedCitySlug === 'all'
+                      ? 'border-text bg-text text-white'
+                      : 'border-grey-02 bg-white text-text hover:border-text'
+                  )}
+                >
+                  Featured Cities
+                </button>
+                {model.flagshipCities.map(city => (
+                  <button
+                    key={city.slug}
+                    type="button"
+                    aria-pressed={selectedCitySlug === city.slug}
+                    onClick={() => setSelectedCitySlug(city.slug)}
+                    className={cx(
+                      'inline-flex h-8 cursor-pointer items-center rounded-full border px-3.5 text-[13px] font-medium transition-colors',
+                      selectedCitySlug === city.slug
+                        ? 'border-text bg-text text-white'
+                        : 'border-grey-02 bg-white text-text hover:border-text'
+                    )}
+                  >
+                    {city.name}
+                  </button>
+                ))}
+              </div>
+
+              {/* Venue kind + price + Michelin + layout */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-divider pt-3">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      ['restaurant', 'Restaurants'],
+                      ['hotel', 'Hotels'],
+                      ['cafe', 'Cafes'],
+                      ['bar', 'Bars'],
+                    ] as const
+                  ).map(([kind, label]) => (
+                    <button
+                      key={kind}
+                      type="button"
+                      aria-pressed={venueKind === kind}
+                      onClick={() => setVenueKind(kind)}
+                      className={cx(
+                        'inline-flex h-8 cursor-pointer items-center rounded-full px-3 text-[13px] font-medium transition-colors',
+                        venueKind === kind
+                          ? 'bg-ctaTertiary text-ctaPrimary'
+                          : 'bg-grey-01 text-grey-04 hover:text-text'
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+
+                  <div className="mx-1 h-4 w-px bg-divider" />
+
+                  {(['all', '$', '$$', '$$$', '$$$$'] as const).map(tier => (
+                    <button
+                      key={tier}
+                      type="button"
+                      aria-pressed={priceTierFilter === tier}
+                      onClick={() => setPriceTierFilter(tier)}
+                      className={cx(
+                        'inline-flex h-7 cursor-pointer items-center rounded-full border px-2.5 text-[12px] font-medium transition-colors',
+                        priceTierFilter === tier
+                          ? 'border-text bg-text text-white'
+                          : 'border-grey-02 bg-white text-grey-04 hover:text-text'
+                      )}
+                    >
+                      {tier === 'all' ? 'Any $' : tier}
+                    </button>
+                  ))}
+
+                  {venueKind === 'restaurant' && (
+                    <button
+                      type="button"
+                      aria-pressed={michelinOnly}
+                      onClick={() => setMichelinOnly(prev => !prev)}
+                      className={cx(
+                        'inline-flex h-7 cursor-pointer items-center rounded-full border px-3 text-[12px] font-medium transition-colors',
+                        michelinOnly
+                          ? 'border-purple bg-purple text-white'
+                          : 'border-grey-02 bg-white text-text hover:border-purple'
+                      )}
+                    >
+                      ★ Michelin
+                    </button>
+                  )}
+                </div>
+
+                <LayoutToggle value={venueLayout} onChange={setVenueLayout} />
+              </div>
+            </div>
+
+            {loadingVenues ? (
+              <div className="grid grid-cols-4 gap-4 xl:grid-cols-3 md:grid-cols-2 mobile:grid-cols-1">
+                {Array.from({ length: 8 }).map((_, idx) => (
+                  <div key={idx} className={cx(TEMPLATE_CARD_SURFACE, 'h-[260px] animate-pulse bg-grey-01/60')} />
+                ))}
+              </div>
+            ) : activeVenues.length === 0 ? (
+              <TravelEmptyFilterState
+                title="No venues match these filters"
+                message="Try clearing the price tier or Michelin filter, or switch to another flagship city."
+                onReset={() => {
+                  setPriceTierFilter('all');
+                  setMichelinOnly(false);
+                }}
+              />
+            ) : venueLayout === 'gallery' ? (
+              <div className="grid grid-cols-4 gap-4 xl:grid-cols-3 md:grid-cols-2 mobile:grid-cols-1">
+                {activeVenues.map(item => (
+                  <TravelPlaceCard key={item.id} item={item} onFocusOnMap={handleFocusPlaceOnMap} />
+                ))}
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2.5">
+                {activeVenues.map(item => (
+                  <TravelPlaceListRow key={item.id} item={item} onFocusOnMap={handleFocusPlaceOnMap} />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ================================================================ MAP */}
+        {activeTab === 'map' && (
+          <TravelMapSection
+            mode="full"
+            pins={allMapPins}
+            flagshipCities={model.flagshipCities}
+            focusedPin={focusedPin}
+            onSelectCityGuide={handleExploreCity}
+          />
+        )}
+
+        {/* ============================================================ TRANSIT */}
+        {activeTab === 'transit' && (
+          <div className="space-y-5">
+            <div className={cx(TEMPLATE_CARD_SURFACE, 'flex flex-wrap items-center justify-between gap-3 p-4')}>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-pressed={transitKind === 'airport'}
+                  onClick={() => setTransitKind('airport')}
+                  className={cx(
+                    'inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border px-3.5 text-[13px] font-medium transition-colors',
+                    transitKind === 'airport'
+                      ? 'border-text bg-text text-white'
+                      : 'border-grey-02 bg-white text-text hover:border-text'
+                  )}
+                >
+                  <span>Airports</span>
+                  <span className="text-[11px] opacity-75">{model.stats.airports.toLocaleString()}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={transitKind === 'airline'}
+                  onClick={() => setTransitKind('airline')}
+                  className={cx(
+                    'inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border px-3.5 text-[13px] font-medium transition-colors',
+                    transitKind === 'airline'
+                      ? 'border-text bg-text text-white'
+                      : 'border-grey-02 bg-white text-text hover:border-text'
+                  )}
+                >
+                  <span>Airlines</span>
+                  <span className="text-[11px] opacity-75">{model.stats.airlines.toLocaleString()}</span>
+                </button>
+              </div>
+
+              <input
+                type="search"
+                value={transitQuery}
+                onChange={e => setTransitQuery(e.target.value)}
+                placeholder={`Filter ${transitKind === 'airport' ? 'airports' : 'airlines'} by name, IATA, or country…`}
+                className="h-8 w-72 rounded-full border border-grey-02 bg-white px-3.5 text-[13px] text-text outline-none focus:border-ctaPrimary mobile:w-full"
+              />
+            </div>
+
+            {filteredCarriers.length === 0 ? (
+              <TravelEmptyFilterState
+                title={`No matching ${transitKind === 'airport' ? 'airports' : 'airlines'}`}
+                message="Try a different name, IATA/ICAO code, or country."
+                onReset={() => setTransitQuery('')}
+              />
+            ) : (
+              <div className={cx(TEMPLATE_CARD_SURFACE, 'divide-y divide-divider overflow-hidden')}>
+                {filteredCarriers.map(carrier => (
+                  <div
+                    key={carrier.id}
+                    className="flex items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-grey-01/60"
+                  >
+                    <div className="flex min-w-0 items-center gap-3.5">
+                      <span className="inline-flex h-8 w-12 shrink-0 items-center justify-center rounded-lg bg-ctaTertiary font-mono text-[12.5px] font-semibold text-ctaPrimary">
+                        {carrier.code || carrier.secondaryCode || (transitKind === 'airport' ? 'APT' : 'AIR')}
+                      </span>
+                      <div className="min-w-0">
+                        <Link
+                          href={`/space/${carrier.spaceId}/${carrier.id}`}
+                          className="block truncate text-[14.5px] font-semibold text-text hover:text-ctaPrimary"
+                        >
+                          {carrier.name}
+                        </Link>
+                        <p className="m-0 truncate text-[12px] text-grey-04">
+                          {[
+                            carrier.country,
+                            carrier.secondaryCode ? `ICAO ${carrier.secondaryCode}` : null,
+                            carrier.description,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-2">
+                      {carrier.coordinates && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFocusedPin({
+                              id: carrier.id,
+                              spaceId: carrier.spaceId,
+                              name: carrier.name,
+                              kind: 'airport',
+                              lat: carrier.coordinates!.lat,
+                              lon: carrier.coordinates!.lon,
+                              subtitle: [carrier.code, carrier.country].filter(Boolean).join(' · ') || undefined,
+                            });
+                            handleSelectTab('map');
+                          }}
+                          className="inline-flex h-7 cursor-pointer items-center rounded-full border border-grey-02 bg-white px-2.5 text-[12px] font-medium text-text hover:border-text"
+                        >
+                          Map
+                        </button>
+                      )}
+                      <Link
+                        href={`/space/${carrier.spaceId}/${carrier.id}`}
+                        className="inline-flex h-7 items-center rounded-full bg-grey-01 px-2.5 text-[12px] font-medium text-text hover:bg-text hover:text-white"
+                      >
+                        Details
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

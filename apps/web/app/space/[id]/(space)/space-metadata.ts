@@ -3,6 +3,7 @@ import { IdUtils } from '@geoprotocol/geo-sdk/lite';
 import type { Metadata } from 'next';
 
 import { firstLine } from '~/core/opengraph';
+import { resolveSpaceTemplate } from '~/core/templates/space-registry';
 import { Entities } from '~/core/utils/entity';
 
 import { cachedFetchSpace } from '../cached-fetch-space';
@@ -16,6 +17,14 @@ import { cachedFetchSpace } from '../cached-fetch-space';
 export async function generateSpaceMetadata(spaceId: string): Promise<Metadata> {
   if (!IdUtils.isValid(spaceId)) {
     return { title: 'Not Found' };
+  }
+
+  const customSpace = resolveSpaceTemplate(spaceId);
+  if (customSpace) {
+    return {
+      title: `${customSpace.label} — Geo`,
+      description: customSpace.description,
+    };
   }
 
   const space = await cachedFetchSpace(spaceId);

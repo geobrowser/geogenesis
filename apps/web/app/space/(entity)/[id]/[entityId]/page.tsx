@@ -17,6 +17,7 @@ import { debatePageStillPreloads } from '~/core/debates/speaker-still';
 import { originOfHost, topicCardMetadata } from '~/core/graph-explorer/topic-card-metadata';
 import { isHiddenEntity } from '~/core/moderation/hidden';
 import { firstLine } from '~/core/opengraph';
+import { isCustomGeoDbEntitySpace, resolveSpaceEntityTemplate } from '~/core/templates/space-registry';
 import { Entities } from '~/core/utils/entity';
 import { entityBrowseViewFromTypes } from '~/core/utils/entity-browse-view';
 import { entityHasOnlyPostType } from '~/core/utils/entity/entities';
@@ -51,6 +52,9 @@ interface Props {
 export async function generateMetadata(props: Props): Promise<Metadata> {
   const params = await props.params;
   if (!IdUtils.isValid(params.id) || !IdUtils.isValid(params.entityId)) return {};
+
+  // GeoDB-migrated spaces set their entity metadata in `layout.tsx` without touching legacy subgraph.
+  if (isCustomGeoDbEntitySpace(params.id)) return {};
 
   // A Topic's link preview is its topic card (GEO-3880). The layout sets it too, but the segment's
   // `opengraph-image` file is also attached at the page's level and beats the layout's `images`; only
@@ -96,6 +100,14 @@ export default async function EntityTemplateStrategy(props: Props) {
 
   if (!IdUtils.isValid(params.id) || !IdUtils.isValid(params.entityId)) {
     notFound();
+  }
+
+  // Code-split Space entity seam: load only the matched space's entity module (e.g. Travel) so
+  // non-matching entity pages never import Travel detail views, queries, or WebGPU maps.
+  const customSpace = resolveSpaceEntityTemplate(params.id);
+  if (customSpace?.loadEntityModule) {
+    const mod = await customSpace.loadEntityModule();
+    return mod.renderSpaceEntity({ spaceId: params.id, entityId: params.entityId });
   }
 
   const result = await cachedFetchEntityPage(params.entityId, params.id);
