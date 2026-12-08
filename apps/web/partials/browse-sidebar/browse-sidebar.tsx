@@ -1,32 +1,21 @@
 'use client';
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-
 import * as React from 'react';
 
 import cx from 'classnames';
-import { useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { useAtom, useAtomValue } from 'jotai';
 import { usePathname } from 'next/navigation';
 
 import { personalSpaceViewed } from '~/core/analytics';
 import { useBountiesEnabled } from '~/core/bounties/config';
 import { BROWSE_NAV_ICON } from '~/core/browse/browse-nav-icon-src';
-import { browseSidebarDataQueryKey } from '~/core/browse/browse-sidebar-query';
-import { browseSidebarQueryOptions } from '~/core/browse/browse-sidebar-query-options';
 import type { BrowseSpaceRow } from '~/core/browse/fetch-browse-sidebar-data';
 import { GEO_APPS_SIDEBAR_LINKS } from '~/core/browse/geo-apps-sidebar-src';
 import { DOCUMENTATION_SPACE_ENTITY_ID, DOCUMENTATION_SPACE_ID } from '~/core/constants';
 import { useGeoProfile } from '~/core/hooks/use-geo-profile';
-import { usePersonalSpaceId } from '~/core/hooks/use-personal-space-id';
 import { useSpaceId } from '~/core/hooks/use-space-id';
 import { browseSidebarShownAtom } from '~/core/state/browse-sidebar-state';
 import { usePendingPersonalSpace } from '~/core/state/pending-personal-space';
-import {
-  activeRequestedSpacesForOwner,
-  reconcileRequestedSpaces,
-  requestedMembershipSpacesAtom,
-} from '~/core/state/requested-membership';
-import { normId } from '~/core/utils/norm-id';
 import { NavUtils } from '~/core/utils/utils';
 import { useAccountAddress } from '~/core/wallet/account-readiness';
 
@@ -39,6 +28,8 @@ import { GeoLogoLarge } from '~/design-system/icons/geo-logo-large';
 import { PrefetchLink as Link } from '~/design-system/prefetch-link';
 
 import { avatarAtom } from '~/partials/onboarding/onboarding-atoms';
+
+import { useBrowseSidebarBackground } from './use-browse-sidebar-background';
 
 const SIDEBAR_WIDTH_PX = 200;
 
@@ -219,7 +210,7 @@ function SpaceRowThumb({ row }: { row: BrowseSpaceRow }) {
   );
 }
 
-function SpaceRowLink({ row }: { row: BrowseSpaceRow }) {
+export function SpaceRowLink({ row }: { row: BrowseSpaceRow }) {
   const activeSpaceId = useSpaceId();
   const isActive = activeSpaceId === row.id;
   return (
@@ -241,7 +232,7 @@ function SpaceRowLink({ row }: { row: BrowseSpaceRow }) {
   );
 }
 
-function CollapsibleSection({
+export function CollapsibleSection({
   title,
   defaultOpen = true,
   children,
@@ -298,64 +289,7 @@ export function BrowseSidebar(props: BrowseSidebarProps = {}) {
   const [open, setOpen] = useAtom(browseSidebarShownAtom);
   const mobile = presentation === 'mobile';
   const onClose = props.presentation === 'mobile' ? props.onClose : undefined;
-  const { personalSpaceId: personalSpaceIdFromHook } = usePersonalSpaceId();
-  const walletAddress = useAccountAddress() ?? undefined;
-  const queryClient = useQueryClient();
-  const { data = null } = useQuery(
-    browseSidebarQueryOptions({ personalSpaceId: personalSpaceIdFromHook, walletAddress })
-  );
-  const personalSpaceId = data?.personalSpaceId ?? personalSpaceIdFromHook;
-
-  // Optimistic, persisted bridge: spaces requested this session (from anywhere)
-  // show under "Member of" as "Membership pending" until the server-fetched data
-  // reports them, which then wins via id dedup. Scoped to this account (never
-  // leaks across accounts) and expired entries drop out.
-  const allRequestedSpaces = useAtomValue(requestedMembershipSpacesAtom);
-  const setRequestedSpaces = useSetAtom(requestedMembershipSpacesAtom);
-  const requestedSpaces = React.useMemo(
-    () => activeRequestedSpacesForOwner(allRequestedSpaces, personalSpaceId, Date.now(), walletAddress),
-    [allRequestedSpaces, personalSpaceId, walletAddress]
-  );
-
-  const serverTrackedIds = React.useMemo(() => {
-    const ids = new Set<string>();
-    for (const row of data?.editorOf ?? []) ids.add(normId(row.id));
-    for (const row of data?.memberOf ?? []) ids.add(normId(row.id));
-    return ids;
-  }, [data?.editorOf, data?.memberOf]);
-
-  // Persist reconciliation: drop expired entries and this account's entries the
-  // server now tracks (pending row, member, or editor) so localStorage self-cleans.
-  React.useEffect(() => {
-    setRequestedSpaces(prev =>
-      reconcileRequestedSpaces(prev, personalSpaceId, serverTrackedIds, Date.now(), walletAddress)
-    );
-  }, [serverTrackedIds, setRequestedSpaces, personalSpaceId, walletAddress]);
-
-  const memberOfRows = React.useMemo<BrowseSpaceRow[]>(() => {
-    const base = data?.memberOf ?? [];
-    if (requestedSpaces.length === 0) return base;
-    const extras: BrowseSpaceRow[] = [];
-
-    const seen = new Set<string>();
-    for (const space of requestedSpaces) {
-      const key = normId(space.id);
-      if (serverTrackedIds.has(key) || seen.has(key)) continue;
-      seen.add(key);
-      extras.push({
-        id: space.id,
-        name: space.name ?? space.id.slice(0, 8),
-        image: space.image ?? null,
-        pendingLabel: 'Membership pending',
-      });
-    }
-    return [...base, ...extras];
-  }, [data?.memberOf, requestedSpaces, serverTrackedIds]);
-
-  React.useEffect(() => {
-    if (!data?.personalSpaceId) return;
-    queryClient.setQueryData(browseSidebarDataQueryKey(data.personalSpaceId), data);
-  }, [data, queryClient]);
+  const { data, personalSpaceId, memberOfRows } = useBrowseSidebarBackground();
 
   // Preload both idle and active variants of nav icons so the swap on click
   // is instant (otherwise the fresh SVG has to fetch and the icon updates a

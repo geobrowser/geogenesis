@@ -19,6 +19,7 @@ import { DebateRecordingUploadCoordinator } from '~/core/debates/recording-uploa
 import { requestsAnyModal } from '~/core/deep-links/modal-deep-link';
 import { noteEmailArrival } from '~/core/deep-links/ref-email';
 import { useGraphExplorerActive } from '~/core/graph-explorer/use-graph-explorer-active';
+import { useAppHeadHeight } from '~/core/hooks/use-app-head-height';
 import { useEntityCommentsPanel } from '~/core/hooks/use-entity-comments-panel';
 import { useEntitySidePanel } from '~/core/hooks/use-entity-side-panel';
 import { useGeoLogoutCleanup } from '~/core/hooks/use-geo-logout';
@@ -31,6 +32,7 @@ import { ResponseConfirmingAnnouncement } from '~/core/responses/response-confir
 import { browseSidebarShownAtom } from '~/core/state/browse-sidebar-state';
 import { useDiff } from '~/core/state/diff-store';
 import { useEditable } from '~/core/state/editable-store';
+import { useFeatureFlag } from '~/core/state/feature-flags';
 import { useLocalVotes } from '~/core/state/local-votes';
 import { pendingCreatedSpaceAtom } from '~/core/state/pending-created-space';
 import { pendingPersonalSpaceAtom } from '~/core/state/pending-personal-space';
@@ -49,6 +51,9 @@ import { createSpaceDialogOpenAtom } from '~/partials/create-space/create-space-
 import { EntityStickyHeaderHost } from '~/partials/entity-page/entity-sticky-header-host';
 import { PersonalProfileCreatePostSidePanelSync } from '~/partials/entity-page/personal-profile-create-post-side-panel-sync';
 import { GovernanceReopenEditLoadingBar } from '~/partials/governance/governance-reopen-edit-loading-bar';
+import { AccountCluster } from '~/partials/left-nav/account-cluster';
+import { LeftNav } from '~/partials/left-nav/left-nav';
+import { LeftNavDrawer } from '~/partials/left-nav/left-nav-drawer';
 import { Main } from '~/partials/main';
 import { Navbar } from '~/partials/navbar/navbar';
 import { stepAtom as onboardingStepAtom } from '~/partials/onboarding/onboarding-atoms';
@@ -319,6 +324,10 @@ function AppChrome({
   const rankingFullscreenFocusTarget = useAtomValue(rankingFullscreenFocusTargetAtom);
 
   const lensWindow = useLensWindowActive();
+  // GEO-3965: the left nav, its phone drawer and the account cluster replace the browse sidebar and
+  // the navbar's controls. Off, everything below renders exactly as before.
+  const redesign = useFeatureFlag('exploreRedesign');
+  useAppHeadHeight(redesign);
 
   React.useEffect(() => {
     if (fullscreenActive) setMobileBrowseOpen(false);
@@ -329,7 +338,9 @@ function AppChrome({
 
   return (
     <>
-      <div className="mobile:hidden">{!fullscreenActive && <BrowseSidebar />}</div>
+      <div className="mobile:hidden">
+        {!fullscreenActive && (redesign ? <LeftNav onSearch={openSearch} /> : <BrowseSidebar />)}
+      </div>
       <div className="flex min-w-0 flex-1 flex-col">
         {!graphExplorerActive && (
           <Navbar
@@ -340,21 +351,36 @@ function AppChrome({
             onSearchClick={openSearch}
             hideLogo={sidebarOpen && !fullscreenActive}
             showBrowseButton={!fullscreenActive}
+            redesign={redesign}
           />
         )}
-        <MobileBrowseDrawer
-          open={mobileBrowseOpen && !fullscreenActive}
-          fallbackFocusRef={navbarRef}
-          fullscreenFocusTarget={rankingFullscreenFocusTarget}
-          onOpenChange={setMobileBrowseOpen}
-          triggerRef={mobileBrowseButtonRef}
-        />
+        {/* After the head and before the page, so focus order matches where it sits on a phone. */}
+        {redesign ? <AccountCluster hidden={fullscreenActive} /> : null}
+        {redesign ? (
+          <LeftNavDrawer
+            open={mobileBrowseOpen && !fullscreenActive}
+            fallbackFocusRef={navbarRef}
+            fullscreenFocusTarget={rankingFullscreenFocusTarget}
+            onOpenChange={setMobileBrowseOpen}
+            triggerRef={mobileBrowseButtonRef}
+            onSearch={openSearch}
+          />
+        ) : (
+          <MobileBrowseDrawer
+            open={mobileBrowseOpen && !fullscreenActive}
+            fallbackFocusRef={navbarRef}
+            fullscreenFocusTarget={rankingFullscreenFocusTarget}
+            onOpenChange={setMobileBrowseOpen}
+            triggerRef={mobileBrowseButtonRef}
+          />
+        )}
         {search}
         {/* Directly under the navbar and above the page: a zero-height dock the entity route
           portals its sticky header into. See `EntityStickyHeaderHost`. The collapsed sidebar
           leaves a vertical rail across this column with nothing holding the space — the same
           condition that draws it below. */}
-        <EntityStickyHeaderHost railInset={!sidebarOpen && !fullscreenActive} />
+        {/* The redesign's rail takes its own 64px, so there is no line across this column to clear. */}
+        <EntityStickyHeaderHost railInset={!redesign && !sidebarOpen && !fullscreenActive} />
         <div className={cx('min-w-0 flex-1', !graphExplorerActive && '2xl:px-[2ch]')}>
           <Main>{children}</Main>
         </div>
@@ -368,6 +394,7 @@ export function App({ children }: { children: React.ReactNode }) {
   const [mobileBrowseOpen, setMobileBrowseOpen] = React.useState(false);
 
   const { isReviewOpen, setIsReviewOpen } = useDiff();
+  const redesign = useFeatureFlag('exploreRedesign');
 
   // Owns the on-logout cleanup for the whole app (see useGeoLogoutCleanup).
   useGeoLogoutCleanup();
@@ -399,7 +426,7 @@ export function App({ children }: { children: React.ReactNode }) {
         </React.Suspense>
         <AppChrome
           openSearch={() => setOpen(true)}
-          search={open && <SearchDialog open onDone={() => setOpen(false)} />}
+          search={open && <SearchDialog open onDone={() => setOpen(false)} typingPrompt={redesign} />}
           mobileBrowseOpen={mobileBrowseOpen}
           setMobileBrowseOpen={setMobileBrowseOpen}
         >

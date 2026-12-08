@@ -25,6 +25,12 @@ interface Props {
   onSearchClick: () => void;
   hideLogo?: boolean;
   showBrowseButton?: boolean;
+  /**
+   * `exploreRedesign` (GEO-3965): the account controls moved to `AccountCluster` and search to the
+   * left nav, so the bar keeps ☰, the mark and the breadcrumb, on /explore too (its compact phone
+   * bar had no ☰, and the drawer is now the only way to the nav on a phone).
+   */
+  redesign?: boolean;
 }
 
 export function Navbar({
@@ -35,8 +41,9 @@ export function Navbar({
   onSearchClick,
   hideLogo = false,
   showBrowseButton = true,
+  redesign = false,
 }: Props) {
-  const isExplore = usePathname() === '/explore';
+  const isExplore = usePathname() === '/explore' && !redesign;
   const isPhone = useIsPhoneLayout();
   const compact = isExplore && isPhone;
 
@@ -45,9 +52,12 @@ export function Navbar({
       ref={navbarRef}
       tabIndex={-1}
       data-app-navbar
+      data-app-head
       className={cx(
         'sticky top-0 z-60 flex h-11 w-full items-center justify-between gap-1 border-b border-divider bg-white px-4 py-1 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text',
-        isExplore ? 'md:gap-0 md:border-0 md:py-0' : 'max-[359px]:gap-0 max-[359px]:px-2'
+        isExplore ? 'md:gap-0 md:border-0 md:py-0' : 'max-[359px]:gap-0 max-[359px]:px-2',
+        // The account cluster sits over the bar's right end on a phone (GEO-3965).
+        redesign && 'mobile:pr-[calc(var(--account-cluster-width,0px)+8px)]'
       )}
     >
       {isExplore ? (
@@ -107,11 +117,13 @@ export function Navbar({
       {/* `shrink-0`: these are fixed-size controls with touch targets to keep. At the 320px floor,
           compact padding and gaps here and in the nested action rows make the fixed controls fit;
           the breadcrumb remains the only content allowed to shrink. */}
-      <ClientOnly>
-        <div className="shrink-0">
-          <NavbarClientActions compact={compact} onSearchClick={onSearchClick} />
-        </div>
-      </ClientOnly>
+      {redesign ? null : (
+        <ClientOnly>
+          <div className="shrink-0">
+            <NavbarClientActions compact={compact} onSearchClick={onSearchClick} />
+          </div>
+        </ClientOnly>
+      )}
     </nav>
   );
 }
