@@ -14,6 +14,7 @@ export {
 export {
   DEFAULT_GEODB_API_ORIGIN,
   DEFAULT_GEODB_STORE_ID,
+  GeoDbRequestError,
   fetchGeoDbEntity,
   fetchGeoDbRows,
   fetchGeoDbScreen,

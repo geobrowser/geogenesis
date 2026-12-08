@@ -38,6 +38,31 @@ function buildGeoDbUrl(path: string, params?: Record<string, string | number | b
   return qs ? `${base}?${qs}` : base;
 }
 
+/**
+ * A failed GeoDB call. `code` is the proxy's code when the browser went through `/api/geodb`,
+ * `timeout` for our own deadline, and `http_error` or `network_error` otherwise.
+ */
+export class GeoDbRequestError extends Error {
+  readonly status: number | null;
+  readonly code: string;
+
+  constructor(message: string, options: { status: number | null; code: string }) {
+    super(message);
+    this.name = 'GeoDbRequestError';
+    this.status = options.status;
+    this.code = options.code;
+  }
+}
+
+async function readErrorCode(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as { code?: unknown };
+    return typeof body.code === 'string' ? body.code : 'http_error';
+  } catch {
+    return 'http_error';
+  }
+}
+
 async function requestGeoDbJson<T>(
   url: string,
   init?: RequestInit & { timeoutMs?: number; revalidate?: number }
@@ -55,21 +80,38 @@ async function requestGeoDbJson<T>(
     }
   }
 
-  const timer = setTimeout(() => controller.abort(new Error('GeoDB API request timed out')), timeoutMs);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort(new Error('GeoDB API request timed out'));
+  }, timeoutMs);
   try {
     const nextOptions =
       typeof window === 'undefined' && revalidate !== undefined ? { next: { revalidate } } : undefined;
-    const response = await fetch(url, {
-      ...fetchInit,
-      ...nextOptions,
-      headers: {
-        Accept: 'application/json',
-        ...fetchInit.headers,
-      },
-      signal: controller.signal,
-    });
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        ...fetchInit,
+        ...nextOptions,
+        headers: {
+          Accept: 'application/json',
+          ...fetchInit.headers,
+        },
+        signal: controller.signal,
+      });
+    } catch (error) {
+      // A caller's own abort stays an abort, so callers can keep ignoring it.
+      if (!timedOut && externalSignal?.aborted) throw error;
+      throw new GeoDbRequestError(timedOut ? `GeoDB API timed out for ${url}` : `GeoDB API unreachable for ${url}`, {
+        status: null,
+        code: timedOut ? 'timeout' : 'network_error',
+      });
+    }
     if (!response.ok) {
-      throw new Error(`GeoDB API error ${response.status} for ${url}`);
+      throw new GeoDbRequestError(`GeoDB API error ${response.status} for ${url}`, {
+        status: response.status,
+        code: await readErrorCode(response),
+      });
     }
     return (await response.json()) as T;
   } finally {
@@ -85,9 +127,7 @@ export interface FetchGeoDbSpacesOptions {
 }
 
 /** Lists all public spaces registered in the GeoDB Knowledge API (including parentId & hierarchyRank). */
-export async function fetchGeoDbSpaces(
-  options: FetchGeoDbSpacesOptions = {}
-): Promise<GeoPublicSpaceSummary[]> {
+export async function fetchGeoDbSpaces(options: FetchGeoDbSpacesOptions = {}): Promise<GeoPublicSpaceSummary[]> {
   const url = buildGeoDbUrl('spaces', {
     store: options.storeId ?? DEFAULT_GEODB_STORE_ID,
   });
@@ -109,10 +149,7 @@ export interface FetchGeoDbScreenOptions {
 }
 
 /** Fetches a public space's schema, subspace hierarchy, and initial rows in one round trip. */
-export function fetchGeoDbScreen(
-  spaceId: string,
-  options: FetchGeoDbScreenOptions = {}
-): Promise<GeoPublicScreen> {
+export function fetchGeoDbScreen(spaceId: string, options: FetchGeoDbScreenOptions = {}): Promise<GeoPublicScreen> {
   const url = buildGeoDbUrl(`spaces/${spaceId}/screen`, {
     store: options.storeId ?? DEFAULT_GEODB_STORE_ID,
     type: options.typeId,

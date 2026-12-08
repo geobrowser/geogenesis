@@ -2,78 +2,136 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { getGeoDbApiOrigin } from '~/core/io/geodb/client';
 
-const HEX32 = /^[0-9a-f]{32}$/;
+import { getClientIp } from '../../client-ip';
+import { isSameOrigin } from '../../same-origin';
+import {
+  type GeoDbProxyErrorCode,
+  MAX_POST_BODY_BYTES,
+  type ProxyRoute,
+  matchProxyRoute,
+  validateQuery,
+  validateRowsBody,
+} from '../proxy-params';
+import { geoDbRowsIpLimit } from '../rate-limit';
 
-const ALLOWED_SPACE_SUBROUTES = new Set([
-  'screen',
-  'rows',
-  'schema',
-  'entity',
-  'related',
-  'spatial-buckets',
-]);
+const UPSTREAM_TIMEOUT_MS = 15_000;
 
-function isAllowedGetPath(segments: string[]): boolean {
-  if (segments.length === 1 && (segments[0] === 'search' || segments[0] === 'spaces')) {
-    return true;
-  }
-  if (
-    segments.length === 3 &&
-    segments[0] === 'spaces' &&
-    HEX32.test(segments[1] ?? '') &&
-    ALLOWED_SPACE_SUBROUTES.has(segments[2] ?? '')
-  ) {
-    return true;
-  }
-  return false;
+function proxyError(status: number, code: GeoDbProxyErrorCode, error: string, headers?: Record<string, string>) {
+  return NextResponse.json({ error, code }, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
 }
 
-function isAllowedPostPath(segments: string[]): boolean {
-  return segments.length === 3 && segments[0] === 'spaces' && HEX32.test(segments[1] ?? '') && segments[2] === 'rows';
-}
-
-async function proxyToGeoDb(request: NextRequest, segments: string[], method: 'GET' | 'POST') {
-  const upstreamOrigin = getGeoDbApiOrigin();
-  const qs = request.nextUrl.searchParams.toString();
-  const upstreamUrl = `${upstreamOrigin}/api/${segments.join('/')}${qs ? `?${qs}` : ''}`;
-
+async function guardPost(request: NextRequest): Promise<NextResponse | null> {
+  if (!isSameOrigin(request)) return proxyError(403, 'forbidden', 'Forbidden');
   try {
-    const body = method === 'POST' ? await request.text() : undefined;
-    const upstream = await fetch(upstreamUrl, {
+    const { success, reset } = await geoDbRowsIpLimit.limit(getClientIp(request));
+    if (!success) {
+      const retryAfter = Math.max(1, Math.ceil((reset - Date.now()) / 1000));
+      return proxyError(429, 'rate_limited', 'Rate limit exceeded.', { 'Retry-After': String(retryAfter) });
+    }
+  } catch (error) {
+    // Fail open: reads of public data, no per-call cost to us. Logged so a missing Redis is visible.
+    console.error('geodb proxy: rate limiter unavailable', error);
+  }
+  return null;
+}
+
+async function readJsonBody(request: NextRequest): Promise<{ ok: true; body: unknown } | { ok: false }> {
+  if (Number(request.headers.get('content-length') ?? 0) > MAX_POST_BODY_BYTES) return { ok: false };
+  const text = await request.text();
+  if (text.length > MAX_POST_BODY_BYTES) return { ok: false };
+  try {
+    return { ok: true, body: JSON.parse(text) };
+  } catch {
+    return { ok: false };
+  }
+}
+
+function isTimeout(error: unknown): boolean {
+  return error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
+}
+
+async function forward(
+  route: ProxyRoute,
+  method: 'GET' | 'POST',
+  query: Record<string, string>,
+  body?: Record<string, string | number>
+) {
+  const path = route.kind === 'rows' ? `spaces/${route.spaceId}/rows` : 'search';
+  const qs = new URLSearchParams(query).toString();
+  const upstreamUrl = `${getGeoDbApiOrigin()}/api/${path}${qs ? `?${qs}` : ''}`;
+
+  let upstream: Response;
+  try {
+    upstream = await fetch(upstreamUrl, {
       method,
       headers: {
         Accept: 'application/json',
-        ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}),
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
       },
-      body,
-      signal: AbortSignal.timeout(15_000),
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      cache: 'no-store',
     });
-
-    const payload = await upstream.text();
-    return new NextResponse(payload, {
-      status: upstream.status,
-      headers: {
-        'Content-Type': upstream.headers.get('content-type') ?? 'application/json',
-        'Cache-Control': method === 'GET' ? 'public, s-maxage=30, stale-while-revalidate=120' : 'no-store',
-      },
-    });
-  } catch {
-    return NextResponse.json({ error: 'GeoDB upstream request failed' }, { status: 502 });
+  } catch (error) {
+    if (isTimeout(error)) return proxyError(504, 'upstream_timeout', 'GeoDB did not respond in time');
+    return proxyError(502, 'upstream_error', 'GeoDB upstream request failed');
   }
+
+  if (!upstream.ok) {
+    await upstream.body?.cancel().catch(() => {});
+    // A 4xx is GeoDB refusing what we sent; keep the status. Anything else is GeoDB failing.
+    if (upstream.status >= 400 && upstream.status < 500 && upstream.status !== 429) {
+      return proxyError(upstream.status, 'upstream_rejected', `GeoDB refused the request (${upstream.status})`);
+    }
+    return proxyError(502, 'upstream_error', `GeoDB returned ${upstream.status}`);
+  }
+
+  let payload: string;
+  try {
+    payload = await upstream.text();
+  } catch (error) {
+    if (isTimeout(error)) return proxyError(504, 'upstream_timeout', 'GeoDB did not respond in time');
+    return proxyError(502, 'upstream_error', 'GeoDB response could not be read');
+  }
+
+  return new NextResponse(payload, {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/json',
+      'Cache-Control': method === 'GET' ? 'public, s-maxage=30, stale-while-revalidate=120' : 'no-store',
+    },
+  });
 }
 
 export async function GET(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   const { path } = await context.params;
-  if (!isAllowedGetPath(path)) {
-    return NextResponse.json({ error: 'Unsupported GeoDB API route' }, { status: 404 });
-  }
-  return proxyToGeoDb(request, path, 'GET');
+  const route = matchProxyRoute(path, 'GET');
+  if (!route) return proxyError(404, 'not_found', 'Unsupported GeoDB API route');
+
+  const query = validateQuery(route, request.nextUrl.searchParams);
+  if (!query.ok) return proxyError(400, 'bad_request', query.error);
+
+  return forward(route, 'GET', query.params);
 }
 
 export async function POST(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   const { path } = await context.params;
-  if (!isAllowedPostPath(path)) {
-    return NextResponse.json({ error: 'Unsupported GeoDB API route' }, { status: 404 });
-  }
-  return proxyToGeoDb(request, path, 'POST');
+  const route = matchProxyRoute(path, 'POST');
+  if (!route || route.kind !== 'rows') return proxyError(404, 'not_found', 'Unsupported GeoDB API route');
+
+  const blocked = await guardPost(request);
+  if (blocked) return blocked;
+
+  const parsed = await readJsonBody(request);
+  if (!parsed.ok) return proxyError(400, 'bad_request', 'Body must be JSON under 16 KB');
+
+  const validated = validateRowsBody(parsed.body, request.nextUrl.searchParams);
+  if (!validated.ok) return proxyError(400, 'bad_request', validated.error);
+
+  const { store, ...rest } = validated.params;
+  const body: Record<string, string | number> = { ...rest };
+  if (store) body.store = store;
+  if (rest.pageSize) body.pageSize = Number(rest.pageSize);
+
+  return forward(route, 'POST', store ? { store } : {}, body);
 }
