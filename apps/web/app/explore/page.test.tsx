@@ -32,7 +32,7 @@ beforeEach(() => {
 
 describe('Explore route preloads', () => {
   it('preloads Best and its lead stills for the opening view, with or without sort=best', async () => {
-    for (const params of [{}, { sort: 'best' }, { utm_source: 'x' }]) {
+    for (const params of [{}, { sort: 'best' }, { utm_source: 'x' }] as Record<string, string>[]) {
       mocks.preload.mockReset();
       const tree = await renderPage(params);
       expect(mocks.preload).toHaveBeenCalledWith('/api/explore/feed?sort=best&public=1', expect.anything());
@@ -41,7 +41,12 @@ describe('Explore route preloads', () => {
   });
 
   it('preloads nothing when the link names another tab, sort or format', async () => {
-    for (const params of [{ tab: SPACE }, { sort: 'new' }, { sort: 'top', time: 'week' }, { format: 'topics' }]) {
+    for (const params of [
+      { tab: SPACE },
+      { sort: 'new' },
+      { sort: 'top', time: 'week' },
+      { format: 'topics' },
+    ] as Record<string, string>[]) {
       mocks.preload.mockReset();
       const tree = await renderPage(params);
       expect(mocks.preload).not.toHaveBeenCalled();
