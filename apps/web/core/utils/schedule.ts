@@ -69,10 +69,12 @@ export function viewerWeekdays(
   nextAt: number,
   timeZone?: string
 ): string[] {
-  const viewerDay = weekdayIndex(nextAt, timeZone);
+  // An invalid rule zone reads as UTC, an invalid viewer zone as the runtime's own.
+  const viewerDay = weekdayIndex(nextAt, timeZone && isValidTimeZone(timeZone) ? timeZone : undefined);
   const ruleDays = rule.byDay.map(code => WEEK.indexOf(code.slice(-2))).filter(day => day >= 0);
   if (ruleDays.length === 0) return [byDayLabel(WEEK[viewerDay]!)];
-  const shift = viewerDay - weekdayIndex(nextAt, rule.timezone ?? 'UTC');
+  const ruleZone = rule.timezone && isValidTimeZone(rule.timezone) ? rule.timezone : 'UTC';
+  const shift = viewerDay - weekdayIndex(nextAt, ruleZone);
   return [...new Set(ruleDays.map(day => (((day + shift) % 7) + 7) % 7))]
     .sort((a, b) => a - b)
     .map(day => byDayLabel(WEEK[day]!));
@@ -176,14 +178,20 @@ export function isSkippedLocalTime(naiveMs: number, tz: string): boolean {
   return localInstants(naiveMs, tz).length === 0;
 }
 
+const zoneValidity = new Map<string, boolean>();
+
 /** Whether `tz` resolves as a real IANA timezone name (vs. e.g. a Windows zone name). */
 export function isValidTimeZone(tz: string): boolean {
+  const known = zoneValidity.get(tz);
+  if (known !== undefined) return known;
+  let valid = true;
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: tz });
-    return true;
   } catch {
-    return false;
+    valid = false;
   }
+  zoneValidity.set(tz, valid);
+  return valid;
 }
 
 /** Short zone abbreviation (e.g. "PDT") for `tz` at the instant `utcMs`. */
