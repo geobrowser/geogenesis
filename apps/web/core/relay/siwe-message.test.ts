@@ -64,6 +64,28 @@ describe('checkSiweMessage', () => {
     expect(check(message(overrides))).toThrow(SiweMessageRefused);
   });
 
+  it('refuses a message out of EIP-4361 order, with a repeated or unknown line, or trailing text', () => {
+    const lines = message().split('\n');
+    const swapped = [...lines];
+    [swapped[6], swapped[7]] = [swapped[7]!, swapped[6]!];
+    expect(check(swapped.join('\n'))).toThrow(SiweMessageRefused);
+    const repeated = [...lines.slice(0, 8), 'Chain ID: 1', ...lines.slice(8)];
+    expect(check(repeated.join('\n'))).toThrow(SiweMessageRefused);
+    const unknown = [...lines.slice(0, 9), 'Wallet Hint: approve all', ...lines.slice(9)];
+    expect(check(unknown.join('\n'))).toThrow(SiweMessageRefused);
+    expect(check(`${message()}\n`)).toThrow(SiweMessageRefused);
+    expect(check(`${message()}\nSigned by Relay`)).toThrow(SiweMessageRefused);
+  });
+
+  it('refuses a malformed URI with its own error, not a crash', () => {
+    expect(check(message({ uri: 'not a url' }))).toThrow(SiweMessageRefused);
+  });
+
+  it('accepts a message with no statement', () => {
+    const lines = message().split('\n');
+    expect(check([...lines.slice(0, 3), ...lines.slice(5)].join('\n'))).not.toThrow();
+  });
+
   it('refuses a chain Relay is not configured for, even if asked', () => {
     expect(check(message({ chain: '55516' }), 55516)).toThrow(SiweMessageRefused);
   });
