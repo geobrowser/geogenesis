@@ -42,6 +42,8 @@ beforeEach(() => {
   fetchMock.mockReset().mockResolvedValue(new Response('{"rows":[]}', { status: 200 }));
   vi.stubGlobal('fetch', fetchMock);
   vi.spyOn(console, 'error').mockImplementation(() => {});
+  // A preview deployment: the proxy is open by default.
+  vi.stubEnv('NEXT_PUBLIC_VERCEL_ENV', 'preview');
 });
 
 afterEach(() => {
@@ -200,5 +202,39 @@ describe('upstream failures', () => {
     const res = await get(rows, search);
     expect(res.status).toBe(404);
     expect((await errorOf(res)).code).toBe('upstream_rejected');
+  });
+});
+
+describe('gate', () => {
+  function getWith(cookie?: string) {
+    return GET(
+      new NextRequest(`${ORIGIN}/api/geodb/spaces/${SPACE}/rows?type=${TYPE}`, {
+        headers: cookie ? { cookie } : {},
+      }),
+      ctx(['spaces', SPACE, 'rows'])
+    );
+  }
+
+  it('404s GET and POST in production without the tester cookie', async () => {
+    vi.stubEnv('NEXT_PUBLIC_VERCEL_ENV', 'production');
+    const res = await getWith();
+    expect(res.status).toBe(404);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect((await getWith('geo-geodb-spaces=0')).status).toBe(404);
+    expect((await post(`spaces/${SPACE}/rows`, { type: TYPE })).status).toBe(404);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(limitMock).not.toHaveBeenCalled();
+  });
+
+  // The edge cache is keyed by URL only: a tester's 200 must not be served to everyone.
+  it('serves a tester in production, uncached', async () => {
+    vi.stubEnv('NEXT_PUBLIC_VERCEL_ENV', 'production');
+    const res = await getWith('geo-geodb-spaces=1');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('private, no-store');
+  });
+
+  it('caches publicly when the deployment default is on', async () => {
+    expect((await getWith()).headers.get('cache-control')).toContain('s-maxage=30');
   });
 });

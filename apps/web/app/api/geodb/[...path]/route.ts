@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { getGeoDbApiOrigin } from '~/core/io/geodb/client';
 
-import { getClientIp } from '../../client-ip';
 import { isSameOrigin } from '../../same-origin';
+import { TESTER_CACHE_CONTROL, geoDbProxyAccess, ipRetryAfter } from '../guard';
 import {
   type GeoDbProxyErrorCode,
   MAX_POST_BODY_BYTES,
@@ -22,15 +22,9 @@ function proxyError(status: number, code: GeoDbProxyErrorCode, error: string, he
 
 async function guardPost(request: NextRequest): Promise<NextResponse | null> {
   if (!isSameOrigin(request)) return proxyError(403, 'forbidden', 'Forbidden');
-  try {
-    const { success, reset } = await geoDbRowsIpLimit.limit(getClientIp(request));
-    if (!success) {
-      const retryAfter = Math.max(1, Math.ceil((reset - Date.now()) / 1000));
-      return proxyError(429, 'rate_limited', 'Rate limit exceeded.', { 'Retry-After': String(retryAfter) });
-    }
-  } catch (error) {
-    // Fail open: reads of public data, no per-call cost to us. Logged so a missing Redis is visible.
-    console.error('geodb proxy: rate limiter unavailable', error);
+  const retryAfter = await ipRetryAfter(geoDbRowsIpLimit, request);
+  if (retryAfter !== null) {
+    return proxyError(429, 'rate_limited', 'Rate limit exceeded.', { 'Retry-After': String(retryAfter) });
   }
   return null;
 }
@@ -54,6 +48,7 @@ async function forward(
   route: ProxyRoute,
   method: 'GET' | 'POST',
   query: Record<string, string>,
+  access: 'open' | 'tester',
   body?: Record<string, string | number>
 ) {
   const path = route.kind === 'rows' ? `spaces/${route.spaceId}/rows` : 'search';
@@ -98,12 +93,20 @@ async function forward(
     status: 200,
     headers: {
       'Content-Type': 'application/json',
-      'Cache-Control': method === 'GET' ? 'public, s-maxage=30, stale-while-revalidate=120' : 'no-store',
+      'Cache-Control':
+        method === 'POST'
+          ? 'no-store'
+          : access === 'tester'
+            ? TESTER_CACHE_CONTROL
+            : 'public, s-maxage=30, stale-while-revalidate=120',
     },
   });
 }
 
 export async function GET(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
+  const access = geoDbProxyAccess(request);
+  if (access === 'closed') return proxyError(404, 'not_found', 'Not found');
+
   const { path } = await context.params;
   const route = matchProxyRoute(path, 'GET');
   if (!route) return proxyError(404, 'not_found', 'Unsupported GeoDB API route');
@@ -111,10 +114,13 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pat
   const query = validateQuery(route, request.nextUrl.searchParams);
   if (!query.ok) return proxyError(400, 'bad_request', query.error);
 
-  return forward(route, 'GET', query.params);
+  return forward(route, 'GET', query.params, access);
 }
 
 export async function POST(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
+  const access = geoDbProxyAccess(request);
+  if (access === 'closed') return proxyError(404, 'not_found', 'Not found');
+
   const { path } = await context.params;
   const route = matchProxyRoute(path, 'POST');
   if (!route || route.kind !== 'rows') return proxyError(404, 'not_found', 'Unsupported GeoDB API route');
@@ -133,5 +139,5 @@ export async function POST(request: NextRequest, context: { params: Promise<{ pa
   if (store) body.store = store;
   if (rest.pageSize) body.pageSize = Number(rest.pageSize);
 
-  return forward(route, 'POST', store ? { store } : {}, body);
+  return forward(route, 'POST', store ? { store } : {}, access, body);
 }

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { TESTER_CACHE_CONTROL, geoDbProxyAccess, ipRetryAfter } from '../guard';
+import { geoDbImageIpLimit } from '../rate-limit';
 import { capStream } from './cap-stream';
 
 const ALLOWED_IMAGE_HOSTS = new Set([
@@ -61,6 +63,9 @@ async function fetchAllowedImage(start: URL, signal: AbortSignal): Promise<Fetch
  * hotlink throttling or anonymous rate limits on gallery scrolls.
  */
 export async function GET(request: NextRequest) {
+  const access = geoDbProxyAccess(request);
+  if (access === 'closed') return new NextResponse(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+
   const rawUrl = request.nextUrl.searchParams.get('url');
   if (!rawUrl) {
     return NextResponse.json({ error: 'Missing url parameter' }, { status: 400 });
@@ -75,6 +80,14 @@ export async function GET(request: NextRequest) {
 
   if (!isAllowedImageUrl(target)) {
     return NextResponse.json({ error: 'Image host not allowed' }, { status: 403 });
+  }
+
+  const retryAfter = await ipRetryAfter(geoDbImageIpLimit, request);
+  if (retryAfter !== null) {
+    return new NextResponse(null, {
+      status: 429,
+      headers: { 'Retry-After': String(retryAfter), 'Cache-Control': 'no-store' },
+    });
   }
 
   try {
@@ -109,7 +122,7 @@ export async function GET(request: NextRequest) {
       status: 200,
       headers: {
         'Content-Type': contentType,
-        'Cache-Control': CACHE_CONTROL,
+        'Cache-Control': access === 'tester' ? TESTER_CACHE_CONTROL : CACHE_CONTROL,
         'Content-Security-Policy': "default-src 'none'; sandbox",
         'X-Content-Type-Options': 'nosniff',
       },
