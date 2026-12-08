@@ -27,12 +27,19 @@ export function ExploreCardHeader({ children, className }: { children: React.Rea
   );
 }
 
-/** The shape every header badge and the offer pill share: 30px tall, a 20px radius, 14px medium. */
-const BADGE_CLASS =
-  'inline-flex h-[30px] shrink-0 items-center justify-center gap-2 rounded-[20px] px-[15px] text-[14px] leading-none font-medium tracking-[-0.25px] whitespace-nowrap';
+/**
+ * The shape every header badge and the offer pill share: 30px tall, a 20px radius, medium weight.
+ * Padding, size and tracking differ per badge and are set by each, never here and then again there:
+ * two utilities for one property are settled by the stylesheet's order, not the class string's.
+ */
+const BADGE_SHAPE_CLASS =
+  'inline-flex h-[30px] shrink-0 items-center justify-center gap-2 rounded-[20px] leading-none font-medium whitespace-nowrap';
 
-/** The dark badge: a space, a person, or the topic label. */
-const DARK_BADGE_CLASS = cx(BADGE_CLASS, 'bg-[#151515] px-4 text-white');
+/** The badges' 14px label. */
+const BADGE_TEXT_CLASS = 'text-[14px] tracking-[-0.25px]';
+
+/** The dark badge: a space, a person, or the topic label (the prototype's `.space-badge`, 16px across). */
+const DARK_BADGE_CLASS = cx(BADGE_SHAPE_CLASS, BADGE_TEXT_CLASS, 'bg-[#151515] px-4 text-white');
 
 /**
  * The space a card was posted in, as the prototype's black `.space-badge`: its 15px image at a 5px
@@ -76,8 +83,9 @@ export function KindTag({ children }: { children: React.ReactNode }) {
   return (
     <span
       className={cx(
-        BADGE_CLASS,
-        'min-w-[79px] bg-white shadow-[0_0_0_0.5px_rgb(0_0_0/4%),0_0_4px_rgb(0_0_0/8%)] max-[360px]:min-w-0'
+        BADGE_SHAPE_CLASS,
+        BADGE_TEXT_CLASS,
+        'min-w-[79px] bg-white px-[15px] shadow-[0_0_0_0.5px_rgb(0_0_0/4%),0_0_4px_rgb(0_0_0/8%)] max-[360px]:min-w-0'
       )}
     >
       {children}
@@ -99,8 +107,14 @@ export function TopicBadge() {
  * finds out whether its space is a person's (Join → Follow).
  */
 export const EXPLORE_OFFER_PILL_CLASS = cx(
-  BADGE_CLASS,
-  'border border-[#555] bg-white text-[15px] tracking-[-0.35px] text-[#151515] transition-colors hover:bg-[#f5f5f5] disabled:opacity-60'
+  BADGE_SHAPE_CLASS,
+  'border border-[#555] bg-white px-[15px] text-[15px] tracking-[-0.35px] text-[#151515] transition-colors hover:bg-[#f5f5f5] disabled:opacity-60'
+);
+
+/** The same pill once a join request is waiting: greyed, and nothing left to press. */
+export const EXPLORE_OFFER_PILL_PENDING_CLASS = cx(
+  BADGE_SHAPE_CLASS,
+  'border border-[#d7d7d7] bg-white px-[15px] text-[15px] tracking-[-0.35px] text-[#595959]'
 );
 
 export const EXPLORE_OFFER_PILL_MIN_WIDTH_CLASS = 'min-w-[88px]';

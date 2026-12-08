@@ -32,21 +32,34 @@ vi.mock('~/core/state/pending-personal-space', () => ({
   PENDING_PERSONAL_SPACE_PREFIX: 'pending:',
 }));
 
-vi.mock('./claim-explore-feed-card', () => ({
-  ClaimExploreFeedCard: ({
-    item,
-    titleOpensSidePanel,
-    variant,
-  }: {
-    item: { title: string };
-    titleOpensSidePanel?: boolean;
-    variant?: string;
-  }) => (
-    <div data-testid="claim-card" data-opens-side-panel={String(titleOpensSidePanel)} data-variant={variant}>
-      {item.title}
-    </div>
-  ),
-}));
+vi.mock('./claim-explore-feed-card', async () => {
+  const { useActionScope } = await vi.importActual<typeof import('~/core/action-context-provider')>(
+    '~/core/action-context-provider'
+  );
+  return {
+    ClaimExploreFeedCard: ({
+      item,
+      titleOpensSidePanel,
+      variant,
+      look,
+    }: {
+      item: { title: string };
+      titleOpensSidePanel?: boolean;
+      variant?: string;
+      look?: string;
+    }) => (
+      <div
+        data-testid="claim-card"
+        data-opens-side-panel={String(titleOpensSidePanel)}
+        data-variant={variant}
+        data-look={look}
+        data-surface-variant={String(useActionScope().variant)}
+      >
+        {item.title}
+      </div>
+    ),
+  };
+});
 
 vi.mock('~/design-system/fallback-image', () => ({
   FallbackImage: () => <div data-testid="image" />,
@@ -253,6 +266,21 @@ describe('ExploreFeedCard', () => {
     render(<ExploreFeedCard item={claimItem} claimCardVariant="debate-panel-mobile" />);
 
     expect(screen.getByTestId('claim-card')).toHaveAttribute('data-variant', 'debate-panel-mobile');
+  });
+
+  it('names the redesigned cards apart in analytics, and leaves the default look as it was (GEO-3963)', () => {
+    const claimItem: ExploreFeedItem = {
+      ...item,
+      types: [{ id: '96f859ef-a1ca-4b22-9372-c86ad58b694b', name: 'Claim' }],
+    };
+    const { unmount } = render(<ExploreFeedCard item={claimItem} claimCardVariant="debate-panel-mobile" />);
+    expect(screen.getByTestId('claim-card')).toHaveAttribute('data-surface-variant', 'debate-panel-mobile');
+    expect(screen.getByTestId('claim-card')).not.toHaveAttribute('data-look', 'explore');
+    unmount();
+
+    render(<ExploreFeedCard item={claimItem} look="explore" />);
+    expect(screen.getByTestId('claim-card')).toHaveAttribute('data-surface-variant', 'explore_redesign');
+    expect(screen.getByTestId('claim-card')).toHaveAttribute('data-look', 'explore');
   });
 
   it('leaves every other type on the generic card', () => {
