@@ -7,12 +7,17 @@ import * as React from 'react';
 
 import type { GeoPoint } from '~/core/io/geodb';
 import { TEMPLATE_CARD_SURFACE } from '~/core/templates/primitives/template-shell';
+import {
+  EntityDetailBreadcrumbs,
+  EntityFactCard,
+  EntityProvenanceBar,
+  SpaceHorizontalGallery,
+  SpaceShareButton,
+} from '~/core/templates/space-app';
 
 import type { TravelEntityDetailModel, TravelEntityFactItem } from '../entity-models';
 import { TravelPlaceCard } from '../home/travel-cards';
-import { TravelHorizontalGallery } from '../home/travel-horizontal-gallery';
 import { TRAVEL_SPACES } from '../ontology';
-import { TravelShareButton } from '../share/travel-share-dialog';
 import { AddToTripControl } from '../trips/add-to-trip-control';
 import { tripItemFromEntityDetail } from '../trips-store';
 
@@ -37,55 +42,33 @@ export function formatCompactNumber(value: number): string {
 
 /** Breadcrumb strip returning cleanly to Travel Home or the enclosing City/Subspace. */
 export function TravelDetailBreadcrumb({ model }: { model: TravelEntityDetailModel }) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-[13px] font-medium text-grey-04">
-        <Link
-          href={`/space/${TRAVEL_SPACES.ROOT}`}
-          className="inline-flex items-center gap-1 text-grey-04 transition-colors hover:text-text"
-        >
-          <span aria-hidden>←</span>
-          <span>Travel</span>
-        </Link>
-        {model.cityContext && (
-          <>
-            <span aria-hidden className="text-grey-03">
-              /
-            </span>
-            <Link
-              href={`/space/${TRAVEL_SPACES.ROOT}?tab=eat-and-stay`}
-              className="text-grey-04 transition-colors hover:text-text"
-            >
-              {model.cityContext.name}
-            </Link>
-          </>
-        )}
-        {!model.cityContext && model.country?.name && (
-          <>
-            <span aria-hidden className="text-grey-03">
-              /
-            </span>
-            <span className="text-grey-04">{model.country.name}</span>
-          </>
-        )}
-        <span aria-hidden className="text-grey-03">
-          /
-        </span>
-        <span className="truncate text-text">{model.name}</span>
-      </nav>
+  const crumbs = [
+    { label: '← Travel', href: `/space/${TRAVEL_SPACES.ROOT}` },
+    ...(model.cityContext
+      ? [{ label: model.cityContext.name, href: `/space/${TRAVEL_SPACES.ROOT}?tab=attractions` }]
+      : model.country?.name
+        ? [{ label: model.country.name }]
+        : []),
+    { label: model.name },
+  ];
 
-      <Link
-        href={`/space/${TRAVEL_SPACES.ROOT}?tab=trips`}
-        className="inline-flex h-7 items-center gap-1 rounded-full border border-grey-02 bg-white px-3 text-[12px] font-medium text-text transition-colors hover:border-text"
-      >
-        <span>My Trips</span>
-        <span aria-hidden>→</span>
-      </Link>
-    </div>
+  return (
+    <EntityDetailBreadcrumbs
+      crumbs={crumbs}
+      trailing={
+        <Link
+          href={`/space/${TRAVEL_SPACES.ROOT}?tab=trips`}
+          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-grey-02 bg-white px-3 text-[12px] font-medium text-text transition-colors hover:border-text"
+        >
+          <span>My Trips</span>
+          <span aria-hidden>→</span>
+        </Link>
+      }
+    />
   );
 }
 
-/** Editorial split hero: large photographic showcase on left + structured title, badges, summary & actions on right. */
+/** Editorial split hero: photographic showcase + Name Case eyebrow, badges, summary, and actions. */
 export function TravelDetailHero({
   model,
   eyebrow,
@@ -130,7 +113,7 @@ export function TravelDetailHero({
         >
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11.5px] font-semibold tracking-wider text-ctaPrimary uppercase">{eyebrow}</span>
+              <span className="text-[12.5px] font-semibold text-ctaPrimary">{eyebrow}</span>
               {badges}
             </div>
 
@@ -147,7 +130,7 @@ export function TravelDetailHero({
             <dl className="m-0 grid grid-cols-2 gap-3 border-t border-divider pt-4">
               {highlights.slice(0, 4).map(item => (
                 <div key={item.label} className="min-w-0">
-                  <dt className="text-[11px] font-semibold tracking-wider text-grey-04 uppercase">{item.label}</dt>
+                  <dt className="text-[11.5px] font-medium text-grey-04">{item.label}</dt>
                   <dd className="m-0 mt-0.5 truncate text-[13.5px] font-medium text-text">
                     {item.href ? (
                       <Link href={item.href} className="text-ctaPrimary hover:underline">
@@ -164,7 +147,7 @@ export function TravelDetailHero({
 
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <AddToTripControl item={tripItemFromEntityDetail(model)} variant="hero" align="left" />
-            <TravelShareButton
+            <SpaceShareButton
               variant="hero"
               payload={{
                 title: model.name,
@@ -193,39 +176,9 @@ export function TravelDetailHero({
   );
 }
 
-/** Structured At-a-Glance facts card. */
-export function TravelFactCard({
-  title,
-  facts,
-}: {
-  title: string;
-  facts: readonly TravelEntityFactItem[];
-}) {
-  if (facts.length === 0) return null;
-  return (
-    <section className={cx(TEMPLATE_CARD_SURFACE, 'p-5')}>
-      <h2 className="m-0 text-[16px] font-semibold text-text">{title}</h2>
-      <dl className="m-0 mt-3.5 grid grid-cols-2 gap-x-6 gap-y-3.5 mobile:grid-cols-1">
-        {facts.map(fact => (
-          <div key={`${fact.label}-${fact.value}`} className="min-w-0 border-t border-divider/80 pt-2.5">
-            <dt className="text-[11px] font-semibold tracking-wider text-grey-04 uppercase">{fact.label}</dt>
-            <dd className="m-0 mt-0.5 text-[14px] font-medium text-text">
-              {fact.href ? (
-                <Link href={fact.href} className="text-ctaPrimary hover:underline">
-                  {fact.value}
-                </Link>
-              ) : (
-                fact.value
-              )}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  );
-}
+export { EntityFactCard as TravelFactCard };
 
-/** Interactive Geo 3D/2D map card centered on the entity's coordinates. */
+/** Interactive 3D/2D map card centered on the entity's coordinates. */
 export function TravelLocationMapCard({
   id,
   name,
@@ -282,44 +235,15 @@ export function TravelLocationMapCard({
   );
 }
 
-/** Transparent Geo Knowledge Graph provenance + entity types strip. */
+/** Source provenance + entity types strip powered by shared `EntityProvenanceBar`. */
 export function TravelProvenanceCard({ model }: { model: TravelEntityDetailModel }) {
   return (
-    <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-divider bg-white/80 px-4 py-3 text-[12px] text-grey-04">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-semibold text-text">Sources</span>
-        {model.sources.map(src => (
-          <span
-            key={src.spaceId}
-            className="inline-flex items-center gap-1 rounded-full bg-grey-01 px-2.5 py-0.5 text-[11.5px] font-medium text-grey-05"
-          >
-            <span>{src.spaceName}</span>
-            <span className="text-grey-03">· {src.statementCount} facts</span>
-          </span>
-        ))}
-        {model.types.slice(0, 4).map(t => (
-          <span
-            key={t.id}
-            className="inline-flex items-center rounded-full border border-divider bg-white px-2 py-0.5 text-[11px] text-grey-04"
-          >
-            {t.name ?? t.id.slice(0, 8)}
-          </span>
-        ))}
-      </div>
-
-      <div className="flex items-center gap-3">
-        {model.wikidataId && (
-          <a
-            href={`https://www.wikidata.org/wiki/${encodeURIComponent(model.wikidataId)}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-medium text-ctaPrimary hover:underline"
-          >
-            Wikidata {model.wikidataId} ↗
-          </a>
-        )}
-      </div>
-    </section>
+    <EntityProvenanceBar
+      sources={model.sources}
+      types={model.types}
+      wikidataId={model.wikidataId}
+      wikipediaUrl={model.wikipediaUrl}
+    />
   );
 }
 
@@ -328,19 +252,19 @@ export function TravelRelatedShelves({ model }: { model: TravelEntityDetailModel
   return (
     <div className="space-y-8 pt-2">
       {model.relatedPrimary.length > 0 && (
-        <TravelHorizontalGallery title={model.relatedPrimaryTitle} rows={1}>
+        <SpaceHorizontalGallery title={model.relatedPrimaryTitle} rows={1}>
           {model.relatedPrimary.map(item => (
             <TravelPlaceCard key={item.id} item={item} compact className="w-[264px] shrink-0 snap-start" />
           ))}
-        </TravelHorizontalGallery>
+        </SpaceHorizontalGallery>
       )}
 
       {model.relatedSecondaryTitle && model.relatedSecondary.length > 0 && (
-        <TravelHorizontalGallery title={model.relatedSecondaryTitle} rows={1}>
+        <SpaceHorizontalGallery title={model.relatedSecondaryTitle} rows={1}>
           {model.relatedSecondary.map(item => (
             <TravelPlaceCard key={item.id} item={item} compact className="w-[264px] shrink-0 snap-start" />
           ))}
-        </TravelHorizontalGallery>
+        </SpaceHorizontalGallery>
       )}
     </div>
   );

@@ -9,12 +9,13 @@ import { SpaceMembersJoinButton } from '~/partials/space-page/space-members-join
 import { cachedFetchSpace } from '~/app/space/[id]/cached-fetch-space';
 
 /**
- * Renders the standard space Editor / Member social chips and interactive Join button in the
- * Travel header. Uses the live indexer-backed `SpaceEditors` + `SpaceMembers` when the space is
- * indexed on the active chain, and falls back to the identical chip chrome + live `Join` action
- * when serving a space directly from the Knowledge API.
+ * Server-only reusable social bar for any Space app header.
+ *
+ * Renders live indexer-backed `SpaceEditors` + `SpaceMembers` when the space is indexed on the
+ * active chain, and falls back to the identical chip chrome + live interactive `Join` button when
+ * serving a space directly from the Knowledge API.
  */
-export async function TravelSpaceSocialHeader({ spaceId, spaceName }: { spaceId: string; spaceName: string }) {
+export async function SpaceSocialHeader({ spaceId, spaceName }: { spaceId: string; spaceName: string }) {
   const space = await cachedFetchSpace(spaceId).catch(() => null);
 
   if (space && space.type !== 'PERSONAL') {

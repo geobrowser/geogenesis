@@ -5,6 +5,15 @@ import Link from 'next/link';
 import * as React from 'react';
 
 import { TEMPLATE_CARD_SURFACE } from '~/core/templates/primitives/template-shell';
+import {
+  SpaceAppHeader,
+  SpaceGridSkeleton,
+  SpaceHorizontalGallery,
+  SpaceLayoutToggle,
+  SpaceToast,
+  type SpaceAppTab,
+  type SpaceViewLayout,
+} from '~/core/templates/space-app';
 
 import type {
   TravelCarrierRowModel,
@@ -14,11 +23,12 @@ import type {
   TravelPlaceCardModel,
   TravelSpaceHomeModel,
 } from '../models';
-import type { TravelVenueKind } from '../ontology';
+import { TRAVEL_SPACES, type TravelVenueKind } from '../ontology';
 import {
   fetchCityAttractionsClient,
   fetchCityVenuesClient,
   fetchMoreTravelPlacesClient,
+  searchTravelSpaceClient,
 } from '../queries';
 import { CreateTripDialog } from '../trips/create-trip-dialog';
 import { TravelTripsTab } from '../trips/travel-trips-tab';
@@ -29,11 +39,8 @@ import {
   TravelPlaceCard,
   TravelPlaceListRow,
 } from './travel-cards';
-import { TravelHeroSearch } from './travel-hero-search';
-import { TravelHorizontalGallery } from './travel-horizontal-gallery';
 import { TravelMapSection } from './travel-map-section';
 
-type ViewLayout = 'gallery' | 'list';
 type SortMode = 'featured' | 'popular' | 'alpha';
 
 const VALID_TABS: readonly TravelHomeTabId[] = [
@@ -49,39 +56,6 @@ const VALID_TABS: readonly TravelHomeTabId[] = [
 function normalizeTab(raw?: string): TravelHomeTabId {
   if (!raw) return 'discover';
   return (VALID_TABS as readonly string[]).includes(raw) ? (raw as TravelHomeTabId) : 'discover';
-}
-
-function LayoutToggle({ value, onChange }: { value: ViewLayout; onChange: (next: ViewLayout) => void }) {
-  return (
-    <div
-      role="group"
-      aria-label="Layout mode"
-      className="inline-flex items-center rounded-full border border-grey-02 bg-white p-0.5"
-    >
-      <button
-        type="button"
-        aria-pressed={value === 'gallery'}
-        onClick={() => onChange('gallery')}
-        className={cx(
-          'h-7 cursor-pointer rounded-full px-3 text-[12px] font-medium transition-colors',
-          value === 'gallery' ? 'bg-text text-white' : 'text-grey-04 hover:text-text'
-        )}
-      >
-        Gallery
-      </button>
-      <button
-        type="button"
-        aria-pressed={value === 'list'}
-        onClick={() => onChange('list')}
-        className={cx(
-          'h-7 cursor-pointer rounded-full px-3 text-[12px] font-medium transition-colors',
-          value === 'list' ? 'bg-text text-white' : 'text-grey-04 hover:text-text'
-        )}
-      >
-        List
-      </button>
-    </div>
-  );
 }
 
 function sortPlaces(items: readonly TravelPlaceCardModel[], sort: SortMode): TravelPlaceCardModel[] {
@@ -138,7 +112,7 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
   const [destCountry, setDestCountry] = React.useState<string>('all');
   const [destSearch, setDestSearch] = React.useState('');
   const [destSort, setDestSort] = React.useState<SortMode>('featured');
-  const [destLayout, setDestLayout] = React.useState<ViewLayout>('gallery');
+  const [destLayout, setDestLayout] = React.useState<SpaceViewLayout>('gallery');
 
   // Attractions filters + live per-city attraction cache
   const [selectedAttractionCitySlug, setSelectedAttractionCitySlug] = React.useState<string>('all');
@@ -146,7 +120,7 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
   const [attrCountry, setAttrCountry] = React.useState<string>('all');
   const [attrSearch, setAttrSearch] = React.useState('');
   const [attrSort, setAttrSort] = React.useState<SortMode>('featured');
-  const [attrLayout, setAttrLayout] = React.useState<ViewLayout>('gallery');
+  const [attrLayout, setAttrLayout] = React.useState<SpaceViewLayout>('gallery');
   const [cityAttractionCache, setCityAttractionCache] = React.useState<Record<string, TravelPlaceCardModel[]>>({});
   const [loadingCityAttractions, setLoadingCityAttractions] = React.useState(false);
 
@@ -155,7 +129,7 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
   const [venueKind, setVenueKind] = React.useState<TravelVenueKind>('restaurant');
   const [priceTierFilter, setPriceTierFilter] = React.useState<string>('all');
   const [michelinOnly, setMichelinOnly] = React.useState(false);
-  const [venueLayout, setVenueLayout] = React.useState<ViewLayout>('gallery');
+  const [venueLayout, setVenueLayout] = React.useState<SpaceViewLayout>('gallery');
   const [cityVenueCache, setCityVenueCache] = React.useState<Record<string, TravelPlaceCardModel[]>>({});
   const [loadingVenues, setLoadingVenues] = React.useState(false);
 
@@ -424,16 +398,48 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
     return extras.length > 0 ? [...model.mapPins, ...extras] : model.mapPins;
   }, [model.mapPins, destinations, attractions]);
 
+  const headerTabs = React.useMemo<readonly SpaceAppTab<TravelHomeTabId>[]>(
+    () => [
+      { id: 'discover', label: 'Discover' },
+      { id: 'destinations', label: 'Destinations', badge: model.stats.destinations.toLocaleString() },
+      { id: 'attractions', label: 'Attractions', badge: model.stats.attractions.toLocaleString() },
+      { id: 'eat-and-stay', label: 'Eat & Stay', badge: `${model.stats.flagshipCities} cities` },
+      { id: 'map', label: 'Interactive Map' },
+      { id: 'transit', label: 'Airports & Airlines' },
+      { id: 'trips', label: 'My Trips', badge: trips.length > 0 ? String(trips.length) : undefined },
+    ],
+    [model.stats.destinations, model.stats.attractions, model.stats.flagshipCities, trips.length]
+  );
+
   return (
     <div className="min-h-screen bg-bg pb-20">
-      <TravelHeroSearch
-        spaceName={model.spaceName}
-        stats={model.stats}
-        tripCount={trips.length}
+      <SpaceAppHeader
+        title={model.spaceName}
         socialHeader={socialHeader}
+        onSearch={searchTravelSpaceClient}
+        searchPlaceholder="Search destinations, cities, attractions…"
+        searchAriaLabel="Search Travel space"
+        searchingLabel="Searching Travel…"
+        emptySearchLabel={q => `No places found for “${q}”`}
+        sharePayload={{
+          title: model.spaceName,
+          text: `Explore ${model.stats.destinations.toLocaleString()} destinations, ${model.stats.attractions.toLocaleString()} attractions, and curated city hotels & restaurants.`,
+          pathOrUrl: `/space/${TRAVEL_SPACES.ROOT}`,
+        }}
+        primaryAction={
+          <button
+            type="button"
+            onClick={() => setCreateTripOpen(true)}
+            className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-text px-4 text-[13.5px] font-medium text-white shadow-sm transition-colors hover:bg-ctaPrimary mobile:flex-1"
+          >
+            <span aria-hidden>+</span>
+            <span>Create trip</span>
+          </button>
+        }
+        tabs={headerTabs}
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
-        onCreateTrip={() => setCreateTripOpen(true)}
+        navAriaLabel="Travel sections"
       />
 
       <main className="mx-auto max-w-[1200px] px-6 pt-7 mobile:px-4">
@@ -441,7 +447,7 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
         {activeTab === 'discover' && (
           <div className="space-y-9">
             {/* 1. Cities — 2-row horizontally scrollable compact full-bleed photo tiles */}
-            <TravelHorizontalGallery
+            <SpaceHorizontalGallery
               title="Cities"
               subtitle="Jump into curated city guides for iconic sights, museums, neighborhoods, and more."
               actionLabel="All attractions"
@@ -461,7 +467,7 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
                   onExploreCity={handleExploreCity}
                 />
               ))}
-            </TravelHorizontalGallery>
+            </SpaceHorizontalGallery>
 
             {/* 2. Vacation Destinations — 2-row horizontally scrollable gallery */}
             {(() => {
@@ -474,7 +480,7 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
                 if (vacationItems.length >= 16) break;
               }
               return (
-                <TravelHorizontalGallery
+                <SpaceHorizontalGallery
                   title="Vacation Destinations"
                   subtitle="Scenic regions, coastal escapes, islands, and iconic natural wonders."
                   actionLabel={`See all ${model.stats.destinations.toLocaleString()}`}
@@ -494,13 +500,13 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
                       className="snap-start"
                     />
                   ))}
-                </TravelHorizontalGallery>
+                </SpaceHorizontalGallery>
               );
             })()}
 
             {/* 3. Luxury Hotels — 2-row horizontally scrollable gallery */}
             {model.featuredStays.length > 0 && (
-              <TravelHorizontalGallery
+              <SpaceHorizontalGallery
                 title="Luxury Hotels"
                 subtitle="Grand hotels, historic stays, and boutique sanctuaries across flagship cities."
                 actionLabel="All hotels"
@@ -521,12 +527,12 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
                     className="snap-start"
                   />
                 ))}
-              </TravelHorizontalGallery>
+              </SpaceHorizontalGallery>
             )}
 
             {/* 4. Best Restaurants — 2-row horizontally scrollable gallery */}
             {model.featuredDining.length > 0 && (
-              <TravelHorizontalGallery
+              <SpaceHorizontalGallery
                 title="Best Restaurants"
                 subtitle="Michelin-starred dining rooms, celebrated bistros, and omakase counters."
                 actionLabel="All restaurants"
@@ -547,7 +553,7 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
                     className="snap-start"
                   />
                 ))}
-              </TravelHorizontalGallery>
+              </SpaceHorizontalGallery>
             )}
 
             {/* 5. Explore on the 3D Map */}
@@ -561,7 +567,7 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
             />
 
             {/* 6. Iconic Attractions — 2-row horizontally scrollable gallery (deduped against Destinations) */}
-            <TravelHorizontalGallery
+            <SpaceHorizontalGallery
               title="Iconic Attractions & Landmarks"
               subtitle="World monuments, historic sites, and must-see sights with map coordinates."
               actionLabel={`See all ${model.stats.attractions.toLocaleString()}`}
@@ -583,7 +589,7 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
                   />
                 ));
               })()}
-            </TravelHorizontalGallery>
+            </SpaceHorizontalGallery>
           </div>
         )}
 
@@ -636,13 +642,13 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
                     <option value="popular">Sort: Popularity</option>
                     <option value="alpha">Sort: A–Z</option>
                   </select>
-                  <LayoutToggle value={destLayout} onChange={setDestLayout} />
+                  <SpaceLayoutToggle value={destLayout} onChange={setDestLayout} />
                 </div>
               </div>
 
               {destCountryOptions.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5 border-t border-divider pt-3">
-                  <span className="mr-1 text-[11px] font-semibold tracking-wider text-grey-04 uppercase">Country:</span>
+                  <span className="mr-1 text-[12px] font-medium text-grey-04">Country</span>
                   <button
                     type="button"
                     onClick={() => setDestCountry('all')}
@@ -754,7 +760,7 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
               {selectedAttractionCity && (
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-divider pt-3">
                   <div className="min-w-0">
-                    <p className="m-0 text-[11px] font-semibold tracking-wider text-grey-04 uppercase">
+                    <p className="m-0 text-[12px] font-medium text-grey-04">
                       {selectedAttractionCity.country}
                     </p>
                     <h2 className="m-0 text-[18px] font-semibold text-text">
@@ -817,13 +823,13 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
                     <option value="popular">Sort: Popularity</option>
                     <option value="alpha">Sort: A–Z</option>
                   </select>
-                  <LayoutToggle value={attrLayout} onChange={setAttrLayout} />
+                  <SpaceLayoutToggle value={attrLayout} onChange={setAttrLayout} />
                 </div>
               </div>
 
               {selectedAttractionCitySlug === 'all' && attrCountryOptions.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5 border-t border-divider pt-3">
-                  <span className="mr-1 text-[11px] font-semibold tracking-wider text-grey-04 uppercase">Country:</span>
+                  <span className="mr-1 text-[12px] font-medium text-grey-04">Country</span>
                   <button
                     type="button"
                     onClick={() => setAttrCountry('all')}
@@ -854,11 +860,7 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
             </div>
 
             {loadingCityAttractions && selectedAttractionCitySlug !== 'all' ? (
-              <div className="grid grid-cols-4 gap-4 xl:grid-cols-3 md:grid-cols-2 mobile:grid-cols-1">
-                {Array.from({ length: 8 }).map((_, idx) => (
-                  <div key={idx} className={cx(TEMPLATE_CARD_SURFACE, 'h-[260px] animate-pulse bg-grey-01/60')} />
-                ))}
-              </div>
+              <SpaceGridSkeleton />
             ) : filteredAttractions.length === 0 ? (
               <TravelEmptyFilterState
                 title={
@@ -1007,16 +1009,12 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
                   )}
                 </div>
 
-                <LayoutToggle value={venueLayout} onChange={setVenueLayout} />
+                <SpaceLayoutToggle value={venueLayout} onChange={setVenueLayout} />
               </div>
             </div>
 
             {loadingVenues ? (
-              <div className="grid grid-cols-4 gap-4 xl:grid-cols-3 md:grid-cols-2 mobile:grid-cols-1">
-                {Array.from({ length: 8 }).map((_, idx) => (
-                  <div key={idx} className={cx(TEMPLATE_CARD_SURFACE, 'h-[260px] animate-pulse bg-grey-01/60')} />
-                ))}
-              </div>
+              <SpaceGridSkeleton />
             ) : activeVenues.length === 0 ? (
               <TravelEmptyFilterState
                 title="No venues match these filters"
@@ -1191,32 +1189,16 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
       />
 
       {recentCreatedTrip && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-6 left-1/2 z-[10000] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-full border border-black/[0.08] bg-text px-4 py-2.5 text-[13px] font-medium text-white shadow-lg"
-        >
-          <span>Created &ldquo;{recentCreatedTrip.name}&rdquo; — click + Trip on any card to add places</span>
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedTripId(recentCreatedTrip.id);
-              setRecentCreatedTrip(null);
-              handleSelectTab('trips');
-            }}
-            className="cursor-pointer rounded-full bg-white/15 px-2.5 py-0.5 text-[12px] font-semibold text-white transition-colors hover:bg-white/25"
-          >
-            View
-          </button>
-          <button
-            type="button"
-            onClick={() => setRecentCreatedTrip(null)}
-            aria-label="Dismiss notification"
-            className="cursor-pointer text-white/70 hover:text-white"
-          >
-            ×
-          </button>
-        </div>
+        <SpaceToast
+          message={`Created “${recentCreatedTrip.name}” — click + on any card to add places`}
+          actionLabel="View"
+          onAction={() => {
+            setSelectedTripId(recentCreatedTrip.id);
+            setRecentCreatedTrip(null);
+            handleSelectTab('trips');
+          }}
+          onDismiss={() => setRecentCreatedTrip(null)}
+        />
       )}
     </div>
   );

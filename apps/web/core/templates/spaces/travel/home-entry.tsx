@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import * as React from 'react';
 
 import type { SpaceHomeRenderProps } from '../../space-registry';
+import { SpaceSocialHeader } from '../../space-app/space-social-header';
 import { TravelSpaceHome } from './home/travel-space-home';
-import { TravelSpaceSocialHeader } from './home/travel-space-social-header';
 import { loadTravelSpaceHome } from './queries';
 
 /**
@@ -20,7 +20,7 @@ export async function renderSpaceHome({ spaceId, initialTab }: SpaceHomeRenderPr
       initialTab={initialTab}
       socialHeader={
         <React.Suspense fallback={null}>
-          <TravelSpaceSocialHeader spaceId={spaceId} spaceName={model.spaceName} />
+          <SpaceSocialHeader spaceId={spaceId} spaceName={model.spaceName} />
         </React.Suspense>
       }
     />

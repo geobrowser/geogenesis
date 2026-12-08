@@ -142,9 +142,7 @@ export function TravelMapSection({
 
         <div className={cx(TEMPLATE_CARD_SURFACE, 'flex flex-col gap-3 p-3.5')}>
           <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] pb-0.5 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-            <span className="mr-1 shrink-0 text-[11px] font-semibold tracking-wider text-grey-04 uppercase">
-              Fly to a City:
-            </span>
+            <span className="mr-1 shrink-0 text-[12px] font-medium text-grey-04">Fly to a city</span>
             {flagshipCities.map(city => (
               <button
                 key={city.slug}
@@ -215,9 +213,7 @@ export function TravelMapSection({
 
       {/* Quick city jump strip */}
       <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] pb-0.5 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-        <span className="mr-1 shrink-0 text-[11px] font-semibold tracking-wider text-grey-04 uppercase">
-          Quick jump:
-        </span>
+        <span className="mr-1 shrink-0 text-[12px] font-medium text-grey-04">Quick jump</span>
         {flagshipCities.map(city => (
           <button
             key={city.slug}

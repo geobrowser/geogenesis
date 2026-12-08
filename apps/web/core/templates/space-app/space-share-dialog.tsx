@@ -12,16 +12,16 @@ import { Reddit } from '~/design-system/icons/reddit';
 import { Upload } from '~/design-system/icons/upload';
 import { XIcon } from '~/design-system/icons/x';
 
-import { CardLiquidGlassButton, CardShareIcon } from '../home/travel-glass-icons';
+import { OverlayIconButton, OverlayShareIcon } from './overlay-icon-button';
 
-export interface TravelSharePayload {
+export interface SpaceSharePayload {
   /** Human-readable title (e.g. "Amalfi Coast", "Summer in Europe", or "Travel"). */
   title: string;
   /** Optional subtitle/description included in social share text. */
   text?: string;
   /** Relative path or absolute URL to share (resolved against `window.location.origin` on client). */
   pathOrUrl: string;
-  /** Optional plain-text itinerary or summary that can be copied separately (used for Trips). */
+  /** Optional plain-text summary/list that can be copied separately (e.g. an itinerary or playlist). */
   copyText?: string;
   /** Optional label for the `copyText` tile (default `"Copy list"`). */
   copyTextLabel?: string;
@@ -85,17 +85,17 @@ function ShareActionTile({
 }
 
 /**
- * Geo-native Share sheet matching `DebateShareDialog` (`core/debates/browse/share-dialog.tsx`):
- * one-tap handoffs to Reddit, X, LinkedIn, Copy link, optional Copy itinerary, and native Web Share.
+ * Reusable Share sheet matching GeoGenesis's native `DebateShareDialog`:
+ * one-tap handoffs to Reddit, X, LinkedIn, Copy link, optional Copy list, and native Web Share.
  */
-export function TravelShareDialog({
+export function SpaceShareDialog({
   open,
   onOpenChange,
   payload,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  payload: TravelSharePayload;
+  payload: SpaceSharePayload;
 }) {
   const [copiedKind, setCopiedKind] = React.useState<'link' | 'text' | null>(null);
   const [canNativeShare, setCanNativeShare] = React.useState(false);
@@ -225,7 +225,7 @@ export function TravelShareDialog({
               {payload.copyText && (
                 <ShareActionTile
                   label={copiedKind === 'text' ? 'Copied!' : (payload.copyTextLabel ?? 'Copy list')}
-                  ariaLabel={payload.copyTextLabel ?? 'Copy itinerary'}
+                  ariaLabel={payload.copyTextLabel ?? 'Copy list'}
                   onClick={() => void handleCopyText()}
                   tile={
                     <span
@@ -259,29 +259,24 @@ export function TravelShareDialog({
   );
 }
 
-export interface TravelShareButtonProps {
-  payload: TravelSharePayload;
+export interface SpaceShareButtonProps {
+  payload: SpaceSharePayload;
   variant?: 'card' | 'row' | 'icon' | 'pill' | 'hero';
   label?: string;
   className?: string;
 }
 
 /**
- * Trigger button + Share sheet for Travel Home, cards (Glisse Liquid Glass), list rows, detail heroes, and Trips.
+ * Trigger button + Share sheet for any Space app's hero, photo cards, list rows, detail pages, and collections.
  */
-export function TravelShareButton({
-  payload,
-  variant = 'pill',
-  label = 'Share',
-  className,
-}: TravelShareButtonProps) {
+export function SpaceShareButton({ payload, variant = 'pill', label = 'Share', className }: SpaceShareButtonProps) {
   const [open, setOpen] = React.useState(false);
 
   return (
     <>
       {variant === 'card' ? (
-        <CardLiquidGlassButton
-          icon={<CardShareIcon />}
+        <OverlayIconButton
+          icon={<OverlayShareIcon />}
           aria-label={`Share ${payload.title}`}
           title={`Share ${payload.title}`}
           className={className}
@@ -303,10 +298,8 @@ export function TravelShareButton({
           }}
           className={cx(
             'inline-flex shrink-0 cursor-pointer items-center justify-center transition-colors',
-            variant === 'row' &&
-              'size-7 rounded-full border border-grey-02 bg-white text-text hover:border-text',
-            variant === 'icon' &&
-              'size-10 rounded-full border border-grey-02 bg-white text-text hover:border-text',
+            variant === 'row' && 'size-7 rounded-full border border-grey-02 bg-white text-text hover:border-text',
+            variant === 'icon' && 'size-10 rounded-full border border-grey-02 bg-white text-text hover:border-text',
             variant === 'pill' &&
               'h-8 gap-1.5 rounded-full border border-grey-02 bg-white px-3 text-[12.5px] font-medium text-text hover:border-text',
             variant === 'hero' &&
@@ -321,7 +314,7 @@ export function TravelShareButton({
         </button>
       )}
 
-      <TravelShareDialog open={open} onOpenChange={setOpen} payload={payload} />
+      <SpaceShareDialog open={open} onOpenChange={setOpen} payload={payload} />
     </>
   );
 }

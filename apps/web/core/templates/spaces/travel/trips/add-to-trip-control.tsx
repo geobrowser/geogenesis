@@ -5,8 +5,8 @@ import * as React from 'react';
 import { createPortal } from 'react-dom';
 
 import { TEMPLATE_CARD_SURFACE } from '~/core/templates/primitives/template-shell';
+import { OverlayCheckIcon, OverlayIconButton, OverlayPlusIcon } from '~/core/templates/space-app';
 
-import { CardCheckIcon, CardLiquidGlassButton, CardPlusIcon } from '../home/travel-glass-icons';
 import {
   createTravelTrip,
   toggleItemInTravelTrip,
@@ -118,9 +118,7 @@ export function AddToTripControl({ item, variant = 'card', align = 'right' }: Ad
             onClick={event => event.stopPropagation()}
             className={cx(TEMPLATE_CARD_SURFACE, 'fixed z-[10003] p-2.5 text-left')}
           >
-            <p className="m-0 px-1.5 pb-1.5 text-[11px] font-semibold tracking-wider text-grey-04 uppercase">
-              Save to trip
-            </p>
+            <p className="m-0 px-1.5 pb-1.5 text-[12px] font-semibold text-grey-04">Save to trip</p>
 
             {trips.length === 0 ? (
               <p className="m-0 px-1.5 pb-2 text-[12.5px] text-grey-04">
@@ -188,10 +186,10 @@ export function AddToTripControl({ item, variant = 'card', align = 'right' }: Ad
   return (
     <div className="relative inline-flex">
       {variant === 'card' ? (
-        <CardLiquidGlassButton
+        <OverlayIconButton
           ref={triggerRef}
           tint={isSaved ? '#3963fe' : undefined}
-          icon={isSaved ? <CardCheckIcon /> : <CardPlusIcon />}
+          icon={isSaved ? <OverlayCheckIcon /> : <OverlayPlusIcon />}
           aria-expanded={open}
           aria-haspopup="dialog"
           aria-label={isSaved ? `Manage trips for ${item.name}` : `Add ${item.name} to a trip`}

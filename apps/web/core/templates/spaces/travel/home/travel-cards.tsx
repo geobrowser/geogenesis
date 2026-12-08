@@ -4,16 +4,21 @@ import cx from 'classnames';
 import Link from 'next/link';
 import * as React from 'react';
 
+import { TEMPLATE_INTERACTIVE_CARD_SURFACE } from '~/core/templates/primitives/template-shell';
 import {
-  TEMPLATE_CARD_SURFACE,
-  TEMPLATE_INTERACTIVE_CARD_SURFACE,
-} from '~/core/templates/primitives/template-shell';
+  OverlayIconButton,
+  OverlayMapPinIcon,
+  SpaceCompactTile,
+  SpaceEmptyFilterState,
+  SpaceMediaCard,
+  SpaceMediaListRow,
+  SpaceMediaPhoto,
+  SpaceShareButton,
+} from '~/core/templates/space-app';
 
 import type { TravelFlagshipCityModel, TravelPlaceCardModel, TravelPlaceKind } from '../models';
-import { TravelShareButton } from '../share/travel-share-dialog';
 import { AddToTripControl } from '../trips/add-to-trip-control';
 import { tripItemFromPlaceCard } from '../trips-store';
-import { CardLiquidGlassButton, CardMapPinIcon } from './travel-glass-icons';
 
 const KIND_LABELS: Record<TravelPlaceKind, string> = {
   destination: 'Destination',
@@ -41,55 +46,7 @@ function formatCompactCount(value: number): string {
   return String(value);
 }
 
-function TravelPhoto({
-  src,
-  alt,
-  kind,
-  eager = false,
-  className,
-}: {
-  src: string | null;
-  alt: string;
-  kind: TravelPlaceKind;
-  eager?: boolean;
-  className?: string;
-}) {
-  const [failed, setFailed] = React.useState(false);
-
-  if (!src || failed) {
-    return (
-      <div
-        className={cx(
-          'flex h-full w-full flex-col items-center justify-center bg-gradient-to-br p-4 text-center',
-          KIND_GRADIENTS[kind],
-          className
-        )}
-      >
-        <span className="text-[24px] font-semibold tracking-tight text-text/20">{alt.slice(0, 2).toUpperCase()}</span>
-        <span className="mt-1 text-[10.5px] font-medium tracking-wider text-grey-04/75 uppercase">
-          {KIND_LABELS[kind]}
-        </span>
-      </div>
-    );
-  }
-
-  return (
-    <img
-      src={src}
-      alt={alt}
-      loading={eager ? 'eager' : 'lazy'}
-      decoding="async"
-      referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
-      className={cx('h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]', className)}
-    />
-  );
-}
-
-/**
- * Editorial photo card for Destinations, Attractions, Restaurants, Hotels, Cafes, and Bars.
- * Compact proportions designed for both horizontal scroll-snap galleries and 4-column desktop grids.
- */
+/** Travel-specific adapter over `SpaceMediaCard`. */
 export function TravelPlaceCard({
   item,
   onFocusOnMap,
@@ -98,28 +55,37 @@ export function TravelPlaceCard({
 }: {
   item: TravelPlaceCardModel;
   onFocusOnMap?: (item: TravelPlaceCardModel) => void;
-  /** Compact proportion tuned for 2-row horizontal galleries so both rows fit comfortably on one screen. */
   compact?: boolean;
   className?: string;
 }) {
   const locationLine = [item.neighborhood, item.cityName, item.country].filter(Boolean).join(' · ');
   const entityHref = `/space/${item.spaceId}/${item.id}`;
 
-  return (
-    <article className={cx(TEMPLATE_INTERACTIVE_CARD_SURFACE, 'group relative flex flex-col', className)}>
-      <div className="relative">
-        <div
-          className={cx(
-            'relative w-full overflow-hidden rounded-t-xl bg-grey-01',
-            compact ? 'aspect-[16/9]' : 'aspect-[16/10]'
-          )}
-        >
-          <Link href={entityHref} className="block h-full w-full">
-            <TravelPhoto src={item.imageUrl} alt={item.name} kind={item.kind} />
-          </Link>
+  const hasTopLeftBadges =
+    item.isUnesco ||
+    (item.michelinStars != null && item.michelinStars > 0) ||
+    (item.starRating != null && item.starRating > 0) ||
+    item.kind === 'region';
 
-          {/* Top-left floating badges */}
-          <div className="pointer-events-none absolute top-2 left-2 flex flex-wrap gap-1">
+  const hasFooter =
+    Boolean(item.cuisine) ||
+    Boolean(item.bestTimeToVisit) ||
+    (item.wikipediaPageviews != null && item.wikipediaPageviews > 0);
+
+  return (
+    <SpaceMediaCard
+      href={entityHref}
+      title={item.name}
+      eyebrow={locationLine || null}
+      description={item.description}
+      imageUrl={item.imageUrl}
+      fallbackLabel={KIND_LABELS[item.kind]}
+      fallbackGradientClassName={KIND_GRADIENTS[item.kind]}
+      compact={compact}
+      className={className}
+      topLeftBadges={
+        hasTopLeftBadges ? (
+          <>
             {item.isUnesco && (
               <span className="inline-flex h-5 items-center rounded-full bg-text/85 px-2 text-[10.5px] font-medium text-white backdrop-blur-sm">
                 UNESCO
@@ -140,24 +106,22 @@ export function TravelPlaceCard({
                 Region
               </span>
             )}
-          </div>
-
-          {/* Bottom-right price or duration callout */}
-          {(item.priceTier || item.tripDurationDays) && (
-            <div className="pointer-events-none absolute right-2 bottom-2">
-              <span className="inline-flex h-5 items-center rounded-full bg-white/92 px-2 text-[10.5px] font-semibold text-text shadow-sm backdrop-blur-sm">
-                {item.priceTier ?? `${item.tripDurationDays}d`}
-              </span>
-            </div>
-          )}
-        </div>
-
-        {/* Top-right floating Liquid Clear icons (0kzh/glisse) positioned outside overflow-hidden so Trip popover never clips */}
-        <div className="absolute top-2 right-2 z-10 flex items-center gap-1">
+          </>
+        ) : undefined
+      }
+      bottomRightCallout={
+        item.priceTier || item.tripDurationDays ? (
+          <span className="inline-flex h-5 items-center rounded-full bg-white/92 px-2 text-[10.5px] font-semibold text-text shadow-sm backdrop-blur-sm">
+            {item.priceTier ?? `${item.tripDurationDays}d`}
+          </span>
+        ) : undefined
+      }
+      topRightActions={
+        <>
           <AddToTripControl item={tripItemFromPlaceCard(item)} variant="card" align="right" />
           {item.coordinates && onFocusOnMap && (
-            <CardLiquidGlassButton
-              icon={<CardMapPinIcon />}
+            <OverlayIconButton
+              icon={<OverlayMapPinIcon />}
               aria-label={`Show ${item.name} on map`}
               title={`Show ${item.name} on map`}
               onClick={event => {
@@ -167,7 +131,7 @@ export function TravelPlaceCard({
               }}
             />
           )}
-          <TravelShareButton
+          <SpaceShareButton
             variant="card"
             payload={{
               title: item.name,
@@ -175,61 +139,34 @@ export function TravelPlaceCard({
               pathOrUrl: entityHref,
             }}
           />
-        </div>
-      </div>
-
-      <div className={cx('flex flex-1 flex-col', compact ? 'gap-1 p-3' : 'gap-1.5 p-3.5')}>
-        <div className="min-w-0">
-          {locationLine && (
-            <p className="m-0 truncate text-[11px] font-medium tracking-[0.01em] text-grey-04">{locationLine}</p>
-          )}
-          <Link
-            href={entityHref}
-            className={cx(
-              'mt-0.5 block truncate leading-snug font-semibold text-text transition-colors group-hover:text-ctaPrimary',
-              compact ? 'text-[14px]' : 'text-[15px]'
+        </>
+      }
+      footer={
+        hasFooter ? (
+          <>
+            {item.cuisine && (
+              <span className="inline-flex h-5 items-center rounded-md border border-divider bg-grey-01 px-2 text-[10.5px] font-medium text-grey-04">
+                {item.cuisine}
+              </span>
             )}
-          >
-            {item.name}
-          </Link>
-        </div>
-
-        {item.description && (
-          <p
-            className={cx(
-              'm-0 text-[12px] leading-snug text-grey-04',
-              compact ? 'line-clamp-1' : 'line-clamp-2'
+            {item.bestTimeToVisit && (
+              <span className="inline-flex h-5 items-center truncate rounded-md bg-ctaTertiary px-2 text-[10.5px] font-medium text-ctaPrimary">
+                {item.bestTimeToVisit}
+              </span>
             )}
-          >
-            {item.description}
-          </p>
-        )}
-
-        <div className={cx('mt-auto flex flex-wrap items-center gap-1.5', compact ? 'pt-1' : 'pt-1.5')}>
-          {item.cuisine && (
-            <span className="inline-flex h-5 items-center rounded-md border border-divider bg-grey-01 px-2 text-[10.5px] font-medium text-grey-04">
-              {item.cuisine}
-            </span>
-          )}
-          {item.bestTimeToVisit && (
-            <span className="inline-flex h-5 items-center truncate rounded-md bg-ctaTertiary px-2 text-[10.5px] font-medium text-ctaPrimary">
-              {item.bestTimeToVisit}
-            </span>
-          )}
-          {!item.cuisine && !item.bestTimeToVisit && item.wikipediaPageviews != null && item.wikipediaPageviews > 0 && (
-            <span className="text-[10.5px] font-medium text-grey-03">
-              {formatCompactCount(item.wikipediaPageviews)} annual readers
-            </span>
-          )}
-        </div>
-      </div>
-    </article>
+            {!item.cuisine && !item.bestTimeToVisit && item.wikipediaPageviews != null && item.wikipediaPageviews > 0 && (
+              <span className="text-[10.5px] font-medium text-grey-03">
+                {formatCompactCount(item.wikipediaPageviews)} annual readers
+              </span>
+            )}
+          </>
+        ) : undefined
+      }
+    />
   );
 }
 
-/**
- * Compact horizontal editorial row for List view and the Discover Dining & Stays split.
- */
+/** Travel-specific adapter over `SpaceMediaListRow`. */
 export function TravelPlaceListRow({
   item,
   onFocusOnMap,
@@ -239,21 +176,21 @@ export function TravelPlaceListRow({
 }) {
   const locationLine = [item.neighborhood, item.cityName, item.country].filter(Boolean).join(' · ');
   const entityHref = `/space/${item.spaceId}/${item.id}`;
+  const subtitle = [locationLine, item.cuisine, item.bestTimeToVisit ? `Best ${item.bestTimeToVisit}` : null]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
-    <article className={cx(TEMPLATE_INTERACTIVE_CARD_SURFACE, 'group flex items-center gap-3.5 p-3')}>
-      <Link href={entityHref} className="relative h-[64px] w-[88px] shrink-0 overflow-hidden rounded-lg bg-grey-01">
-        <TravelPhoto src={item.imageUrl} alt={item.name} kind={item.kind} />
-      </Link>
-
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Link
-            href={entityHref}
-            className="truncate text-[14.5px] font-semibold text-text transition-colors group-hover:text-ctaPrimary"
-          >
-            {item.name}
-          </Link>
+    <SpaceMediaListRow
+      href={entityHref}
+      title={item.name}
+      subtitle={subtitle || null}
+      description={item.description}
+      imageUrl={item.imageUrl}
+      fallbackLabel={KIND_LABELS[item.kind]}
+      fallbackGradientClassName={KIND_GRADIENTS[item.kind]}
+      inlineBadges={
+        <>
           {item.isUnesco && (
             <span className="rounded-full bg-text px-1.5 py-0.5 text-[10px] font-semibold text-white">UNESCO</span>
           )}
@@ -267,53 +204,41 @@ export function TravelPlaceListRow({
               {item.priceTier}
             </span>
           )}
-        </div>
-
-        <p className="m-0 mt-0.5 truncate text-[12px] font-medium text-grey-04">
-          {[locationLine, item.cuisine, item.bestTimeToVisit ? `Best ${item.bestTimeToVisit}` : null]
-            .filter(Boolean)
-            .join(' · ')}
-        </p>
-
-        {item.description && (
-          <p className="m-0 mt-0.5 line-clamp-1 text-[12.5px] text-grey-04">{item.description}</p>
-        )}
-      </div>
-
-      <div className="flex shrink-0 items-center gap-1.5">
-        <AddToTripControl item={tripItemFromPlaceCard(item)} variant="row" align="right" />
-        <TravelShareButton
-          variant="row"
-          payload={{
-            title: item.name,
-            text: [locationLine, item.description].filter(Boolean).join(' · ') || undefined,
-            pathOrUrl: entityHref,
-          }}
-        />
-        {item.coordinates && onFocusOnMap && (
-          <button
-            type="button"
-            onClick={() => onFocusOnMap(item)}
-            className="inline-flex h-7 cursor-pointer items-center rounded-full border border-grey-02 bg-white px-2.5 text-[11.5px] font-medium text-text transition-colors hover:border-text"
+        </>
+      }
+      actions={
+        <>
+          <AddToTripControl item={tripItemFromPlaceCard(item)} variant="row" align="right" />
+          <SpaceShareButton
+            variant="row"
+            payload={{
+              title: item.name,
+              text: [locationLine, item.description].filter(Boolean).join(' · ') || undefined,
+              pathOrUrl: entityHref,
+            }}
+          />
+          {item.coordinates && onFocusOnMap && (
+            <button
+              type="button"
+              onClick={() => onFocusOnMap(item)}
+              className="inline-flex h-7 cursor-pointer items-center rounded-full border border-grey-02 bg-white px-2.5 text-[11.5px] font-medium text-text transition-colors hover:border-text"
+            >
+              Map
+            </button>
+          )}
+          <Link
+            href={entityHref}
+            className="inline-flex h-7 items-center rounded-full bg-grey-01 px-2.5 text-[11.5px] font-medium text-text transition-colors hover:bg-text hover:text-white"
           >
-            Map
-          </button>
-        )}
-        <Link
-          href={entityHref}
-          className="inline-flex h-7 items-center rounded-full bg-grey-01 px-2.5 text-[11.5px] font-medium text-text transition-colors hover:bg-text hover:text-white"
-        >
-          View
-        </Link>
-      </div>
-    </article>
+            View
+          </Link>
+        </>
+      }
+    />
   );
 }
 
-/**
- * Compact image-forward city tile: full-bleed photography with crisp overlaid city & country text
- * using soft text shadow for visual contrast against the editorial card galleries below.
- */
+/** Compact full-bleed city tile backed by `SpaceCompactTile`. */
 export function FlagshipCityCard({
   city,
   onExploreCity,
@@ -325,48 +250,19 @@ export function FlagshipCityCard({
   eager?: boolean;
   className?: string;
 }) {
-  const [imgFailed, setImgFailed] = React.useState(false);
-
   return (
-    <button
-      type="button"
+    <SpaceCompactTile
+      title={city.name}
+      subtitle={city.country}
+      imageUrl={city.imageUrl || null}
+      eager={eager}
+      className={className}
       onClick={() => onExploreCity(city)}
-      className={cx(
-        'group relative flex h-[112px] w-full cursor-pointer flex-col justify-end overflow-hidden rounded-xl border border-black/[0.06] p-3.5 text-left shadow-sm transition-all duration-200 hover:-translate-y-[1.5px] hover:shadow-lg',
-        className
-      )}
-    >
-      {!imgFailed ? (
-        <img
-          src={city.imageUrl}
-          alt={city.name}
-          loading={eager ? 'eager' : 'lazy'}
-          decoding="async"
-          referrerPolicy="no-referrer"
-          onError={() => setImgFailed(true)}
-          className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.06]"
-        />
-      ) : (
-        <div className="absolute inset-0 bg-gradient-to-br from-[#2b3d63] to-[#1e2638]" />
-      )}
-
-      <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/15 to-transparent transition-opacity duration-200 group-hover:from-black/75" />
-
-      <div className="relative z-10 flex flex-col">
-        <span className="text-[10.5px] font-medium tracking-wider text-white/90 uppercase [text-shadow:0_1px_6px_rgba(0,0,0,0.75)]">
-          {city.country}
-        </span>
-        <h3 className="m-0 text-[18px] leading-tight font-semibold text-white [text-shadow:0_2px_10px_rgba(0,0,0,0.75)]">
-          {city.name}
-        </h3>
-      </div>
-    </button>
+    />
   );
 }
 
-/**
- * Horizontal editorial feature card for curated Travel Regions (Amalfi Coast, Provence, etc.).
- */
+/** Horizontal editorial feature card for curated Travel Regions. */
 export function TravelRegionCard({ item, className }: { item: TravelPlaceCardModel; className?: string }) {
   const entityHref = `/space/${item.spaceId}/${item.id}`;
   return (
@@ -375,14 +271,17 @@ export function TravelRegionCard({ item, className }: { item: TravelPlaceCardMod
       className={cx(TEMPLATE_INTERACTIVE_CARD_SURFACE, 'group flex h-[126px] items-stretch overflow-hidden', className)}
     >
       <div className="relative w-[112px] shrink-0 overflow-hidden bg-grey-01">
-        <TravelPhoto src={item.imageUrl} alt={item.name} kind="region" />
+        <SpaceMediaPhoto
+          src={item.imageUrl}
+          alt={item.name}
+          fallbackLabel="Region"
+          fallbackGradientClassName={KIND_GRADIENTS.region}
+        />
       </div>
       <div className="flex min-w-0 flex-1 flex-col justify-between gap-1 p-3">
         <div>
           <div className="flex items-center gap-1.5">
-            {item.country && (
-              <span className="text-[10.5px] font-semibold tracking-wide text-purple uppercase">{item.country}</span>
-            )}
+            {item.country && <span className="text-[11px] font-semibold text-purple">{item.country}</span>}
             {item.tripDurationDays && (
               <span className="text-[11px] font-medium text-grey-04">· {item.tripDurationDays} days</span>
             )}
@@ -402,29 +301,4 @@ export function TravelRegionCard({ item, className }: { item: TravelPlaceCardMod
   );
 }
 
-/** Quiet editorial card container for empty filter states. */
-export function TravelEmptyFilterState({
-  title,
-  message,
-  onReset,
-}: {
-  title: string;
-  message: string;
-  onReset?: () => void;
-}) {
-  return (
-    <div className={cx(TEMPLATE_CARD_SURFACE, 'flex flex-col items-center justify-center gap-2 px-6 py-12 text-center')}>
-      <p className="m-0 text-[15px] font-semibold text-text">{title}</p>
-      <p className="m-0 max-w-[420px] text-[13.5px] text-grey-04">{message}</p>
-      {onReset && (
-        <button
-          type="button"
-          onClick={onReset}
-          className="mt-2 inline-flex h-8 cursor-pointer items-center rounded-full border border-grey-02 bg-white px-4 text-[13px] font-medium text-text transition-colors hover:border-text"
-        >
-          Clear filters
-        </button>
-      )}
-    </div>
-  );
-}
+export { SpaceEmptyFilterState as TravelEmptyFilterState };

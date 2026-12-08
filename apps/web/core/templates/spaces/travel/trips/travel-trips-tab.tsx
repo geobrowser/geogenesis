@@ -9,10 +9,10 @@ import {
   TEMPLATE_CARD_SURFACE,
   TEMPLATE_INTERACTIVE_CARD_SURFACE,
 } from '~/core/templates/primitives/template-shell';
+import { SpaceShareButton } from '~/core/templates/space-app';
 
 import type { TravelHomeTabId } from '../models';
 import { TRAVEL_SPACES } from '../ontology';
-import { TravelShareButton } from '../share/travel-share-dialog';
 import {
   deleteTravelTrip,
   removeItemFromTravelTrip,
@@ -270,7 +270,7 @@ export function TravelTripsTab({
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
-                <TravelShareButton
+                <SpaceShareButton
                   variant="pill"
                   payload={{
                     title: activeTrip.name,

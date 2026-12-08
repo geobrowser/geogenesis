@@ -1,15 +1,15 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { TravelShareButton } from './travel-share-dialog';
+import { SpaceShareButton } from './space-share-dialog';
 
-describe('TravelShareButton & TravelShareDialog', () => {
+describe('SpaceShareButton & SpaceShareDialog', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
   });
 
-  it('opens the Geo-native share sheet and copies the resolved link', async () => {
+  it('opens the native share sheet and copies the resolved link', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText },
@@ -17,7 +17,7 @@ describe('TravelShareButton & TravelShareDialog', () => {
     });
 
     render(
-      <TravelShareButton
+      <SpaceShareButton
         variant="hero"
         payload={{
           title: 'Amalfi Coast',
@@ -45,7 +45,7 @@ describe('TravelShareButton & TravelShareDialog', () => {
     });
   });
 
-  it('supports copying formatted trip itineraries and opening social composers', async () => {
+  it('supports copying formatted lists and opening social composers', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText },
@@ -54,11 +54,11 @@ describe('TravelShareButton & TravelShareDialog', () => {
     const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
 
     render(
-      <TravelShareButton
+      <SpaceShareButton
         variant="pill"
         payload={{
           title: 'Kyoto & Tokyo',
-          text: '3 stops on Geo Travel',
+          text: '3 stops',
           pathOrUrl: '/space/50c40aa5b7284f6ebcc3c643deaa30f2',
           copyText: 'Kyoto & Tokyo\n1. Sukiyabashi Jiro\n2. Park Hyatt Tokyo',
           copyTextLabel: 'Copy itinerary',

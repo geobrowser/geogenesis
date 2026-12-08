@@ -5,7 +5,7 @@ import * as React from 'react';
 
 import { ArrowLeftIcon, ArrowRightIcon } from '~/core/templates/primitives/icons';
 
-export interface TravelHorizontalGalleryProps {
+export interface SpaceHorizontalGalleryProps {
   title: string;
   subtitle?: string;
   actionLabel?: string;
@@ -19,11 +19,11 @@ export interface TravelHorizontalGalleryProps {
 }
 
 /**
- * Horizontally scrollable snap gallery matching GeoGenesis's native carousel rhythm
+ * Reusable horizontally scrollable snap gallery for Space apps
  * (circular prev/next controls + optional "See all" pill + hidden scrollbar).
  * Supports both 1-row strips and 2-row multi-card galleries.
  */
-export function TravelHorizontalGallery({
+export function SpaceHorizontalGallery({
   title,
   subtitle,
   actionLabel,
@@ -32,7 +32,7 @@ export function TravelHorizontalGallery({
   rows = 1,
   columnWidthClassName = 'auto-cols-[264px]',
   children,
-}: TravelHorizontalGalleryProps) {
+}: SpaceHorizontalGalleryProps) {
   const scrollerRef = React.useRef<HTMLDivElement>(null);
   const [nav, setNav] = React.useState({ left: false, right: true });
 

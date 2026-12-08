@@ -30,7 +30,7 @@ const SAMPLE_DESTINATION: TravelTripItem = {
   priceTier: null,
   michelinStars: null,
   bestTimeToVisit: 'May–June',
-  addedAt: 1,
+  addedAt: '2026-12-07T00:00:00.000Z',
 };
 
 const SAMPLE_RESTAURANT: TravelTripItem = {
@@ -47,7 +47,7 @@ const SAMPLE_RESTAURANT: TravelTripItem = {
   priceTier: '$$$$',
   michelinStars: 3,
   bestTimeToVisit: null,
-  addedAt: 2,
+  addedAt: '2026-12-07T00:01:00.000Z',
 };
 
 describe('Travel Trips workflow', () => {
