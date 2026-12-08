@@ -5,7 +5,7 @@ import * as React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { TravelEntityDetailModel } from '../entity-models';
-import { resolveTravelEntityArchetype } from '../entity-queries';
+import { resolveTravelEntityArchetype } from '../entity-queries.server';
 import { TRAVEL_TYPES, TRAVEL_TYPE_ALIASES } from '../ontology';
 import { AttractionDetailView } from './attraction-detail-view';
 import { DestinationDetailView } from './destination-detail-view';

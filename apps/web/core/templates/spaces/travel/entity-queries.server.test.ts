@@ -9,7 +9,7 @@ vi.mock('~/core/io/geodb', async importOriginal => ({
   ...geodb,
 }));
 
-const { loadTravelEntityDetail } = await import('./entity-queries');
+const { loadTravelEntityDetail } = await import('./entity-queries.server');
 const { TRAVEL_PROPERTIES, TRAVEL_SPACES, TRAVEL_TYPES } = await import('./ontology');
 
 const ENTITY = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';

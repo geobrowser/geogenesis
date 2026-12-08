@@ -11,7 +11,8 @@ vi.mock('~/core/io/geodb', async importOriginal => ({
   ...geodb,
 }));
 
-const { fetchCityAttractionsClient, fetchMoreTravelPlacesClient, loadTravelSpaceHome } = await import('./queries');
+const { fetchCityAttractionsClient, fetchMoreTravelPlacesClient } = await import('./queries.client');
+const { loadTravelSpaceHome } = await import('./queries.server');
 const { TRAVEL_TYPES } = await import('./ontology');
 
 const EMPTY_PAGE = { rows: [], cursor: null };

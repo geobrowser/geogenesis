@@ -6,7 +6,7 @@ import { notFound } from 'next/navigation';
 
 import { SpaceLoadError } from '../../space-app/space-load-error';
 import type { SpaceEntityRenderProps } from '../../space-registry';
-import { loadTravelEntityDetail } from './entity-queries';
+import { loadTravelEntityDetail } from './entity-queries.server';
 import { AttractionDetailView } from './views/attraction-detail-view';
 import { DestinationDetailView } from './views/destination-detail-view';
 import { HospitalityVenueDetailView } from './views/hospitality-venue-detail-view';

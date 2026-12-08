@@ -31,7 +31,7 @@ import {
   fetchCityVenuesClient,
   fetchMoreTravelPlacesClient,
   searchTravelSpaceClient,
-} from '../queries';
+} from '../queries.client';
 import { useTravelTrips } from '../trips-store';
 import { CreateTripDialog } from '../trips/create-trip-dialog';
 import { TravelTripsTab } from '../trips/travel-trips-tab';

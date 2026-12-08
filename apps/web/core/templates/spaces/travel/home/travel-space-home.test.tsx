@@ -5,7 +5,7 @@ import * as React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { TravelSpaceHomeModel } from '../models';
-import { fetchCityAttractionsClient, fetchMoreTravelPlacesClient } from '../queries';
+import { fetchCityAttractionsClient, fetchMoreTravelPlacesClient } from '../queries.client';
 import { TravelSpaceHome } from './travel-space-home';
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
@@ -19,7 +19,7 @@ vi.mock('~/core/templates/primitives/geo-map-canvas', () => ({
   ),
 }));
 
-vi.mock('../queries', () => ({
+vi.mock('../queries.client', () => ({
   fetchCityAttractionsClient: vi.fn(async () => [
     {
       id: 'paris-attr-1',

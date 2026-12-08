@@ -3,7 +3,7 @@ import * as React from 'react';
 import { SpaceSocialHeader } from '../../space-app/space-social-header';
 import type { SpaceHomeRenderProps } from '../../space-registry';
 import { TravelSpaceHome } from './home/travel-space-home';
-import { loadTravelSpaceHome } from './queries';
+import { loadTravelSpaceHome } from './queries.server';
 
 /**
  * Code-split server entry for the Travel Space home page.
