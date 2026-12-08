@@ -1,17 +1,19 @@
 'use client';
 
+import * as React from 'react';
+
 import cx from 'classnames';
 import Link from 'next/link';
-import * as React from 'react';
 
 import { TEMPLATE_CARD_SURFACE } from '~/core/templates/primitives/template-shell';
 import {
   SpaceAppHeader,
+  type SpaceAppTab,
   SpaceGridSkeleton,
   SpaceHorizontalGallery,
   SpaceLayoutToggle,
+  SpaceLoadError,
   SpaceToast,
-  type SpaceAppTab,
   type SpaceViewLayout,
 } from '~/core/templates/space-app';
 
@@ -30,15 +32,10 @@ import {
   fetchMoreTravelPlacesClient,
   searchTravelSpaceClient,
 } from '../queries';
+import { useTravelTrips } from '../trips-store';
 import { CreateTripDialog } from '../trips/create-trip-dialog';
 import { TravelTripsTab } from '../trips/travel-trips-tab';
-import { useTravelTrips } from '../trips-store';
-import {
-  FlagshipCityCard,
-  TravelEmptyFilterState,
-  TravelPlaceCard,
-  TravelPlaceListRow,
-} from './travel-cards';
+import { FlagshipCityCard, TravelEmptyFilterState, TravelPlaceCard, TravelPlaceListRow } from './travel-cards';
 import { TravelMapSection } from './travel-map-section';
 
 type SortMode = 'featured' | 'popular' | 'alpha';
@@ -123,6 +120,8 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
   const [attrLayout, setAttrLayout] = React.useState<SpaceViewLayout>('gallery');
   const [cityAttractionCache, setCityAttractionCache] = React.useState<Record<string, TravelPlaceCardModel[]>>({});
   const [loadingCityAttractions, setLoadingCityAttractions] = React.useState(false);
+  const [cityAttractionsFailed, setCityAttractionsFailed] = React.useState<string | null>(null);
+  const [cityAttractionsAttempt, setCityAttractionsAttempt] = React.useState(0);
 
   // Eat & Stay filters + live city venue cache
   const [selectedCitySlug, setSelectedCitySlug] = React.useState<string>('all');
@@ -132,6 +131,10 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
   const [venueLayout, setVenueLayout] = React.useState<SpaceViewLayout>('gallery');
   const [cityVenueCache, setCityVenueCache] = React.useState<Record<string, TravelPlaceCardModel[]>>({});
   const [loadingVenues, setLoadingVenues] = React.useState(false);
+  const [venuesFailed, setVenuesFailed] = React.useState<string | null>(null);
+  const [venuesAttempt, setVenuesAttempt] = React.useState(0);
+  const [loadMoreFailed, setLoadMoreFailed] = React.useState<'destination' | 'attraction' | null>(null);
+  const failedShelves = React.useMemo(() => new Set(model.failedShelves), [model.failedShelves]);
 
   // Transit (Airports & Airlines) filters
   const [transitKind, setTransitKind] = React.useState<'airport' | 'airline'>('airport');
@@ -204,6 +207,7 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
 
     const controller = new AbortController();
     setLoadingCityAttractions(true);
+    setCityAttractionsFailed(null);
     fetchCityAttractionsClient(city, controller.signal)
       .then(items => {
         if (!controller.signal.aborted) {
@@ -212,11 +216,13 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
         }
       })
       .catch(() => {
-        if (!controller.signal.aborted) setLoadingCityAttractions(false);
+        if (controller.signal.aborted) return;
+        setCityAttractionsFailed(selectedAttractionCitySlug);
+        setLoadingCityAttractions(false);
       });
 
     return () => controller.abort();
-  }, [activeTab, selectedAttractionCitySlug, cityAttractionCache, model.flagshipCities]);
+  }, [activeTab, selectedAttractionCitySlug, cityAttractionCache, model.flagshipCities, cityAttractionsAttempt]);
 
   // Fetch venues live when user picks a specific city or cafe/bar category on Eat & Stay
   React.useEffect(() => {
@@ -230,6 +236,7 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
     const city = model.flagshipCities.find(c => c.slug === targetSlug);
     const controller = new AbortController();
     setLoadingVenues(true);
+    setVenuesFailed(null);
     fetchCityVenuesClient(city ?? targetSlug, venueKind, controller.signal)
       .then(items => {
         if (!controller.signal.aborted) {
@@ -238,15 +245,18 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
         }
       })
       .catch(() => {
-        if (!controller.signal.aborted) setLoadingVenues(false);
+        if (controller.signal.aborted) return;
+        setVenuesFailed(cacheKey);
+        setLoadingVenues(false);
       });
 
     return () => controller.abort();
-  }, [activeTab, selectedCitySlug, venueKind, cityVenueCache, model.flagshipCities]);
+  }, [activeTab, selectedCitySlug, venueKind, cityVenueCache, model.flagshipCities, venuesAttempt]);
 
   const handleLoadMoreDestinations = React.useCallback(async () => {
     if (!destinationsCursor || loadingMoreDest) return;
     setLoadingMoreDest(true);
+    setLoadMoreFailed(null);
     try {
       const next = await fetchMoreTravelPlacesClient({
         spaceId: model.spaceId,
@@ -259,6 +269,8 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
         return [...prev, ...unique];
       });
       setDestinationsCursor(next.cursor);
+    } catch {
+      setLoadMoreFailed('destination');
     } finally {
       setLoadingMoreDest(false);
     }
@@ -267,6 +279,7 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
   const handleLoadMoreAttractions = React.useCallback(async () => {
     if (!attractionsCursor || loadingMoreAttr) return;
     setLoadingMoreAttr(true);
+    setLoadMoreFailed(null);
     try {
       const next = await fetchMoreTravelPlacesClient({
         spaceId: model.spaceId,
@@ -279,6 +292,8 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
         return [...prev, ...unique];
       });
       setAttractionsCursor(next.cursor);
+    } catch {
+      setLoadMoreFailed('attraction');
     } finally {
       setLoadingMoreAttr(false);
     }
@@ -316,30 +331,21 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
 
   const filteredAttractions = React.useMemo(() => {
     const base =
-      selectedAttractionCitySlug === 'all'
-        ? attractions
-        : (cityAttractionCache[selectedAttractionCitySlug] ?? []);
+      selectedAttractionCitySlug === 'all' ? attractions : (cityAttractionCache[selectedAttractionCitySlug] ?? []);
     const q = attrSearch.trim().toLowerCase();
     const filtered = base.filter(item => {
       if (attrScope === 'unesco' && !item.isUnesco) return false;
       if (attrScope === 'mapped' && !item.coordinates) return false;
       if (selectedAttractionCitySlug === 'all' && attrCountry !== 'all' && item.country !== attrCountry) return false;
       if (q) {
-        const hay = `${item.name} ${item.country ?? ''} ${item.neighborhood ?? ''} ${item.description ?? ''}`.toLowerCase();
+        const hay =
+          `${item.name} ${item.country ?? ''} ${item.neighborhood ?? ''} ${item.description ?? ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
     return sortPlaces(filtered, attrSort);
-  }, [
-    selectedAttractionCitySlug,
-    attractions,
-    cityAttractionCache,
-    attrScope,
-    attrCountry,
-    attrSearch,
-    attrSort,
-  ]);
+  }, [selectedAttractionCitySlug, attractions, cityAttractionCache, attrScope, attrCountry, attrSearch, attrSort]);
 
   const activeVenues = React.useMemo(() => {
     let source: readonly TravelPlaceCardModel[];
@@ -430,7 +436,7 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
           <button
             type="button"
             onClick={() => setCreateTripOpen(true)}
-            className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-text px-4 text-[13.5px] font-medium text-white shadow-sm transition-colors hover:bg-ctaPrimary mobile:flex-1"
+            className="shadow-sm inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-text px-4 text-[13.5px] font-medium text-white transition-colors hover:bg-ctaPrimary mobile:flex-1"
           >
             <span aria-hidden>+</span>
             <span>Create trip</span>
@@ -479,6 +485,9 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
                 vacationItems.push(item);
                 if (vacationItems.length >= 16) break;
               }
+              if (vacationItems.length === 0 && failedShelves.has('destinations')) {
+                return <SpaceLoadError title="Destinations didn’t load" compact />;
+              }
               return (
                 <SpaceHorizontalGallery
                   title="Vacation Destinations"
@@ -504,6 +513,7 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
               );
             })()}
 
+            {failedShelves.has('stays') && <SpaceLoadError title="Hotels didn’t load" compact />}
             {/* 3. Luxury Hotels — 2-row horizontally scrollable gallery */}
             {model.featuredStays.length > 0 && (
               <SpaceHorizontalGallery
@@ -530,6 +540,7 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
               </SpaceHorizontalGallery>
             )}
 
+            {failedShelves.has('dining') && <SpaceLoadError title="Restaurants didn’t load" compact />}
             {/* 4. Best Restaurants — 2-row horizontally scrollable gallery */}
             {model.featuredDining.length > 0 && (
               <SpaceHorizontalGallery
@@ -567,29 +578,35 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
             />
 
             {/* 6. Iconic Attractions — 2-row horizontally scrollable gallery (deduped against Destinations) */}
-            <SpaceHorizontalGallery
-              title="Iconic Attractions & Landmarks"
-              subtitle="World monuments, historic sites, and must-see sights with map coordinates."
-              actionLabel={`See all ${model.stats.attractions.toLocaleString()}`}
-              onAction={() => handleSelectTab('attractions')}
-              rows={2}
-              columnWidthClassName="auto-cols-[264px]"
-            >
-              {(() => {
-                const shownDestIds = new Set(destinations.slice(0, 12).map(d => d.id));
-                const distinctAttractions = attractions.filter(a => !shownDestIds.has(a.id));
-                const galleryAttractions = distinctAttractions.length >= 6 ? distinctAttractions : attractions;
-                return galleryAttractions.slice(0, 16).map(item => (
-                  <TravelPlaceCard
-                    key={item.id}
-                    item={item}
-                    compact
-                    onFocusOnMap={handleFocusPlaceOnMap}
-                    className="snap-start"
-                  />
-                ));
-              })()}
-            </SpaceHorizontalGallery>
+            {attractions.length === 0 && failedShelves.has('attractions') ? (
+              <SpaceLoadError title="Attractions didn’t load" compact />
+            ) : (
+              <SpaceHorizontalGallery
+                title="Iconic Attractions & Landmarks"
+                subtitle="World monuments, historic sites, and must-see sights with map coordinates."
+                actionLabel={`See all ${model.stats.attractions.toLocaleString()}`}
+                onAction={() => handleSelectTab('attractions')}
+                rows={2}
+                columnWidthClassName="auto-cols-[264px]"
+              >
+                {(() => {
+                  const shownDestIds = new Set(destinations.slice(0, 12).map(d => d.id));
+                  const distinctAttractions = attractions.filter(a => !shownDestIds.has(a.id));
+                  const galleryAttractions = distinctAttractions.length >= 6 ? distinctAttractions : attractions;
+                  return galleryAttractions
+                    .slice(0, 16)
+                    .map(item => (
+                      <TravelPlaceCard
+                        key={item.id}
+                        item={item}
+                        compact
+                        onFocusOnMap={handleFocusPlaceOnMap}
+                        className="snap-start"
+                      />
+                    ));
+                })()}
+              </SpaceHorizontalGallery>
+            )}
           </div>
         )}
 
@@ -654,7 +671,9 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
                     onClick={() => setDestCountry('all')}
                     className={cx(
                       'inline-flex h-7 cursor-pointer items-center rounded-full px-2.5 text-[12px] font-medium transition-colors',
-                      destCountry === 'all' ? 'bg-ctaTertiary text-ctaPrimary' : 'bg-grey-01 text-grey-04 hover:text-text'
+                      destCountry === 'all'
+                        ? 'bg-ctaTertiary text-ctaPrimary'
+                        : 'bg-grey-01 text-grey-04 hover:text-text'
                     )}
                   >
                     All
@@ -678,7 +697,12 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
               )}
             </div>
 
-            {filteredDestinations.length === 0 ? (
+            {filteredDestinations.length === 0 &&
+            (destScope === 'regions'
+              ? failedShelves.has('regions')
+              : failedShelves.has('destinations') && failedShelves.has('regions')) ? (
+              <SpaceLoadError title="Destinations didn’t load" />
+            ) : filteredDestinations.length === 0 ? (
               <TravelEmptyFilterState
                 title="No matching destinations"
                 message="Try widening your country or filter selection to see more destinations from the Travel space."
@@ -689,7 +713,7 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
                 }}
               />
             ) : destLayout === 'gallery' ? (
-              <div className="grid grid-cols-4 gap-4 xl:grid-cols-3 md:grid-cols-2 mobile:grid-cols-1">
+              <div className="grid grid-cols-4 gap-4 mobile:grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
                 {filteredDestinations.map(item => (
                   <TravelPlaceCard key={item.id} item={item} onFocusOnMap={handleFocusPlaceOnMap} />
                 ))}
@@ -708,9 +732,13 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
                   type="button"
                   disabled={loadingMoreDest}
                   onClick={handleLoadMoreDestinations}
-                  className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border border-grey-02 bg-white px-5 text-[13.5px] font-medium text-text shadow-sm transition-colors hover:border-text disabled:opacity-50"
+                  className="shadow-sm inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border border-grey-02 bg-white px-5 text-[13.5px] font-medium text-text transition-colors hover:border-text disabled:opacity-50"
                 >
-                  {loadingMoreDest ? 'Loading more destinations…' : 'Load more destinations'}
+                  {loadingMoreDest
+                    ? 'Loading more destinations…'
+                    : loadMoreFailed === 'destination'
+                      ? 'Couldn’t load more. Try again'
+                      : 'Load more destinations'}
                 </button>
               </div>
             )}
@@ -724,7 +752,7 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
               {/* Horizontally scrollable City selector */}
               <div
                 aria-label="Filter attractions by city"
-                className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] pb-0.5 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+                className="flex [scrollbar-width:none] items-center gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
               >
                 <button
                   type="button"
@@ -760,9 +788,7 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
               {selectedAttractionCity && (
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-divider pt-3">
                   <div className="min-w-0">
-                    <p className="m-0 text-[12px] font-medium text-grey-04">
-                      {selectedAttractionCity.country}
-                    </p>
+                    <p className="m-0 text-[12px] font-medium text-grey-04">{selectedAttractionCity.country}</p>
                     <h2 className="m-0 text-[18px] font-semibold text-text">
                       {selectedAttractionCity.name} Attractions &amp; Sights
                     </h2>
@@ -835,7 +861,9 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
                     onClick={() => setAttrCountry('all')}
                     className={cx(
                       'inline-flex h-7 cursor-pointer items-center rounded-full px-2.5 text-[12px] font-medium transition-colors',
-                      attrCountry === 'all' ? 'bg-ctaTertiary text-ctaPrimary' : 'bg-grey-01 text-grey-04 hover:text-text'
+                      attrCountry === 'all'
+                        ? 'bg-ctaTertiary text-ctaPrimary'
+                        : 'bg-grey-01 text-grey-04 hover:text-text'
                     )}
                   >
                     All
@@ -861,6 +889,13 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
 
             {loadingCityAttractions && selectedAttractionCitySlug !== 'all' ? (
               <SpaceGridSkeleton />
+            ) : selectedAttractionCitySlug !== 'all' && cityAttractionsFailed === selectedAttractionCitySlug ? (
+              <SpaceLoadError
+                title={`Attractions in ${selectedAttractionCity?.name ?? 'this city'} didn’t load`}
+                onRetry={() => setCityAttractionsAttempt(n => n + 1)}
+              />
+            ) : selectedAttractionCitySlug === 'all' && attractions.length === 0 && failedShelves.has('attractions') ? (
+              <SpaceLoadError title="Attractions didn’t load" />
             ) : filteredAttractions.length === 0 ? (
               <TravelEmptyFilterState
                 title={
@@ -881,7 +916,7 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
                 }}
               />
             ) : attrLayout === 'gallery' ? (
-              <div className="grid grid-cols-4 gap-4 xl:grid-cols-3 md:grid-cols-2 mobile:grid-cols-1">
+              <div className="grid grid-cols-4 gap-4 mobile:grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
                 {filteredAttractions.map(item => (
                   <TravelPlaceCard key={item.id} item={item} onFocusOnMap={handleFocusPlaceOnMap} />
                 ))}
@@ -900,9 +935,13 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
                   type="button"
                   disabled={loadingMoreAttr}
                   onClick={handleLoadMoreAttractions}
-                  className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border border-grey-02 bg-white px-5 text-[13.5px] font-medium text-text shadow-sm transition-colors hover:border-text disabled:opacity-50"
+                  className="shadow-sm inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border border-grey-02 bg-white px-5 text-[13.5px] font-medium text-text transition-colors hover:border-text disabled:opacity-50"
                 >
-                  {loadingMoreAttr ? 'Loading more attractions…' : 'Load more attractions'}
+                  {loadingMoreAttr
+                    ? 'Loading more attractions…'
+                    : loadMoreFailed === 'attraction'
+                      ? 'Couldn’t load more. Try again'
+                      : 'Load more attractions'}
                 </button>
               </div>
             )}
@@ -914,7 +953,7 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
           <div className="space-y-5">
             <div className={cx(TEMPLATE_CARD_SURFACE, 'flex flex-col gap-3.5 p-4')}>
               {/* Horizontally scrollable City picker */}
-              <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] pb-0.5 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+              <div className="flex [scrollbar-width:none] items-center gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
                 <button
                   type="button"
                   aria-pressed={selectedCitySlug === 'all'}
@@ -1015,6 +1054,13 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
 
             {loadingVenues ? (
               <SpaceGridSkeleton />
+            ) : venuesFailed !== null &&
+              venuesFailed === `${selectedCitySlug === 'all' ? 'paris' : selectedCitySlug}:${venueKind}` ? (
+              <SpaceLoadError title="Places to eat and stay didn’t load" onRetry={() => setVenuesAttempt(n => n + 1)} />
+            ) : selectedCitySlug === 'all' &&
+              ((venueKind === 'restaurant' && failedShelves.has('dining')) ||
+                (venueKind === 'hotel' && failedShelves.has('stays'))) ? (
+              <SpaceLoadError title="Places to eat and stay didn’t load" />
             ) : activeVenues.length === 0 ? (
               <TravelEmptyFilterState
                 title="No venues match these filters"
@@ -1025,7 +1071,7 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
                 }}
               />
             ) : venueLayout === 'gallery' ? (
-              <div className="grid grid-cols-4 gap-4 xl:grid-cols-3 md:grid-cols-2 mobile:grid-cols-1">
+              <div className="grid grid-cols-4 gap-4 mobile:grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
                 {activeVenues.map(item => (
                   <TravelPlaceCard key={item.id} item={item} onFocusOnMap={handleFocusPlaceOnMap} />
                 ))}
@@ -1095,7 +1141,10 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
               />
             </div>
 
-            {filteredCarriers.length === 0 ? (
+            {(transitKind === 'airport' ? model.airports : model.airlines).length === 0 &&
+            failedShelves.has(transitKind === 'airport' ? 'airports' : 'airlines') ? (
+              <SpaceLoadError title={`${transitKind === 'airport' ? 'Airports' : 'Airlines'} didn’t load`} />
+            ) : filteredCarriers.length === 0 ? (
               <TravelEmptyFilterState
                 title={`No matching ${transitKind === 'airport' ? 'airports' : 'airlines'}`}
                 message="Try a different name, IATA/ICAO code, or country."

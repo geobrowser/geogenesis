@@ -43,6 +43,7 @@ export {
   type SpacePillOption,
   type SpaceViewLayout,
 } from './space-filter-controls';
+export { SpaceLoadError } from './space-load-error';
 export { SpaceHorizontalGallery, type SpaceHorizontalGalleryProps } from './space-horizontal-gallery';
 export {
   SpaceCompactTile,

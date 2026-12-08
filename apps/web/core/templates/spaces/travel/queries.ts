@@ -1,4 +1,8 @@
 import {
+  type GeoPublicSpaceSummary,
+  type GeoSearchResult,
+  type GeoTablePage,
+  type GeoTableRow,
   cellBoolean,
   cellEntity,
   cellNumber,
@@ -9,15 +13,12 @@ import {
   fetchGeoDbSpaces,
   resolveKnowledgeImageUrl,
   searchGeoDb,
-  type GeoPublicSpaceSummary,
-  type GeoSearchResult,
-  type GeoTablePage,
-  type GeoTableRow,
 } from '~/core/io/geodb';
 
 import type {
   TravelCarrierRowModel,
   TravelFlagshipCityModel,
+  TravelHomeShelfId,
   TravelMapPinModel,
   TravelPlaceCardModel,
   TravelPlaceKind,
@@ -26,12 +27,12 @@ import type {
 } from './models';
 import {
   FLAGSHIP_CITY_SPACES,
+  type FlagshipCitySpec,
   TRAVEL_PROPERTIES,
   TRAVEL_SPACES,
   TRAVEL_TYPES,
-  getVenueTypeIdForCity,
-  type FlagshipCitySpec,
   type TravelVenueKind,
+  getVenueTypeIdForCity,
 } from './ontology';
 
 const DESTINATION_PROPERTIES = [
@@ -422,6 +423,20 @@ export async function loadTravelSpaceHome(spaceId: string = TRAVEL_SPACES.ROOT):
   const airportsPage = airportsResult.status === 'fulfilled' ? airportsResult.value : null;
   const airlinesPage = airlinesResult.status === 'fulfilled' ? airlinesResult.value : null;
 
+  const failedShelves: TravelHomeShelfId[] = [];
+  const shelfResults: [TravelHomeShelfId, PromiseSettledResult<unknown>][] = [
+    ['stats', screenResult],
+    ['cities', spacesResult],
+    ['destinations', destinationsResult],
+    ['regions', regionsResult],
+    ['attractions', attractionsResult],
+    ['airports', airportsResult],
+    ['airlines', airlinesResult],
+  ];
+  for (const [shelf, result] of shelfResults) {
+    if (result.status === 'rejected') failedShelves.push(shelf);
+  }
+
   const memberCountByType = new Map<string, number>();
   for (const t of screen?.schema.types ?? []) {
     if (typeof t.members === 'number') {
@@ -450,6 +465,9 @@ export async function loadTravelSpaceHome(spaceId: string = TRAVEL_SPACES.ROOT):
   const featuredStays = rankByVisualRichness(
     stayResults.flatMap(res => (res.status === 'fulfilled' ? (res.value as TravelPlaceCardModel[]) : []))
   );
+  // Dining and stays merge one call per city: failed only when every city failed.
+  if (diningResults.every(res => res.status === 'rejected')) failedShelves.push('dining');
+  if (stayResults.every(res => res.status === 'rejected')) failedShelves.push('stays');
 
   const flagshipCities = buildDynamicCityList(liveSpaces);
 
@@ -486,6 +504,7 @@ export async function loadTravelSpaceHome(spaceId: string = TRAVEL_SPACES.ROOT):
     airports,
     airlines,
     mapPins,
+    failedShelves,
   };
 }
 
@@ -549,6 +568,11 @@ export async function fetchCityAttractionsClient(
     }),
   ]);
 
+  // One type failing still shows the other; both failing is an error, not an empty city.
+  if (attractionsRes.status === 'rejected' && museumsRes.status === 'rejected') {
+    throw attractionsRes.reason;
+  }
+
   const combined: TravelPlaceCardModel[] = [];
   const seen = new Set<string>();
   const pages = [
@@ -588,10 +612,7 @@ export async function fetchMoreTravelPlacesClient(params: {
 }
 
 /** Client-side live search scoped to the Travel space graph. */
-export async function searchTravelSpaceClient(
-  query: string,
-  signal?: AbortSignal
-): Promise<GeoSearchResult[]> {
+export async function searchTravelSpaceClient(query: string, signal?: AbortSignal): Promise<GeoSearchResult[]> {
   const trimmed = query.trim();
   if (trimmed.length < 2) return [];
   const res = await searchGeoDb({

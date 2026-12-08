@@ -1,15 +1,9 @@
 import type { GeoPoint } from '~/core/io/geodb';
 
-export type TravelHomeTabId = 'discover' | 'destinations' | 'attractions' | 'eat-and-stay' | 'map' | 'transit' | 'trips';
+export type TravelHomeTabId =
+  'discover' | 'destinations' | 'attractions' | 'eat-and-stay' | 'map' | 'transit' | 'trips';
 
-export type TravelPlaceKind =
-  | 'destination'
-  | 'region'
-  | 'attraction'
-  | 'restaurant'
-  | 'hotel'
-  | 'cafe'
-  | 'bar';
+export type TravelPlaceKind = 'destination' | 'region' | 'attraction' | 'restaurant' | 'hotel' | 'cafe' | 'bar';
 
 export interface TravelPlaceCardModel {
   readonly id: string;
@@ -84,6 +78,10 @@ export interface TravelSpaceStatsModel {
   readonly flagshipCities: number;
 }
 
+/** Home data that comes from its own GeoDB call, so it can fail on its own. */
+export type TravelHomeShelfId =
+  'stats' | 'cities' | 'destinations' | 'regions' | 'attractions' | 'airports' | 'airlines' | 'dining' | 'stays';
+
 export interface TravelSpaceHomeModel {
   readonly spaceId: string;
   readonly spaceName: string;
@@ -100,4 +98,6 @@ export interface TravelSpaceHomeModel {
   readonly airports: readonly TravelCarrierRowModel[];
   readonly airlines: readonly TravelCarrierRowModel[];
   readonly mapPins: readonly TravelMapPinModel[];
+  /** Shelves whose GeoDB call failed. A shelf that loaded but is empty is not listed. */
+  readonly failedShelves: readonly TravelHomeShelfId[];
 }

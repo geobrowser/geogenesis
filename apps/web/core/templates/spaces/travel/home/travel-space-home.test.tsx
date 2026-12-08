@@ -1,9 +1,15 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+
 import * as React from 'react';
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { TravelSpaceHomeModel } from '../models';
+import { fetchCityAttractionsClient } from '../queries';
 import { TravelSpaceHome } from './travel-space-home';
+
+const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => router }));
 
 vi.mock('~/core/templates/primitives/geo-map-canvas', () => ({
   GeoMapCanvas: ({ pins, ariaLabel }: { pins: readonly unknown[]; ariaLabel?: string }) => (
@@ -282,6 +288,7 @@ const MOCK_MODEL: TravelSpaceHomeModel = {
       subtitle: 'Greece',
     },
   ],
+  failedShelves: [],
 };
 
 describe('TravelSpaceHome', () => {
@@ -350,5 +357,37 @@ describe('TravelSpaceHome', () => {
     expect(screen.getByRole('tab', { name: /Attractions/i }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('heading', { name: 'Paris Attractions & Sights' })).toBeTruthy();
     expect(await screen.findByText('Eiffel Tower')).toBeTruthy();
+  });
+
+  it('shows an error with retry, not an empty state, for a shelf whose GeoDB call failed', () => {
+    render(<TravelSpaceHome model={{ ...MOCK_MODEL, airports: [], failedShelves: ['airports'] }} />);
+
+    fireEvent.click(screen.getByRole('tab', { name: /Airports & Airlines/i }));
+    expect(screen.getByRole('alert').textContent).toContain('Airports didn’t load');
+    expect(screen.queryByText(/No matching airports/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the empty state for a shelf that loaded with nothing in it', () => {
+    render(<TravelSpaceHome model={{ ...MOCK_MODEL, airports: [], failedShelves: [] }} />);
+
+    fireEvent.click(screen.getByRole('tab', { name: /Airports & Airlines/i }));
+    expect(screen.getByText(/No matching airports/)).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows a retry for a city whose attractions failed, and refetches on retry', async () => {
+    const fetchCity = vi.mocked(fetchCityAttractionsClient);
+    fetchCity.mockRejectedValueOnce(new Error('GeoDB down'));
+    render(<TravelSpaceHome model={MOCK_MODEL} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /France\s*Paris/i }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Attractions in Paris didn’t load');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Eiffel Tower')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 });
