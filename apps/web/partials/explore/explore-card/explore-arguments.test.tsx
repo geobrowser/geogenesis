@@ -124,7 +124,8 @@ describe('See arguments row', () => {
 
     expect(toggle()).toHaveTextContent('Hide arguments');
     expect(toggle()).toHaveAttribute('aria-expanded', 'true');
-    expect(toggle()).toHaveAttribute('data-geo-analytics-intent', 'hide_arguments');
+    expect(toggle()).toHaveAttribute('data-geo-analytics-intent', 'collapse_arguments');
+    expect(toggle()).toHaveAttribute('data-geo-analytics-label', 'Explore hide arguments');
     const supporting = screen.getByRole('region', { name: /Supporting claims/ });
     expect(within(supporting).getByRole('heading')).toHaveTextContent('Supporting claims12');
     expect(within(supporting).getByRole('link', { name: 'Trials found output held' })).toHaveAttribute(
@@ -136,7 +137,8 @@ describe('See arguments row', () => {
 
     fireEvent.click(toggle());
     expect(toggle()).toHaveTextContent('See arguments');
-    expect(toggle()).toHaveAttribute('data-geo-analytics-intent', 'show_arguments');
+    expect(toggle()).toHaveAttribute('data-geo-analytics-intent', 'expand_arguments');
+    expect(toggle()).toHaveAttribute('data-geo-analytics-label', 'Explore see arguments');
     expect(screen.queryByRole('region', { name: /Supporting claims/ })).toBeNull();
   });
 
@@ -170,6 +172,7 @@ describe('See arguments row', () => {
     const supporting = screen.getByRole('region', { name: /Supporting claims/ });
     expect(within(supporting).getByRole('heading')).toHaveTextContent(/^Supporting claims$/);
     expect(supporting.querySelector('[aria-busy="true"]')?.querySelectorAll('.animate-pulse')).toHaveLength(3);
+    expect(within(supporting).getByRole('status', { name: 'Loading supporting claims' })).toBeInTheDocument();
   });
 
   it('offers a retry when a side fails', () => {
@@ -188,6 +191,22 @@ describe('See arguments row', () => {
     counts = { supporting: 0, opposing: 0 };
     rerender(<Host open votedHere />);
     expect(screen.queryByRole('button', { name: /arguments/ })).toBeNull();
+  });
+
+  it('stays, open and focused, when both sides come back empty after a tap', () => {
+    lists = { supporting: list([], null, 'pending'), opposing: list([], null, 'pending') };
+    const { rerender } = render(<Host open votedHere={false} />);
+    toggle().focus();
+    fireEvent.click(toggle());
+
+    counts = { supporting: 0, opposing: 0 };
+    lists = { supporting: list([], 0), opposing: list([], 0) };
+    rerender(<Host open votedHere={false} />);
+
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle()).toHaveFocus();
+    expect(screen.getByText('No supporting claims yet.')).toBeInTheDocument();
+    expect(screen.getByText('No opposing claims yet.')).toBeInTheDocument();
   });
 
   it('stays while only one side is empty', () => {

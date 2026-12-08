@@ -21,7 +21,8 @@ import { PrefetchLink as Link } from '~/design-system/prefetch-link';
  * Requests (contract-BC 3): none at feed load, and none for results that are open when the card
  * mounts (a returning voter). The counts — which decide whether there is anything to show — are
  * asked only after a vote cast on this card in this visit, or once the reader taps the row; the
- * lists only once the row is open. When both sides come back empty the row goes away.
+ * lists only once the row is open. When both sides come back empty the row goes away, unless the
+ * reader has tapped it.
  */
 
 const SIDES: readonly ClaimStanceSide[] = ['supporting', 'opposing'];
@@ -77,7 +78,9 @@ export function useExploreArguments({
 
   const counts = useClaimStanceCounts({ claimId, spaceId, enabled: enabled && open && (votedHere || tapped) });
   const bothEmpty = counts.supporting === 0 && counts.opposing === 0;
-  const shown = enabled && open && !bothEmpty;
+  // Once tapped the row stays even if both sides come back empty: the columns say so, and the button
+  // the reader just pressed (and holds focus) doesn't vanish under them.
+  const shown = enabled && open && (tapped || !bothEmpty);
 
   const toggle = React.useCallback(() => {
     setTapped(true);
@@ -106,8 +109,8 @@ export function ExploreArguments({
         aria-expanded={expanded}
         aria-controls={expanded ? panelId : undefined}
         onClick={toggle}
-        data-geo-analytics-label="Explore arguments"
-        data-geo-analytics-intent={expanded ? 'hide_arguments' : 'show_arguments'}
+        data-geo-analytics-label={expanded ? 'Explore hide arguments' : 'Explore see arguments'}
+        data-geo-analytics-intent={expanded ? 'collapse_arguments' : 'expand_arguments'}
         className="mt-[var(--card-pad,20px)] flex h-12 w-full items-center justify-center gap-1.5 border-t border-[#ececec] text-[14px] leading-5 font-medium tracking-[-0.15px] text-[#151515] md:h-11"
       >
         {expanded ? 'Hide arguments' : 'See arguments'}
@@ -162,7 +165,7 @@ function ArgumentColumn({ claimId, spaceId, side }: { claimId: string; spaceId: 
       </h3>
       <div className="mt-1.5">
         {loading ? (
-          <div aria-busy="true" aria-label={`Loading ${SIDE_LABEL[side].toLowerCase()}`}>
+          <div role="status" aria-busy="true" aria-label={`Loading ${SIDE_LABEL[side].toLowerCase()}`}>
             {['w-[88%]', 'w-[70%]', 'w-[80%]'].map(width => (
               <div key={width} className="flex h-10 items-center">
                 <div className={cx('h-3.5 animate-pulse rounded-[4px] bg-[#efefef]', width)} />
