@@ -126,7 +126,10 @@ export class RelayTripsRepository implements TripsRepository {
     );
   }
 
-  /** Rewrites the trip's places from what was just read; `conflict` when it is not the revision the caller saw. */
+  /**
+   * Rewrites the trip's places from what was just read; `conflict` when it is not the revision the
+   * caller saw. Best effort: GeoDB has no conditional write, so two requests reading the same revision can both write.
+   */
   private rewriteItems(
     tripId: string,
     baseRev: number | undefined,
