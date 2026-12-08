@@ -1,5 +1,14 @@
 import type { TravelTrip, TravelTripItem } from './trip-model';
-import { TripsError, fail, isTripsErrorCode, ok, okVoid, type TripsRepository, type TripsResult } from './trips-repository';
+import {
+  type ItemChange,
+  TripsError,
+  type TripsRepository,
+  type TripsResult,
+  fail,
+  isTripsErrorCode,
+  ok,
+  okVoid,
+} from './trips-repository';
 
 export const TRIPS_ROUTE = '/api/travel/trips';
 
@@ -20,7 +29,12 @@ export class RemoteTripsRepository implements TripsRepository {
   }
 
   async create(input: { id: string; name: string; initialItem?: TravelTripItem }): Promise<TripsResult<TravelTrip>> {
-    const result = await this.call('POST', { op: 'create', tripId: input.id, name: input.name, item: input.initialItem });
+    const result = await this.call('POST', {
+      op: 'create',
+      tripId: input.id,
+      name: input.name,
+      item: input.initialItem,
+    });
     if (!result.ok) return result;
     const trip = (result.value as { trip?: TravelTrip }).trip;
     return trip ? ok(trip) : fail('unavailable');
@@ -34,12 +48,19 @@ export class RemoteTripsRepository implements TripsRepository {
     return this.done(this.call('POST', { op: 'delete', tripId }));
   }
 
-  addItem(tripId: string, item: TravelTripItem) {
-    return this.done(this.call('POST', { op: 'addItem', tripId, item }));
+  addItem(tripId: string, item: TravelTripItem, baseRev?: number) {
+    return this.itemChange(this.call('POST', { op: 'addItem', tripId, item, rev: baseRev }));
   }
 
-  removeItem(tripId: string, itemId: string) {
-    return this.done(this.call('POST', { op: 'removeItem', tripId, itemId }));
+  removeItem(tripId: string, itemId: string, baseRev?: number) {
+    return this.itemChange(this.call('POST', { op: 'removeItem', tripId, itemId, rev: baseRev }));
+  }
+
+  private async itemChange(pending: Promise<TripsResult<unknown>>): Promise<TripsResult<ItemChange>> {
+    const result = await pending;
+    if (!result.ok) return result;
+    const rev = (result.value as { rev?: unknown }).rev;
+    return ok({ rev: typeof rev === 'number' ? rev : null });
   }
 
   private async done(pending: Promise<TripsResult<unknown>>): Promise<TripsResult<void>> {

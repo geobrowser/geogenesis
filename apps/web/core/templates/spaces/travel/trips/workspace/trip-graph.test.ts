@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { SystemIds } from '@geoprotocol/geo-sdk/lite';
+
 import { describe, expect, it } from 'vitest';
 
 import { geodbCodec } from '~/core/relay/geodb';
@@ -7,6 +8,7 @@ import { geodbCodec } from '~/core/relay/geodb';
 import type { TravelTripItem } from '../trip-model';
 import {
   TRIP_GRAPH,
+  type TripEditContext,
   TripEditInvalid,
   createTripEdit,
   deleteTripEdit,
@@ -15,7 +17,6 @@ import {
   renameTripEdit,
   setTripItemsEdit,
   statementId,
-  type TripEditContext,
 } from './trip-graph';
 
 const ctx: TripEditContext = {
@@ -55,10 +56,19 @@ describe('trip edit encoding', () => {
   });
 
   it('creates a typed, named trip with its first place', () => {
-    const edit = createTripEdit(ctx, { tripId: TRIP, name: '  Tokyo  ', items: [JIRO], now: '2026-12-08T00:00:00.000Z' });
+    const edit = createTripEdit(ctx, {
+      tripId: TRIP,
+      name: '  Tokyo  ',
+      items: [JIRO],
+      now: '2026-12-08T00:00:00.000Z',
+    });
     expect(edit).toMatchObject({ space: ctx.branch, key: ctx.key, authors: [ctx.author] });
     expect(edit.intents.map(intent => intent.op)).toEqual(['createEntity', 'add', 'set', 'add', 'set']);
-    expect(edit.intents[1]).toMatchObject({ entity: TRIP, property: TRIP_GRAPH.types, value: { kind: 'reference', ref: TRIP_GRAPH.collectionClass } });
+    expect(edit.intents[1]).toMatchObject({
+      entity: TRIP,
+      property: TRIP_GRAPH.types,
+      value: { kind: 'reference', ref: TRIP_GRAPH.collectionClass },
+    });
     expect(edit.intents[2]).toMatchObject({ property: TRIP_GRAPH.name, value: { kind: 'text', text: 'Tokyo' } });
     expect(edit.intents[3]).toMatchObject({
       property: TRIP_GRAPH.collectionItem,
@@ -72,13 +82,12 @@ describe('trip edit encoding', () => {
   });
 
   it('rewrites the places whole, in order, so reads need no statement ids', () => {
-    const edit = setTripItemsEdit(ctx, { tripId: TRIP, items: [NARISAWA, JIRO], createdAt: 'a', now: 'b' });
+    const edit = setTripItemsEdit(ctx, { tripId: TRIP, items: [NARISAWA, JIRO], createdAt: 'a', now: 'b', rev: 1 });
     expect(edit.intents[0]).toEqual({ op: 'unset', entity: TRIP, property: TRIP_GRAPH.collectionItem });
     const adds = edit.intents.filter(intent => intent.op === 'add');
-    expect(adds.map(intent => (intent.op === 'add' && intent.value.kind === 'reference' ? intent.value.ref : null))).toEqual([
-      NARISAWA.id,
-      JIRO.id,
-    ]);
+    expect(
+      adds.map(intent => (intent.op === 'add' && intent.value.kind === 'reference' ? intent.value.ref : null))
+    ).toEqual([NARISAWA.id, JIRO.id]);
     expect(adds.map(intent => (intent.op === 'add' ? intent.position : null))).toEqual(['000000', '000001']);
   });
 
@@ -100,10 +109,12 @@ describe('trip edit encoding', () => {
   it('refuses ids, names and lists it cannot write', () => {
     expect(() => createTripEdit(ctx, { tripId: 'trip_abc', name: 'T', now: 'n' })).toThrow(TripEditInvalid);
     expect(() => renameTripEdit(ctx, { tripId: TRIP, name: '   ' })).toThrow(TripEditInvalid);
-    expect(() => setTripItemsEdit(ctx, { tripId: TRIP, items: [item('amalfi-1', 'x')], createdAt: 'a', now: 'b' })).toThrow(
-      TripEditInvalid
-    );
-    expect(() => setTripItemsEdit(ctx, { tripId: TRIP, items: [JIRO, JIRO], createdAt: 'a', now: 'b' })).toThrow(TripEditInvalid);
+    expect(() =>
+      setTripItemsEdit(ctx, { tripId: TRIP, items: [item('amalfi-1', 'x')], createdAt: 'a', now: 'b', rev: 1 })
+    ).toThrow(TripEditInvalid);
+    expect(() =>
+      setTripItemsEdit(ctx, { tripId: TRIP, items: [JIRO, JIRO], createdAt: 'a', now: 'b', rev: 1 })
+    ).toThrow(TripEditInvalid);
     expect(() => renameTripEdit({ ...ctx, author: 'nope' }, { tripId: TRIP, name: 'T' })).toThrow(TripEditInvalid);
   });
 
@@ -120,8 +131,8 @@ describe('trip edit encoding', () => {
     const edits = [
       createTripEdit(ctx, { tripId: TRIP, name: 'Tokyo', items: [JIRO], now: '2026-12-08T00:00:00.000Z' }),
       renameTripEdit(ctx, { tripId: TRIP, name: 'Kyoto' }),
-      setTripItemsEdit(ctx, { tripId: TRIP, items: [JIRO, NARISAWA], createdAt: 'a', now: 'b' }),
-      setTripItemsEdit(ctx, { tripId: TRIP, items: [], createdAt: 'a', now: 'b' }),
+      setTripItemsEdit(ctx, { tripId: TRIP, items: [JIRO, NARISAWA], createdAt: 'a', now: 'b', rev: 1 }),
+      setTripItemsEdit(ctx, { tripId: TRIP, items: [], createdAt: 'a', now: 'b', rev: 1 }),
       deleteTripEdit(ctx, { tripId: TRIP }),
     ];
     for (const edit of edits) {

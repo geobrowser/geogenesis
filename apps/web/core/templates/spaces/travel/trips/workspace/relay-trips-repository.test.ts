@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { buildRuntime } from '~/core/relay/runtime';
 import { fakeRelayRuntime, memoryJar } from '~/core/relay/testing/fixtures';
 
+import { importLocalTrips, importedTripId } from '../import-local-trips';
 import { LocalTripsRepository, createLocalTripStore } from '../local-trips-repository';
-import { importLocalTrips } from '../import-local-trips';
 import type { TravelTripItem } from '../trip-model';
 import { RelayTripsRepository } from './relay-trips-repository';
 import { fakeCodec, fakeReader } from './testing/fake-trips';
@@ -85,7 +85,11 @@ describe('RelayTripsRepository', () => {
 
     const listed = await (await request()).list();
     expect(listed.ok && listed.value).toEqual([
-      expect.objectContaining({ id: TRIP, name: 'Roma', items: [expect.objectContaining({ name: 'Colosseum' }), expect.objectContaining({ name: 'Pantheon' })] }),
+      expect.objectContaining({
+        id: TRIP,
+        name: 'Roma',
+        items: [expect.objectContaining({ name: 'Colosseum' }), expect.objectContaining({ name: 'Pantheon' })],
+      }),
     ]);
 
     expect((await (await request()).removeItem(TRIP, COLOSSEUM.id)).ok).toBe(true);
@@ -97,9 +101,34 @@ describe('RelayTripsRepository', () => {
     expect(gone.ok && gone.value).toEqual([]);
 
     expect(relay.edits.every(e => e.kind === 2)).toBe(true);
-    expect(relay.edits.map(e => e.edit.intents[0]?.op)).toEqual(['createEntity', 'unset', 'set', 'unset', 'deleteEntity']);
+    expect(relay.edits.map(e => e.edit.intents[0]?.op)).toEqual([
+      'createEntity',
+      'unset',
+      'set',
+      'unset',
+      'deleteEntity',
+    ]);
     const writes = relay.calls.filter(c => c.path === '/v1/knowledge/write');
     expect(writes).toHaveLength(5);
+  });
+
+  it('bumps the revision on each place change and refuses a change made against an older one', async () => {
+    const { request, relay } = await setup();
+    await (await request()).create({ id: TRIP, name: 'Rome', initialItem: COLOSSEUM });
+    const listed = await (await request()).list();
+    expect(listed.ok && listed.value[0]!.rev).toBe(0);
+
+    expect(await (await request()).addItem(TRIP, PANTHEON, 0)).toEqual({ ok: true, value: { rev: 1 } });
+    // A second tab still on revision 0 would drop the Pantheon by rewriting from its own copy.
+    const stale = await (await request()).removeItem(TRIP, COLOSSEUM.id, 0);
+    expect(stale).toMatchObject({ ok: false, error: { code: 'conflict' } });
+    expect(relay.edits).toHaveLength(2);
+
+    expect(await (await request()).removeItem(TRIP, COLOSSEUM.id, 1)).toEqual({ ok: true, value: { rev: 2 } });
+    const after = await (await request()).list();
+    expect(after.ok && after.value[0]).toMatchObject({ rev: 2, items: [{ id: PANTHEON.id }] });
+    // No base revision: applied to what is read now.
+    expect(await (await request()).addItem(TRIP, COLOSSEUM)).toEqual({ ok: true, value: { rev: 3 } });
   });
 
   it('keeps the places as Collection Item relations to the public entities', async () => {
@@ -128,8 +157,14 @@ describe('RelayTripsRepository', () => {
 
   it('refuses bad input before Relay sees it, and answers not_found for a missing trip', async () => {
     const { request, relay } = await setup();
-    expect(await (await request()).create({ id: 'trip_abc', name: 'Rome' })).toMatchObject({ ok: false, error: { code: 'invalid' } });
-    expect(await (await request()).create({ id: TRIP, name: '  ' })).toMatchObject({ ok: false, error: { code: 'invalid' } });
+    expect(await (await request()).create({ id: 'trip_abc', name: 'Rome' })).toMatchObject({
+      ok: false,
+      error: { code: 'invalid' },
+    });
+    expect(await (await request()).create({ id: TRIP, name: '  ' })).toMatchObject({
+      ok: false,
+      error: { code: 'invalid' },
+    });
     expect(await (await request()).rename(OTHER, 'x')).toMatchObject({ ok: false, error: { code: 'not_found' } });
     expect(await (await request()).addItem(OTHER, PANTHEON)).toMatchObject({ ok: false, error: { code: 'not_found' } });
     expect(relay.edits).toHaveLength(0);
@@ -148,7 +183,10 @@ describe('RelayTripsRepository', () => {
     await (await request()).list();
 
     relay.inject('/v1/knowledge/write', 403, { error: 'forbidden_action', field: 'graph_operation' });
-    expect(await (await request()).create({ id: TRIP, name: 'Rome' })).toMatchObject({ ok: false, error: { code: 'refused' } });
+    expect(await (await request()).create({ id: TRIP, name: 'Rome' })).toMatchObject({
+      ok: false,
+      error: { code: 'refused' },
+    });
 
     relay.inject('/v1/knowledge/read-grant', 503, { error: 'provider_unavailable' });
     expect(await (await request()).list()).toMatchObject({ ok: false, error: { code: 'unavailable' } });
@@ -225,6 +263,24 @@ describe('importLocalTrips into the workspace', () => {
     store.create({ id: 'trip_legacy01', name: 'Old Rome', initialItem: COLOSSEUM });
     expect((await importLocalTrips(local, await request())).error).toBeNull();
     expect(relay.edits.length).toBe(editsAfterFirst);
+  });
+
+  it('drops each local trip once it is in, so a stopped import leaves only the rest', async () => {
+    const { request } = await setup();
+    const store = createLocalTripStore();
+    store.reset();
+    const local = new LocalTripsRepository(store);
+    store.create({ id: 'trip_first0001', name: 'First', initialItem: COLOSSEUM });
+    await new Promise(resolve => setTimeout(resolve, 2));
+    store.create({ id: 'trip_second002', name: 'Second' });
+    await (await request()).list();
+    // The first trip goes in; the second is refused before anything is sent.
+    const report = await importLocalTrips(local, await request(), async id =>
+      id === 'trip_second002' ? 'not-a-uuid' : importedTripId(id)
+    );
+    expect(report.error?.code).toBe('invalid');
+    expect(report.imported.has('trip_first0001')).toBe(true);
+    expect(store.getSnapshot().map(t => t.id)).toEqual(['trip_second002']);
   });
 
   it('keeps the local trips when the import stops part way', async () => {

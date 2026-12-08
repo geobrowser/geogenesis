@@ -1,12 +1,17 @@
-import { createSpaceCollectionStore, type SpaceCollectionStore } from '~/core/templates/space-app/space-collections-store';
+import {
+  type SpaceCollectionStore,
+  createSpaceCollectionStore,
+} from '~/core/templates/space-app/space-collections-store';
 
-import { TRIP_ITEMS_MAX, normalizeTripName, type TravelTrip, type TravelTripItem } from './trip-model';
-import { fail, ok, okVoid, type TripsRepository, type TripsResult } from './trips-repository';
+import { TRIP_ITEMS_MAX, type TravelTrip, type TravelTripItem, normalizeTripName } from './trip-model';
+import { type ItemChange, type TripsRepository, type TripsResult, fail, ok, okVoid } from './trips-repository';
 
 /** The key trips have been kept under in this browser since the Travel prototype. */
 export const LOCAL_TRIPS_STORAGE_KEY = 'geo.travel.trips.v1';
 
 /** Trips kept in this browser's localStorage: the store when Relay is off or nobody has signed in to it. */
+const NO_REV: ItemChange = { rev: null };
+
 export class LocalTripsRepository implements TripsRepository {
   readonly kind = 'local' as const;
   readonly store: SpaceCollectionStore<TravelTripItem>;
@@ -40,20 +45,20 @@ export class LocalTripsRepository implements TripsRepository {
     return okVoid;
   }
 
-  async addItem(tripId: string, item: TravelTripItem): Promise<TripsResult<void>> {
+  async addItem(tripId: string, item: TravelTripItem): Promise<TripsResult<ItemChange>> {
     const trip = this.find(tripId);
     if (!trip) return fail('not_found');
     if (trip.items.length >= TRIP_ITEMS_MAX && !trip.items.some(existing => existing.id === item.id)) {
       return fail('invalid', `A trip holds at most ${TRIP_ITEMS_MAX} places.`);
     }
     this.store.addItem(tripId, item);
-    return okVoid;
+    return ok(NO_REV);
   }
 
-  async removeItem(tripId: string, itemId: string): Promise<TripsResult<void>> {
+  async removeItem(tripId: string, itemId: string): Promise<TripsResult<ItemChange>> {
     if (!this.find(tripId)) return fail('not_found');
     this.store.removeItem(tripId, itemId);
-    return okVoid;
+    return ok(NO_REV);
   }
 
   /** Forgets every local trip: after an import into the workspace. */

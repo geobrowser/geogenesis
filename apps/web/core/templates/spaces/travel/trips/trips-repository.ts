@@ -4,6 +4,9 @@ import type { TravelTrip, TravelTripItem } from './trip-model';
  * Where a person's trips live: this browser or their private GeoDB workspace via Relay. Operations
  * return results, never throw.
  */
+/** The trip's revision after a place change; null where trips carry none. */
+export type ItemChange = { readonly rev: number | null };
+
 export interface TripsRepository {
   readonly kind: 'local' | 'relay';
   list(): Promise<TripsResult<readonly TravelTrip[]>>;
@@ -11,8 +14,9 @@ export interface TripsRepository {
   create(input: { id: string; name: string; initialItem?: TravelTripItem }): Promise<TripsResult<TravelTrip>>;
   rename(tripId: string, name: string): Promise<TripsResult<void>>;
   delete(tripId: string): Promise<TripsResult<void>>;
-  addItem(tripId: string, item: TravelTripItem): Promise<TripsResult<void>>;
-  removeItem(tripId: string, itemId: string): Promise<TripsResult<void>>;
+  /** `baseRev`: the trip revision the change was made against; `conflict` when the trip moved on. */
+  addItem(tripId: string, item: TravelTripItem, baseRev?: number): Promise<TripsResult<ItemChange>>;
+  removeItem(tripId: string, itemId: string, baseRev?: number): Promise<TripsResult<ItemChange>>;
 }
 
 /**

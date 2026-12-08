@@ -7,7 +7,15 @@ import type { ServiceSignerProvider } from '~/core/relay/service-signer';
 
 import { TRAVEL_SPACES } from '../../ontology';
 import { type TravelTrip, type TravelTripItem, categoryForKind, normalizeTripName } from '../trip-model';
-import { TripsError, type TripsRepository, type TripsResult, fail, ok, okVoid } from '../trips-repository';
+import {
+  type ItemChange,
+  TripsError,
+  type TripsRepository,
+  type TripsResult,
+  fail,
+  ok,
+  okVoid,
+} from '../trips-repository';
 import {
   MY_TRIPS_WORKSPACE_NAME,
   type TripEditContext,
@@ -76,7 +84,7 @@ export class RelayTripsRepository implements TripsRepository {
         ctx => createTripEdit(ctx, { tripId: input.id, name, items, now }),
         derivedKey(`create:${input.id}`)
       );
-      return { id: input.id, name, createdAt: now, updatedAt: now, items };
+      return { id: input.id, name, createdAt: now, updatedAt: now, rev: 0, items };
     });
   }
 
@@ -97,22 +105,33 @@ export class RelayTripsRepository implements TripsRepository {
     });
   }
 
-  addItem(tripId: string, item: TravelTripItem): Promise<TripsResult<void>> {
-    return this.run(async () => {
-      const trip = toTravelTrip(await this.existing(tripId));
-      if (trip.items.some(existing => existing.id === item.id)) return;
-      const now = this.now();
-      const items = [...trip.items, { ...item, addedAt: now }];
-      await this.write(ctx => setTripItemsEdit(ctx, { tripId, items, createdAt: trip.createdAt, now }));
-    });
+  addItem(tripId: string, item: TravelTripItem, baseRev?: number): Promise<TripsResult<ItemChange>> {
+    return this.rewriteItems(tripId, baseRev, items =>
+      items.some(existing => existing.id === item.id) ? null : [...items, { ...item, addedAt: this.now() }]
+    );
   }
 
-  removeItem(tripId: string, itemId: string): Promise<TripsResult<void>> {
+  removeItem(tripId: string, itemId: string, baseRev?: number): Promise<TripsResult<ItemChange>> {
+    return this.rewriteItems(tripId, baseRev, items =>
+      items.some(existing => existing.id === itemId) ? items.filter(existing => existing.id !== itemId) : null
+    );
+  }
+
+  /** Rewrites the trip's places from what was just read; `conflict` when it is not the revision the caller saw. */
+  private rewriteItems(
+    tripId: string,
+    baseRev: number | undefined,
+    next: (items: readonly TravelTripItem[]) => readonly TravelTripItem[] | null
+  ): Promise<TripsResult<ItemChange>> {
     return this.run(async () => {
       const trip = toTravelTrip(await this.existing(tripId));
-      if (!trip.items.some(existing => existing.id === itemId)) return;
-      const items = trip.items.filter(existing => existing.id !== itemId);
-      await this.write(ctx => setTripItemsEdit(ctx, { tripId, items, createdAt: trip.createdAt, now: this.now() }));
+      const rev = trip.rev ?? 0;
+      if (baseRev !== undefined && baseRev !== rev) throw new TripsError('conflict', 'This trip changed elsewhere.');
+      const items = next(trip.items);
+      if (!items) return { rev };
+      const now = this.now();
+      await this.write(ctx => setTripItemsEdit(ctx, { tripId, items, createdAt: trip.createdAt, now, rev: rev + 1 }));
+      return { rev: rev + 1 };
     });
   }
 
@@ -257,6 +276,7 @@ export function toTravelTrip(trip: WorkspaceTrip): TravelTrip {
     name: trip.name || 'Untitled trip',
     createdAt,
     updatedAt: details?.updatedAt ?? createdAt,
+    rev: details?.rev ?? 0,
     items: trip.itemIds.map(id => byId.get(id) ?? placeholderItem(id)),
   };
 }

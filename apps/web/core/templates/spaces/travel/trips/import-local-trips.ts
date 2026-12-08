@@ -9,11 +9,11 @@ export type ImportReport = {
 };
 
 /**
- * Copies local trips into `target`, oldest first; clears local only when all went in. Non-workspace
- * ids get a stable derived id and held places are skipped, so a rerun adds nothing twice.
+ * Moves local trips into `target`, oldest first, dropping each local copy once it is fully in.
+ * Non-workspace ids get a stable derived id and held places are skipped, so a rerun adds nothing twice.
  */
 export async function importLocalTrips(
-  source: TripsRepository & { clear(): void },
+  source: TripsRepository,
   target: TripsRepository,
   idFor: (localId: string) => Promise<string> = importedTripId
 ): Promise<ImportReport> {
@@ -42,8 +42,9 @@ export async function importLocalTrips(
       if (!added.ok) return { imported, error: added.error };
     }
     imported.set(trip.id, id);
+    const dropped = await source.delete(trip.id);
+    if (!dropped.ok) return { imported, error: dropped.error };
   }
-  source.clear();
   return { imported, error: null };
 }
 

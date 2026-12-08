@@ -6,10 +6,10 @@ export type TripsOperation =
   | { op: 'create'; tripId: string; name: string; item?: unknown }
   | { op: 'rename'; tripId: string; name: string }
   | { op: 'delete'; tripId: string }
-  | { op: 'addItem'; tripId: string; item: unknown }
-  | { op: 'removeItem'; tripId: string; itemId: string };
+  | { op: 'addItem'; tripId: string; item: unknown; rev?: number }
+  | { op: 'removeItem'; tripId: string; itemId: string; rev?: number };
 
-export const TRIPS_BODY_KEYS = ['op', 'tripId', 'name', 'item', 'itemId'] as const;
+export const TRIPS_BODY_KEYS = ['op', 'tripId', 'name', 'item', 'itemId', 'rev'] as const;
 
 export const TRIPS_ERROR_STATUS: Record<TripsErrorCode, number> = {
   sign_in_required: 401,
@@ -33,6 +33,8 @@ export async function runTripsOperation(repo: TripsRepository, body: Record<stri
   const tripId = typeof body.tripId === 'string' ? body.tripId : null;
   const name = typeof body.name === 'string' ? body.name : null;
   if (!tripId) return invalid();
+  const rev = body.rev === undefined ? undefined : body.rev;
+  if (rev !== undefined && (typeof rev !== 'number' || !Number.isSafeInteger(rev) || rev < 0)) return invalid();
   switch (body.op) {
     case 'create': {
       if (name === null) return invalid();
@@ -46,11 +48,13 @@ export async function runTripsOperation(repo: TripsRepository, body: Record<stri
       return answer(await repo.delete(tripId), () => ({ ok: true }));
     case 'addItem': {
       const item = parseTripItem(body.item);
-      return item ? answer(await repo.addItem(tripId, item), () => ({ ok: true })) : invalid();
+      return item
+        ? answer(await repo.addItem(tripId, item, rev), change => ({ ok: true, rev: change.rev }))
+        : invalid();
     }
     case 'removeItem':
       return typeof body.itemId === 'string'
-        ? answer(await repo.removeItem(tripId, body.itemId), () => ({ ok: true }))
+        ? answer(await repo.removeItem(tripId, body.itemId, rev), change => ({ ok: true, rev: change.rev }))
         : invalid();
     default:
       return invalid();
