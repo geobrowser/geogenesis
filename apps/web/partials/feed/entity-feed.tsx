@@ -1001,7 +1001,7 @@ export function EntityFeed({
   );
 
   return fullscreenQueue ? (
-    <ExploreFullscreenQueueProvider value={readFullscreenSnapshot}>{feed}</ExploreFullscreenQueueProvider>
+    <ExploreFullscreenQueueProvider snapshot={readFullscreenSnapshot}>{feed}</ExploreFullscreenQueueProvider>
   ) : (
     feed
   );

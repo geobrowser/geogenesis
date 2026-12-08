@@ -57,7 +57,7 @@ function entries(ids: string[]) {
   return ids.map(id => ({ debateId: id, spaceId: `space-${id}` }));
 }
 
-function wrapper({ children }: { children: React.ReactNode }) {
+function Wrapper({ children }: { children: React.ReactNode }) {
   const client = React.useMemo(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }), []);
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
@@ -75,7 +75,7 @@ beforeEach(() => {
 describe('useQueuedDebates', () => {
   it('keeps queue order with no holes: stops at the first debate still being read, passes over ones that cannot play', async () => {
     const queue = entries(['a', 'b', 'c', 'd']);
-    const { result } = renderHook(() => useQueuedDebates(queue, 3), { wrapper });
+    const { result } = renderHook(() => useQueuedDebates(queue, 3), { wrapper: Wrapper });
     expect(result.current).toEqual({ debates: [], firstSettled: false, exhausted: false });
 
     await act(async () => {
@@ -99,7 +99,7 @@ describe('useQueuedDebates', () => {
 
   it('reads only as far ahead as it needs, and further while what it read falls short', async () => {
     const queue = entries(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i']);
-    renderHook(() => useQueuedDebates(queue, 1), { wrapper });
+    renderHook(() => useQueuedDebates(queue, 1), { wrapper: Wrapper });
     await waitFor(() => expect(mocks.rowRequests).toEqual(['a', 'b', 'c', 'd', 'e', 'f']));
 
     // None of the first six can play: it reads on.

@@ -24,10 +24,28 @@ export type ExploreFullscreenQueueSnapshot = {
   returnHref: string;
 };
 
-const ExploreFullscreenQueueContext = React.createContext<(() => ExploreFullscreenQueueSnapshot) | null>(null);
+type ExploreFullscreenQueueValue = {
+  snapshot: () => ExploreFullscreenQueueSnapshot;
+  push: (href: string) => void;
+};
 
-/** Mounted by Explore's feed with `exploreRedesign` on; nothing else provides it. */
-export const ExploreFullscreenQueueProvider = ExploreFullscreenQueueContext.Provider;
+const ExploreFullscreenQueueContext = React.createContext<ExploreFullscreenQueueValue | null>(null);
+
+/**
+ * Mounted by Explore's feed with `exploreRedesign` on; nothing else provides it. It holds the router
+ * so the cards, which render on many surfaces, never need one unless they are on Explore.
+ */
+export function ExploreFullscreenQueueProvider({
+  snapshot,
+  children,
+}: {
+  snapshot: () => ExploreFullscreenQueueSnapshot;
+  children: React.ReactNode;
+}) {
+  const router = useRouter();
+  const value = React.useMemo(() => ({ snapshot, push: (href: string) => router.push(href) }), [snapshot, router]);
+  return <ExploreFullscreenQueueContext.Provider value={value}>{children}</ExploreFullscreenQueueContext.Provider>;
+}
 
 /**
  * The full-screen link's click on an Explore debate card: records the queue and opens full screen
@@ -38,18 +56,17 @@ export function useExploreFullscreenOpen(
   href: string,
   debateId: string
 ): React.MouseEventHandler<HTMLAnchorElement> | undefined {
-  const snapshot = React.useContext(ExploreFullscreenQueueContext);
-  const router = useRouter();
+  const queue = React.useContext(ExploreFullscreenQueueContext);
   return React.useMemo(() => {
-    if (!snapshot) return undefined;
+    if (!queue) return undefined;
     return (event: React.MouseEvent<HTMLAnchorElement>) => {
       if (event.defaultPrevented || event.button !== 0 || isModifiedClick(event)) return;
-      const { entries, feed, returnHref } = snapshot();
+      const { entries, feed, returnHref } = queue.snapshot();
       if (!queueFrom(entries, debateId)) return;
       const nonce = writeFullscreenQueue({ source: 'explore', returnHref, feed, entries });
       if (!nonce) return;
       event.preventDefault();
-      router.push(withFullscreenQueue(href, nonce));
+      queue.push(withFullscreenQueue(href, nonce));
     };
-  }, [snapshot, router, href, debateId]);
+  }, [queue, href, debateId]);
 }
