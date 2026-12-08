@@ -3,9 +3,11 @@
  *
  * The browser side replays the page's own reads (A–H in the GEO-3939 plan) anonymously, with the
  * page's variables, and orders them with the page's own pure steps (`computeTopicClaimOrder`), all
- * reads landed. The gaia side asks `topicClaims(topicId, spaceId, claimsLimit: 40)`. A pair matches
- * when the first 40 ids, their order and each claim's space agree. A mismatch is retried once,
- * since both sides read live rows through caches of up to 60 s.
+ * reads landed. The topic's own Claims targets are named as the page's store names them
+ * (`nameDirectClaimsLikeStore`), from the linked read's two pages. The gaia side asks
+ * `topicClaims(topicId, spaceId, claimsLimit: 40)`. A pair matches when the first 40 ids, their order
+ * and each claim's space agree. A mismatch is retried once, since both sides read live rows through
+ * caches of up to 60 s.
  *
  * Sample: every Featured topic slot (Topic tagged Featured in a DAO space), then up to `--extra`
  * more: two busy pairs whose topic is the space's own topic, the pairs with a recent agenda claim,
@@ -40,6 +42,7 @@ import {
   type TopicClaimOrderRow,
   claimVoteTotalFor,
   computeTopicClaimOrder,
+  nameDirectClaimsLikeStore,
 } from '../core/templates/adapters/topic-claim-order';
 import { aggregateClaimVotes } from '../core/templates/adapters/topic-claim-votes';
 import {
@@ -196,7 +199,7 @@ async function browserOrder(pair: Pair, agenda: readonly RecentAgendaClaim[]) {
     // Through JSON, as `/api/topics/feed` hands the rows to the browser.
     return JSON.parse(JSON.stringify(result.items ?? [])) as ExploreFeedItem[];
   };
-  const [bestClaims, topClaims, bestDebates, topic, linkedClaims] = await Promise.all([
+  const [bestClaims, topClaims, bestDebates, topic, { linkedClaims, storeRows }] = await Promise.all([
     slice(CLAIM_TYPE_ID, 'best'),
     slice(CLAIM_TYPE_ID, 'top'),
     slice(DEBATE_TYPE_ID, 'best'),
@@ -218,7 +221,11 @@ async function browserOrder(pair: Pair, agenda: readonly RecentAgendaClaim[]) {
     taggedInSpace,
     isTaggedLoading: false,
     linkedClaims,
-    directClaimRels: readEntityRelations(topic, TEMPLATE_ONTOLOGY.TOPIC_CLAIMS_PROPERTY_ID),
+    // The page reads the topic from its store, which renames the targets it holds (see the helper).
+    directClaimRels: nameDirectClaimsLikeStore(
+      readEntityRelations(topic, TEMPLATE_ONTOLOGY.TOPIC_CLAIMS_PROPERTY_ID),
+      storeRows
+    ),
     recentAgendaClaims: agenda,
     viewerLinkedClaims: [],
   };
@@ -233,29 +240,43 @@ async function browserOrder(pair: Pair, agenda: readonly RecentAgendaClaim[]) {
   return ordered.slice(0, LIVE_CLAIMS_LIMIT);
 }
 
-/** `useTopicLinkedEntities` for the Claims section: 40 by last update, then Best order within. */
-async function linkedClaimsOf(topicId: string, spaceId: string): Promise<Entity[]> {
+/**
+ * `useTopicLinkedEntities` for the Claims section: 40 by last update, then Best order within. Also the
+ * raw rows the page's store holds from this read: the 40 and the next 40 it prefetches.
+ */
+async function linkedClaimsOf(
+  topicId: string,
+  spaceId: string
+): Promise<{ linkedClaims: Entity[]; storeRows: Entity[] }> {
   const spaceIds = [spaceId];
-  const { merged } = await E.syncMany({
-    store: new GeoStore(new GeoEventStream()),
-    cache: new QueryClient({ defaultOptions: { queries: { retry: false } } }),
-    where: {
-      types: [{ id: { equals: CLAIM_TYPE_ID } }],
-      spaces: spaceIds.map(id => ({ equals: id })),
-      relations: [
-        {
-          typeOf: { id: { equals: TOPICS_PROPERTY_ID } },
-          toEntity: { id: { equals: topicId } },
-          space: { in: spaceIds },
-        },
-      ],
-    },
-    first: LIVE_CLAIMS_LIMIT,
-    orderBy: [EntitiesOrderBy.UpdatedAtDesc],
-  });
-  const rankedIds = await fetchClaimsBestOrder(merged.map(entity => hex(entity.id)).sort(), spaceId);
+  const read = (after?: string) =>
+    E.syncMany({
+      store: new GeoStore(new GeoEventStream()),
+      cache: new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+      where: {
+        types: [{ id: { equals: CLAIM_TYPE_ID } }],
+        spaces: spaceIds.map(id => ({ equals: id })),
+        relations: [
+          {
+            typeOf: { id: { equals: TOPICS_PROPERTY_ID } },
+            toEntity: { id: { equals: topicId } },
+            space: { in: spaceIds },
+          },
+        ],
+      },
+      first: LIVE_CLAIMS_LIMIT,
+      after,
+      orderBy: [EntitiesOrderBy.UpdatedAtDesc],
+    });
+  const first = await read();
+  // `useQueryEntities` prefetches the next page by the same cursor whenever there is one.
+  const next = first.hasNextPage && first.endCursor ? await read(first.endCursor) : null;
+  const rankedIds = await fetchClaimsBestOrder(first.merged.map(entity => hex(entity.id)).sort(), spaceId);
   const rankByClaimId = new Map(rankedIds.map((id, index) => [hex(id), index]));
-  return sortClaimsByBest(merged, rankByClaimId);
+  return {
+    linkedClaims: sortClaimsByBest(first.merged, rankByClaimId),
+    storeRows: [...first.remote, ...(next?.remote ?? [])],
+  };
 }
 
 // ---- Gaia side ----

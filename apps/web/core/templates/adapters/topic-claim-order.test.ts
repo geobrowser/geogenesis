@@ -1,3 +1,5 @@
+import { SystemIds } from '@geoprotocol/geo-sdk/lite';
+
 import { describe, expect, it } from 'vitest';
 
 import type { ExploreFeedItem } from '~/core/explore/explore-card-item';
@@ -10,7 +12,13 @@ import {
   compareAgendaClaimNames,
   pinAgendaClaims,
 } from './recent-agenda-claims';
-import { type TopicClaimSeedReads, buildTopicClaimSeeds, computeTopicClaimOrder } from './topic-claim-order';
+import {
+  LINKED_CLAIMS_STORE_WINDOW,
+  type TopicClaimSeedReads,
+  buildTopicClaimSeeds,
+  computeTopicClaimOrder,
+  nameDirectClaimsLikeStore,
+} from './topic-claim-order';
 import { buildOrderedClaimSeeds, keepTaggedItems } from './topic-template-queries';
 
 const TOPIC = '90ff85ca38574b39ad441fe5f01b34ac';
@@ -250,5 +258,73 @@ describe('JS trim set (shared fixture with gaia)', () => {
 
   it('trims each case as the browser does', () => {
     for (const { input, trimmed } of fixture.jsTrim.cases) expect(input.trim()).toBe(trimmed);
+  });
+});
+
+describe('nameDirectClaimsLikeStore (own Claims named as the page store names them)', () => {
+  const row = (n: number) => hex(0x100 + n);
+  const nameInSpace = (value: string, isDeleted = false) => ({
+    property: { id: SystemIds.NAME_PROPERTY },
+    value,
+    spaceId: SPACE,
+    isDeleted,
+  });
+  /** The linked read's rows in server order, 1-based: row n has the API name `API n`. */
+  function linkedRows(count: number, valuesByRow: Record<number, ReturnType<typeof nameInSpace>[]> = {}) {
+    return Array.from({ length: count }, (_, i) => ({
+      ...entity(row(i + 1), `API ${i + 1}`),
+      values: (valuesByRow[i + 1] ?? []) as unknown as Entity['values'],
+    }));
+  }
+  const names = (rels: readonly Relation[]) => rels.map(rel => rel.toEntity.name);
+
+  it('holds the 40 rows and the 40 prefetched after them', () => {
+    expect(LINKED_CLAIMS_STORE_WINDOW).toBe(80);
+  });
+
+  it('renames rows 1 and 80, but not row 81 or a target outside the read', () => {
+    const rows = linkedRows(81, { 1: [nameInSpace('In space 1')], 81: [nameInSpace('In space 81')] });
+    const rels = [
+      relation(row(1), 'Ranked 1'),
+      relation(row(80), 'Ranked 80'),
+      relation(row(81), 'Ranked 81'),
+      relation(A, 'Ranked A'),
+    ];
+    // Row 1 takes its Name in the space; row 80 has none there, so the API name.
+    expect(names(nameDirectClaimsLikeStore(rels, rows))).toEqual(['In space 1', 'API 80', 'Ranked 81', 'Ranked A']);
+  });
+
+  it('skips a deleted Name in the space and prefers a non-empty one', () => {
+    const rows = linkedRows(3, {
+      1: [nameInSpace('Gone', true)],
+      2: [nameInSpace(''), nameInSpace('Kept')],
+    });
+    const rels = [relation(row(1), 'Ranked 1'), relation(row(2), 'Ranked 2')];
+    expect(names(nameDirectClaimsLikeStore(rels, rows))).toEqual(['API 1', 'Kept']);
+  });
+
+  it('blanks a target whose Name in the space is empty, so the seed step drops it', () => {
+    const rows = linkedRows(2, { 1: [nameInSpace('')], 2: [nameInSpace('Named')] });
+    const directClaimRels = nameDirectClaimsLikeStore(
+      [relation(row(1), 'Ranked 1'), relation(row(2), 'Ranked 2')],
+      rows
+    );
+    expect(names(directClaimRels)).toEqual(['', 'Named']);
+    const { seeds } = buildTopicClaimSeeds(
+      reads({
+        bestClaims: [],
+        topClaims: [],
+        bestDebates: [],
+        linkedClaims: [],
+        recentAgendaClaims: [],
+        directClaimRels,
+      })
+    );
+    expect(seeds.map(seed => [seed.id, seed.title])).toEqual([[row(2), 'Named']]);
+  });
+
+  it('returns the same relation when the name does not change', () => {
+    const rel = relation(row(1), 'API 1');
+    expect(nameDirectClaimsLikeStore([rel], linkedRows(1))[0]).toBe(rel);
   });
 });
