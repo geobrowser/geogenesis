@@ -4,9 +4,12 @@ import * as React from 'react';
 
 import { useAtomValue } from 'jotai';
 
+import { useCachedBrowseSidebarData } from '~/core/browse/use-browse-sidebar-cache';
 import { DEFAULT_EXPLORE_TYPE_IDS, EXPLORE_ENTITY_TYPES } from '~/core/explore/explore-constants';
 import type { ExplorePageSort } from '~/core/explore/explore-feed-params';
+import { EXPLORE_FEED_COLUMN_CLASS } from '~/core/explore/explore-layout';
 import { MAX_EXPLORE_TOPIC_SELECTIONS } from '~/core/explore/explore-topic-ids';
+import { type ExploreFeedView, defaultExploreFeedView, useExploreFeedView } from '~/core/explore/use-explore-feed-view';
 import { useAwaitedSmartAccount } from '~/core/hooks/use-awaited-smart-account';
 import { usePastCallInterleave } from '~/core/space-calls/recording/explore-past-calls';
 import { useFeatureFlag } from '~/core/state/feature-flags';
@@ -17,11 +20,18 @@ import { EntityPageSidebarLayout } from '~/partials/entity-page/entity-page-side
 import { EntityFeed } from '~/partials/feed/entity-feed';
 
 import { ExploreEmailCapturePopup } from './email-capture-popup';
+import { type ExploreCategoryTab, ExploreCategoryTabs } from './explore-category-tabs';
+import { ExploreFeedHead } from './explore-feed-head';
+import { ExploreFeedOptions } from './explore-feed-options';
 import { ExploreLiveLobbiesBanner } from './explore-live-lobbies-banner';
+import { ExploreTopicsFeed } from './explore-topics-feed';
 import { ExploreWelcomeBanner } from './explore-welcome-banner';
 import { feedTopicsAtom, heldTopicsFor } from '~/atoms/onboarding-feed-topics';
 
 const FOR_YOU_SORT_OPTIONS: readonly ExplorePageSort[] = ['for-you', 'best', 'top', 'new'];
+/** GEO-3966, decision A6: the top bar's sort menu, in the prototype's reading order. */
+const REDESIGN_SORT_OPTIONS: readonly ExplorePageSort[] = ['best', 'new', 'top'];
+const REDESIGN_FOR_YOU_SORT_OPTIONS: readonly ExplorePageSort[] = ['for-you', ...REDESIGN_SORT_OPTIONS];
 
 // No space or type menus up front: the feed spans every space the reader may see and holds
 // Explore's default types (Debate and Claim — see `DEFAULT_EXPLORE_TYPE_IDS`). "More filters" in the
@@ -63,11 +73,17 @@ function ExploreForYouFeed({
   interleave,
   entryEntityId,
   mix,
+  sortOptions = FOR_YOU_SORT_OPTIONS,
+  view,
+  onResetView,
 }: {
   walletAddress: string | null;
   entryEntityId: string | null;
   interleave: React.ComponentProps<typeof EntityFeed>['interleave'];
   mix: boolean;
+  sortOptions?: readonly ExplorePageSort[];
+  view?: React.ComponentProps<typeof EntityFeed>['view'];
+  onResetView?: () => void;
 }) {
   const { topicIds, isLoading } = useFollowedTopics();
   // Before Privy restores the wallet, the account reads as signed out and the follows as empty.
@@ -90,12 +106,14 @@ function ExploreForYouFeed({
       {...EXPLORE_FEED_PROPS}
       initialSort={entryEntityId ? 'best' : 'for-you'}
       entryEntityId={entryEntityId}
-      sortOptions={FOR_YOU_SORT_OPTIONS}
+      sortOptions={sortOptions}
       followedTopicIds={followedTopicIds}
       pendingTopicFollows={heldPicks.length > 0}
       walletAddress={walletAddress}
       interleave={interleave}
       mix={mix}
+      view={view}
+      onResetView={onResetView}
     />
   );
 }
@@ -109,9 +127,11 @@ type Props = {
   /** The wallet cookie the request carried, if any. */
   walletAddress?: string | null;
   entryEntityId?: string | null;
+  /** The view's query string (`tab`, `sort`, `time`, `format`) the server rendered with. */
+  feedSearch?: string;
 };
 
-export function ExplorePage({ sidePanel, walletAddress = null, entryEntityId = null }: Props) {
+export function ExplorePage({ sidePanel, walletAddress = null, entryEntityId = null, feedSearch = '' }: Props) {
   // GEO-2914. Hidden, not removed: the panel and everything in it is still built and still fed by
   // the route's own queries, so turning the flag on restores it without a deploy — and the tickets
   // still open against its contents have somewhere to land.
@@ -127,6 +147,19 @@ export function ExplorePage({ sidePanel, walletAddress = null, entryEntityId = n
   const pastCalls = usePastCallInterleave(useFeatureFlag('spaceCalls'));
   // GEO-3964. Claims and topics between the debates, behind the Explore redesign flag.
   const mix = useFeatureFlag('exploreRedesign');
+
+  if (mix) {
+    return (
+      <ExploreRedesignPage
+        sidePanel={sidePanelEnabled ? sidePanel : null}
+        walletAddress={walletAddress}
+        entryEntityId={entryEntityId}
+        feedSearch={feedSearch}
+        forYouEnabled={forYouEnabled}
+        interleave={pastCalls}
+      />
+    );
+  }
 
   return (
     <EntityPageSidebarLayout sidebar={sidePanelEnabled ? sidePanel : null}>
@@ -164,5 +197,113 @@ export function ExplorePage({ sidePanel, walletAddress = null, entryEntityId = n
         )}
       </main>
     </EntityPageSidebarLayout>
+  );
+}
+
+/**
+ * GEO-3966 (`exploreRedesign`). The top bar's Explore: a sticky head with the category tabs (Featured
+ * and the featured spaces, decision A5), the sort menu (A6) and the format menu (A7), over one
+ * centered 520px column. The view lives in the URL (`useExploreFeedView`), so a shared link or a
+ * reload keeps the tab, and a switch costs no server round trip.
+ */
+function ExploreRedesignPage({
+  sidePanel,
+  walletAddress,
+  entryEntityId,
+  feedSearch,
+  forYouEnabled,
+  interleave,
+}: {
+  sidePanel: React.ReactNode;
+  walletAddress: string | null;
+  entryEntityId: string | null;
+  feedSearch: string;
+  forYouEnabled: boolean;
+  interleave: React.ComponentProps<typeof EntityFeed>['interleave'];
+}) {
+  const sortOptions = forYouEnabled ? REDESIGN_FOR_YOU_SORT_OPTIONS : REDESIGN_SORT_OPTIONS;
+  // A marketing card (`?entry=`) opens on Best, where it is pinned.
+  const fallbackSort: ExplorePageSort = entryEntityId ? 'best' : forYouEnabled ? 'for-you' : 'best';
+
+  const browse = useCachedBrowseSidebarData();
+  // A failed Featured lookup arrives with no rows; it is not an answer to check a tab against.
+  const featured = browse && !browse.featuredError ? browse.featured : null;
+  const featuredTabIds = React.useMemo(() => featured?.map(row => normId(row.id)) ?? null, [featured]);
+  const tabs = React.useMemo<ExploreCategoryTab[]>(
+    () => [{ id: null, label: 'Featured' }, ...(featured ?? []).map(row => ({ id: normId(row.id), label: row.name }))],
+    [featured]
+  );
+
+  const [view, setView] = useExploreFeedView({ initialSearch: feedSearch, fallbackSort, sortOptions, featuredTabIds });
+  const changeView = (next: ExploreFeedView) => {
+    setView(next);
+    // A new view starts at its top, as the prototype's does.
+    if (window.scrollY > 0) window.scrollTo({ top: 0 });
+  };
+  const resetView = () => changeView(defaultExploreFeedView(fallbackSort));
+
+  const topTime = view.time ?? EXPLORE_FEED_PROPS.initialTime;
+  const feedView = { sort: view.sort, time: view.time, spaceId: view.tab, format: view.format };
+
+  return (
+    <>
+      <ExploreFeedHead
+        tabs={<ExploreCategoryTabs tabs={tabs} selectedId={view.tab} onSelect={tab => changeView({ ...view, tab })} />}
+        options={
+          <ExploreFeedOptions
+            sort={view.sort}
+            sortOptions={sortOptions}
+            time={topTime}
+            format={view.format}
+            onSortChange={sort => changeView({ ...view, sort, time: sort === 'top' ? view.time : null })}
+            onTimeChange={time => changeView({ ...view, time })}
+            onFormatChange={format => changeView({ ...view, format })}
+          />
+        }
+      />
+      <EntityPageSidebarLayout sidebar={sidePanel}>
+        <ExploreEmailCapturePopup />
+        <main className="min-w-0 pt-2">
+          <div className={EXPLORE_FEED_COLUMN_CLASS}>
+            <ExploreWelcomeBanner />
+            <ExploreLiveLobbiesBanner />
+          </div>
+          {view.format === 'topics' ? (
+            <div className={EXPLORE_FEED_COLUMN_CLASS}>
+              <ExploreTopicsFeed
+                sort={view.sort}
+                time={view.sort === 'top' ? topTime : undefined}
+                spaceId={view.tab}
+                onReset={resetView}
+              />
+            </div>
+          ) : forYouEnabled ? (
+            <ExploreForYouFeed
+              key={entryEntityId ?? 'default'}
+              walletAddress={walletAddress}
+              interleave={interleave}
+              entryEntityId={entryEntityId}
+              mix
+              sortOptions={sortOptions}
+              view={feedView}
+              onResetView={resetView}
+            />
+          ) : (
+            <EntityFeed
+              key={entryEntityId ?? 'default'}
+              {...EXPLORE_FEED_PROPS}
+              initialSort="best"
+              sortOptions={sortOptions}
+              entryEntityId={entryEntityId}
+              walletAddress={walletAddress}
+              interleave={interleave}
+              mix
+              view={feedView}
+              onResetView={resetView}
+            />
+          )}
+        </main>
+      </EntityPageSidebarLayout>
+    </>
   );
 }

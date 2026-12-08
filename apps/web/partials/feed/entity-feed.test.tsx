@@ -1413,3 +1413,63 @@ describe('EntityFeed mix', () => {
     expect(mocks.insertsFetchNextPage).toHaveBeenCalledTimes(1);
   });
 });
+
+// GEO-3966. Explore's top bar owns the view; the feed follows it.
+describe('EntityFeed controlled by the top bar', () => {
+  const SPACE = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+  const renderControlled = (view: React.ComponentProps<typeof EntityFeed>['view'], props = {}) =>
+    render(
+      <EntityFeed
+        apiEndpoint="/api/explore/feed"
+        initialSort="best"
+        initialTime="month"
+        showSortFilter
+        showMoreFilters
+        showTopicFilter
+        cdnFirstPage
+        mix
+        view={view}
+        onResetView={() => {}}
+        {...props}
+      />
+    );
+
+  it('draws no filter row of its own', () => {
+    renderControlled({ sort: 'top', time: null, spaceId: null, format: 'all' });
+    expect(screen.queryByRole('button', { name: /^Sort:/ })).toBeNull();
+    expect(timeTrigger()).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More filters' })).toBeNull();
+  });
+
+  it('asks for the tab space, the sort and Top’s range, with the default range when none is picked', async () => {
+    renderControlled({ sort: 'top', time: null, spaceId: SPACE, format: 'all' });
+    expect(await requestedUrl()).toBe(`/api/explore/feed?sort=top&time=month&spaceIds=${SPACE}`);
+    // The one tab space still gets claims and topics between its debates.
+    expect(mocks.insertsOptions?.enabled).toBe(true);
+    expect(mocks.insertsOptions?.queryKey).toEqual(['explore-inserts', 'mix.1', 'top', 'month', SPACE]);
+  });
+
+  it('keeps Featured, Best, All formats on the same request as the uncontrolled mixed feed', async () => {
+    renderControlled({ sort: 'best', time: null, spaceId: null, format: 'all' });
+    expect(await requestedUrl()).toBe(PUBLIC_BEST_FEED_PATH);
+  });
+
+  it.each([
+    ['debates', DEBATE_TYPE_ID_FOR_TEST],
+    ['clips', DEBATE_TYPE_ID_FOR_TEST],
+    ['claims', CLAIM_TYPE_ID_FOR_TEST],
+  ] as const)('narrows %s to its type and mixes nothing in', async (format, typeId) => {
+    renderControlled({ sort: 'new', time: null, spaceId: null, format });
+    expect(await requestedUrl()).toBe(`/api/explore/feed?sort=new&typeIds=${typeId}`);
+    expect(mocks.insertsOptions?.enabled).toBe(false);
+  });
+
+  it('says the view is empty and offers the way back', () => {
+    mocks.pages = [{ items: [] }];
+    const onReset = vi.fn();
+    renderControlled({ sort: 'new', time: null, spaceId: SPACE, format: 'claims' }, { onResetView: onReset });
+    expect(screen.getByText('No posts match this view.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'See featured debates' }));
+    expect(onReset).toHaveBeenCalledTimes(1);
+  });
+});

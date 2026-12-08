@@ -81,9 +81,10 @@ export function AccountCluster({ hidden = false }: { hidden?: boolean }) {
       className={cx(
         'fixed bottom-0 left-0 z-[51] flex flex-col border-r border-divider bg-[#f9f9f9] pt-3 pb-4 transition-[width,padding] duration-300 motion-reduce:transition-none',
         rail ? 'px-2' : 'px-4',
-        // Phones: the head's top right, over the navbar's empty right side.
-        // Above the sticky navbar (z-60) it sits on.
-        'mobile:top-0 mobile:right-0 mobile:bottom-auto mobile:left-auto mobile:z-[61] mobile:h-11 mobile:w-auto! mobile:flex-row mobile:items-center mobile:border-0 mobile:bg-transparent mobile:p-0 mobile:pr-4',
+        // Phones: the head's top right, over the navbar's empty right side (on /explore, the feed
+        // head's, GEO-3966), as tall as that head so it is centered in it. Above the sticky head
+        // (z-60) it sits on.
+        'mobile:top-0 mobile:right-0 mobile:bottom-auto mobile:left-auto mobile:z-[61] mobile:h-[var(--app-head-height,44px)] mobile:w-auto! mobile:flex-row mobile:items-center mobile:border-0 mobile:bg-transparent mobile:p-0 mobile:pr-4',
         hidden && 'hidden'
       )}
       style={{ width: rail ? LEFT_NAV_RAIL_WIDTH_PX : LEFT_NAV_WIDTH_PX }}

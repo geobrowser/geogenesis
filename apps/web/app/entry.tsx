@@ -54,6 +54,7 @@ import { GovernanceReopenEditLoadingBar } from '~/partials/governance/governance
 import { AccountCluster } from '~/partials/left-nav/account-cluster';
 import { LeftNav } from '~/partials/left-nav/left-nav';
 import { LeftNavDrawer } from '~/partials/left-nav/left-nav-drawer';
+import { LeftNavDrawerContext, type LeftNavDrawerControl } from '~/partials/left-nav/left-nav-drawer-context';
 import { Main } from '~/partials/main';
 import { Navbar } from '~/partials/navbar/navbar';
 import { stepAtom as onboardingStepAtom } from '~/partials/onboarding/onboarding-atoms';
@@ -328,6 +329,14 @@ function AppChrome({
   // the navbar's controls. Off, everything below renders exactly as before.
   const redesign = useFeatureFlag('exploreRedesign');
   useAppHeadHeight(redesign);
+  // GEO-3966: Explore's feed head (tabs, sort, filter, and ☰ on phones) takes the navbar's place there.
+  const pathname = usePathname();
+  const pageOwnsHead = redesign && pathname === '/explore';
+  const drawerControl = React.useMemo<LeftNavDrawerControl | null>(
+    () =>
+      redesign ? { open: mobileBrowseOpen, setOpen: setMobileBrowseOpen, triggerRef: mobileBrowseButtonRef } : null,
+    [redesign, mobileBrowseOpen, setMobileBrowseOpen]
+  );
 
   React.useEffect(() => {
     if (fullscreenActive) setMobileBrowseOpen(false);
@@ -342,7 +351,7 @@ function AppChrome({
         {!fullscreenActive && (redesign ? <LeftNav onSearch={openSearch} /> : <BrowseSidebar />)}
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
-        {!graphExplorerActive && (
+        {!graphExplorerActive && !pageOwnsHead && (
           <Navbar
             browseOpen={mobileBrowseOpen && !fullscreenActive}
             browseButtonRef={mobileBrowseButtonRef}
@@ -382,7 +391,10 @@ function AppChrome({
         {/* The redesign's rail takes its own 64px, so there is no line across this column to clear. */}
         <EntityStickyHeaderHost railInset={!redesign && !sidebarOpen && !fullscreenActive} />
         <div className={cx('min-w-0 flex-1', !graphExplorerActive && '2xl:px-[2ch]')}>
-          <Main>{children}</Main>
+          <Main>
+            {/* Always the same element, so the flag turning on after hydration never remounts the page. */}
+            <LeftNavDrawerContext.Provider value={drawerControl}>{children}</LeftNavDrawerContext.Provider>
+          </Main>
         </div>
       </div>
     </>

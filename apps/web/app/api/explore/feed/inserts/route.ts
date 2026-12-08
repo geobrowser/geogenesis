@@ -11,6 +11,8 @@ import { resolveExploreFeedRequestContext } from '~/core/explore/resolve-explore
  * Vercel keys on the URL alone, which here is the whole of what the answer depends on.
  */
 const INSERTS_CACHE_CONTROL = 'public, s-maxage=60, stale-while-revalidate=600';
+/** The Topics format's page: one debate page's worth of cards. */
+const EXPLORE_TOPICS_FORMAT_PAGE_SIZE = 22;
 /** A stream failed or ran late: keep it briefly, so a slow moment is not served for a minute. */
 const PARTIAL_INSERTS_CACHE_CONTROL = 'public, s-maxage=5';
 
@@ -19,6 +21,7 @@ const PARTIAL_INSERTS_CACHE_CONTROL = 'public, s-maxage=5';
  * (decision A2): the featured spaces, or the one space a tab names. See `fetch-explore-inserts`.
  *
  * `GET /api/explore/feed/inserts?sort=&time=&spaceIds=&cursor=` → `{claims, topics, nextCursor, partial}`.
+ * `only=topics` (GEO-3966, the Topics format) answers the topic stream alone, a full feed page at a time.
  */
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -27,6 +30,8 @@ export async function GET(request: Request) {
   const sort: ExploreSort = pageSort === 'for-you' ? 'best' : pageSort;
   // Only Top shows a time range (`SORTS_WITH_TIME_RANGE`); anywhere else a range is ignored.
   const time = sort === 'top' ? parseExploreTime(searchParams.get('time')) : 'all';
+  const onlyTopics = searchParams.get('only') === 'topics';
+  const cursor = decodeInsertsCursor(searchParams.get('cursor'));
 
   try {
     const { browse } = await resolveExploreFeedRequestContext(undefined, { anonymous: true });
@@ -37,7 +42,8 @@ export async function GET(request: Request) {
       sort,
       time,
       spaceFilterIds,
-      cursor: decodeInsertsCursor(searchParams.get('cursor')),
+      cursor: onlyTopics ? { ...cursor, claims: { ended: true } } : cursor,
+      topicsPerPage: onlyTopics ? EXPLORE_TOPICS_FORMAT_PAGE_SIZE : undefined,
       onTiming: (stream, ms, outcome) => timings.push(`${stream}=${ms}ms:${outcome}`),
     });
     if (page.partial) console.warn(`explore inserts partial ${timings.join(' ')}`);

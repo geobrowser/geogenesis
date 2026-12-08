@@ -18,6 +18,11 @@ export type ExploreInsertsParams = {
   time: ExploreTime | undefined;
   /** The one space a tab names, or null for the featured scope. */
   spaceId: string | null;
+  /**
+   * GEO-3966. The Topics format: the topic stream alone, a full page at a time (`only=topics`), as
+   * the feed itself rather than between debates.
+   */
+  only?: 'topics';
 };
 
 /** For you readers get Best's inserts (they are the same for everyone), so the two share one cache. */
@@ -31,6 +36,7 @@ export function buildInsertsQuery(params: ExploreInsertsParams, cursor: string |
   sp.set('sort', sort);
   if (sort === 'top' && params.time !== undefined) sp.set('time', params.time);
   if (params.spaceId) sp.set('spaceIds', params.spaceId);
+  if (params.only) sp.set('only', params.only);
   if (cursor) sp.set('cursor', cursor);
   return sp.toString();
 }
@@ -56,7 +62,14 @@ export async function fetchExploreInsertsPage(
  */
 export function exploreInsertsQueryKey(params: ExploreInsertsParams): unknown[] {
   const sort = insertsSort(params.sort);
-  return ['explore-inserts', 'mix.1', sort, sort === 'top' ? (params.time ?? null) : null, params.spaceId];
+  return [
+    'explore-inserts',
+    'mix.1',
+    sort,
+    sort === 'top' ? (params.time ?? null) : null,
+    params.spaceId,
+    ...(params.only ? [params.only] : []),
+  ];
 }
 
 export function exploreInsertsQueryOptions(params: ExploreInsertsParams) {

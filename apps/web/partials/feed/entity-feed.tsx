@@ -23,7 +23,10 @@ import {
   exploreFeedQueryOptions,
   fetchFeedPage,
 } from '~/core/explore/explore-feed-query';
+import { type ExploreFormat, exploreFormatTypeIds } from '~/core/explore/explore-format';
+import { ExploreFormatContext } from '~/core/explore/explore-format-context';
 import { exploreInsertsQueryOptions } from '~/core/explore/explore-inserts-query';
+import { EXPLORE_FEED_COLUMN_CLASS } from '~/core/explore/explore-layout';
 import {
   type ExploreRowLedger,
   composeExploreRows,
@@ -44,6 +47,7 @@ import { Skeleton } from '~/design-system/skeleton';
 
 import type { ClaimCardVariant } from '~/partials/explore/claim-explore-feed-card';
 import { ExploreFeedCard } from '~/partials/explore/explore-feed-card';
+import { ExploreFeedEmpty } from '~/partials/explore/explore-feed-empty';
 
 import { ExploreTypeFilterMenu } from './explore-type-filter-menu';
 import { feedEditionKey } from './feed-edition-key';
@@ -226,6 +230,21 @@ type EntityFeedProps = {
    * replaces them). Off, the feed is exactly what it was.
    */
   mix?: boolean;
+  /**
+   * GEO-3966 (`exploreRedesign`). Explore's top bar owns the sort, Top's range, the tab's space and the
+   * format; the feed follows them and draws no filter row of its own. A null `time` is Top's default
+   * range (`initialTime`).
+   */
+  view?: ExploreFeedControlledView;
+  /** With `view`: the empty state's "See featured debates". */
+  onResetView?: () => void;
+};
+
+export type ExploreFeedControlledView = {
+  sort: ExplorePageSort;
+  time: ExploreTime | null;
+  spaceId: string | null;
+  format: ExploreFormat;
 };
 
 /**
@@ -346,13 +365,18 @@ export function EntityFeed({
   interleave,
   entryEntityId = null,
   mix = false,
+  view,
+  onResetView,
 }: EntityFeedProps) {
+  const controlled = view !== undefined;
   // With the mix on the old topic, type and space menus are hidden; the new top bar replaces them.
   const showMoreFilters = showMoreFiltersProp && !mix;
   const showTopicFilter = showTopicFilterProp && !mix;
   const topicFacetEndpoint = mix ? undefined : topicFacetEndpointProp;
-  const [time, setTime] = React.useState<ExploreTime>(initialTime);
-  const [sort, setSort] = React.useState<ExplorePageSort>(initialSort);
+  const [timeState, setTime] = React.useState<ExploreTime>(initialTime);
+  const [sortState, setSort] = React.useState<ExplorePageSort>(initialSort);
+  const time = view ? (view.time ?? initialTime) : timeState;
+  const sort = view ? view.sort : sortState;
   const [sortMenuOpen, setSortMenuOpen] = React.useState(false);
   const [timeMenuOpen, setTimeMenuOpen] = React.useState(false);
   const [selectedTypeIds, setSelectedTypeIds] = React.useState<string[]>([...initialTypeIds]);
@@ -370,9 +394,19 @@ export function EntityFeed({
   const [defaultTypeIds, setDefaultTypeIds] = React.useState<string[] | null>(null);
   // A locked space is the whole filter; otherwise whatever the revealed space menu has ticked, and
   // nothing ticked (or the menu put away) means every space the reader may see.
+  const viewSpaceId = view?.spaceId ?? null;
   const requestedSpaceIds = React.useMemo(
-    () => (lockedSpaceId ? [lockedSpaceId] : spaceFilterVisible ? selectedSpaceIds : []),
-    [lockedSpaceId, selectedSpaceIds, spaceFilterVisible]
+    () =>
+      lockedSpaceId
+        ? [lockedSpaceId]
+        : controlled
+          ? viewSpaceId
+            ? [viewSpaceId]
+            : []
+          : spaceFilterVisible
+            ? selectedSpaceIds
+            : [],
+    [controlled, lockedSpaceId, selectedSpaceIds, spaceFilterVisible, viewSpaceId]
   );
   const spaceIdsKey = requestedSpaceIds.join(',');
   const nonEmptyTypeIds = React.useMemo(() => {
@@ -411,13 +445,15 @@ export function EntityFeed({
   // Claim), so omitting it for "every type" would hand the reader two types after they ticked all
   // of them — there it is omitted only when the selection *is* the default, which keeps revealing
   // the menus from refetching a feed that has not changed.
-  const typeIds = showTypeFilter
-    ? selectsWholePopulation
-      ? undefined
-      : selectedTypeIds
-    : moreFiltersRevealed && selectedTypeIds.join(',') !== initialTypeIds.join(',')
-      ? selectedTypeIds
-      : undefined;
+  const typeIds = view
+    ? exploreFormatTypeIds(view.format)
+    : showTypeFilter
+      ? selectsWholePopulation
+        ? undefined
+        : selectedTypeIds
+      : moreFiltersRevealed && selectedTypeIds.join(',') !== initialTypeIds.join(',')
+        ? selectedTypeIds
+        : undefined;
   const typeIdsKey = typeIds?.join(',') ?? null;
   const topicIdsKey = selectedTopicIds.join(',');
   const fixedParamsKey = Object.entries(fixedParams)
@@ -486,7 +522,7 @@ export function EntityFeed({
     setSelectedTopicIds(current => keepSelectableTopics(current, topicFacets.data.topics, true));
   }, [topicFacetEndpoint, topicFacets.data, topicFacets.error, topicFacets.isPlaceholderData]);
 
-  const showFilterRow = showSortFilter || timeRangeApplies || typeFilterVisible || topicFilterVisible;
+  const showFilterRow = !controlled && (showSortFilter || timeRangeApplies || typeFilterVisible || topicFilterVisible);
 
   const toggleMoreFilters = React.useCallback(() => {
     // Putting the menus away puts their filters away too, so the feed never stays narrowed by a
@@ -874,211 +910,220 @@ export function EntityFeed({
   );
 
   return (
-    <div className="mx-auto w-full max-w-[880px]">
-      {showFilterRow ? (
-        <div className="flex flex-wrap items-center gap-3">
-          {showSortFilter ? (
-            <Menu
-              asChild
-              open={sortMenuOpen}
-              onOpenChange={setSortMenuOpen}
-              sideOffset={8}
-              className="max-w-60 bg-white"
-              trigger={
-                <button type="button" aria-label={`Sort: ${sortLabel}`} className={filterTriggerClassName}>
-                  <span>{sortLabel}</span>
-                  <span className={cx('inline-flex transition-transform duration-200', sortMenuOpen && 'rotate-180')}>
-                    <ChevronDownSmall color="grey-04" />
-                  </span>
-                </button>
-              }
-            >
-              {sortOptions.map(option => (
-                <MenuItem
-                  key={option}
-                  active={option === sort}
-                  onClick={() => {
-                    setSort(option);
-                    setSortMenuOpen(false);
-                  }}
-                >
-                  {SORT_LABELS[option]}
-                </MenuItem>
-              ))}
-              {showMoreFilters ? (
-                <MenuItem
-                  className="border-t border-grey-02"
-                  onClick={() => {
-                    toggleMoreFilters();
-                    setSortMenuOpen(false);
-                  }}
-                >
-                  {moreFiltersOpen ? 'Hide filters' : 'More filters'}
-                </MenuItem>
-              ) : null}
-            </Menu>
-          ) : null}
-          {timeRangeApplies ? (
-            <Menu
-              asChild
-              open={timeMenuOpen}
-              onOpenChange={setTimeMenuOpen}
-              sideOffset={8}
-              className="max-w-60 bg-white"
-              trigger={
-                <button type="button" aria-label={`Time range: ${timeLabel}`} className={filterTriggerClassName}>
-                  <span>{timeLabel}</span>
-                  <span className={cx('inline-flex transition-transform duration-200', timeMenuOpen && 'rotate-180')}>
-                    <ChevronDownSmall color="grey-04" />
-                  </span>
-                </button>
-              }
-            >
-              {TIME_OPTIONS.map(o => (
-                <MenuItem
-                  key={o.value}
-                  active={o.value === time}
-                  onClick={() => {
-                    setTime(o.value);
-                    setTimeMenuOpen(false);
-                  }}
-                >
-                  {o.label}
-                </MenuItem>
-              ))}
-            </Menu>
-          ) : null}
-          {typeFilterVisible || spaceFilterVisible || topicFilterVisible ? (
-            <div className="ml-auto flex items-center gap-3">
-              {spaceFilterVisible ? (
-                <HubMultiFilterMenu
-                  label={spaceLabel}
-                  options={spaceOptions}
-                  values={selectedSpaceIds}
-                  onToggle={toggleSpace}
-                  onClear={() => setSelectedSpaceIds([])}
-                  clearLabel="Any space"
-                  showImages={false}
-                  searchPlaceholder="Search spaces"
-                  searchEmptyLabel="No spaces found"
-                />
-              ) : null}
-              {typeFilterVisible ? (
-                <ExploreTypeFilterMenu
-                  selectedTypeIds={visibleSelectedTypeIds}
-                  typeOptions={visibleTypeOptions}
-                  typeCounts={typeCounts}
-                  countsPending={typeCountsPending}
-                  onToggleType={toggleType}
-                  onToggleAll={toggleAllTypes}
-                />
-              ) : null}
-              {topicFilterVisible ? (
-                <HubMultiFilterMenu
-                  label={topicLabel}
-                  options={availableTopicOptions}
-                  values={selectedTopicIds}
-                  onToggle={toggleTopic}
-                  onClear={() => setSelectedTopicIds([])}
-                  clearLabel="Any topic"
-                  showImages={false}
-                  searchPlaceholder="Search topics"
-                  searchEmptyLabel="No topics found"
-                  emptyLabel={topicFacetFailed ? 'Couldn’t load topics' : undefined}
-                  countsPending={topicCountsPending}
-                />
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-
-      {dividerBeforeFeed ? <hr className={cx('border-t border-divider', compactHeader ? 'mt-2' : 'mt-5')} /> : null}
-      <div className={feedTopSpacingClassName ?? (showFilterRow ? 'mt-8' : '-mt-1')}>
-        {error && items.length === 0 ? (
-          <FeedRetry onRetry={() => void refetch()} retrying={isFetching}>
-            Could not load the feed.
-          </FeedRetry>
-        ) : awaitingEntry ||
-          (!entryItem && isLoading) ||
-          (!entryItem && awaitingIdentityToken) ||
-          (isForYou && appliedFollows.ids === null) ? (
-          <div className="space-y-4">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <LoadingSkeleton key={i} />
-            ))}
+    // Cards read the format from here: under Clips a debate opens in its Moments view (decision A7).
+    <ExploreFormatContext.Provider value={view?.format ?? 'all'}>
+      <div className={controlled ? EXPLORE_FEED_COLUMN_CLASS : 'mx-auto w-full max-w-[880px]'}>
+        {showFilterRow ? (
+          <div className="flex flex-wrap items-center gap-3">
+            {showSortFilter ? (
+              <Menu
+                asChild
+                open={sortMenuOpen}
+                onOpenChange={setSortMenuOpen}
+                sideOffset={8}
+                className="max-w-60 bg-white"
+                trigger={
+                  <button type="button" aria-label={`Sort: ${sortLabel}`} className={filterTriggerClassName}>
+                    <span>{sortLabel}</span>
+                    <span className={cx('inline-flex transition-transform duration-200', sortMenuOpen && 'rotate-180')}>
+                      <ChevronDownSmall color="grey-04" />
+                    </span>
+                  </button>
+                }
+              >
+                {sortOptions.map(option => (
+                  <MenuItem
+                    key={option}
+                    active={option === sort}
+                    onClick={() => {
+                      setSort(option);
+                      setSortMenuOpen(false);
+                    }}
+                  >
+                    {SORT_LABELS[option]}
+                  </MenuItem>
+                ))}
+                {showMoreFilters ? (
+                  <MenuItem
+                    className="border-t border-grey-02"
+                    onClick={() => {
+                      toggleMoreFilters();
+                      setSortMenuOpen(false);
+                    }}
+                  >
+                    {moreFiltersOpen ? 'Hide filters' : 'More filters'}
+                  </MenuItem>
+                ) : null}
+              </Menu>
+            ) : null}
+            {timeRangeApplies ? (
+              <Menu
+                asChild
+                open={timeMenuOpen}
+                onOpenChange={setTimeMenuOpen}
+                sideOffset={8}
+                className="max-w-60 bg-white"
+                trigger={
+                  <button type="button" aria-label={`Time range: ${timeLabel}`} className={filterTriggerClassName}>
+                    <span>{timeLabel}</span>
+                    <span className={cx('inline-flex transition-transform duration-200', timeMenuOpen && 'rotate-180')}>
+                      <ChevronDownSmall color="grey-04" />
+                    </span>
+                  </button>
+                }
+              >
+                {TIME_OPTIONS.map(o => (
+                  <MenuItem
+                    key={o.value}
+                    active={o.value === time}
+                    onClick={() => {
+                      setTime(o.value);
+                      setTimeMenuOpen(false);
+                    }}
+                  >
+                    {o.label}
+                  </MenuItem>
+                ))}
+              </Menu>
+            ) : null}
+            {typeFilterVisible || spaceFilterVisible || topicFilterVisible ? (
+              <div className="ml-auto flex items-center gap-3">
+                {spaceFilterVisible ? (
+                  <HubMultiFilterMenu
+                    label={spaceLabel}
+                    options={spaceOptions}
+                    values={selectedSpaceIds}
+                    onToggle={toggleSpace}
+                    onClear={() => setSelectedSpaceIds([])}
+                    clearLabel="Any space"
+                    showImages={false}
+                    searchPlaceholder="Search spaces"
+                    searchEmptyLabel="No spaces found"
+                  />
+                ) : null}
+                {typeFilterVisible ? (
+                  <ExploreTypeFilterMenu
+                    selectedTypeIds={visibleSelectedTypeIds}
+                    typeOptions={visibleTypeOptions}
+                    typeCounts={typeCounts}
+                    countsPending={typeCountsPending}
+                    onToggleType={toggleType}
+                    onToggleAll={toggleAllTypes}
+                  />
+                ) : null}
+                {topicFilterVisible ? (
+                  <HubMultiFilterMenu
+                    label={topicLabel}
+                    options={availableTopicOptions}
+                    values={selectedTopicIds}
+                    onToggle={toggleTopic}
+                    onClear={() => setSelectedTopicIds([])}
+                    clearLabel="Any topic"
+                    showImages={false}
+                    searchPlaceholder="Search topics"
+                    searchEmptyLabel="No topics found"
+                    emptyLabel={topicFacetFailed ? 'Couldn’t load topics' : undefined}
+                    countsPending={topicCountsPending}
+                  />
+                ) : null}
+              </div>
+            ) : null}
           </div>
-        ) : items.length === 0 ? (
-          <p className="text-browseMenu text-grey-04">No entities match these filters yet.</p>
-        ) : composed ? (
-          composed.rows.map((row, rowIndex) =>
-            row.kind === 'text' ? (
-              <ExploreFeedCard
-                key={`text-${row.item.entityId}`}
-                itemPosition={rowIndex + 1}
-                item={row.item}
-                hideSpaceLink={lockedSpaceId != null}
-                hideJoinButton={lockedSpaceId != null}
-                titleOpensSidePanel={titleOpensSidePanel}
-                claimCardVariant={claimCardVariant}
-                deferUntilNearViewport={rowIndex >= EAGER_CARD_COUNT}
-              />
+        ) : null}
+
+        {dividerBeforeFeed && !controlled ? (
+          <hr className={cx('border-t border-divider', compactHeader ? 'mt-2' : 'mt-5')} />
+        ) : null}
+        <div className={feedTopSpacingClassName ?? (showFilterRow ? 'mt-8' : '-mt-1')}>
+          {error && items.length === 0 ? (
+            <FeedRetry onRetry={() => void refetch()} retrying={isFetching}>
+              Could not load the feed.
+            </FeedRetry>
+          ) : awaitingEntry ||
+            (!entryItem && isLoading) ||
+            (!entryItem && awaitingIdentityToken) ||
+            (isForYou && appliedFollows.ids === null) ? (
+            <div className="space-y-4">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <LoadingSkeleton key={i} />
+              ))}
+            </div>
+          ) : items.length === 0 ? (
+            onResetView ? (
+              <ExploreFeedEmpty onReset={onResetView} />
             ) : (
-              <React.Fragment key={`${row.item.entityId}-${row.item.spaceId}`}>
-                {interleaved?.replaces.has(feedEditionKey(row.item.spaceId, row.item.entityId)) ? null : (
+              <p className="text-browseMenu text-grey-04">No entities match these filters yet.</p>
+            )
+          ) : composed ? (
+            composed.rows.map((row, rowIndex) =>
+              row.kind === 'text' ? (
+                <ExploreFeedCard
+                  key={`text-${row.item.entityId}`}
+                  itemPosition={rowIndex + 1}
+                  item={row.item}
+                  hideSpaceLink={lockedSpaceId != null}
+                  hideJoinButton={lockedSpaceId != null}
+                  titleOpensSidePanel={titleOpensSidePanel}
+                  claimCardVariant={claimCardVariant}
+                  deferUntilNearViewport={rowIndex >= EAGER_CARD_COUNT}
+                />
+              ) : (
+                <React.Fragment key={`${row.item.entityId}-${row.item.spaceId}`}>
+                  {interleaved?.replaces.has(feedEditionKey(row.item.spaceId, row.item.entityId)) ? null : (
+                    <DebateFeedAutoplay>
+                      <ExploreFeedCard
+                        itemPosition={rowIndex + 1}
+                        item={row.item}
+                        mixed={row.mixed}
+                        hideSpaceLink={lockedSpaceId != null}
+                        hideJoinButton={lockedSpaceId != null}
+                        titleOpensSidePanel={titleOpensSidePanel}
+                        claimCardVariant={claimCardVariant}
+                        deferUntilNearViewport={rowIndex >= EAGER_CARD_COUNT}
+                      />
+                    </DebateFeedAutoplay>
+                  )}
+                  {interleaved?.cards.get(row.index)}
+                </React.Fragment>
+              )
+            )
+          ) : (
+            items.map((item, index) => (
+              <React.Fragment key={`${item.entityId}-${item.spaceId}`}>
+                {/* A feed, so its debates play as they come into view; nowhere else does (GEO-3812).
+                  Around the card only, not what is interleaved between them. */}
+                {interleaved?.replaces.has(feedEditionKey(item.spaceId, item.entityId)) ? null : (
                   <DebateFeedAutoplay>
                     <ExploreFeedCard
-                      itemPosition={rowIndex + 1}
-                      item={row.item}
-                      mixed={row.mixed}
+                      itemPosition={index + 1}
+                      item={item}
                       hideSpaceLink={lockedSpaceId != null}
                       hideJoinButton={lockedSpaceId != null}
                       titleOpensSidePanel={titleOpensSidePanel}
                       claimCardVariant={claimCardVariant}
-                      deferUntilNearViewport={rowIndex >= EAGER_CARD_COUNT}
+                      deferUntilNearViewport={index >= EAGER_CARD_COUNT}
                     />
                   </DebateFeedAutoplay>
                 )}
-                {interleaved?.cards.get(row.index)}
+                {interleaved?.cards.get(index)}
               </React.Fragment>
-            )
-          )
-        ) : (
-          items.map((item, index) => (
-            <React.Fragment key={`${item.entityId}-${item.spaceId}`}>
-              {/* A feed, so its debates play as they come into view; nowhere else does (GEO-3812).
-                  Around the card only, not what is interleaved between them. */}
-              {interleaved?.replaces.has(feedEditionKey(item.spaceId, item.entityId)) ? null : (
-                <DebateFeedAutoplay>
-                  <ExploreFeedCard
-                    itemPosition={index + 1}
-                    item={item}
-                    hideSpaceLink={lockedSpaceId != null}
-                    hideJoinButton={lockedSpaceId != null}
-                    titleOpensSidePanel={titleOpensSidePanel}
-                    claimCardVariant={claimCardVariant}
-                    deferUntilNearViewport={index >= EAGER_CARD_COUNT}
-                  />
-                </DebateFeedAutoplay>
-              )}
-              {interleaved?.cards.get(index)}
-            </React.Fragment>
-          ))
-        )}
-        <div ref={sentinelRef} className="h-4 w-full" aria-hidden />
-        {isFetchNextPageError && !isFetchingNextPage && items.length > 0 ? (
-          <FeedRetry className="mt-4" onRetry={() => void fetchNextPage()} retrying={false}>
-            Could not load more.
-          </FeedRetry>
-        ) : null}
-        {isFetchingNextPage ? (
-          <div className="mt-4 space-y-4">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <LoadingSkeleton key={i} />
-            ))}
-          </div>
-        ) : null}
+            ))
+          )}
+          <div ref={sentinelRef} className="h-4 w-full" aria-hidden />
+          {isFetchNextPageError && !isFetchingNextPage && items.length > 0 ? (
+            <FeedRetry className="mt-4" onRetry={() => void fetchNextPage()} retrying={false}>
+              Could not load more.
+            </FeedRetry>
+          ) : null}
+          {isFetchingNextPage ? (
+            <div className="mt-4 space-y-4">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <LoadingSkeleton key={i} />
+              ))}
+            </div>
+          ) : null}
+        </div>
       </div>
-    </div>
+    </ExploreFormatContext.Provider>
   );
 }

@@ -74,6 +74,17 @@ describe('GET /api/explore/feed/inserts', () => {
     expect(sent()).toMatchObject({ spaceFilterIds: null });
   });
 
+  it('serves the Topics format the topic stream alone, a full page at a time', async () => {
+    await get('sort=best&only=topics&cursor=x1.s.12');
+    expect(sent()).toMatchObject({
+      cursor: { claims: { ended: true }, topics: { ended: false, offset: 12 } },
+      topicsPerPage: 22,
+    });
+    mocks.inserts.mockClear();
+    await get('sort=best&cursor=x1.s.12');
+    expect(sent()).toMatchObject({ cursor: { claims: { ended: false, cursor: null } }, topicsPerPage: undefined });
+  });
+
   it('answers 503, never cached, when the scope cannot be built', async () => {
     mocks.context.mockRejectedValue(new Error('graph down'));
     const response = await get('sort=best');

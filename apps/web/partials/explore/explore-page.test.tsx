@@ -14,6 +14,23 @@ const mocks = vi.hoisted(() => ({
   feedProps: [] as Record<string, unknown>[],
   smartAccount: null as null | { account: { address: string } },
   followedTopicIds: new Set(['bbbb', 'aaaa']),
+  browse: null as null | {
+    featured: { id: string; name: string }[];
+    editorOf: [];
+    memberOf: [];
+    featuredError?: boolean;
+  },
+  topicsFeedProps: [] as Record<string, unknown>[],
+}));
+
+vi.mock('~/core/browse/use-browse-sidebar-cache', () => ({
+  useCachedBrowseSidebarData: () => mocks.browse,
+}));
+vi.mock('./explore-topics-feed', () => ({
+  ExploreTopicsFeed: (props: Record<string, unknown>) => {
+    mocks.topicsFeedProps.push(props);
+    return <div data-testid="topics-feed" />;
+  },
 }));
 
 vi.mock('~/core/state/feature-flags', () => ({
@@ -67,8 +84,13 @@ beforeEach(() => {
   mocks.feedProps = [];
   mocks.smartAccount = null;
   mocks.followedTopicIds = new Set(['bbbb', 'aaaa']);
+  mocks.browse = null;
+  mocks.topicsFeedProps = [];
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.history.replaceState(null, '', '/');
+});
 
 /**
  * GEO-2914. The panel is hidden on Explore, not removed — so what is pinned here is both halves:
@@ -221,4 +243,61 @@ it.each([false, true])('remounts the feed for a new selected-card URL (For you e
   const { rerender } = render(<ExplorePage sidePanel={null} entryEntityId="first" />);
   rerender(<ExplorePage sidePanel={null} entryEntityId="second" />);
   expect(screen.getByTestId('feed')).toHaveAttribute('data-mounted-entry', 'second');
+});
+
+// GEO-3966. The top bar: tabs, sort and format own the view, which lives in the URL.
+describe('ExplorePage top bar (exploreRedesign)', () => {
+  const CRYPTO = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+  const HISTORY = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+  beforeEach(() => {
+    mocks.flags = { exploreRedesign: true };
+    mocks.browse = {
+      featured: [
+        { id: CRYPTO, name: 'Crypto' },
+        { id: HISTORY, name: 'History' },
+      ],
+      editorOf: [],
+      memberOf: [],
+    };
+  });
+
+  it('shows Featured and the featured spaces as tabs, and hands the feed the opening view', () => {
+    renderExplore();
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Featured', 'Crypto', 'History']);
+    expect(mocks.feedProps.at(-1)).toMatchObject({
+      mix: true,
+      view: { sort: 'best', time: null, spaceId: null, format: 'all' },
+    });
+  });
+
+  it('switches the feed and the URL on a tab, without a navigation', () => {
+    window.history.replaceState(null, '', '/explore');
+    renderExplore();
+    act(() => screen.getByRole('tab', { name: 'History' }).click());
+    expect(mocks.feedProps.at(-1)?.view).toMatchObject({ spaceId: HISTORY });
+    expect(window.location.pathname + window.location.search).toBe(`/explore?tab=${HISTORY}&sort=best`);
+  });
+
+  it('opens on the tab and format a shared link names', () => {
+    window.history.replaceState(null, '', `/explore?tab=${CRYPTO}&sort=top&time=week&format=claims`);
+    renderExplore();
+    expect(screen.getByRole('tab', { name: 'Crypto' })).toHaveAttribute('aria-selected', 'true');
+    expect(mocks.feedProps.at(-1)?.view).toEqual({ sort: 'top', time: 'week', spaceId: CRYPTO, format: 'claims' });
+  });
+
+  it('pages topics alone under the Topics format', () => {
+    window.history.replaceState(null, '', `/explore?format=topics&tab=${CRYPTO}`);
+    renderExplore();
+    expect(screen.getByTestId('topics-feed')).toBeInTheDocument();
+    expect(mocks.topicsFeedProps.at(-1)).toMatchObject({ sort: 'best', spaceId: CRYPTO, time: undefined });
+  });
+
+  it('opens on For you when it is on, and Best for a marketing card', () => {
+    mocks.flags = { exploreRedesign: true, forYouFeed: true };
+    const { unmount } = renderExplore();
+    expect(mocks.feedProps.at(-1)?.view).toMatchObject({ sort: 'for-you' });
+    unmount();
+    render(<ExplorePage sidePanel={null} entryEntityId="selected" />);
+    expect(mocks.feedProps.at(-1)?.view).toMatchObject({ sort: 'best' });
+  });
 });

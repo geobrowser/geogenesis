@@ -47,12 +47,26 @@ async function LeadPosterPreload() {
   );
 }
 
+/**
+ * GEO-3966. The top bar's view keys as the request carried them, for the first render only: the client
+ * reads `window.location.search` again on mount (see `useExploreFeedView`), and parses both the same way.
+ */
+function exploreViewSearch(params: Record<string, string | string[] | undefined>): string {
+  const sp = new URLSearchParams();
+  for (const key of ['tab', 'sort', 'time', 'format']) {
+    const value = params[key];
+    if (typeof value === 'string') sp.set(key, value);
+  }
+  return sp.toString();
+}
+
 export default async function ExploreRoutePage({
   searchParams,
 }: {
-  searchParams: Promise<{ entry?: string | string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const entry = (await searchParams).entry;
+  const params = await searchParams;
+  const entry = params.entry;
   const normalizedEntry = typeof entry === 'string' ? entry.replace(/-/g, '').toLowerCase() : '';
   const entryEntityId = /^[0-9a-f]{32}$/.test(normalizedEntry) ? normalizedEntry : null;
   const wallet = (await readWalletSession()) ?? undefined;
@@ -81,6 +95,7 @@ export default async function ExploreRoutePage({
         }
         walletAddress={wallet || null}
         entryEntityId={entryEntityId}
+        feedSearch={exploreViewSearch(params)}
       />
       {opensOnBest && !entryEntityId ? (
         <React.Suspense fallback={null}>
