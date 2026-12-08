@@ -1875,9 +1875,12 @@ describe('DebatesBrowseFeed — full screen opened from Explore steps through it
       onNearEnd: vi.fn(),
       onActiveChange: vi.fn(),
       returnHref: '/explore',
+      backToSource: false,
+      historyMarker: null,
       ...overrides,
     };
   }
+  const fromExplore = { backToSource: true, historyMarker: { geoFrom: 'explore' as const, geoFromQueue: 'abc' } };
 
   beforeEach(() => {
     // The space's own feed, which a queue must not show.
@@ -1987,7 +1990,12 @@ describe('DebatesBrowseFeed — full screen opened from Explore steps through it
   it('closes with Back when it was pushed from Explore, and to the Explore view otherwise', () => {
     window.history.replaceState({ geoFrom: 'explore' }, '', '/space/space-1/debate-1?fq=abc');
     const { unmount } = render(
-      <DebatesBrowseFeed spaceId="space-1" initialDebateId="debate-1" surface="debate-page" queue={queue()} />
+      <DebatesBrowseFeed
+        spaceId="space-1"
+        initialDebateId="debate-1"
+        surface="debate-page"
+        queue={queue(fromExplore)}
+      />
     );
     fireEvent.click(screen.getByRole('button', { name: 'Close full view' }));
     expect(mocks.router.back).toHaveBeenCalledTimes(1);
@@ -2005,6 +2013,28 @@ describe('DebatesBrowseFeed — full screen opened from Explore steps through it
     );
     fireEvent.click(screen.getByRole('button', { name: 'Close full view' }));
     expect(mocks.router.push).toHaveBeenCalledWith('/explore?sort=top');
+  });
+
+  it("still goes Back, and puts the marker back, after Next's refresh dropped it from history.state", () => {
+    window.history.replaceState({ geoFrom: 'explore' }, '', '/space/space-1/debate-1?fq=abc');
+    render(
+      <DebatesBrowseFeed
+        spaceId="space-1"
+        initialDebateId="debate-1"
+        surface="debate-page"
+        queue={queue(fromExplore)}
+      />
+    );
+    // A sign-in's `router.refresh()` rewrites the entry with Next's keys only.
+    window.history.replaceState({ __NA: true }, '', window.location.href);
+
+    // Before any move puts it back: Close goes by what the page knew when it opened.
+    fireEvent.click(screen.getByRole('button', { name: 'Close full view' }));
+    expect(mocks.router.back).toHaveBeenCalledTimes(1);
+    expect(mocks.router.push).not.toHaveBeenCalled();
+
+    activateDebate('Travel debate');
+    expect(window.history.state).toMatchObject({ geoFrom: 'explore', geoFromQueue: 'abc' });
   });
 
   it('shows no pager or Close on a cold link, which keeps the space feed', () => {

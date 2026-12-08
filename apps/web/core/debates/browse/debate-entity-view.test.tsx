@@ -183,5 +183,20 @@ describe('DebateEntityView opened from Explore (GEO-3973)', () => {
 
     await waitFor(() => expect(mocks.anchors.at(-1)).toBe('debate-1'));
     expect(mocks.queues.at(-1)).toBeUndefined();
+    expect(mocks.replace).not.toHaveBeenCalled();
+  });
+
+  it("re-renders the route for another space's URL when this tab no longer has its queue", async () => {
+    mocks.search = 'fq=pruned';
+    // Forward to an entry the queue had moved into space-2; the route still says space-1.
+    mocks.pathname = '/space/space-2/debate-3';
+    window.history.replaceState(null, '', '/space/space-2/debate-3?fq=pruned');
+    render(<DebateEntityView spaceId="space-1" debateId="debate-1" editView={null} />);
+
+    await waitFor(() =>
+      expect(mocks.replace).toHaveBeenCalledWith('/space/space-2/debate-3?fq=pruned', { scroll: false })
+    );
+    // Never the single debate under space-1's comments, badge and URL.
+    expect(mocks.anchors).toEqual([]);
   });
 });

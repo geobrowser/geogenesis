@@ -4,7 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DEBATE_TYPE_ID } from '~/core/debates/ontology';
 
-import { type FullscreenQueueFeed, readFullscreenQueue, writeFullscreenQueue } from './fullscreen-queue';
+import {
+  type FullscreenQueueFeed,
+  readFullscreenQueue,
+  takeFullscreenReturn,
+  writeFullscreenQueue,
+} from './fullscreen-queue';
 import { useFullscreenQueue } from './use-fullscreen-queue';
 
 vi.mock('~/core/auth/identity-token', () => ({ getCachedIdentityToken: async () => 'token-1' }));
@@ -73,6 +78,37 @@ describe('useFullscreenQueue', () => {
     // No feed to page: the queue ends where Explore's rows did.
     expect(result.current.queue.ended).toBe(true);
     expect(window.history.state).toMatchObject({ geoFrom: 'explore', geoFromQueue: nonce });
+    expect(result.current.queue.backToSource).toBe(true);
+    expect(result.current.queue.historyMarker).toEqual({ geoFrom: 'explore', geoFromQueue: nonce });
+  });
+
+  it('keeps an entry found tagged (a reload) as one to go Back from', async () => {
+    const nonce = writeFullscreenQueue(
+      { source: 'explore', returnHref: '/explore', feed: null, entries },
+      Date.now() - 5 * 60_000
+    )!;
+    window.history.replaceState({ geoFrom: 'explore', geoFromQueue: nonce }, '');
+    const { result } = renderHook(() => useFullscreenQueue(nonce, 'd1'));
+    await waitFor(() => expect(result.current.status).toBe('queued'));
+    if (result.current.status !== 'queued') throw new Error('not queued');
+    expect(result.current.queue.backToSource).toBe(true);
+  });
+
+  it('starts the coming-back clock when full screen is left, not at the last move', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const nonce = writeFullscreenQueue({ source: 'explore', returnHref: '/explore', feed: null, entries })!;
+      const { result, unmount } = renderHook(() => useFullscreenQueue(nonce, 'd1'));
+      await waitFor(() => expect(result.current.status).toBe('queued'));
+      if (result.current.status !== 'queued') throw new Error('not queued');
+      result.current.queue.onActiveChange('d2');
+      // One debate watched for longer than the return window.
+      vi.setSystemTime(Date.now() + 15 * 60_000);
+      unmount();
+      expect(takeFullscreenReturn('explore')).toBe('d2');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not mark an entry opened long after the click (a restored tab)', async () => {
@@ -83,6 +119,8 @@ describe('useFullscreenQueue', () => {
     const { result } = renderHook(() => useFullscreenQueue(nonce, 'd1'));
     await waitFor(() => expect(result.current.status).toBe('queued'));
     expect(window.history.state?.geoFrom).toBeUndefined();
+    if (result.current.status !== 'queued') throw new Error('not queued');
+    expect(result.current.queue.backToSource).toBe(false);
   });
 
   it("appends the feed's next page of debates, as the reader's account, and records the new cursor", async () => {

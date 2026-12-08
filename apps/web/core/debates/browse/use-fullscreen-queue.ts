@@ -11,11 +11,13 @@ import { readSeenDemotionPageConfig } from '~/core/explore/seen-demotion/seen-de
 import { seenStore } from '~/core/explore/seen-demotion/seen-store';
 
 import {
+  type FullscreenHistoryMarker,
   type FullscreenQueueEntry,
   type FullscreenQueueFeed,
   type FullscreenQueueRecord,
   appendQueueEntries,
   noteFullscreenDebate,
+  noteFullscreenLeft,
   queueFrom,
   readFullscreenHistoryMarker,
   readFullscreenQueue,
@@ -37,6 +39,13 @@ export type FullscreenQueue = {
   onActiveChange: (debateId: string) => void;
   /** Where Close goes when there is no Explore entry to go Back to. */
   returnHref: string;
+  /**
+   * This page's history entry was pushed from the queue's source, so Close is a browser Back. Read
+   * once at mount: Next drops our keys from `history.state` on a refresh (a sign-in calls one), and
+   * the feed puts {@link historyMarker} back on its next URL write.
+   */
+  backToSource: boolean;
+  historyMarker: FullscreenHistoryMarker | null;
 };
 
 /**
@@ -69,7 +78,12 @@ export async function fetchQueuePage(
 type State =
   | { status: 'reading' }
   | { status: 'none' }
-  | { status: 'queued'; record: FullscreenQueueRecord; entries: FullscreenQueueEntry[] };
+  | {
+      status: 'queued';
+      record: FullscreenQueueRecord;
+      entries: FullscreenQueueEntry[];
+      historyMarker: FullscreenHistoryMarker | null;
+    };
 
 /**
  * GEO-3973. The queue full screen was opened with (`?fq=`), from the debate `anchorId` on. Read after
@@ -93,11 +107,15 @@ export function useFullscreenQueue(
       return;
     }
     // Pushed from Explore just now: Close can be a browser Back to it. A reload keeps the tag.
-    if (!readFullscreenHistoryMarker().geoFrom && Date.now() - record.createdAt < JUST_OPENED_MS) {
-      tagFullscreenHistoryEntry({ geoFrom: record.source, geoFromQueue: record.nonce });
+    let historyMarker: FullscreenHistoryMarker | null = readFullscreenHistoryMarker().geoFrom
+      ? { geoFrom: record.source, geoFromQueue: record.nonce }
+      : null;
+    if (!historyMarker && Date.now() - record.createdAt < JUST_OPENED_MS) {
+      historyMarker = { geoFrom: record.source, geoFromQueue: record.nonce };
+      tagFullscreenHistoryEntry(historyMarker);
     }
     setEnded(record.feed?.nextPageParam == null);
-    setState({ status: 'queued', record, entries });
+    setState({ status: 'queued', record, entries, historyMarker });
     // Read once: the caller latches the nonce and the anchor for the life of the page.
   }, [nonce, anchorId]);
 
@@ -145,6 +163,12 @@ export function useFullscreenQueue(
     },
     [nonceForNotes]
   );
+  // Leaving full screen is when Explore's "coming back" clock starts, not the last move: one debate
+  // can be watched for longer than that window. Runs before Explore's mount effects read it.
+  React.useEffect(() => {
+    if (!nonceForNotes) return;
+    return () => noteFullscreenLeft(nonceForNotes);
+  }, [nonceForNotes]);
 
   const queue = React.useMemo<FullscreenQueue | null>(
     () =>
@@ -156,6 +180,8 @@ export function useFullscreenQueue(
             onNearEnd,
             onActiveChange,
             returnHref: state.record.returnHref,
+            backToSource: state.historyMarker != null,
+            historyMarker: state.historyMarker,
           }
         : null,
     [state, ended, loadingMore, onNearEnd, onActiveChange]

@@ -50,7 +50,7 @@ import { DebateMediaModeToggle, useDebateMediaMode } from './debate-media-mode';
 import { DebateOverflowMenu, useCanRemoveDebate } from './debate-overflow-menu';
 import { DebateScrollHint, scrollHintBounceProps, useDebateScrollHint } from './debate-scroll-hint';
 import { DEBATE_FEED_HOLDS_FULL_PLAYBACK } from './feed-full-playback';
-import { type FullscreenQueueEntry, ownHistoryState, readFullscreenHistoryMarker } from './fullscreen-queue';
+import { type FullscreenQueueEntry, ownHistoryState } from './fullscreen-queue';
 import { DebateShareDialog } from './lazy-share-dialog';
 import { useLineClampOverflow } from './line-clamp-overflow';
 import { useStillFrameShown } from './still-frame-timing';
@@ -488,15 +488,17 @@ export function DebatesBrowseFeed({
   //
   // Our own keys in `history.state` stay (Explore's Back marker on a queue's entry, GEO-3973); Next's
   // must not be passed, or its patched `replaceState` skips syncing the router (see `ownHistoryState`).
+  // The queue's Back marker is put back too: a refresh since the page opened (a sign-in) drops it.
   const activeSpaceId = activeDebateSpaceId(activeId);
   const onQueueActiveChange = queue?.onActiveChange;
+  const queueHistoryMarker = queue?.historyMarker ?? null;
   React.useEffect(() => {
     if (!activeId || !rendersFeed) return;
     onQueueActiveChange?.(activeId);
     const href = debateFeedHref(window.location, { surface, spaceId: activeSpaceId, debateId: activeId });
     if (href == null) return;
-    window.history.replaceState(ownHistoryState(), '', href);
-  }, [activeId, rendersFeed, activeSpaceId, surface, onQueueActiveChange]);
+    window.history.replaceState({ ...ownHistoryState(), ...queueHistoryMarker }, '', href);
+  }, [activeId, rendersFeed, activeSpaceId, surface, onQueueActiveChange, queueHistoryMarker]);
 
   // A queue asks Explore's feed for its next page as the viewer nears the last debate it holds, so
   // Next keeps going rather than stopping where the reader's Explore page happened to end.
@@ -687,6 +689,7 @@ export function DebatesBrowseFeed({
             hasNext={activeIndex >= 0 && activeIndex < visibleDebates.length - 1}
             onStep={step}
             returnHref={queue.returnHref}
+            backToSource={queue.backToSource}
           />
         ) : null}
       </div>
@@ -709,17 +712,20 @@ function DebateFeedPager({
   hasNext,
   onStep,
   returnHref,
+  backToSource,
 }: {
   hasPrevious: boolean;
   hasNext: boolean;
   onStep: (delta: -1 | 1) => void;
   returnHref: string;
+  /** Latched when the page opened, not read from `history.state` now: see `FullscreenQueue`. */
+  backToSource: boolean;
 }) {
   const router = useRouter();
   const close = () => {
     // Pushed from Explore in this tab: Back, so Explore restores its pages and scroll. Otherwise
     // (a reload in a new session, a tab restored) the Explore view the queue came from.
-    if (readFullscreenHistoryMarker().geoFrom) router.back();
+    if (backToSource) router.back();
     else router.push(returnHref);
   };
   return (

@@ -136,6 +136,11 @@ export function noteFullscreenDebate(nonce: string, debateId: string, now: numbe
   updateFullscreenQueue(nonce, record => ({ ...record, lastDebateId: debateId, leftAt: now }));
 }
 
+/** Full screen was left: the debate last noted there counts as left now. */
+export function noteFullscreenLeft(nonce: string, now: number = Date.now()): void {
+  updateFullscreenQueue(nonce, record => (record.lastDebateId == null ? record : { ...record, leftAt: now }));
+}
+
 /** How long after leaving full screen a mount of Explore still counts as coming back from it. */
 export const FULLSCREEN_RETURN_MAX_AGE_MS = 10 * 60_000;
 

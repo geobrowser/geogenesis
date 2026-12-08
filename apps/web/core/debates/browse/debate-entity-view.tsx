@@ -112,6 +112,12 @@ function DebateEntityViewBody({ spaceId, debateId, editView, removedView }: Omit
   // The queue is in this tab's storage, read after mount: one frame, rather than opening the space's
   // feed and then swapping it for the queue's.
   if (fullscreen.status === 'reading') return null;
+  // A queue URL whose queue this tab no longer has (pruned, or storage cleared), come back to with
+  // Back/Forward after the queue crossed spaces: the route still holds the space it opened in. The
+  // single debate then belongs under its own space, so the route catches up with the URL first.
+  if (fullscreen.status === 'none' && queueNonce && urlDebateId == null && entityIdFromSpacePath(pathname) != null) {
+    return <ResyncRouteToUrl />;
+  }
 
   // Browse mode shows the live video, but if this debate isn't watchable in the space's feed we
   // fall back to the entity page rather than the feed's "space not found" error.
