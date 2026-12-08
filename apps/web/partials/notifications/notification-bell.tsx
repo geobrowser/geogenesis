@@ -192,7 +192,7 @@ function NotificationPanelBody({ onClose }: { onClose: () => void }) {
     const ids: string[] = [];
     for (const item of items) {
       if (!item.chat) continue;
-      ids.push(item.chat.actorId);
+      if (item.chat.actorId) ids.push(item.chat.actorId);
       for (const segment of messageSegments(item.chat.excerpt)) {
         if (segment.kind === 'mention') ids.push(segment.personId);
       }
@@ -245,7 +245,12 @@ function NotificationPanelBody({ onClose }: { onClose: () => void }) {
         <button
           type="button"
           disabled={!anyUnread || markingAll}
-          onClick={() => markAllRead(newestActivity(items))}
+          onClick={() =>
+            // Mentions lists only some kinds, so it marks what it lists; All marks everything up to its newest.
+            kind === 'all'
+              ? markAllRead(newestActivity(items))
+              : markRead(items.filter(item => !item.read).map(item => item.id))
+          }
           className="text-metadata text-ctaPrimary disabled:text-grey-03"
         >
           Mark all read
@@ -352,13 +357,13 @@ function NotificationRow({
   const at = Date.parse(item.activityAt);
   const when = Number.isNaN(at) ? null : timeAgo(at);
   const chat = item.chat;
-  const actor = chat ? personOf(people, chat.actorId) : null;
+  const actor = chat?.actorId ? personOf(people, chat.actorId) : null;
   const action = chat ? chatAction(item.type, chat) : null;
 
   const body = (
     <div className="relative grid w-full grid-cols-[32px_1fr] gap-2.5 px-4 py-3 text-left">
       <span className="block size-8 overflow-hidden rounded-full">
-        {chat ? (
+        {chat?.actorId ? (
           <Avatar avatarUrl={actor?.avatarUrl} value={actor?.avatarSeed ?? normId(chat.actorId)} size={32} />
         ) : (
           <span className="grid size-8 place-items-center bg-grey-01 text-grey-04">

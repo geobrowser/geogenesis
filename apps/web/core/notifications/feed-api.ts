@@ -20,7 +20,8 @@ export type ChatNotification = {
   room: { id: string; kind: string; name: string | null };
   /** Up to 280 characters; may hold `<@person>` tokens; empty for an attachment-only message. */
   excerpt: string;
-  actorId: string;
+  /** Null when geo-chat names no one; the row then shows no name or avatar. */
+  actorId: string | null;
   call: { id: string; name: string | null; status: ChatCallStatus | string } | null;
   /** `chat_thread` only. 51 means "50+". */
   newReplies: number | null;
@@ -50,7 +51,7 @@ type WireChat = {
   space_id: string;
   room: { id: string; kind: string; name: string | null };
   excerpt: string;
-  actor_id: string;
+  actor_id: string | null;
   call: { id: string; name: string | null; status: string } | null;
   new_replies: number | null;
   actor_count: number | null;
@@ -78,7 +79,7 @@ function chatFrom(wire: WireChat | null | undefined): ChatNotification | null {
     spaceId: wire.space_id,
     room: { id: wire.room.id, kind: wire.room.kind, name: wire.room.name ?? null },
     excerpt: wire.excerpt ?? '',
-    actorId: wire.actor_id,
+    actorId: wire.actor_id ?? null,
     call: wire.call ?? null,
     newReplies: wire.new_replies ?? null,
     actorCount: wire.actor_count ?? null,

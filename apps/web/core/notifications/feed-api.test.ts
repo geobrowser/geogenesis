@@ -89,6 +89,31 @@ describe('bell feed client', () => {
     expect(page.items[1]).toMatchObject({ eventType: '', activityAt: '2026-12-06T10:00:00Z', chat: null, read: true });
   });
 
+  it('passes a null actor through', async () => {
+    vi.stubGlobal(
+      'fetch',
+      respond(200, {
+        notifications: [
+          {
+            id: 'n1',
+            type: 'chat_thread',
+            event_type: 'space_chat',
+            title: null,
+            body: null,
+            url: null,
+            space_id: null,
+            read: false,
+            created_at: '2026-12-07T10:00:00Z',
+            activity_at: '2026-12-07T10:00:00Z',
+            chat: { ...chatWire, actor_id: null },
+          },
+        ],
+      })
+    );
+    const page = await getNotificationFeed('https://n.example', 'tok', 'all');
+    expect(page.items[0]?.chat?.actorId).toBeNull();
+  });
+
   it('says chat is available when the field is absent', async () => {
     vi.stubGlobal('fetch', respond(200, { notifications: [] }));
     expect(await getNotificationFeed('https://n.example', 'tok', 'all')).toEqual({ items: [], chatUnavailable: false });

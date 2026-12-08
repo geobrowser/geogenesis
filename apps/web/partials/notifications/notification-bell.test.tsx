@@ -283,6 +283,42 @@ describe('NotificationBell', () => {
     await waitFor(() => expect(mocks.count.mock.calls.length).toBeGreaterThan(before));
   });
 
+  it('marks only the listed mentions on the Mentions tab', async () => {
+    const reply: FeedItem = { ...chatItem, id: 'n9', type: 'chat_reply', read: true };
+    mocks.feed.mockImplementation(async (_b: string, _t: string, kind: string): Promise<FeedPage> => ({
+      items: kind === 'mentions' ? [chatItem, reply] : [chatItem, debateItem],
+      chatUnavailable: false,
+    }));
+    renderBell();
+    fireEvent.click(await screen.findByTestId('notification-bell'));
+    await screen.findByText(headline);
+    fireEvent.click(screen.getByRole('tab', { name: 'Mentions' }));
+    await waitFor(() =>
+      expect(mocks.feed).toHaveBeenCalledWith('https://n.example', 'tok', 'mentions', expect.anything())
+    );
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: 'Mark all read' }));
+    await waitFor(() => expect(mocks.markRead).toHaveBeenCalledWith('https://n.example', 'tok', ['n1']));
+    expect(mocks.markAll).not.toHaveBeenCalled();
+  });
+
+  it('draws a row whose actor is unknown with a neutral avatar and no name', async () => {
+    mocks.feed.mockResolvedValue({
+      items: [{ ...chatItem, chat: { ...chatItem.chat!, actorId: null } }],
+      chatUnavailable: false,
+    });
+    renderBell();
+    fireEvent.click(await screen.findByTestId('notification-bell'));
+    const row = (
+      await screen.findByText(
+        (_: string, element: Element | null) =>
+          element?.tagName === 'SPAN' && element.textContent === 'Someone mentioned you in Geo'
+      )
+    ).closest('a')!;
+    expect(row.querySelector('svg')).not.toBeNull();
+    expect(row.querySelector('img')).toBeNull();
+  });
+
   it('says when chat items could not load, and shows the empty state on the Mentions tab', async () => {
     mocks.feed.mockImplementation(async (_b: string, _t: string, kind: string): Promise<FeedPage> =>
       kind === 'mentions' ? { items: [], chatUnavailable: true } : { items: [debateItem], chatUnavailable: false }
