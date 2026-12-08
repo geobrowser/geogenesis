@@ -100,7 +100,9 @@ describe('LeftNav', () => {
     const nav = screen.getByRole('navigation', { name: 'Main navigation' });
     for (const item of Array.from(nav.querySelectorAll<HTMLElement>('a, button'))) {
       expect(item.className).not.toMatch(/font-geist|family-name/);
-      expect(item).toHaveClass('text-browseMenu');
+      // 18px Calibre matches the prototype's 15px Geist; the old sidebar's 16px reads a size small.
+      expect(item).toHaveClass('text-[18px]');
+      expect(item).not.toHaveClass('text-browseMenu');
     }
     render(<LeftNavLoginPill />);
     const pill = screen.getByRole('button', { name: 'Login or Sign up' });

@@ -35,10 +35,10 @@ export const ACCOUNT_CLUSTER_HEIGHT_VAR = '--account-cluster-height';
 export const ACCOUNT_CLUSTER_WIDTH_VAR = '--account-cluster-width';
 
 // guest.css `.nlink`: 36px tall, 12px in (13px on the rail), 13px gap, 8px radius, #444 at weight 500.
-// The type is the app's Calibre, not the prototype's Geist, at the old sidebar's `text-browseMenu` size
-// (Calibre sets smaller than Geist, so the prototype's 15px would read undersized).
+// The type is the app's Calibre, not the prototype's Geist. Calibre sets smaller, so it runs at 18px:
+// that matches Geist 15px in x-height (8px) and label width; 16px (`text-browseMenu`) reads ~11% small.
 const itemBase =
-  'group/nav-item flex h-9 min-h-9 w-full shrink-0 items-center gap-[13px] overflow-hidden rounded-lg text-left text-browseMenu leading-none font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text';
+  'group/nav-item flex h-9 min-h-9 w-full shrink-0 items-center gap-[13px] overflow-hidden rounded-lg text-left text-[18px] leading-none font-medium tracking-[-0.35px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text';
 const itemIdle = 'text-[#444] hover:bg-[#efefef]';
 const itemActive = 'bg-[#efefef] text-text';
 // The design system's `MenuItem` look, as plain links: it has no way to open in a new tab.
