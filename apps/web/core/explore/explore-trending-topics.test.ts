@@ -1,6 +1,23 @@
-import { describe, expect, it } from 'vitest';
+import { Effect } from 'effect';
+import { describe, expect, it, vi } from 'vitest';
 
-import { type TrendingSourceItem, rankTrendingTopics } from './explore-trending-topics';
+import type { BrowseSidebarData } from '~/core/browse/fetch-browse-sidebar-data';
+
+import {
+  TRENDING_COMPUTE_TIMEOUT_MS,
+  type TrendingSourceItem,
+  computeExploreTrendingTopics,
+  rankTrendingTopics,
+} from './explore-trending-topics';
+
+const graphqlCalls = vi.hoisted(() => [] as { timeoutMs?: number }[]);
+
+vi.mock('~/core/io/graphql-client', () => ({
+  graphql: (args: { timeoutMs?: number }) => {
+    graphqlCalls.push(args);
+    return Effect.succeed([]);
+  },
+}));
 
 const COVER = '34f535072e6b42c5a84443981a77cfa2';
 const AVATAR = '1155befffad549b7a2e0da4777b8792c';
@@ -95,5 +112,15 @@ describe('rankTrendingTopics', () => {
 
   it('survives missing relations and targets', () => {
     expect(rank([null, { id: '1' }, { id: '2', relationsList: [{ spaceId: null, toEntity: null }] }])).toEqual([]);
+  });
+});
+
+describe('computeExploreTrendingTopics', () => {
+  it('reads gaia under its own deadline, so a stuck read cannot hold the shared computation', async () => {
+    const browse = { featured: [], editorOf: [], memberOf: [] } as unknown as BrowseSidebarData;
+    await computeExploreTrendingTopics({ browse, scopeSpaceIds: [FEATURED_A] });
+    expect(graphqlCalls).toHaveLength(1);
+    expect(graphqlCalls[0]!.timeoutMs).toBe(TRENDING_COMPUTE_TIMEOUT_MS);
+    expect(TRENDING_COMPUTE_TIMEOUT_MS).toBeGreaterThan(0);
   });
 });

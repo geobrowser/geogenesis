@@ -78,6 +78,32 @@ describe('readExploreTrendingTopics', () => {
     expect(mocks.compute).toHaveBeenCalledTimes(1);
   });
 
+  it('takes a fresh copy another instance shared instead of reading gaia again', async () => {
+    const store = memoryStore();
+    const stale = { asOfMs: Date.now() - TRENDING_FRESH_MS - 1, scopeKey: 'a,b', topics: [topic('old')] };
+    const shared = { asOfMs: Date.now(), scopeKey: 'a,b', topics: [topic('shared')] };
+    // This instance's first read finds a stale copy; by its refresh another instance has shared a fresh one.
+    vi.mocked(store.read).mockResolvedValueOnce(stale).mockResolvedValueOnce(shared);
+    resetExploreTrendingCacheForTests(store);
+
+    expect(await read()).toEqual([topic('old')]);
+    await flush();
+    expect(mocks.compute).not.toHaveBeenCalled();
+    expect(store.writes).toHaveLength(0);
+    expect(await read()).toEqual([topic('shared')]);
+  });
+
+  it('stays inside its budget when the shared store never answers', async () => {
+    const store = memoryStore();
+    vi.mocked(store.read).mockReturnValue(new Promise(() => {}));
+    resetExploreTrendingCacheForTests(store);
+    mocks.compute.mockResolvedValue([topic('computed')]);
+
+    const started = Date.now();
+    expect(await read(800)).toEqual([topic('computed')]);
+    expect(Date.now() - started).toBeLessThan(800);
+  });
+
   it('computes on a cold miss within the budget, and shares what it found', async () => {
     const store = memoryStore();
     resetExploreTrendingCacheForTests(store);

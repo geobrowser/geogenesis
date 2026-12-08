@@ -102,25 +102,42 @@ async function readShared(): Promise<Kept | null> {
   }
 }
 
-/** One computation per instance at a time; it keeps and shares what it finds. */
-function refresh(browse: BrowseSidebarData, scopeSpaceIds: readonly string[], scopeKey: string) {
+const isFresh = (kept: Kept, scopeKey: string) =>
+  Date.now() - kept.asOfMs <= TRENDING_FRESH_MS && kept.scopeKey === scopeKey;
+
+/**
+ * One computation per instance at a time; it keeps and shares what it finds. A refresh first takes a
+ * fresh copy another instance shared, so the instances read gaia about once per freshness window
+ * between them, not once each.
+ */
+function refresh(
+  browse: BrowseSidebarData,
+  scopeSpaceIds: readonly string[],
+  scopeKey: string,
+  options: { checkShared: boolean }
+): Promise<ExploreTrendingTopic[]> {
   if (inflight) return inflight;
-  inflight = computeExploreTrendingTopics({ browse, scopeSpaceIds })
-    .then(async topics => {
-      held = { asOfMs: Date.now(), scopeKey, topics };
-      const current = sharedStore();
-      if (current) {
-        try {
-          await current.write(KEY, JSON.stringify(held), TRENDING_TTL_MS);
-        } catch (error) {
-          console.error('explore trending: shared write failed', error);
-        }
+  const work = async () => {
+    const shared = options.checkShared ? await readShared() : null;
+    if (shared && isFresh(shared, scopeKey)) {
+      held = shared;
+      return shared.topics;
+    }
+    const topics = await computeExploreTrendingTopics({ browse, scopeSpaceIds });
+    held = { asOfMs: Date.now(), scopeKey, topics };
+    const current = sharedStore();
+    if (current) {
+      try {
+        await current.write(KEY, JSON.stringify(held), TRENDING_TTL_MS);
+      } catch (error) {
+        console.error('explore trending: shared write failed', error);
       }
-      return topics;
-    })
-    .finally(() => {
-      inflight = null;
-    });
+    }
+    return topics;
+  };
+  inflight = work().finally(() => {
+    inflight = null;
+  });
   return inflight;
 }
 
@@ -144,14 +161,17 @@ export async function readExploreTrendingTopics(args: {
     if (kept) held = kept;
   }
   if (kept) {
-    if (Date.now() - kept.asOfMs > TRENDING_FRESH_MS || kept.scopeKey !== scopeKey) {
+    if (!isFresh(kept, scopeKey)) {
       // Errors are logged; the copy in hand is the answer either way.
-      runAfterResponse(() => refresh(args.browse, args.scopeSpaceIds, scopeKey).catch(logRefreshError));
+      runAfterResponse(() =>
+        refresh(args.browse, args.scopeSpaceIds, scopeKey, { checkShared: true }).catch(logRefreshError)
+      );
     }
     return kept.topics;
   }
 
-  const computing = refresh(args.browse, args.scopeSpaceIds, scopeKey);
+  // The shared copy was just read (none, or unreadable): compute straight away.
+  const computing = refresh(args.browse, args.scopeSpaceIds, scopeKey, { checkShared: false });
   // Past the budget the request stops waiting; the computation lives on after the response.
   runAfterResponse(() => computing.catch(logRefreshError));
   const remaining = Math.max(0, budgetMs - (Date.now() - started));

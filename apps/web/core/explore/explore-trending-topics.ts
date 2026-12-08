@@ -9,6 +9,8 @@ import { TOPICS_PROPERTY_ID } from '~/core/claims/ontology';
 import { graphql } from '~/core/io/graphql-client';
 import { normId } from '~/core/utils/norm-id';
 
+import { TRENDING_TOPICS_SHOWN } from './explore-rows';
+
 /**
  * GEO-3970. "Trending topics" on Explore: the topics most tagged on the top Best items of the
  * anonymous featured scope (decision A3). No backend ranking of its own: one read of Best's first
@@ -23,11 +25,14 @@ export type ExploreTrendingTopic = {
   imageUrl: string | null;
 };
 
+/**
+ * The gaia read's own deadline. The cache shares one computation per instance, so a read that never
+ * settles would hold every later request to its budget and block every refresh.
+ */
+export const TRENDING_COMPUTE_TIMEOUT_MS = 10_000;
+
 /** How deep into Best the count looks (decision A3). */
 export const TRENDING_TOPICS_SOURCE_ITEMS = 60;
-
-/** Chips the strip shows: two rows of four, as the prototype draws them. */
-export const TRENDING_TOPICS_SHOWN = 8;
 
 /**
  * One more than the strip shows, so dropping the chip that equals the topic card right below it
@@ -157,6 +162,7 @@ export async function computeExploreTrendingTopics(args: {
       decoder: (data: { entitiesRankedForFeedConnection?: { nodes?: TrendingSourceItem[] | null } | null }) =>
         data.entitiesRankedForFeedConnection?.nodes ?? [],
       variables: { first: TRENDING_TOPICS_SOURCE_ITEMS, spaceIds: [...args.scopeSpaceIds] },
+      timeoutMs: TRENDING_COMPUTE_TIMEOUT_MS,
     })
   );
   return rankTrendingTopics({

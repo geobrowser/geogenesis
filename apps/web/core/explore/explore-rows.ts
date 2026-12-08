@@ -4,7 +4,7 @@ import { normId } from '~/core/utils/norm-id';
 import type { ExploreFeedItem } from './explore-card-item';
 import { EXPLORE_PAGE_SIZE } from './explore-constants';
 import { EXPLORE_MIX } from './explore-diversity';
-import { type ExploreTrendingTopic, TRENDING_TOPICS_SHOWN } from './explore-trending-topics';
+import type { ExploreTrendingTopic } from './explore-trending-topics';
 
 /**
  * GEO-3964. The rows Explore renders with the `exploreRedesign` flag on: the debate feed's own items,
@@ -41,6 +41,12 @@ export type ExploreRow =
   | { kind: 'text'; item: ExploreFeedItem; textKind: ExploreTextKind; afterIndex: number }
   /** GEO-3970. The trending strip, directly above the topic card that follows feed row `afterIndex`. */
   | { kind: 'trending'; topics: readonly ExploreTrendingTopic[]; afterIndex: number };
+
+/**
+ * Chips the trending strip shows: two rows of four, as the prototype draws them. Kept here, with the
+ * composer the browser runs, so client code never imports the server's gaia query module.
+ */
+export const TRENDING_TOPICS_SHOWN = 8;
 
 /** Fewer chips than this and there is no strip: two rows need two chips each. */
 export const TRENDING_TOPICS_MIN = 4;
