@@ -44,7 +44,7 @@ import { PUBLISHING_LABEL, usePendingAdds } from '../primitives/use-pending-adds
  */
 const NO_CLAIMS: readonly ClaimSummaryModel[] = [];
 /** Up to 40 claims (`LIVE_CLAIMS_LIMIT`), 5 to a page, so 8 pages (GEO-3958). */
-export const TOPIC_CLAIMS_PAGE_SIZE = 5;
+const TOPIC_CLAIMS_PAGE_SIZE = 5;
 const EVENT_DATE_INPUT = { propertyId: TEMPLATE_ONTOLOGY.EVENT_DATE_PROPERTY_ID, dataType: 'DATE' } as const;
 const SUBTOPIC_CHIP_ANALYTICS = { label: 'Template subtopic', intent: 'open_subtopic' };
 const SUBTOPIC_TOGGLE_ANALYTICS = {

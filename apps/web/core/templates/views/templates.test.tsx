@@ -229,8 +229,10 @@ describe('TopicTemplate ↔ ClaimTemplate ↔ Event ↔ Story ↔ Source ↔ Pos
     // Accepted claims follow the disputed ones in the one list (GEO-3854), past the first page here.
     const claimsSection = screen.getByRole('region', { name: 'Claims' });
     const acceptedClaim = { name: 'Most of Gaza’s buildings are damaged or destroyed' };
-    while (!within(claimsSection).queryByRole('button', acceptedClaim)) {
-      fireEvent.click(within(claimsSection).getByRole('button', { name: 'Next page' }));
+    const nextPage = within(claimsSection).getByRole('button', { name: 'Next page' });
+    // Bounded: Next stays in the DOM but disabled on the last page, so stop there.
+    while (!within(claimsSection).queryByRole('button', acceptedClaim) && !nextPage.hasAttribute('disabled')) {
+      fireEvent.click(nextPage);
     }
     fireEvent.click(within(claimsSection).getByRole('button', acceptedClaim));
 
@@ -1568,33 +1570,32 @@ describe('Claims per page (GEO-3958)', () => {
     Array.from({ length: count }, (_, i) => ({
       id: `c-${i + 1}`,
       title: `Claim number ${i + 1}`,
+      href: `/space/s/c-${i + 1}`,
       split: { rows: [], isSplit: true, totalVotes: 0 },
     }));
-  const visibleTitles = (container: HTMLElement) =>
-    Array.from(container.querySelectorAll('#claims .divide-y > *')).map(
-      row => (row.textContent ?? '').match(/Claim number \d+/)?.[0]
-    );
+  const claimLinks = () =>
+    within(screen.getByRole('region', { name: 'Claims' })).getAllByRole('link', { name: /^Claim number \d+$/ });
+  // The phone rank sits in the title link, hidden from the accessible name but in its text.
+  const visibleTitles = () => claimLinks().map(link => link.textContent?.match(/Claim number \d+/)?.[0]);
 
   it('shows the Topic’s 40 claims 5 to a page, across 8 pages, ranks running on', () => {
-    const { container } = render(
-      <TopicTemplate model={{ id: 'topic-1', title: 'Topic', stats: [], claims: many(40) }} />
-    );
-    expect(visibleTitles(container)).toEqual([1, 2, 3, 4, 5].map(n => `Claim number ${n}`));
+    render(<TopicTemplate model={{ id: 'topic-1', title: 'Topic', stats: [], claims: many(40) }} />);
+    expect(visibleTitles()).toEqual([1, 2, 3, 4, 5].map(n => `Claim number ${n}`));
     expect(screen.getByText('1 / 8')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
-    expect(visibleTitles(container)).toEqual([6, 7, 8, 9, 10].map(n => `Claim number ${n}`));
-    expect(container.querySelector('#claims .divide-y > *')?.textContent).toMatch(/^6/);
+    expect(visibleTitles()).toEqual([6, 7, 8, 9, 10].map(n => `Claim number ${n}`));
+    expect(claimLinks()[0].textContent).toMatch(/^6\s*Claim number 6/);
     expect(screen.getByText('2 / 8')).toBeInTheDocument();
   });
 
   it('keeps 10 to a page on a Source', () => {
-    const { container } = render(
+    render(
       <SourceTemplate
         model={{ id: 'source-1', title: 'A report', metadata: [], supportedClaims: many(12), sections: [] }}
       />
     );
-    expect(visibleTitles(container)).toHaveLength(10);
+    expect(visibleTitles()).toHaveLength(10);
     expect(screen.getByText('1 / 2')).toBeInTheDocument();
   });
 });
