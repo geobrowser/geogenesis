@@ -86,6 +86,32 @@ describe('pickClaimPageDebate', () => {
     }
   });
 
+  it('keeps the debate already on the left while it is still listed, else the new best', () => {
+    const reordered = [second, best];
+    const pick = (heldId: string, debateRows: ExploreFeedRow[]) =>
+      pickClaimPageDebate({
+        claimId: CLAIM,
+        requestedId: null,
+        debateRows,
+        debatesSettled: true,
+        requestedRow: undefined,
+        heldId,
+      });
+    expect(pick('D1', reordered)).toEqual({ status: 'debate', row: best });
+    expect(pick('d7', reordered)).toEqual({ status: 'debate', row: second });
+    // A named debate still wins over the held one.
+    expect(
+      pickClaimPageDebate({
+        claimId: CLAIM,
+        requestedId: 'd2',
+        debateRows: rows,
+        debatesSettled: true,
+        requestedRow: undefined,
+        heldId: 'd1',
+      })
+    ).toEqual({ status: 'debate', row: second });
+  });
+
   it('has no debate when the claim has none', () => {
     expect(
       pickClaimPageDebate({
@@ -116,7 +142,7 @@ describe('arrivalStartAt', () => {
     expect(arrivalStartAt(left('d2'), 'D2', 300)).toBe(300);
   });
 
-  it('does not seek a fallback debate to another recording\'s second', () => {
+  it("does not seek a fallback debate to another recording's second", () => {
     expect(arrivalStartAt(left('d1'), 'junk', 300)).toBeNull();
     expect(arrivalStartAt(left('d1'), null, 300)).toBeNull();
   });
