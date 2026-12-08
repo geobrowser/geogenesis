@@ -128,6 +128,27 @@ describe('SpaceChatView', () => {
     expect(screen.getByText('Also posts to # general')).toBeInTheDocument();
   });
 
+  it('keeps a call card’s reactions and actions under the card', async () => {
+    const { onReact } = renderView({
+      messages: [
+        message('1', BEN, {
+          call: { call_id: 'c1', name: 'Weekly', status: 'live', starts_at: '', ended_at: null },
+          reactions: [{ value: '🎉', count: 2, reacted: false }],
+        }),
+      ],
+      renderCall: () => <div data-testid="card">card</div>,
+      onEdit: vi.fn(async () => {}),
+      viewer: { userId: BEN, personId: null },
+    });
+    const row = screen.getByTestId('space-chat-message');
+    expect(within(row).getByTestId('card')).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: '🎉 2' })).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'Reply to message' })).toBeInTheDocument();
+    expect(within(row).queryByRole('button', { name: 'Edit message' })).not.toBeInTheDocument();
+    await act(async () => fireEvent.click(within(row).getByRole('button', { name: '🎉 2' })));
+    expect(onReact).toHaveBeenCalledWith('1', '🎉', true);
+  });
+
   it('pills an editor’s name', () => {
     renderView({
       messages: [

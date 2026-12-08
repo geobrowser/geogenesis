@@ -463,11 +463,99 @@ function ChatRow({
   const card = message.call && renderCall && !message.deleted ? renderCall(message, threadLine) : null;
   const canReact = Boolean(onReact) && actionable;
 
+  // Under the body or the call's card alike.
+  const reactionRow = (
+    <>
+      {message.pending ? <p className="text-footnote text-grey-04">{SPACE_CHAT_VIEW_COPY.sending}</p> : null}
+      {!message.deleted && reactions.length > 0 ? (
+        <ReactionBar
+          reactions={reactions}
+          onToggle={canReact ? react : undefined}
+          onAdd={canReact ? () => setMode('reacting') : undefined}
+        />
+      ) : null}
+    </>
+  );
+  const below = (
+    <>
+      {mode === 'reacting' ? (
+        <ReactionPicker
+          reactions={reactions}
+          onPick={(value, added) => void react(value, added)}
+          onClose={() => setMode('read')}
+        />
+      ) : null}
+      {mode === 'confirm_delete' ? (
+        <div className="mt-1 flex items-center gap-2" role="group" aria-label={SPACE_CHAT_VIEW_COPY.confirmDelete}>
+          <span className="text-footnote text-grey-04">{SPACE_CHAT_VIEW_COPY.confirmDelete}</span>
+          <SmallButton onClick={() => void remove()} disabled={busy} danger>
+            {SPACE_CHAT_VIEW_COPY.delete}
+          </SmallButton>
+          <SmallButton onClick={() => setMode('read')}>{SPACE_CHAT_VIEW_COPY.cancel}</SmallButton>
+        </div>
+      ) : null}
+      {error ? (
+        <p className="text-footnote text-red-01" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </>
+  );
+  // A call's card has no body to edit.
+  const edit = card ? undefined : onEdit;
+  const actions = (
+    <>
+      {actionable && mode === 'read' && (edit || onDelete || onReact || onReply) ? (
+        // Visible on hover and focus; always on a touch screen, which has no hover.
+        <div className="absolute top-1 right-2 flex gap-0.5 rounded-md border border-grey-02 bg-white p-0.5 opacity-0 shadow-light group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:static [@media(hover:none)]:self-start [@media(hover:none)]:border-0 [@media(hover:none)]:opacity-100 [@media(hover:none)]:shadow-none">
+          {onReact ? (
+            <IconButton onClick={() => setMode('reacting')} label={`${SPACE_CHAT_VIEW_COPY.react} to message`}>
+              <SmileIcon />
+            </IconButton>
+          ) : null}
+          {onReply ? (
+            <IconButton onClick={onReply} label={`${SPACE_CHAT_VIEW_COPY.reply} to message`}>
+              <ReplyIcon />
+            </IconButton>
+          ) : null}
+          {edit ? (
+            <IconButton
+              onClick={() => {
+                setError(null);
+                setMode('editing');
+              }}
+              label={`${SPACE_CHAT_VIEW_COPY.edit} message`}
+            >
+              <PencilIcon />
+            </IconButton>
+          ) : null}
+          {onDelete ? (
+            <IconButton
+              onClick={() => {
+                setError(null);
+                setMode('confirm_delete');
+              }}
+              label={`${SPACE_CHAT_VIEW_COPY.delete} message`}
+              danger
+            >
+              <TrashIcon />
+            </IconButton>
+          ) : null}
+        </div>
+      ) : null}
+    </>
+  );
+
   if (card) {
-    // A call's card draws its own host, time and avatar column.
+    // A call's card draws its own host, time and avatar column; reactions sit under it.
     return (
       <li className="group relative px-3 pt-2" data-testid="space-chat-message">
         {card}
+        <div className="pl-[42px]">
+          {reactionRow}
+          {below}
+        </div>
+        {actions}
       </li>
     );
   }
@@ -528,75 +616,11 @@ function ChatRow({
             ) : null}
           </p>
         )}
-        {message.pending ? <p className="text-footnote text-grey-04">{SPACE_CHAT_VIEW_COPY.sending}</p> : null}
-        {!message.deleted && reactions.length > 0 ? (
-          <ReactionBar
-            reactions={reactions}
-            onToggle={canReact ? react : undefined}
-            onAdd={canReact ? () => setMode('reacting') : undefined}
-          />
-        ) : null}
+        {reactionRow}
         {threadLine}
-        {mode === 'reacting' ? (
-          <ReactionPicker
-            reactions={reactions}
-            onPick={(value, added) => void react(value, added)}
-            onClose={() => setMode('read')}
-          />
-        ) : null}
-        {mode === 'confirm_delete' ? (
-          <div className="mt-1 flex items-center gap-2" role="group" aria-label={SPACE_CHAT_VIEW_COPY.confirmDelete}>
-            <span className="text-footnote text-grey-04">{SPACE_CHAT_VIEW_COPY.confirmDelete}</span>
-            <SmallButton onClick={() => void remove()} disabled={busy} danger>
-              {SPACE_CHAT_VIEW_COPY.delete}
-            </SmallButton>
-            <SmallButton onClick={() => setMode('read')}>{SPACE_CHAT_VIEW_COPY.cancel}</SmallButton>
-          </div>
-        ) : null}
-        {error ? (
-          <p className="text-footnote text-red-01" role="alert">
-            {error}
-          </p>
-        ) : null}
+        {below}
       </div>
-      {actionable && mode === 'read' && (onEdit || onDelete || onReact || onReply) ? (
-        // Visible on hover and focus; always on a touch screen, which has no hover.
-        <div className="absolute top-1 right-2 flex gap-0.5 rounded-md border border-grey-02 bg-white p-0.5 opacity-0 shadow-light group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:static [@media(hover:none)]:self-start [@media(hover:none)]:border-0 [@media(hover:none)]:opacity-100 [@media(hover:none)]:shadow-none">
-          {onReact ? (
-            <IconButton onClick={() => setMode('reacting')} label={`${SPACE_CHAT_VIEW_COPY.react} to message`}>
-              <SmileIcon />
-            </IconButton>
-          ) : null}
-          {onReply ? (
-            <IconButton onClick={onReply} label={`${SPACE_CHAT_VIEW_COPY.reply} to message`}>
-              <ReplyIcon />
-            </IconButton>
-          ) : null}
-          {onEdit ? (
-            <IconButton
-              onClick={() => {
-                setError(null);
-                setMode('editing');
-              }}
-              label={`${SPACE_CHAT_VIEW_COPY.edit} message`}
-            >
-              <PencilIcon />
-            </IconButton>
-          ) : null}
-          {onDelete ? (
-            <IconButton
-              onClick={() => {
-                setError(null);
-                setMode('confirm_delete');
-              }}
-              label={`${SPACE_CHAT_VIEW_COPY.delete} message`}
-              danger
-            >
-              <TrashIcon />
-            </IconButton>
-          ) : null}
-        </div>
-      ) : null}
+      {actions}
     </li>
   );
 }
