@@ -98,10 +98,12 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
   // Paginated Destinations & Attractions state
   const [destinations, setDestinations] = React.useState<TravelPlaceCardModel[]>(() => [...model.destinations]);
   const [destinationsCursor, setDestinationsCursor] = React.useState<string | null>(model.destinationsCursor);
+  const [destinationsReading, setDestinationsReading] = React.useState<string | null>(model.destinationsReading);
   const [loadingMoreDest, setLoadingMoreDest] = React.useState(false);
 
   const [attractions, setAttractions] = React.useState<TravelPlaceCardModel[]>(() => [...model.attractions]);
   const [attractionsCursor, setAttractionsCursor] = React.useState<string | null>(model.attractionsCursor);
+  const [attractionsReading, setAttractionsReading] = React.useState<string | null>(model.attractionsReading);
   const [loadingMoreAttr, setLoadingMoreAttr] = React.useState(false);
 
   // Destinations filters
@@ -262,6 +264,7 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
         spaceId: model.spaceId,
         kind: 'destination',
         cursor: destinationsCursor,
+        reading: destinationsReading,
       });
       setDestinations(prev => {
         const seen = new Set(prev.map(i => i.id));
@@ -269,12 +272,13 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
         return [...prev, ...unique];
       });
       setDestinationsCursor(next.cursor);
+      setDestinationsReading(next.reading);
     } catch {
       setLoadMoreFailed('destination');
     } finally {
       setLoadingMoreDest(false);
     }
-  }, [destinationsCursor, loadingMoreDest, model.spaceId]);
+  }, [destinationsCursor, destinationsReading, loadingMoreDest, model.spaceId]);
 
   const handleLoadMoreAttractions = React.useCallback(async () => {
     if (!attractionsCursor || loadingMoreAttr) return;
@@ -285,6 +289,7 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
         spaceId: model.spaceId,
         kind: 'attraction',
         cursor: attractionsCursor,
+        reading: attractionsReading,
       });
       setAttractions(prev => {
         const seen = new Set(prev.map(i => i.id));
@@ -292,12 +297,13 @@ export function TravelSpaceHome({ model, initialTab, socialHeader }: TravelSpace
         return [...prev, ...unique];
       });
       setAttractionsCursor(next.cursor);
+      setAttractionsReading(next.reading);
     } catch {
       setLoadMoreFailed('attraction');
     } finally {
       setLoadingMoreAttr(false);
     }
-  }, [attractionsCursor, loadingMoreAttr, model.spaceId]);
+  }, [attractionsCursor, attractionsReading, loadingMoreAttr, model.spaceId]);
 
   const destCountryOptions = React.useMemo(
     () => topCountries([...model.travelRegions, ...destinations], 8),

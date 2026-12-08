@@ -89,9 +89,12 @@ export interface TravelSpaceHomeModel {
   readonly stats: TravelSpaceStatsModel;
   readonly destinations: readonly TravelPlaceCardModel[];
   readonly destinationsCursor: string | null;
+  /** GeoDB requires the first page's reading on every continuation. */
+  readonly destinationsReading: string | null;
   readonly travelRegions: readonly TravelPlaceCardModel[];
   readonly attractions: readonly TravelPlaceCardModel[];
   readonly attractionsCursor: string | null;
+  readonly attractionsReading: string | null;
   readonly flagshipCities: readonly TravelFlagshipCityModel[];
   readonly featuredDining: readonly TravelPlaceCardModel[];
   readonly featuredStays: readonly TravelPlaceCardModel[];

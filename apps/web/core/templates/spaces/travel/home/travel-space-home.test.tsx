@@ -5,7 +5,7 @@ import * as React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { TravelSpaceHomeModel } from '../models';
-import { fetchCityAttractionsClient } from '../queries';
+import { fetchCityAttractionsClient, fetchMoreTravelPlacesClient } from '../queries';
 import { TravelSpaceHome } from './travel-space-home';
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
@@ -48,7 +48,7 @@ vi.mock('../queries', () => ({
     },
   ]),
   fetchCityVenuesClient: vi.fn(async () => []),
-  fetchMoreTravelPlacesClient: vi.fn(async () => ({ items: [], cursor: null })),
+  fetchMoreTravelPlacesClient: vi.fn(async () => ({ items: [], cursor: null, reading: null })),
   searchTravelSpaceClient: vi.fn(async () => []),
 }));
 
@@ -93,6 +93,7 @@ const MOCK_MODEL: TravelSpaceHomeModel = {
     },
   ],
   destinationsCursor: null,
+  destinationsReading: null,
   travelRegions: [
     {
       id: 'reg-1',
@@ -148,6 +149,7 @@ const MOCK_MODEL: TravelSpaceHomeModel = {
     },
   ],
   attractionsCursor: null,
+  attractionsReading: null,
   flagshipCities: [
     {
       slug: 'paris',
@@ -389,5 +391,23 @@ describe('TravelSpaceHome', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Eiffel Tower')).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  it('sends each page’s reading with its cursor when loading more destinations', async () => {
+    const loadMore = vi.mocked(fetchMoreTravelPlacesClient);
+    loadMore.mockReset();
+    loadMore
+      .mockResolvedValueOnce({ items: [], cursor: 'c2', reading: 'r2' })
+      .mockResolvedValueOnce({ items: [], cursor: null, reading: 'r2' });
+    render(<TravelSpaceHome model={{ ...MOCK_MODEL, destinationsCursor: 'c1', destinationsReading: 'r1' }} />);
+
+    fireEvent.click(screen.getByRole('tab', { name: /Destinations/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Load more destinations' }));
+    await waitFor(() => expect(loadMore).toHaveBeenCalledTimes(1));
+    expect(loadMore.mock.calls[0]![0]).toMatchObject({ kind: 'destination', cursor: 'c1', reading: 'r1' });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more destinations' }));
+    await waitFor(() => expect(loadMore).toHaveBeenCalledTimes(2));
+    expect(loadMore.mock.calls[1]![0]).toMatchObject({ cursor: 'c2', reading: 'r2' });
   });
 });

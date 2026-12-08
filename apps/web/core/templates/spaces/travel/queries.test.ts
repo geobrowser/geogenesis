@@ -11,7 +11,7 @@ vi.mock('~/core/io/geodb', async importOriginal => ({
   ...geodb,
 }));
 
-const { fetchCityAttractionsClient, loadTravelSpaceHome } = await import('./queries');
+const { fetchCityAttractionsClient, fetchMoreTravelPlacesClient, loadTravelSpaceHome } = await import('./queries');
 const { TRAVEL_TYPES } = await import('./ontology');
 
 const EMPTY_PAGE = { rows: [], cursor: null };
@@ -74,5 +74,45 @@ describe('fetchCityAttractionsClient failed vs empty', () => {
   it('rejects when both calls fail', async () => {
     geodb.fetchGeoDbRows.mockRejectedValue(new Error('down'));
     await expect(fetchCityAttractionsClient(PARIS)).rejects.toThrow('down');
+  });
+});
+
+describe('reading on paginated shelves', () => {
+  it('keeps each shelf’s first-page reading next to its cursor', async () => {
+    geodb.fetchGeoDbRows.mockImplementation(async (_space: string, { typeId }: { typeId: string }) => {
+      if (typeId === TRAVEL_TYPES.DESTINATION) return { rows: [], cursor: 'dc', reading: 'dr' };
+      if (typeId === TRAVEL_TYPES.ATTRACTION) return { rows: [], cursor: 'ac', reading: 'ar' };
+      return EMPTY_PAGE;
+    });
+    const model = await loadTravelSpaceHome();
+    expect(model).toMatchObject({
+      destinationsCursor: 'dc',
+      destinationsReading: 'dr',
+      attractionsCursor: 'ac',
+      attractionsReading: 'ar',
+    });
+  });
+
+  it('sends the reading with the cursor and passes the next one forward', async () => {
+    geodb.fetchGeoDbRows.mockResolvedValue({ rows: [], cursor: 'c2', reading: 'r1' });
+    const next = await fetchMoreTravelPlacesClient({
+      spaceId: '50c40aa5b7284f6ebcc3c643deaa30f2',
+      kind: 'destination',
+      cursor: 'c1',
+      reading: 'r1',
+    });
+    expect(geodb.fetchGeoDbRows.mock.calls[0]![1]).toMatchObject({ cursor: 'c1', reading: 'r1' });
+    expect(next).toMatchObject({ cursor: 'c2', reading: 'r1' });
+  });
+
+  it('keeps the reading it sent when a page does not echo one', async () => {
+    geodb.fetchGeoDbRows.mockResolvedValue({ rows: [], cursor: null });
+    const next = await fetchMoreTravelPlacesClient({
+      spaceId: '50c40aa5b7284f6ebcc3c643deaa30f2',
+      kind: 'attraction',
+      cursor: 'c1',
+      reading: 'r1',
+    });
+    expect(next.reading).toBe('r1');
   });
 });

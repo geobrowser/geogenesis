@@ -108,7 +108,7 @@ describe('GET /api/geodb allowlist', () => {
 });
 
 describe('POST /api/geodb rows', () => {
-  const body = { store: 'fast', type: TYPE, properties: PROP, subspaces: '1', pageSize: 24, cursor: 'abc' };
+  const body = { store: 'fast', type: TYPE, properties: PROP, subspaces: '1', pageSize: 24, cursor: 'abc123' };
 
   it('forwards a validated body with pageSize as a number and no-store', async () => {
     const res = await post(`spaces/${SPACE}/rows`, body);
@@ -117,6 +117,15 @@ describe('POST /api/geodb rows', () => {
     const sent = JSON.parse(fetchMock.mock.calls[0]![1].body as string);
     expect(sent).toEqual({ ...body, pageSize: 24 });
     expect(limitMock).toHaveBeenCalledWith('1.2.3.4');
+  });
+
+  // Real GeoDB readings are ~600 hex chars and cursors ~750; a continuation needs both.
+  it('accepts a real-length hex reading and cursor', async () => {
+    const res = await post(`spaces/${SPACE}/rows`, { ...body, cursor: 'a1'.repeat(400), reading: 'b2'.repeat(310) });
+    expect(res.status).toBe(200);
+    const sent = JSON.parse(fetchMock.mock.calls[0]![1].body as string);
+    expect(sent.reading).toHaveLength(620);
+    expect(sent.cursor).toHaveLength(800);
   });
 
   it('429s once the caller is over the limit', async () => {
@@ -145,6 +154,8 @@ describe('POST /api/geodb rows', () => {
     ['pageSize over the cap', { ...body, pageSize: 500 }],
     ['an unknown key', { ...body, where: 'x' }],
     ['an object value', { ...body, cursor: { a: 1 } }],
+    ['a non-hex cursor', { ...body, cursor: 'not-hex' }],
+    ['an uppercase-hex reading', { ...body, reading: 'ABCDEF' }],
     ['an oversized body', { ...body, cursor: 'x'.repeat(20_000) }],
   ])('400s %s', async (_label, payload) => {
     const res = await post(`spaces/${SPACE}/rows`, payload);

@@ -495,9 +495,11 @@ export async function loadTravelSpaceHome(spaceId: string = TRAVEL_SPACES.ROOT):
     stats,
     destinations,
     destinationsCursor: destinationsPage?.cursor ?? null,
+    destinationsReading: destinationsPage?.reading ?? null,
     travelRegions,
     attractions,
     attractionsCursor: attractionsPage?.cursor ?? null,
+    attractionsReading: attractionsPage?.reading ?? null,
     flagshipCities,
     featuredDining,
     featuredStays,
@@ -594,8 +596,10 @@ export async function fetchMoreTravelPlacesClient(params: {
   spaceId: string;
   kind: 'destination' | 'attraction';
   cursor: string;
+  /** The reading of the page the cursor came from. */
+  reading: string | null;
   signal?: AbortSignal;
-}): Promise<{ items: TravelPlaceCardModel[]; cursor: string | null }> {
+}): Promise<{ items: TravelPlaceCardModel[]; cursor: string | null; reading: string | null }> {
   const isAttraction = params.kind === 'attraction';
   const page = await fetchGeoDbRows(params.spaceId, {
     subspaces: true,
@@ -603,11 +607,13 @@ export async function fetchMoreTravelPlacesClient(params: {
     properties: isAttraction ? ATTRACTION_PROPERTIES : DESTINATION_PROPERTIES,
     pageSize: 24,
     cursor: params.cursor,
+    reading: params.reading ?? undefined,
     signal: params.signal,
   });
   return {
     items: mapRowsToPlaceCards(page, params.kind, TRAVEL_SPACES.WORLD_DESTINATIONS),
     cursor: page.cursor ?? null,
+    reading: page.reading ?? params.reading,
   };
 }
 

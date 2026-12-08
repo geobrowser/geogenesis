@@ -11,8 +11,8 @@ export const MAX_SPACE_IDS = 40;
 export const MAX_PROPERTY_IDS = 32;
 export const MAX_SEARCH_LIMIT = 25;
 export const MAX_SEARCH_QUERY_CHARS = 200;
-const MAX_CURSOR_CHARS = 1024;
-const MAX_READING_CHARS = 128;
+// GeoDB readings (~600) and cursors (~750) are lowercase hex; the 16 KB body cap bounds them too.
+const HEX_TOKEN = /^[0-9a-f]{1,8192}$/;
 export const MAX_POST_BODY_BYTES = 16 * 1024;
 
 const SEARCH_MODES = new Set(['combined', 'bm25', 'typeahead', 'hybrid']);
@@ -61,6 +61,10 @@ function maxChars(max: number, name: string): Check {
   return value => (value.length > 0 && value.length <= max ? null : `${name} must be 1-${max} characters`);
 }
 
+const hexToken =
+  (name: string): Check =>
+  value =>
+    HEX_TOKEN.test(value) ? null : `${name} must be lowercase hex`;
 const hex =
   (name: string): Check =>
   value =>
@@ -75,8 +79,8 @@ const ROWS_PARAMS: Record<string, Check> = {
   spaces: hexList(MAX_SPACE_IDS, 'spaces'),
   subspace: hex('subspace'),
   pageSize: intInRange(1, MAX_PAGE_SIZE, 'pageSize'),
-  cursor: maxChars(MAX_CURSOR_CHARS, 'cursor'),
-  reading: maxChars(MAX_READING_CHARS, 'reading'),
+  cursor: hexToken('cursor'),
+  reading: hexToken('reading'),
 };
 
 const SEARCH_PARAMS: Record<string, Check> = {
