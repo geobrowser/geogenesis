@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { LocalTripsRepository, createLocalTripStore } from './local-trips-repository';
+import { LOCAL_TRIPS_STORAGE_KEY, LocalTripsRepository, createLocalTripStore } from './local-trips-repository';
 import { RELAY_SESSION_HINT, fetchRelaySession, signOutOfRelay, siweChainFor } from './relay-sign-in';
 import { RemoteTripsRepository } from './remote-trips-repository';
 import type { TravelTripItem } from './trip-model';
@@ -59,6 +59,27 @@ describe('LocalTripsRepository', () => {
     const ids = ['a'.repeat(32), 'b'.repeat(32)];
     const created = await repo.create({ id: 'trip_list0001', name: 'List', items: ids.map(place) });
     expect(created.ok && created.value.items.map(i => i.id)).toEqual(ids);
+    store.reset();
+  });
+
+  it('keeps fields it does not use, such as prototype dates and notes, through later writes', async () => {
+    const store = createLocalTripStore();
+    store.reset();
+    const stored = {
+      id: 'trip_dated001',
+      name: 'Dated',
+      createdAt: 'a',
+      updatedAt: 'a',
+      items: [],
+      dates: 'May',
+      notes: 'Bring a hat',
+    };
+    window.localStorage.setItem(LOCAL_TRIPS_STORAGE_KEY, JSON.stringify([stored]));
+    const repo = new LocalTripsRepository(store);
+    expect((await repo.rename('trip_dated001', 'Renamed')).ok).toBe(true);
+    expect((await repo.addItem('trip_dated001', { ...PLACE, id: 'a'.repeat(32) } as TravelTripItem)).ok).toBe(true);
+    const [kept] = JSON.parse(window.localStorage.getItem(LOCAL_TRIPS_STORAGE_KEY)!);
+    expect(kept).toMatchObject({ name: 'Renamed', dates: 'May', notes: 'Bring a hat' });
     store.reset();
   });
 });

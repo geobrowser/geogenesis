@@ -1,7 +1,3 @@
-'use client';
-
-import * as React from 'react';
-
 /**
  * Minimal item contract required by any named Space user collection
  * (Travel Trips, Film Watchlists, Book Reading Lists, Music Playlists, Saved Places, etc.).
@@ -24,7 +20,6 @@ export interface SpaceCollection<TItem extends SpaceCollectionItemBase> {
 }
 
 export interface SpaceCollectionStore<TItem extends SpaceCollectionItemBase> {
-  useCollections: () => readonly SpaceCollection<TItem>[];
   getSnapshot: () => readonly SpaceCollection<TItem>[];
   /** `id` lets a caller name the collection up front (optimistic UI, imports); otherwise one is minted. */
   create: (params: {
@@ -58,97 +53,41 @@ function createId(prefix: string): string {
 }
 
 /**
- * Factory for a reactive, SSR-safe, `localStorage`-persisted named collections store.
- * Lets any Space app stand up user-curated lists (Trips, Watchlists, Reading Lists, Playlists)
- * without duplicating store plumbing.
+ * A `localStorage`-persisted store of named collections (in memory without storage). Reads storage
+ * each time, so another tab's writes show; fields it does not know are kept as stored.
  */
 export function createSpaceCollectionStore<TItem extends SpaceCollectionItemBase>(config: {
   storageKey: string;
   idPrefix: string;
 }): SpaceCollectionStore<TItem> {
   const EMPTY: readonly SpaceCollection<TItem>[] = [];
-  let cached: readonly SpaceCollection<TItem>[] = EMPTY;
-  let hydrated = false;
-  const listeners = new Set<() => void>();
+  let memory: readonly SpaceCollection<TItem>[] = EMPTY;
 
-  function emit() {
-    for (const listener of listeners) listener();
-  }
-
-  function readFromStorage(): readonly SpaceCollection<TItem>[] {
-    if (!canUseLocalStorage()) return cached;
+  function getSnapshot(): readonly SpaceCollection<TItem>[] {
+    if (!canUseLocalStorage()) return memory;
     try {
-      const raw = window.localStorage.getItem(config.storageKey);
-      if (!raw) return EMPTY;
-      const parsed = JSON.parse(raw);
+      const parsed: unknown = JSON.parse(window.localStorage.getItem(config.storageKey) ?? '[]');
       if (!Array.isArray(parsed)) return EMPTY;
-      return parsed
-        .filter(
-          (entry): entry is SpaceCollection<TItem> =>
-            Boolean(entry) &&
-            typeof entry.id === 'string' &&
-            typeof entry.name === 'string' &&
-            Array.isArray(entry.items)
-        )
-        .map(entry => ({
-          id: entry.id,
-          name: entry.name,
-          createdAt: entry.createdAt,
-          updatedAt: entry.updatedAt,
-          items: entry.items,
-          ...(typeof entry.owner === 'string' ? { owner: entry.owner } : {}),
-        }));
+      return parsed.filter(
+        (entry): entry is SpaceCollection<TItem> =>
+          Boolean(entry) && typeof entry.id === 'string' && typeof entry.name === 'string' && Array.isArray(entry.items)
+      );
     } catch {
       return EMPTY;
     }
   }
 
   function writeToStorage(next: readonly SpaceCollection<TItem>[]) {
-    cached = next;
-    hydrated = true;
-    if (canUseLocalStorage()) {
-      try {
-        window.localStorage.setItem(config.storageKey, JSON.stringify(next));
-      } catch {
-        /* ignore quota / private-mode errors */
-      }
+    memory = next;
+    if (!canUseLocalStorage()) return;
+    try {
+      window.localStorage.setItem(config.storageKey, JSON.stringify(next));
+    } catch {
+      /* ignore quota / private-mode errors */
     }
-    emit();
-  }
-
-  function getSnapshot(): readonly SpaceCollection<TItem>[] {
-    if (!hydrated && canUseLocalStorage()) {
-      cached = readFromStorage();
-      hydrated = true;
-    }
-    return cached;
-  }
-
-  function subscribe(listener: () => void): () => void {
-    listeners.add(listener);
-    if (typeof window === 'undefined') {
-      return () => {
-        listeners.delete(listener);
-      };
-    }
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === config.storageKey) {
-        cached = readFromStorage();
-        hydrated = true;
-        emit();
-      }
-    };
-    window.addEventListener('storage', onStorage);
-    return () => {
-      listeners.delete(listener);
-      window.removeEventListener('storage', onStorage);
-    };
   }
 
   return {
-    useCollections() {
-      return React.useSyncExternalStore(subscribe, getSnapshot, () => EMPTY);
-    },
     getSnapshot,
     create(params) {
       const trimmedName = params.name.trim();
@@ -196,16 +135,13 @@ export function createSpaceCollectionStore<TItem extends SpaceCollectionItemBase
       writeToStorage(next);
     },
     reset() {
-      cached = EMPTY;
-      hydrated = false;
-      if (canUseLocalStorage()) {
-        try {
-          window.localStorage.removeItem(config.storageKey);
-        } catch {
-          /* ignore */
-        }
+      memory = EMPTY;
+      if (!canUseLocalStorage()) return;
+      try {
+        window.localStorage.removeItem(config.storageKey);
+      } catch {
+        /* ignore */
       }
-      emit();
     },
   };
 }
