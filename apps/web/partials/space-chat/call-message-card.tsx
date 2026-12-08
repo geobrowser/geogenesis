@@ -101,10 +101,11 @@ export function CallMessageCard({
   const pastRow = past.data?.pages.flatMap(page => page.calls).find(item => sameMessageId(item.call_id, call.call_id));
   const recorded = pastRow?.recording != null;
   const { ref, nearViewport } = useNearViewport();
-  // An ended call's view names the host a scheduled call's past row does not, and who came. Signed
-  // out it is read only for the host: who came stays hidden there until the recording is published.
+  // An ended call's view names who came, and the host a past row may lack. Signed out it names who
+  // came only once the recording is published, so skip it for an unpublished row that has a host.
   const { authenticated } = useGeoChatAuth();
-  const readView = ended && past.isPending !== true && (authenticated || !pastRow?.started_by);
+  const skipSignedOut = !authenticated && pastRow !== undefined && !recorded && Boolean(pastRow.started_by);
+  const readView = ended && past.isPending !== true && !skipSignedOut;
   const view = useCallCardView(call.call_id, readView && nearViewport).data;
   const host: DebateLobbyPerson | null = live
     ? (row?.started_by ?? row?.hosts[0] ?? null)

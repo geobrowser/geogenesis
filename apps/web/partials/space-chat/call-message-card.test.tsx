@@ -170,6 +170,7 @@ const pastCall = (fields: object) => ({
   recording: null,
   ...fields,
 });
+const PUBLISHED = { duration_seconds: 60, thumbnail_url: null, thumbnail_expires_at: null };
 const pastList = (...calls: object[]) => ({ pages: [{ calls, next_cursor: null }] });
 const guestLobby = (call: object, hosts: object[] = []) => ({ lobby: { hosts, call } });
 const ended = { ...call, status: 'ended' as const };
@@ -275,7 +276,16 @@ describe('CallMessageCard people (GEO-3885)', () => {
     expect(mocks.memberView).toHaveBeenCalledTimes(1);
   });
 
-  it('reads nothing signed out once the past calls name the host', async () => {
+  it('shows who came signed out once the recording is published', async () => {
+    mocks.past = { data: pastList(pastCall({ started_by: person(1), recording: PUBLISHED })), isPending: false };
+    const attendees = [1, 2, 3].map(n => ({ ...person(n), role: 'listener' }));
+    mocks.guestView.mockResolvedValue(guestLobby({ status: 'ended', started_by: person(1), past: { attendees } }));
+    render(card(ended));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(people()!.querySelectorAll('li')).toHaveLength(3);
+  });
+
+  it('reads nothing signed out for an unpublished call whose past row names the host', async () => {
     mocks.past = { data: pastList(pastCall({ started_by: person(1) })), isPending: false };
     render(card(ended));
     await act(() => vi.advanceTimersByTimeAsync(0));
