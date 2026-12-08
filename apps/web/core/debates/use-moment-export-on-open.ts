@@ -20,22 +20,23 @@ export function useMomentExportOnOpen(
   open: boolean,
   refetchMedia: () => Promise<MediaRead> | MediaRead | void
 ) {
-  const { mutate } = useRequestDebateMomentExport(debateId);
-  const askedFor = React.useRef<string | null>(null);
-  const openRef = React.useRef(open);
+  const { mutate } = useRequestDebateMomentExport();
+  // The opening in progress. Each opening is its own object, so a read that comes back after the step
+  // closed, reopened or moved to another debate can tell it is no longer the current one.
+  const opening = React.useRef<{ debateId: string } | null>(null);
 
   React.useEffect(() => {
-    openRef.current = open;
     if (!open) {
-      askedFor.current = null;
+      opening.current = null;
       return;
     }
-    if (askedFor.current === debateId) return;
-    askedFor.current = debateId;
+    if (opening.current?.debateId === debateId) return;
+    const current = { debateId };
+    opening.current = current;
     void Promise.resolve(refetchMedia()).then(read => {
-      // Closed before the read came back: whoever opens it next asks for themselves.
-      if (!openRef.current || !read || read.isError) return;
-      if (read.data?.moment_export?.status === 'unavailable') mutate();
+      // That opening is over: whichever one replaced it asks for itself.
+      if (opening.current !== current || !read || read.isError) return;
+      if (read.data?.moment_export?.status === 'unavailable') mutate(debateId);
     });
   }, [open, debateId, refetchMedia, mutate]);
 }

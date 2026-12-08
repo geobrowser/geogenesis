@@ -1833,20 +1833,28 @@ export function useRequestDebateMediaProcessing(debateId: string) {
  * GEO-3925. Asks geo-chat to make the moments files, and shows its answer at once: a queued request
  * comes back `preparing`, which turns the rows to "being made" without waiting for the next read.
  * A refused or failed call changes nothing on screen.
+ *
+ * The debate id rides the call, not the hook: a pending mutation takes the options of each later
+ * render, so an id read from the hook would file debate A's answer under debate B's media once the
+ * caller moved on.
  */
-export function useRequestDebateMomentExport(debateId: string) {
+export function useRequestDebateMomentExport() {
   const queryClient = useQueryClient();
   const { accountKey, authenticated, getPrivyIdentityToken } = useGeoChatAuth();
 
   return useMutation({
-    mutationFn: () =>
+    mutationFn: (debateId: string) =>
       requestDebateMomentExport(
         debateId,
         authenticated ? getPrivyIdentityToken : undefined,
         authenticated ? accountKey : null
       ),
-    onSuccess: media => {
-      queryClient.setQueryData(debateQueryKeys.media(debateId), media);
+    onSuccess: async (media, debateId) => {
+      const queryKey = debateQueryKeys.media(debateId);
+      // A read that left before this answer was written would land after it and put back the
+      // `unavailable` it saw, which stops the poll. This answer is the newer one.
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData(queryKey, media);
     },
   });
 }

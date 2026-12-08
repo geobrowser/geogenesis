@@ -39,6 +39,7 @@ const mocks = vi.hoisted(() => ({
     invalidateQueries: vi.fn(),
     setQueryData: vi.fn(),
     getQueryData: vi.fn(),
+    cancelQueries: vi.fn(async () => undefined),
   },
   debateScheduleSaved: vi.fn(),
   queryRefetch: vi.fn(),
@@ -168,10 +169,13 @@ describe('debate query network ownership', () => {
       expect(lastInterval()(mediaQuery('preparing'))).toBe(10_000);
     });
 
-    it('shows the answer to a moments request at once', () => {
-      const { result } = renderHook(() => useRequestDebateMomentExport('debate-1'));
+    it('shows the answer to a moments request at once', async () => {
+      const { result } = renderHook(() => useRequestDebateMomentExport());
       const media = { artifacts: [], moment_export: { status: 'preparing', moment_count: 5, reduced_clips: 0 } };
-      (result.current as unknown as { onSuccess: (media: unknown) => void }).onSuccess(media);
+      await (result.current as unknown as { onSuccess: (media: unknown, id: string) => Promise<void> }).onSuccess(
+        media,
+        'debate-1'
+      );
       expect(mocks.queryClient.setQueryData).toHaveBeenCalledWith(debateQueryKeys.media('debate-1'), media);
     });
 
