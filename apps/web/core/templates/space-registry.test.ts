@@ -54,4 +54,8 @@ describe('space-registry', () => {
       expect(isCustomGeoDbEntitySpace(id, OFF)).toBe(false);
     }
   });
+
+  it('shows no Gaia social bar on Travel, which is GeoDB-only', () => {
+    expect(resolveSpaceTemplate(TRAVEL_SPACE_ID, ON)?.social).toBe('none');
+  });
 });

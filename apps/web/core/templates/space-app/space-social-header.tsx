@@ -1,45 +1,26 @@
 import * as React from 'react';
 
-import { SpaceEditors } from '~/partials/space-page/space-editors';
-import { SpaceEditorsChip } from '~/partials/space-page/space-editors-chip';
-import { SpaceMembers } from '~/partials/space-page/space-members';
-import { SpaceMembersChip } from '~/partials/space-page/space-members-chip';
-import { SpaceMembersJoinButton } from '~/partials/space-page/space-members-join-button';
+import type { Space } from '~/core/io/dto/spaces';
 
-import { cachedFetchSpace } from '~/app/space/[id]/cached-fetch-space';
+import { SpaceEditors } from '~/partials/space-page/space-editors';
+import { SpaceMembers } from '~/partials/space-page/space-members';
 
 /**
- * Server-only reusable social bar for any Space app header.
- *
- * Renders live indexer-backed `SpaceEditors` + `SpaceMembers` when the space is indexed on the
- * active chain, and falls back to the identical chip chrome + live interactive `Join` button when
- * serving a space directly from the Knowledge API.
+ * Server-only social bar for a Space app header: live editors and members of the space's Gaia
+ * counterpart. Renders nothing when the space is not in Gaia or is personal.
  */
-export async function SpaceSocialHeader({ spaceId, spaceName }: { spaceId: string; spaceName: string }) {
-  const space = await cachedFetchSpace(spaceId).catch(() => null);
-
-  if (space && space.type !== 'PERSONAL') {
-    return (
-      <div className="flex flex-wrap items-center gap-2 text-text">
-        <React.Suspense fallback={null}>
-          <SpaceEditors spaceId={spaceId} />
-        </React.Suspense>
-        <React.Suspense fallback={null}>
-          <SpaceMembers spaceId={spaceId} />
-        </React.Suspense>
-      </div>
-    );
-  }
+export async function SpaceSocialHeader({ spaceId, space }: { spaceId: string; space: Promise<Space | null> }) {
+  const resolved = await space;
+  if (!resolved || resolved.type === 'PERSONAL') return null;
 
   return (
     <div className="flex flex-wrap items-center gap-2 text-text">
-      <div className="flex h-6 items-center gap-1.5 rounded border border-grey-02 bg-white pr-2 pl-1.5 text-metadata shadow-button">
-        <SpaceEditorsChip firstThreeEditors={[]} totalEditors={0} />
-      </div>
-      <div className="flex h-6 items-center gap-1.5 rounded border border-grey-02 bg-white pr-2 pl-1.5 text-metadata shadow-button">
-        <SpaceMembersChip firstThreeMembers={[]} totalMembers={0} />
-        <SpaceMembersJoinButton spaceId={spaceId} spaceName={spaceName} memberRequest={null} />
-      </div>
+      <React.Suspense fallback={null}>
+        <SpaceEditors spaceId={spaceId} />
+      </React.Suspense>
+      <React.Suspense fallback={null}>
+        <SpaceMembers spaceId={spaceId} />
+      </React.Suspense>
     </div>
   );
 }

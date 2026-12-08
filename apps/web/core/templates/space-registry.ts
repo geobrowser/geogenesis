@@ -3,6 +3,7 @@ import type * as React from 'react';
 import type { Metadata } from 'next';
 
 import { ID } from '~/core/id';
+import type { Space } from '~/core/io/dto/spaces';
 
 import {
   type GeoDbSpaceGate,
@@ -20,6 +21,8 @@ export type SpaceTemplateDataSource = 'geodb' | 'legacy';
 export interface SpaceHomeRenderProps {
   spaceId: string;
   initialTab?: string;
+  /** The Gaia space for the social bar, fetched by the route; null when `social` is `'none'`. */
+  gaiaSpace: Promise<Space | null> | null;
 }
 
 export interface SpaceEntityRenderProps {
@@ -62,6 +65,8 @@ export interface SpaceTemplateRegistration {
    * renders the space's own full-width chrome directly.
    */
   readonly bypassLegacyChrome: boolean;
+  /** `'gaia'` shows Gaia editors and members; `'none'` for spaces that exist only in GeoDB. */
+  readonly social: 'gaia' | 'none';
   /**
    * Lazy module loader for the Space's home page so non-matching routes never bundle its code.
    */
@@ -88,6 +93,8 @@ export const SPACE_TEMPLATE_REGISTRY: readonly SpaceTemplateRegistration[] = [
       'Explore world travel destinations, iconic attractions, curated city dining & stays, and interactive 2D/3D maps.',
     dataSource: 'geodb',
     bypassLegacyChrome: true,
+    // Travel ids are not Gaia spaces: no members to show and no on-chain join to offer.
+    social: 'none',
     loadHomeModule: () => import('./spaces/travel/home-entry'),
     loadEntityModule: () => import('./spaces/travel/entity-entry'),
   },

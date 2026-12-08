@@ -1,8 +1,9 @@
-import type { Metadata } from 'next';
 import * as React from 'react';
 
-import type { SpaceHomeRenderProps } from '../../space-registry';
+import type { Metadata } from 'next';
+
 import { SpaceSocialHeader } from '../../space-app/space-social-header';
+import type { SpaceHomeRenderProps } from '../../space-registry';
 import { TravelSpaceHome } from './home/travel-space-home';
 import { loadTravelSpaceHome } from './queries';
 
@@ -12,16 +13,22 @@ import { loadTravelSpaceHome } from './queries';
  * Loaded lazily via `core/templates/space-registry.ts` so non-Travel routes never bundle
  * Travel queries, views, or the WebGPU map engine.
  */
-export async function renderSpaceHome({ spaceId, initialTab }: SpaceHomeRenderProps): Promise<React.ReactNode> {
+export async function renderSpaceHome({
+  spaceId,
+  initialTab,
+  gaiaSpace,
+}: SpaceHomeRenderProps): Promise<React.ReactNode> {
   const model = await loadTravelSpaceHome(spaceId);
   return (
     <TravelSpaceHome
       model={model}
       initialTab={initialTab}
       socialHeader={
-        <React.Suspense fallback={null}>
-          <SpaceSocialHeader spaceId={spaceId} spaceName={model.spaceName} />
-        </React.Suspense>
+        gaiaSpace ? (
+          <React.Suspense fallback={null}>
+            <SpaceSocialHeader spaceId={spaceId} space={gaiaSpace} />
+          </React.Suspense>
+        ) : null
       }
     />
   );

@@ -62,7 +62,8 @@ export default async function SpacePage(props0: Props) {
   if (customSpace) {
     const spaceModule = await customSpace.loadHomeModule();
     const initialTab = firstSearchParamValue(searchParams.tab);
-    return spaceModule.renderSpaceHome({ spaceId, initialTab });
+    const gaiaSpace = customSpace.social === 'gaia' ? cachedFetchSpace(spaceId).catch(() => null) : null;
+    return spaceModule.renderSpaceHome({ spaceId, initialTab, gaiaSpace });
   }
 
   const space = await cachedFetchSpace(spaceId);
