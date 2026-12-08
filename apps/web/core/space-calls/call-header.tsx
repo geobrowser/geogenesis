@@ -2,57 +2,17 @@
 
 import * as React from 'react';
 
-import Link from 'next/link';
-
 import type { DebateLobbyMember } from '~/core/debates/api';
 import { publishes } from '~/core/debates/lobbies/lobby-roster';
 import type { LobbyPageView } from '~/core/debates/lobbies/lobby-view';
-import { NavUtils } from '~/core/utils/utils';
 
 import { callRecordingOf } from './recording/api';
-import { spaceCallSeriesPath, spaceCallsTabPath } from './routes';
-import { callDateLabel, callLongDateLabel, callTimeLabel, pastCallClockLabel } from './series/format';
+import { callLongDateLabel, callTimeLabel, pastCallClockLabel } from './series/format';
 
 export const CALL_HEADER_COPY = {
-  space: 'Space',
-  calls: 'Calls',
   onStage: (count: number) => `${count} on stage`,
   recording: 'Recording',
 } as const;
-
-/** A live call's linked breadcrumb (GEO-3885): space, Calls, a recurring series, then the call's date. */
-export function CallHeaderCrumbs({ lobby }: { lobby: Pick<LobbyPageView, 'call' | 'starts_at'> }) {
-  const call = lobby.call;
-  if (!call) return null;
-  const series = call.series && !call.series.one_off ? call.series : null;
-  const date = lobby.starts_at ? callDateLabel(lobby.starts_at) : null;
-  const crumbs: { label: string; href: string | null }[] = [
-    { label: call.space_name ?? CALL_HEADER_COPY.space, href: NavUtils.toSpace(call.space_id) },
-    { label: CALL_HEADER_COPY.calls, href: spaceCallsTabPath(call.space_id) },
-    ...(series ? [{ label: series.name, href: spaceCallSeriesPath(call.space_id, series.series_id) }] : []),
-    ...(date ? [{ label: date, href: null }] : []),
-  ];
-  return (
-    <nav
-      aria-label="Breadcrumb"
-      className="flex flex-wrap items-center gap-1.5 text-footnoteMedium text-grey-04"
-      data-testid="call-header-crumbs"
-    >
-      {crumbs.map((crumb, index) => (
-        <React.Fragment key={`${crumb.label}-${index}`}>
-          {index > 0 ? <span aria-hidden>/</span> : null}
-          {crumb.href ? (
-            <Link href={crumb.href} className="hover:text-text">
-              {crumb.label}
-            </Link>
-          ) : (
-            <span aria-current="page">{crumb.label}</span>
-          )}
-        </React.Fragment>
-      ))}
-    </nav>
-  );
-}
 
 /** "Wednesday, Oct 21 · 12:00 PM EST", in the viewer's zone; `null` without a start. */
 export function callHeaderWhen(startsAt: string | null | undefined, timeZone?: string): string | null {

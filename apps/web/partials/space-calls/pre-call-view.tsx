@@ -5,12 +5,10 @@ import * as React from 'react';
 import cx from 'classnames';
 import Link from 'next/link';
 
+import { CallBreadcrumb, type CallCrumb } from '~/core/space-calls/call-breadcrumb';
 import { callBadgeTime, callLongDateLabel, callTimeLabel } from '~/core/space-calls/series/format';
 
 import { Text } from '~/design-system/text';
-
-/** One step of the page's breadcrumb: a link, or the page itself when `href` is null. */
-export type PreCallCrumb = { label: string; href: string | null };
 
 /**
  * A scheduled call's page before it opens (GEO-3420): where it sits, when in the viewer's zone, when
@@ -34,7 +32,7 @@ export function PreCallView({
   chat,
 }: {
   name: string;
-  crumbs: PreCallCrumb[];
+  crumbs: CallCrumb[];
   /** The line under the title: series, time, host, where its chat goes. */
   meta: React.ReactNode;
   startsAt: string;
@@ -61,22 +59,7 @@ export function PreCallView({
   return (
     <div className="flex w-full flex-col" data-testid="pre-call-view">
       <header className="flex flex-col gap-2 border-b border-grey-02 px-8 pt-6 pb-5 md:px-4">
-        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-breadcrumb text-grey-04">
-          {crumbs.map((crumb, index) => (
-            <React.Fragment key={`${crumb.label}-${index}`}>
-              {index > 0 ? <span aria-hidden>/</span> : null}
-              {crumb.href ? (
-                <Link href={crumb.href} className="hover:text-text">
-                  {crumb.label}
-                </Link>
-              ) : (
-                <span aria-current="page" className="text-text">
-                  {crumb.label}
-                </span>
-              )}
-            </React.Fragment>
-          ))}
-        </nav>
+        <CallBreadcrumb crumbs={crumbs} />
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-1">
             <Text as="h1" variant="largeTitle" className="wrap-anywhere">

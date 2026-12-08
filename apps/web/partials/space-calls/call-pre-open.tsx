@@ -17,14 +17,14 @@ import { useRoomCapabilities } from '~/core/debates/lobbies/room-capabilities';
 import { useMinuteNow } from '~/core/debates/lobbies/use-minute-now';
 import { HubPillButton } from '~/core/debates/matchmaking/hub-pill-button';
 import { useAccessControl } from '~/core/hooks/use-access-control';
-import { spaceCallSeriesEditPath, spaceCallSeriesPath, spaceCallsTabPath } from '~/core/space-calls/routes';
+import { callCrumbs } from '~/core/space-calls/call-breadcrumb';
+import { spaceCallSeriesEditPath, spaceCallsTabPath } from '~/core/space-calls/routes';
 import { agendaConflictBase, agendaErrorMessage } from '~/core/space-calls/series/call-errors';
-import { callDateLabel, callTimeLabel, callTitle, roomOpensLabel } from '~/core/space-calls/series/format';
+import { callTimeLabel, callTitle, roomOpensLabel } from '~/core/space-calls/series/format';
 import { useSaveCallAgenda } from '~/core/space-calls/series/hooks';
 import { lastSeriesCall, useSpacePastCalls } from '~/core/space-calls/series/past-calls';
 import { spaceChatTabPath } from '~/core/space-chat/routes';
 import { useFeatureFlag } from '~/core/state/feature-flags';
-import { NavUtils } from '~/core/utils/utils';
 
 import { Text } from '~/design-system/text';
 
@@ -99,19 +99,7 @@ export function CallPreOpen({ lobby }: { lobby: LobbyPageView }) {
     <>
       <PreCallView
         name={titled.title}
-        crumbs={[
-          { label: call.space_name ?? PRE_CALL_COPY.space, href: NavUtils.toSpace(call.space_id) },
-          { label: PRE_CALL_COPY.calls, href: spaceCalls ? spaceCallsTabPath(call.space_id) : null },
-          ...(titled.series
-            ? [
-                {
-                  label: titled.series,
-                  href: spaceCalls && recurringSeriesId ? spaceCallSeriesPath(call.space_id, recurringSeriesId) : null,
-                },
-              ]
-            : []),
-          { label: callDateLabel(lobby.starts_at) ?? titled.title, href: null },
-        ]}
+        crumbs={callCrumbs(call, lobby.starts_at, { linked: spaceCalls })}
         meta={
           <>
             {[titled.series, callTimeLabel(lobby.starts_at, null), hosts ? `${PRE_CALL_COPY.hostedBy} ${hosts}` : null]

@@ -7,14 +7,9 @@ import cx from 'classnames';
 import { useActionContext } from '~/core/action-context-provider';
 import { copyShareLink } from '~/core/sharing/share-handoff';
 import { createShareLink } from '~/core/sharing/share-link';
+import { CallBreadcrumb, callCrumbs } from '~/core/space-calls/call-breadcrumb';
 import { CallEntityLink } from '~/core/space-calls/call-entity-link';
-import {
-  CALL_HEADER_COPY,
-  CallHeaderCrumbs,
-  CallRecordingClock,
-  callHeaderWhen,
-  onStageCount,
-} from '~/core/space-calls/call-header';
+import { CALL_HEADER_COPY, CallRecordingClock, callHeaderWhen, onStageCount } from '~/core/space-calls/call-header';
 import { callRecordingOf } from '~/core/space-calls/recording/api';
 import {
   EndCallPublishChoice,
@@ -149,7 +144,9 @@ export function LobbyHeader({
     <header className="flex flex-wrap items-center gap-4 border-b border-grey-02 px-8 py-4">
       <div className="flex min-w-0 flex-[1_1_360px] flex-col gap-1.5">
         {callDesign ? (
-          <CallHeaderCrumbs lobby={lobby} />
+          lobby.call ? (
+            <CallBreadcrumb crumbs={callCrumbs(lobby.call, lobby.starts_at)} />
+          ) : null
         ) : (
           <Text as="p" variant="footnoteMedium" color="grey-04">
             {noun === 'call'

@@ -61,7 +61,7 @@ describe('LobbyHeader for a space call (GEO-3885)', () => {
   it('links space, Calls and series, dates the call and counts the stage, behind spaceCalls', () => {
     mocks.flag = true;
     header(lobby());
-    const crumbs = screen.getByTestId('call-header-crumbs');
+    const crumbs = screen.getByTestId('call-breadcrumb');
     expect([...crumbs.querySelectorAll('a')].map(a => a.textContent)).toEqual(['Crypto', 'Calls', 'Community Call']);
     expect(crumbs).toHaveTextContent(/Oct 21$/);
     expect(screen.getByText(/Hosted by Person 1 · .* · Wednesday, Oct 21 · \d+:00 [AP]M/)).toBeInTheDocument();
@@ -76,7 +76,7 @@ describe('LobbyHeader for a space call (GEO-3885)', () => {
 
   it('keeps the plain breadcrumb, meta and pill with the flag off', () => {
     header(lobby());
-    expect(screen.queryByTestId('call-header-crumbs')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('call-breadcrumb')).not.toBeInTheDocument();
     expect(screen.getByText('Crypto / Calls')).toBeInTheDocument();
     expect(screen.queryByText(/on stage/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Oct 21/)).not.toBeInTheDocument();
