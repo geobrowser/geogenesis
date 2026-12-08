@@ -3,6 +3,12 @@ import a11y from 'eslint-plugin-jsx-a11y';
 import reactHooks from 'eslint-plugin-react-hooks';
 import { defineConfig, globalIgnores } from 'eslint/config';
 
+const COOKIES_IMPORT = {
+  name: 'next/headers',
+  importNames: ['cookies'],
+  message: 'Use readWalletSession from ~/core/auth/server/wallet-session.',
+};
+
 const eslintConfig = defineConfig([
   ...nextTs,
   globalIgnores([
@@ -74,17 +80,18 @@ const eslintConfig = defineConfig([
   {
     // Server identity comes only from the verified wallet session (GEO-3107), so request cookies are
     // read in one place. Read who is signed in with `readWalletSession` instead.
+    rules: { 'no-restricted-imports': ['error', { paths: [COOKIES_IMPORT] }] },
+  },
+  {
+    // Space template `*.server` modules import `server-only`; only server entries may import them.
+    files: ['core/templates/spaces/**/*.ts', 'core/templates/spaces/**/*.tsx'],
+    ignores: ['**/*-entry.tsx', '**/*.server.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
         {
-          paths: [
-            {
-              name: 'next/headers',
-              importNames: ['cookies'],
-              message: 'Use readWalletSession from ~/core/auth/server/wallet-session.',
-            },
-          ],
+          paths: [COOKIES_IMPORT],
+          patterns: [{ group: ['*.server'], message: 'Server-only module: import it from a *-entry.tsx server entry.' }],
         },
       ],
     },
