@@ -465,4 +465,11 @@ describe('viewerWeekdays', () => {
     ]);
     expect(viewerWeekdays({ byDay: [] }, next, 'America/New_York')).toEqual(['Sunday']);
   });
+
+  it('reads an invalid rule TZID as UTC and an invalid viewer zone as the default', () => {
+    const rule = { byDay: ['MO', 'WE'], timezone: 'Pacific Standard Time' };
+    expect(viewerWeekdays(rule, next, 'America/New_York')).toEqual(['Sunday', 'Tuesday']);
+    expect(() => viewerWeekdays(rule, next, 'Not/AZone')).not.toThrow();
+    expect(viewerWeekdays({ byDay: [] }, next, 'Not/AZone')).toHaveLength(1);
+  });
 });
