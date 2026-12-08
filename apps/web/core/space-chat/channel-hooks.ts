@@ -124,18 +124,24 @@ export function useSpaceChannelMembers(roomId: string | null, enabled: boolean) 
 /** A shown channel's read cursor is written this long after its newest message, at most. */
 export const READ_CURSOR_DELAY_MS = 5_000;
 
-/** Retries of a failed cursor write, while it stays shown: 5 s, 10 s, 20 s, 40 s. */
+/** Retries of a failed cursor write, while it stays shown, up to 5 s, 10 s, 20 s and 40 s apart. */
 export const READ_CURSOR_RETRIES = 4;
 
-/** When to try a failed cursor write again; null when it won't pass (a 4xx) or the retries are spent. */
-function retryDelay(error: unknown, attempt: number): number | null {
+/**
+ * When to try a failed cursor write again: geo-chat's `Retry-After` on a 429 or 503, else a random wait
+ * up to the backoff, so viewers don't retry together. Null for a 4xx, or once the retries are spent.
+ */
+export function retryDelay(error: unknown, attempt: number): number | null {
   if (attempt >= READ_CURSOR_RETRIES) return null;
-  const passable =
-    !(error instanceof GeoChatRequestError) || error.status >= 500 || error.status === 408 || error.status === 429;
-  return passable ? READ_CURSOR_DELAY_MS * 2 ** attempt : null;
+  if (error instanceof GeoChatRequestError) {
+    const passable = error.status >= 500 || error.status === 408 || error.status === 429;
+    if (!passable) return null;
+    if ((error.status === 429 || error.status === 503) && error.retryAfterMs !== null) return error.retryAfterMs;
+  }
+  return Math.round(Math.random() * READ_CURSOR_DELAY_MS * 2 ** attempt);
 }
 
-type ReadCursor = { roomId: string; messageId: string; auth: SpaceChatAuth; attempt: number };
+type ReadCursor = { key: string; roomId: string; messageId: string; auth: SpaceChatAuth; attempt: number };
 
 function subscribeVisibility(onChange: () => void) {
   document.addEventListener('visibilitychange', onChange);
@@ -157,7 +163,10 @@ export function useMarkChannelRead(room: SpaceChatRoom | null, newestId: string 
   const visible = usePageVisible();
   const pending = React.useRef<ReadCursor | null>(null);
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The write in flight, keyed by account, room and message: only it may retry.
+  const sending = React.useRef<string | null>(null);
   const live = React.useRef(false);
+  const accountKey = auth?.accountKey ?? null;
   const roomId = room?.id ?? null;
   const spaceId = room?.space_id ?? null;
   const lastRead = room?.last_read_message_id ?? null;
@@ -169,15 +178,20 @@ export function useMarkChannelRead(room: SpaceChatRoom | null, newestId: string 
     const cursor = pending.current;
     pending.current = null;
     if (!cursor) return;
+    sending.current = cursor.key;
     // Geo-chat never moves the cursor back. A write that fails for good shows again on the next list read.
     markSpaceChatRoomRead(cursor.roomId, cursor.messageId, cursor.auth)
       .then(() => refreshUnreadAfterRead(queryClient))
       .catch(error => {
+        // Not after the account or room changed: that reset `sending`.
         const delay = retryDelay(error, cursor.attempt);
-        if (delay !== null && live.current && !pending.current) {
+        if (delay !== null && live.current && !pending.current && sending.current === cursor.key) {
           pending.current = { ...cursor, attempt: cursor.attempt + 1 };
           timer.current ??= setTimeout(flush, delay);
         }
+      })
+      .finally(() => {
+        if (sending.current === cursor.key) sending.current = null;
       });
   }, [queryClient]);
 
@@ -188,6 +202,15 @@ export function useMarkChannelRead(room: SpaceChatRoom | null, newestId: string 
       live.current = false;
     };
   }, [showing, visible]);
+
+  // Another account, a sign-out or another room: what the last one had queued or in flight won't retry.
+  // The room's own cleanup below has already sent what was pending.
+  React.useEffect(() => {
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = null;
+    pending.current = null;
+    sending.current = null;
+  }, [accountKey, roomId]);
 
   React.useEffect(() => {
     if (!auth || !roomId || !spaceId || !newestId || !showing || !visible) return;
@@ -208,7 +231,9 @@ export function useMarkChannelRead(room: SpaceChatRoom | null, newestId: string 
           : current
     );
     if (cursorAhead) return;
-    pending.current = { roomId, messageId: newestId, auth, attempt: 0 };
+    const key = `${auth.accountKey}:${roomId}:${dashlessId(newestId)}`;
+    if (sending.current === key || pending.current?.key === key) return;
+    pending.current = { key, roomId, messageId: newestId, auth, attempt: 0 };
     timer.current ??= setTimeout(flush, READ_CURSOR_DELAY_MS);
   }, [auth, flush, lastRead, newestId, queryClient, roomId, showing, spaceId, unread, visible]);
 

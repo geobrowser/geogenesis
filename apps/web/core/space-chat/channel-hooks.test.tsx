@@ -11,6 +11,7 @@ import type { SpaceChatRoom } from './api';
 import {
   READ_CURSOR_DELAY_MS,
   READ_CURSOR_RETRIES,
+  retryDelay,
   useMarkChannelRead,
   useMarkThreadRead,
   withWrittenRoom,
@@ -62,6 +63,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   hidden = false;
   mocks.auth = accounts.a;
+  // The top of each jittered backoff, so retry times are exact; tests that need another draw set it.
+  vi.spyOn(Math, 'random').mockReturnValue(1);
   vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => (hidden ? 'hidden' : 'visible'));
   mocks.markRead.mockReset();
   mocks.markRead.mockResolvedValue(undefined);
@@ -115,6 +118,42 @@ describe('useMarkChannelRead', () => {
     await after(READ_CURSOR_DELAY_MS);
     await after(READ_CURSOR_DELAY_MS * 16);
     expect(mocks.markRead).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not retry a failed write after the account or the room changes', async () => {
+    const after = async (ms: number) => {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+    };
+    const fails: Array<(error: unknown) => void> = [];
+    mocks.markRead.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          fails.push(reject);
+        })
+    );
+    const { rerender } = renderRead({ newestId: '01' });
+    await after(READ_CURSOR_DELAY_MS);
+    expect(mocks.markRead).toHaveBeenCalledTimes(1);
+    mocks.auth = accounts.b;
+    rerender({ newestId: '01', room: { ...room, last_read_message_id: '01' } });
+    await act(async () => {
+      fails[0]?.(new GeoChatRequestError('down', null, 503));
+    });
+    await after(READ_CURSOR_DELAY_MS * 16);
+    expect(mocks.markRead).toHaveBeenCalledTimes(1);
+
+    // Another room: the first room's write is sent at once, and doesn't retry after it fails.
+    rerender({ newestId: '02', room: { ...room, last_read_message_id: null } });
+    await after(READ_CURSOR_DELAY_MS);
+    expect(mocks.markRead).toHaveBeenCalledTimes(2);
+    rerender({ newestId: '02', room: { ...room, id: 'r2', last_read_message_id: '02' } });
+    await act(async () => {
+      fails[1]?.(new GeoChatRequestError('down', null, 503));
+    });
+    await after(READ_CURSOR_DELAY_MS * 16);
+    expect(mocks.markRead).toHaveBeenCalledTimes(2);
   });
 
   it('writes what is pending when the tab hides, and nothing while hidden', () => {
@@ -181,6 +220,26 @@ describe('useMarkChannelRead with replies past the newest root (GEO-3885)', () =
   it('still moves the cursor to a newer root', () => {
     expect(renderCounted('03', '05')).toMatchObject({ unread_count: 0, last_read_message_id: '05' });
     expect(mocks.markRead).toHaveBeenCalledWith('r1', '05', expect.anything());
+  });
+});
+
+describe('retryDelay', () => {
+  it('waits a random time up to the backoff, so viewers spread out', () => {
+    vi.mocked(Math.random).mockReturnValue(0.25);
+    expect(retryDelay(new TypeError('Failed to fetch'), 0)).toBe(READ_CURSOR_DELAY_MS * 0.25);
+    expect(retryDelay(new GeoChatRequestError('down', null, 500), 2)).toBe(READ_CURSOR_DELAY_MS * 4 * 0.25);
+  });
+
+  it('waits what Retry-After says on a 429 or 503', () => {
+    expect(retryDelay(new GeoChatRequestError('slow', null, 429, 12_000), 0)).toBe(12_000);
+    expect(retryDelay(new GeoChatRequestError('busy', null, 503, 30_000), 1)).toBe(30_000);
+    // Elsewhere it is the jittered backoff.
+    expect(retryDelay(new GeoChatRequestError('down', null, 500, 30_000), 0)).toBe(READ_CURSOR_DELAY_MS);
+  });
+
+  it('gives up on a 4xx, and after the last retry', () => {
+    expect(retryDelay(new GeoChatRequestError('no', 'forbidden', 403), 0)).toBeNull();
+    expect(retryDelay(new GeoChatRequestError('down', null, 503), READ_CURSOR_RETRIES)).toBeNull();
   });
 });
 
@@ -316,6 +375,18 @@ describe('useMarkThreadRead', () => {
     rerender({ rootId: 'r', newestId: '01', showing: true });
     await after(READ_CURSOR_DELAY_MS * 8);
     expect(mocks.markThreadRead).toHaveBeenCalledTimes(3);
+  });
+
+  it('waits Retry-After before writing a thread again', async () => {
+    mocks.markThreadRead
+      .mockRejectedValueOnce(new GeoChatRequestError('slow', null, 429, 12_000))
+      .mockResolvedValue(undefined);
+    renderThread({ rootId: 'r', newestId: '01', showing: true });
+    await after(READ_CURSOR_DELAY_MS);
+    await after(12_000 - 1);
+    expect(mocks.markThreadRead).toHaveBeenCalledTimes(1);
+    await after(1);
+    expect(mocks.markThreadRead).toHaveBeenCalledTimes(2);
   });
 
   it('gives up after the last retry, and retries nothing once the thread closes', async () => {
