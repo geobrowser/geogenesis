@@ -70,9 +70,16 @@ export function EntityShareDialog({ open, onOpenChange, kind, entityId, spaceId,
       method
     );
 
+  // Cut on whole characters: half of a surrogate pair makes `encodeURIComponent` throw.
   const shareText = (maxLength: number) => {
     const text = title.trim();
-    return text.length > maxLength ? `${text.slice(0, Math.max(0, maxLength - 1)).trimEnd()}…` : text;
+    if (text.length <= maxLength) return text;
+    let end = 0;
+    for (const { index, segment } of new Intl.Segmenter().segment(text)) {
+      if (index + segment.length > maxLength - 1) break;
+      end = index + segment.length;
+    }
+    return `${text.slice(0, end).trimEnd()}…`;
   };
 
   const openComposer = (href: string) => {

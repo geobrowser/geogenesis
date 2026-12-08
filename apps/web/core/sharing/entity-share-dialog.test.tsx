@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 
 import * as React from 'react';
 
+import configs from 'twitter-text/dist/esm/configs';
+import parseTweet from 'twitter-text/dist/esm/parseTweet';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EntityShareDialog } from './entity-share-dialog';
@@ -103,6 +105,30 @@ describe('EntityShareDialog (GEO-3968)', () => {
       method: 'reddit',
     });
     expect(mocks.operations[0].args.slice(0, 3)).toEqual(['share', 'topic', CLAIM]);
+  });
+
+  it('shortens a long claim on whole characters, so an emoji on the cut cannot break the link', () => {
+    // 298 letters, then an emoji whose two UTF-16 halves sit at 298 and 299, around Reddit's cut.
+    const title = `${'a'.repeat(298)}\u{1F600} and more`;
+    open({ title });
+    fireEvent.click(screen.getByRole('button', { name: 'Share on Reddit' }));
+
+    const submitted = new URL(windowOpen.mock.calls[0][0]).searchParams.get('title')!;
+    expect(submitted).toBe(`${'a'.repeat(298)}…`);
+    expect(submitted.length).toBeLessThanOrEqual(300);
+  });
+
+  it("fits a long claim in X's limit without the debate's tagline", () => {
+    const title = `${'Remote work is better for everyone 遠隔勤務 '.repeat(12)}\u{1F600}`;
+    open({ title });
+    fireEvent.click(screen.getByRole('button', { name: 'Share on X' }));
+
+    const text = new URL(windowOpen.mock.calls[0][0]).searchParams.get('text')!;
+    expect(text.endsWith('…')).toBe(true);
+    expect(text).not.toContain('. ');
+    expect(parseTweet(text).weightedLength + configs.defaults.transformedURLLength + 1).toBeLessThanOrEqual(
+      configs.defaults.maxWeightedTweetLength
+    );
   });
 
   it("offers the device's own share sheet only on touch devices that have one", () => {
