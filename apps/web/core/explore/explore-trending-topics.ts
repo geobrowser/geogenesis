@@ -1,5 +1,5 @@
-import type { TypedDocumentNode } from '@graphql-typed-document-node/core';
 import { ContentIds, SystemIds } from '@geoprotocol/geo-sdk/lite';
+import type { TypedDocumentNode } from '@graphql-typed-document-node/core';
 
 import { Effect } from 'effect';
 import { parse } from 'graphql';

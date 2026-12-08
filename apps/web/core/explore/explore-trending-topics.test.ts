@@ -49,7 +49,13 @@ describe('rankTrendingTopics', () => {
 
   it('drops topics named like a featured space, and nameless ones', () => {
     const topics = rank(
-      [tagged('1', [{ id: 'crypto', name: ' crypto ' }, { id: 'blank', name: '  ' }, { id: 'ai', name: 'AI' }])],
+      [
+        tagged('1', [
+          { id: 'crypto', name: ' crypto ' },
+          { id: 'blank', name: '  ' },
+          { id: 'ai', name: 'AI' },
+        ]),
+      ],
       { featuredSpaceNames: ['Crypto'] }
     );
     expect(topics.map(topic => topic.id)).toEqual(['ai']);

@@ -80,9 +80,13 @@ describe('ExploreTrendingTopics', () => {
     const section = screen.getByRole('region', { name: 'Trending topics' });
     expect(section.hasAttribute('data-running')).toBe(false);
     const { callback } = observed[0]!;
-    act(() => callback([{ target: section, isIntersecting: true } as unknown as IntersectionObserverEntry], {} as never));
+    act(() =>
+      callback([{ target: section, isIntersecting: true } as unknown as IntersectionObserverEntry], {} as never)
+    );
     expect(section.hasAttribute('data-running')).toBe(true);
-    act(() => callback([{ target: section, isIntersecting: false } as unknown as IntersectionObserverEntry], {} as never));
+    act(() =>
+      callback([{ target: section, isIntersecting: false } as unknown as IntersectionObserverEntry], {} as never)
+    );
     expect(section.hasAttribute('data-running')).toBe(false);
   });
 });

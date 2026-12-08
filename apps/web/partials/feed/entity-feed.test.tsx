@@ -1376,7 +1376,9 @@ describe('EntityFeed mix', () => {
       expect(strip.querySelectorAll('[data-trend-group="first"] a')).toHaveLength(5);
       expect(container.querySelectorAll('[data-testid="explore-trending"]')).toHaveLength(1);
       // Positions run 1..n with no gap where the strip is.
-      const positions = Object.keys(mocks.itemAt).map(Number).sort((x, y) => x - y);
+      const positions = Object.keys(mocks.itemAt)
+        .map(Number)
+        .sort((x, y) => x - y);
       expect(positions).toEqual(positions.map((_, i) => i + 1));
       // The card after the strip's slot is the first topic.
       expect(renderedIds().find(id => id.startsWith('t'))).toBe('t0');

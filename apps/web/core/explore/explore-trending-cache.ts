@@ -1,8 +1,8 @@
 import type { BrowseSidebarData } from '~/core/browse/fetch-browse-sidebar-data';
 import { runAfterResponse } from '~/core/utils/run-after-response';
 
-import { upstashRedis } from './fresh-slot/shared-fresh-list';
 import { type ExploreTrendingTopic, computeExploreTrendingTopics } from './explore-trending-topics';
+import { upstashRedis } from './fresh-slot/shared-fresh-list';
 
 /**
  * GEO-3970. The trending topics, kept so the inserts route answers them without a gaia read on the

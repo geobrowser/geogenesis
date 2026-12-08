@@ -374,7 +374,9 @@ describe('composeExploreRows trending strip (GEO-3970)', () => {
   }
 
   const kinds = (rows: ExploreRow[]) =>
-    rows.map(row => (row.kind === 'trending' ? 'TRENDING' : row.kind === 'text' ? `T:${row.item.entityId}` : row.item.entityId));
+    rows.map(row =>
+      row.kind === 'trending' ? 'TRENDING' : row.kind === 'text' ? `T:${row.item.entityId}` : row.item.entityId
+    );
 
   it('sits directly above the first topic card, once, without the chip that card is about', () => {
     const rows = trendingSession()(
@@ -392,7 +394,14 @@ describe('composeExploreRows trending strip (GEO-3970)', () => {
     expect(rows.slice(0, at).some(row => row.kind === 'text' && row.textKind === 'topic')).toBe(false);
     const strip = strips[0]!;
     expect(strip.kind === 'trending' && strip.topics.map(topic => topic.id)).toEqual([
-      'x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7', 'x8',
+      'x1',
+      'x2',
+      'x3',
+      'x4',
+      'x5',
+      'x6',
+      'x7',
+      'x8',
     ]);
   });
 
@@ -412,7 +421,9 @@ describe('composeExploreRows trending strip (GEO-3970)', () => {
   });
 
   it('shows nothing when this view has no strip, none could be had, or too few chips are left', () => {
-    expect(trendingSession()(debates('d', 22), streams(10, 10), undefined).some(r => r.kind === 'trending')).toBe(false);
+    expect(trendingSession()(debates('d', 22), streams(10, 10), undefined).some(r => r.kind === 'trending')).toBe(
+      false
+    );
     expect(trendingSession()(debates('d', 22), streams(10, 10), null).some(r => r.kind === 'trending')).toBe(false);
     // Four chips, one of them the card below: three left.
     expect(
@@ -427,7 +438,7 @@ describe('composeExploreRows trending strip (GEO-3970)', () => {
     expect(next.some(row => row.kind === 'trending')).toBe(false);
   });
 
-  it('is decided again when the rows under it change (the reader's own page opens with a claim)', () => {
+  it("is decided again when the rows under it change (the reader's own page opens with a claim)", () => {
     const compose = trendingSession();
     compose(debates('a', 22), streams(10, 10), chips('p', 'q', 'r', 's'));
     // The reader's own page replaces every row: the strip's slot is released and decided anew, once.
