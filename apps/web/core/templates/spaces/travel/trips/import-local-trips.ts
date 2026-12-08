@@ -37,7 +37,7 @@ export async function importLocalTrips(
   const done = (error: TripsError | null): ImportReport => ({ imported, skipped, error });
   const local = await source.list();
   if (!local.ok) return done(local.error);
-  const mine = importableTrips(local.value, options.owner).filter(trip => !skips.blocked(trip.id, now));
+  const mine = importableTrips(local.value, options.owner);
   if (mine.length === 0) return done(null);
 
   const remote = await target.list();
@@ -46,6 +46,8 @@ export async function importLocalTrips(
 
   for (const trip of [...mine].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
     const id = await remoteIdFor(trip.id);
+    // A trip in backoff still has its local copy dropped once a workspace copy exists.
+    if (!remoteIds.has(id) && skips.blocked(trip.id, now)) continue;
     if (!remoteIds.has(id)) {
       const created = await target.create({ id, name: trip.name, items: importableItems(trip) });
       if (!created.ok && TRANSIENT.has(created.error.code)) return done(created.error);
