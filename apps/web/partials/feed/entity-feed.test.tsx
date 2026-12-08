@@ -6,6 +6,12 @@ import { Provider, createStore } from 'jotai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  noteFullscreenDebate,
+  readFullscreenQueue,
+  writeFullscreenQueue,
+} from '~/core/debates/browse/fullscreen-queue';
+import { DEBATE_TYPE_ID } from '~/core/debates/ontology';
+import {
   DEFAULT_EXPLORE_TYPE_IDS,
   EXPLORE_ENTITY_TYPES,
   EXPLORE_ENTITY_TYPE_IDS,
@@ -57,7 +63,15 @@ const mocks = vi.hoisted(() => ({
   accountAddress: null as string | null,
   /** The identity token Privy has restored; null until it has. */
   identityToken: null as string | null,
+  /** Cards draw their full-screen link, wired as Explore's debate card wires it (GEO-3973). */
+  fullscreenLinks: false,
+  routerPush: vi.fn(),
 }));
+
+vi.mock('next/navigation', async () => {
+  const actual = await vi.importActual<typeof import('next/navigation')>('next/navigation');
+  return { ...actual, useRouter: () => ({ push: mocks.routerPush, prefetch: vi.fn() }) };
+});
 
 vi.mock('~/core/wallet/auth-hooks', async importOriginal => ({
   ...(await importOriginal<typeof import('~/core/wallet/auth-hooks')>()),
@@ -140,12 +154,26 @@ vi.mock('~/partials/explore/explore-feed-card', async () => {
   const gate = await vi.importActual<typeof import('~/core/debates/debate-playback-gate')>(
     '~/core/debates/debate-playback-gate'
   );
+  const { useExploreFullscreenOpen } = await vi.importActual<
+    typeof import('~/partials/explore/explore-fullscreen-queue')
+  >('~/partials/explore/explore-fullscreen-queue');
+  function FullscreenProbe({ item }: { item: { entityId: string; spaceId: string } }) {
+    const href = `/space/${item.spaceId}/${item.entityId}`;
+    const onClick = useExploreFullscreenOpen(href, item.entityId);
+    return (
+      <a href={href} onClick={onClick ?? (event => event.preventDefault())}>
+        {`Full screen ${item.entityId}`}
+      </a>
+    );
+  }
   return {
     ExploreFeedCard: (props: Record<string, unknown>) => {
       mocks.cardInFeed = gate.useDebateFeedAutoplay();
       mocks.cardProps = props;
       mocks.itemAt[props.itemPosition as number] = props.item as Record<string, unknown>;
-      return null;
+      return mocks.fullscreenLinks ? (
+        <FullscreenProbe item={props.item as { entityId: string; spaceId: string }} />
+      ) : null;
     },
   };
 });
@@ -172,6 +200,8 @@ beforeEach(() => {
   mocks.fetchNextPage.mockReset();
   mocks.browseSidebar = null;
   mocks.accountAddress = null;
+  mocks.fullscreenLinks = false;
+  mocks.routerPush.mockReset();
   mocks.fetch.mockReset();
   mocks.fetch.mockResolvedValue({ ok: true, json: async () => ({ items: [], nextCursor: null }) });
   vi.stubGlobal('fetch', mocks.fetch);
@@ -1236,5 +1266,102 @@ describe('marketing selection', () => {
     pickOption('New');
     expect(mocks.entryQueryOptions?.enabled).toBe(false);
     expect(mocks.itemAt[1]?.entityId).toBe('ranked');
+  });
+});
+
+describe('EntityFeed full screen from Explore (GEO-3973)', () => {
+  const DEBATE = { id: DEBATE_TYPE_ID, name: 'Debate' };
+  const item = (id: string, types: { id: string; name: string }[] = [DEBATE], spaceId = 'space-1') => ({
+    entityId: id,
+    spaceId,
+    spaceName: 'Space',
+    spaceImage: null,
+    types,
+    createdAtSec: 0,
+    title: id,
+    description: null,
+    imageUrl: null,
+    commentCount: 0,
+    recordingUrls: [],
+    debateVideoUrls: [],
+    debateClaim: null,
+    isMemberOrEditor: true,
+    hasPendingMembershipRequest: false,
+  });
+
+  beforeEach(() => {
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      }
+    );
+    window.sessionStorage.clear();
+    mocks.fullscreenLinks = true;
+    mocks.hasNextPage = true;
+    mocks.pages = [
+      {
+        items: [item('d1'), item('c1', [{ id: 'claim', name: 'Claim' }]), item('d2'), item('d3', [DEBATE], 'space-2')],
+        nextCursor: 'cursor-2',
+      } as { items: Record<string, unknown>[] },
+    ];
+  });
+
+  it("records the debates on screen, in order, with the feed's next cursor, and opens full screen on them", () => {
+    render(
+      <EntityFeed
+        apiEndpoint="/api/explore/feed"
+        initialSort="best"
+        fullscreenQueue
+        // A past call standing in for d2: not on screen, so not in the queue.
+        interleave={() => ({ cards: new Map(), replaces: new Set([feedEditionKey('space-1', 'd2')]) })}
+      />
+    );
+
+    fireEvent.click(screen.getByText('Full screen d1'));
+    const pushed = mocks.routerPush.mock.calls[0]?.[0] as string;
+    expect(pushed).toMatch(/^\/space\/space-1\/d1\?fq=\w+$/);
+    const nonce = new URL(pushed, 'https://geo.test').searchParams.get('fq');
+    const record = readFullscreenQueue(nonce);
+    expect(record?.entries).toEqual([
+      { debateId: 'd1', spaceId: 'space-1' },
+      { debateId: 'd3', spaceId: 'space-2' },
+    ]);
+    expect(record?.feed).toMatchObject({
+      nextPageParam: 'cursor-2',
+      input: { apiEndpoint: '/api/explore/feed', sort: 'best' },
+    });
+  });
+
+  it('leaves a modified click, and every click off Explore, to the plain link', () => {
+    const { unmount } = render(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" fullscreenQueue />);
+    fireEvent.click(screen.getByText('Full screen d1'), { metaKey: true });
+    expect(mocks.routerPush).not.toHaveBeenCalled();
+    unmount();
+
+    render(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" />);
+    fireEvent.click(screen.getByText('Full screen d1'));
+    expect(mocks.routerPush).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-feed-anchor]')).toBeNull();
+  });
+
+  it('brings the card of the debate last watched in full screen into view on return', async () => {
+    const nonce = writeFullscreenQueue({ source: 'explore', returnHref: '/explore', feed: null, entries: [] })!;
+    noteFullscreenDebate(nonce, 'd3');
+    const scrolled: Element[] = [];
+    const scrollIntoView = vi.fn(function (this: Element) {
+      scrolled.push(this);
+    });
+    Element.prototype.scrollIntoView = scrollIntoView;
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      callback(0);
+      return 0;
+    });
+
+    render(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" fullscreenQueue />);
+
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
+    expect(scrolled[0]?.getAttribute('data-feed-anchor')).toBe('d3');
   });
 });

@@ -1,3 +1,4 @@
+import { type ExploreFormat, parseExploreFormat } from './explore-format';
 import type { ExploreSort, ExploreTime } from './fetch-explore-feed';
 
 /**
@@ -33,3 +34,49 @@ export const PUBLIC_FEED_PARAM = 'public';
 
 /** The one URL the signed-out first page is served from, shared by the preload and the feed's fetch. */
 export const PUBLIC_BEST_FEED_PATH = `/api/explore/feed?sort=best&${PUBLIC_FEED_PARAM}=1`;
+
+/**
+ * GEO-3964 (A/C contract item 1). What names one Explore feed in a URL: the tab (a featured space id,
+ * or null for Featured), the sort, Top's time range and the format. Full screen carries it through
+ * `?from=explore&...` so it can page the same feed the reader left.
+ */
+export type ExploreFeedSearchParams = {
+  tab: string | null;
+  sort: ExplorePageSort;
+  /** Only Top shows a range; any other sort drops it. */
+  time: ExploreTime | null;
+  format: ExploreFormat;
+};
+
+const TAB_PATTERN = /^[0-9a-f]{32}$/;
+
+/** The query string for these params, defaults left out (no tab, format `all`, no range off Top). */
+export function exploreFeedSearch(params: ExploreFeedSearchParams): string {
+  const sp = new URLSearchParams();
+  if (params.tab) sp.set('tab', params.tab);
+  sp.set('sort', params.sort);
+  if (params.sort === 'top' && params.time) sp.set('time', params.time);
+  if (params.format !== 'all') sp.set('format', params.format);
+  return sp.toString();
+}
+
+/** Reads what {@link exploreFeedSearch} wrote; anything missing or invalid takes its default. */
+export function parseExploreFeedSearch(
+  search: string | URLSearchParams,
+  fallbackSort: ExplorePageSort = 'best'
+): ExploreFeedSearchParams {
+  const sp = typeof search === 'string' ? new URLSearchParams(search) : search;
+  const rawTab = sp.get('tab');
+  const tab =
+    rawTab && TAB_PATTERN.test(rawTab.replaceAll('-', '').toLowerCase())
+      ? rawTab.replaceAll('-', '').toLowerCase()
+      : null;
+  const sort = parseExplorePageSort(sp.get('sort'), fallbackSort);
+  const rawTime = sp.get('time');
+  return {
+    tab,
+    sort,
+    time: sort === 'top' && rawTime ? parseExploreTime(rawTime) : null,
+    format: parseExploreFormat(sp.get('format')),
+  };
+}

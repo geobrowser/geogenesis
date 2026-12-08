@@ -16,6 +16,8 @@ import { type HubFilterOption, HubMultiFilterMenu, pickerLabel } from '~/core/de
 import { keepSelectableTopics, orderFacetOptions, toggleId } from '~/core/debates/matchmaking/topic-facets';
 import { FEED_SESSION_GC_MS } from '~/core/explore/explore-constants';
 import { type ExplorePageSort, PUBLIC_FEED_PARAM } from '~/core/explore/explore-feed-params';
+import { buildFeedQuery, fetchFeedPage } from '~/core/explore/explore-feed-query';
+import { composeExploreRows, exploreDebateOrder } from '~/core/explore/explore-rows';
 import type { ExploreFeedResult, ExploreTime } from '~/core/explore/fetch-explore-feed';
 import { composeSeenPages } from '~/core/explore/seen-demotion/hide-seen';
 import { readSeenDemotionPageConfig } from '~/core/explore/seen-demotion/seen-demotion-config';
@@ -30,9 +32,14 @@ import { Skeleton } from '~/design-system/skeleton';
 
 import type { ClaimCardVariant } from '~/partials/explore/claim-explore-feed-card';
 import { ExploreFeedCard } from '~/partials/explore/explore-feed-card';
+import {
+  ExploreFullscreenQueueProvider,
+  type ExploreFullscreenQueueSnapshot,
+} from '~/partials/explore/explore-fullscreen-queue';
 
 import { ExploreTypeFilterMenu } from './explore-type-filter-menu';
 import { feedEditionKey } from './feed-edition-key';
+import { useFullscreenReturnScroll } from './use-fullscreen-return-scroll';
 
 /**
  * Cards drawn in full on the first render, whatever the viewport. The rest wait until they are near
@@ -41,6 +48,8 @@ import { feedEditionKey } from './feed-edition-key';
  * the page's largest paint — never pass through a placeholder.
  */
 const EAGER_CARD_COUNT = 4;
+
+const EMPTY_QUEUE_SNAPSHOT: ExploreFullscreenQueueSnapshot = { entries: [], feed: null, returnHref: '/explore' };
 
 // A refetch rebuilds every loaded page from a re-ranked page one, so pages never go stale by age.
 // A failed first load has no data and stays stale, so focus and reconnect still retry it.
@@ -203,6 +212,12 @@ type EntityFeedProps = {
   cdnFirstPage?: boolean;
   /** Extra cards between the feed's own (GEO-3421's past calls). Only on an unfiltered feed. */
   interleave?: FeedInterleave;
+  /**
+   * GEO-3973 (`exploreRedesign`, Explore only). A debate card's full-screen link records the debates
+   * this feed shows, in order, so full screen can step through them; coming back brings the card
+   * of the debate last watched into view. Off, the link opens the single debate as before.
+   */
+  fullscreenQueue?: boolean;
 };
 
 /**
@@ -214,77 +229,9 @@ export type FeedInterleave = (feedLength: number) => {
   replaces: ReadonlySet<string>;
 };
 
-/**
- * The query string of a feed request. `anonymous` adds the cacheable-URL marker, and only to the
- * plain first Best page: any cursor, filter or other sort stays on the uncached URL.
- */
-type FeedQueryParams = {
-  sort: ExplorePageSort;
-  time: ExploreTime | undefined;
-  spaceIds: readonly string[];
-  typeIds: readonly string[] | undefined;
-  topicIds: readonly string[];
-  followedTopicIds: readonly string[];
-  pendingTopicFollows?: boolean;
-  fixedParams: Record<string, string>;
-  cursor: string | undefined;
-  anonymous?: boolean;
-};
-
-export function buildFeedQuery(params: FeedQueryParams): string {
-  const sp = new URLSearchParams();
-  sp.set('sort', params.sort);
-  // Absent means "no time filter" — see the route's parseTime. Sending nothing is what keeps a
-  // hidden range out of the feed it isn't shown for.
-  if (params.time !== undefined) sp.set('time', params.time);
-  // Omitted rather than sent as `all` when nothing is ticked: the routes read an absent parameter
-  // as "no narrowing", which is the same answer with one fewer special string in it.
-  if (params.spaceIds.length > 0) sp.set('spaceIds', params.spaceIds.join(','));
-  if (params.typeIds !== undefined) sp.set('typeIds', params.typeIds.join(','));
-  if (params.topicIds.length > 0) sp.set('topicIds', params.topicIds.join(','));
-  if (params.followedTopicIds.length > 0) sp.set('followedTopicIds', params.followedTopicIds.join(','));
-  if (params.sort === 'for-you' && params.pendingTopicFollows) sp.set('pendingTopicFollows', '1');
-  for (const [key, value] of Object.entries(params.fixedParams)) sp.set(key, value);
-  if (params.cursor) sp.set('cursor', params.cursor);
-  if (params.anonymous && sp.toString() === 'sort=best') sp.set(PUBLIC_FEED_PARAM, '1');
-  return sp.toString();
-}
-
-/**
- * GEO-3703. The routes give up at 20s (`FEED_TIME_BUDGET_MS`) and answer 503, so a request still open
- * past this has been lost somewhere between, and nothing else would ever end it: the reader would sit
- * on skeletons. Aborting turns it into an ordinary failure, which is retried and then shown.
- */
-export const FEED_REQUEST_TIMEOUT_MS = 25_000;
-
-/**
- * React Query's own signal, bounded by the timeout. `AbortSignal.timeout` and `.any` are missing from
- * Safari before 17.4, where a feed that threw on them would never load at all, so there it falls back
- * to whichever of the two exists.
- */
-function feedRequestSignal(signal: AbortSignal | undefined): AbortSignal | undefined {
-  const timeout = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(FEED_REQUEST_TIMEOUT_MS) : undefined;
-  if (signal && timeout && typeof AbortSignal.any === 'function') return AbortSignal.any([signal, timeout]);
-  return signal ?? timeout;
-}
-
-async function fetchFeedPage(
-  apiEndpoint: string,
-  params: FeedQueryParams & {
-    identityToken?: string | null;
-    signal?: AbortSignal;
-  }
-): Promise<ExploreFeedResult> {
-  const res = await fetch(`${apiEndpoint}?${buildFeedQuery(params)}`, {
-    credentials: 'include',
-    signal: feedRequestSignal(params.signal),
-    ...(params.identityToken ? { headers: { authorization: `Bearer ${params.identityToken}` } } : {}),
-  });
-  if (!res.ok) {
-    throw new Error('Feed failed');
-  }
-  return res.json() as Promise<ExploreFeedResult>;
-}
+// Moved to `core/explore/explore-feed-query` (GEO-3964) so full screen can page the same query
+// without this component; re-exported for the callers and tests that import them from here.
+export { buildFeedQuery, FEED_REQUEST_TIMEOUT_MS } from '~/core/explore/explore-feed-query';
 
 /** GEO-3703. A feed that failed says so and can be asked again, rather than leaving the reader stuck. */
 function FeedRetry({
@@ -390,6 +337,7 @@ export function EntityFeed({
   cdnFirstPage = false,
   interleave,
   entryEntityId = null,
+  fullscreenQueue = false,
 }: EntityFeedProps) {
   const [time, setTime] = React.useState<ExploreTime>(initialTime);
   const [sort, setSort] = React.useState<ExplorePageSort>(initialSort);
@@ -815,6 +763,38 @@ export function EntityFeed({
   // Slots follow the unfiltered list, so leaving a replaced card out cannot move them.
   const interleaved = unfiltered ? interleave?.(items.length) : undefined;
 
+  // GEO-3973. Read when a card opens full screen, so it is what the reader saw at that moment: the
+  // rows on screen (a card an interleaved one stands in for is not), and the cursor after them. A
+  // placeholder page's cursor belongs to another feed, so full screen does not page on from it.
+  const fullscreenSnapshot = React.useRef<() => ExploreFullscreenQueueSnapshot>(() => EMPTY_QUEUE_SNAPSHOT);
+  React.useLayoutEffect(() => {
+    fullscreenSnapshot.current = () => {
+      const shown = interleaved
+        ? items.filter(item => !interleaved.replaces.has(feedEditionKey(item.spaceId, item.entityId)))
+        : items;
+      const entries = exploreDebateOrder(composeExploreRows({ feed: shown }).rows).map(item => ({
+        debateId: item.entityId,
+        spaceId: item.spaceId,
+      }));
+      const lastPage = data?.pages.at(-1);
+      return {
+        entries,
+        returnHref: `${window.location.pathname}${window.location.search}`,
+        feed:
+          isPlaceholderData || !data
+            ? null
+            : {
+                input: { apiEndpoint, ...feedParams },
+                viewerAddress,
+                sendIdentityToken: wantsIdentityToken,
+                nextPageParam: hasNextPage ? (lastPage?.nextCursor ?? null) : null,
+              },
+      };
+    };
+  });
+  const readFullscreenSnapshot = React.useCallback(() => fullscreenSnapshot.current(), []);
+  useFullscreenReturnScroll(fullscreenQueue, items);
+
   const timeLabel = TIME_OPTIONS.find(o => o.value === time)?.label ?? time;
   const sortLabel = SORT_LABELS[sort];
   const filterTriggerClassName = cx(
@@ -839,7 +819,7 @@ export function EntityFeed({
     count => `${count} topics`
   );
 
-  return (
+  const feed = (
     <div className="mx-auto w-full max-w-[880px]">
       {showFilterRow ? (
         <div className="flex flex-wrap items-center gap-3">
@@ -979,6 +959,11 @@ export function EntityFeed({
         ) : (
           items.map((item, index) => (
             <React.Fragment key={`${item.entityId}-${item.spaceId}`}>
+              {/* Where Explore scrolls back to on returning from full screen (GEO-3973): the card
+                  itself may still be a placeholder then. */}
+              {fullscreenQueue ? (
+                <span className="block h-0 scroll-mt-20" data-feed-anchor={normId(item.entityId)} />
+              ) : null}
               {/* A feed, so its debates play as they come into view; nowhere else does (GEO-3812).
                   Around the card only, not what is interleaved between them. */}
               {interleaved?.replaces.has(feedEditionKey(item.spaceId, item.entityId)) ? null : (
@@ -1013,5 +998,11 @@ export function EntityFeed({
         ) : null}
       </div>
     </div>
+  );
+
+  return fullscreenQueue ? (
+    <ExploreFullscreenQueueProvider value={readFullscreenSnapshot}>{feed}</ExploreFullscreenQueueProvider>
+  ) : (
+    feed
   );
 }

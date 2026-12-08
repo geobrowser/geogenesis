@@ -1,0 +1,166 @@
+'use client';
+
+import * as React from 'react';
+
+import { getCachedIdentityToken } from '~/core/auth/identity-token';
+import { exploreFeedQueryOptions } from '~/core/explore/explore-feed-query';
+import { composeExploreRows, exploreDebateOrder } from '~/core/explore/explore-rows';
+import type { ExploreFeedResult } from '~/core/explore/fetch-explore-feed';
+import { composeSeenPages } from '~/core/explore/seen-demotion/hide-seen';
+import { readSeenDemotionPageConfig } from '~/core/explore/seen-demotion/seen-demotion-config';
+import { seenStore } from '~/core/explore/seen-demotion/seen-store';
+
+import {
+  type FullscreenQueueEntry,
+  type FullscreenQueueFeed,
+  type FullscreenQueueRecord,
+  appendQueueEntries,
+  noteFullscreenDebate,
+  queueFrom,
+  readFullscreenHistoryMarker,
+  readFullscreenQueue,
+  tagFullscreenHistoryEntry,
+  updateFullscreenQueue,
+} from './fullscreen-queue';
+
+/** A record this young was written by the click that opened this page, so Back returns to Explore. */
+const JUST_OPENED_MS = 60_000;
+
+export type FullscreenQueue = {
+  entries: FullscreenQueueEntry[];
+  /** No more debates will come: the feed has no next page, or asking for it failed. */
+  ended: boolean;
+  loadingMore: boolean;
+  /** Asks the feed for its next page. Ignored while one is loading or once {@link ended}. */
+  onNearEnd: () => void;
+  /** Notes the debate on screen, for Explore to bring its card into view on return. */
+  onActiveChange: (debateId: string) => void;
+  /** Where Close goes when there is no Explore entry to go Back to. */
+  returnHref: string;
+};
+
+/**
+ * The page after `feed.nextPageParam`, as the debates Explore would show on it: seen-hiding applied
+ * with this browser's live record, then the debate rows in order. Exported for tests.
+ */
+export async function fetchQueuePage(
+  feed: FullscreenQueueFeed,
+  signal?: AbortSignal
+): Promise<{ entries: FullscreenQueueEntry[]; nextPageParam: string | null }> {
+  const options = exploreFeedQueryOptions(feed.input, {
+    viewerAddress: feed.viewerAddress,
+    identityToken: feed.sendIdentityToken && feed.viewerAddress !== null ? getCachedIdentityToken : null,
+    anonymousFirstPage: false,
+  });
+  const page: ExploreFeedResult = await options.queryFn({ pageParam: feed.nextPageParam ?? undefined, signal });
+  const items = composeSeenPages(
+    [{ items: page.items, reserve: page.reserve, config: readSeenDemotionPageConfig(page.seenDemotion) }],
+    { snapshot: seenStore().snapshot(), nowSec: Math.floor(Date.now() / 1000) }
+  );
+  return {
+    entries: exploreDebateOrder(composeExploreRows({ feed: items }).rows).map(item => ({
+      debateId: item.entityId,
+      spaceId: item.spaceId,
+    })),
+    nextPageParam: page.nextCursor ?? null,
+  };
+}
+
+type State =
+  | { status: 'reading' }
+  | { status: 'none' }
+  | { status: 'queued'; record: FullscreenQueueRecord; entries: FullscreenQueueEntry[] };
+
+/**
+ * GEO-3973. The queue full screen was opened with (`?fq=`), from the debate `anchorId` on. Read after
+ * mount, since it lives in this tab's sessionStorage: until then `status` is 'reading', and 'none'
+ * means a cold link (no `fq`, or a record this tab does not have), which plays the single debate.
+ */
+export function useFullscreenQueue(
+  nonce: string | null,
+  anchorId: string
+): { status: 'reading' | 'none' } | { status: 'queued'; queue: FullscreenQueue } {
+  const [state, setState] = React.useState<State>(() => (nonce ? { status: 'reading' } : { status: 'none' }));
+  const [loadingMore, setLoadingMore] = React.useState(false);
+  const [ended, setEnded] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!nonce) return;
+    const record = readFullscreenQueue(nonce);
+    const entries = record ? queueFrom(record.entries, anchorId) : null;
+    if (!record || !entries) {
+      setState({ status: 'none' });
+      return;
+    }
+    // Pushed from Explore just now: Close can be a browser Back to it. A reload keeps the tag.
+    if (!readFullscreenHistoryMarker().geoFrom && Date.now() - record.createdAt < JUST_OPENED_MS) {
+      tagFullscreenHistoryEntry({ geoFrom: record.source, geoFromQueue: record.nonce });
+    }
+    setEnded(record.feed?.nextPageParam == null);
+    setState({ status: 'queued', record, entries });
+    // Read once: the caller latches the nonce and the anchor for the life of the page.
+  }, [nonce, anchorId]);
+
+  const loading = React.useRef(false);
+  const onNearEnd = React.useCallback(() => {
+    if (state.status !== 'queued' || loading.current || ended) return;
+    const feed = readFullscreenQueue(state.record.nonce)?.feed ?? state.record.feed;
+    if (!feed || feed.nextPageParam == null) {
+      setEnded(true);
+      return;
+    }
+    loading.current = true;
+    setLoadingMore(true);
+    fetchQueuePage(feed)
+      .then(page => {
+        const nextFeed = { ...feed, nextPageParam: page.nextPageParam };
+        updateFullscreenQueue(state.record.nonce, record => ({
+          ...record,
+          feed: nextFeed,
+          entries: appendQueueEntries(record.entries, page.entries),
+        }));
+        setState(current =>
+          current.status === 'queued'
+            ? {
+                ...current,
+                record: { ...current.record, feed: nextFeed },
+                entries: appendQueueEntries(current.entries, page.entries),
+              }
+            : current
+        );
+        // A cursor that did not move would ask for the same page forever.
+        if (page.nextPageParam == null || page.nextPageParam === feed.nextPageParam) setEnded(true);
+      })
+      .catch(() => setEnded(true))
+      .finally(() => {
+        loading.current = false;
+        setLoadingMore(false);
+      });
+  }, [state, ended]);
+
+  const nonceForNotes = state.status === 'queued' ? state.record.nonce : null;
+  const onActiveChange = React.useCallback(
+    (debateId: string) => {
+      if (nonceForNotes) noteFullscreenDebate(nonceForNotes, debateId);
+    },
+    [nonceForNotes]
+  );
+
+  const queue = React.useMemo<FullscreenQueue | null>(
+    () =>
+      state.status === 'queued'
+        ? {
+            entries: state.entries,
+            ended,
+            loadingMore,
+            onNearEnd,
+            onActiveChange,
+            returnHref: state.record.returnHref,
+          }
+        : null,
+    [state, ended, loadingMore, onNearEnd, onActiveChange]
+  );
+
+  if (queue) return { status: 'queued', queue };
+  return { status: state.status === 'reading' ? 'reading' : 'none' };
+}

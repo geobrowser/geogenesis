@@ -34,6 +34,7 @@ import { FullscreenLink } from '~/design-system/fullscreen-link';
 
 import { DebateExploreMetaRow } from './debate-explore-meta-row';
 import { ExploreCardTitle } from './explore-card-title';
+import { useExploreFullscreenOpen } from './explore-fullscreen-queue';
 import { openExploreDebateClaimsPanelAtom } from '~/atoms';
 
 /** Visibility thresholds, relative to the viewport height when the card is taller than it.
@@ -135,6 +136,9 @@ export function DebateExploreFeedCard({
 }: DebateExploreFeedCardProps) {
   // A Debate entity's id is its geo-chat debate id (see useDebateVotes), modulo hyphenation.
   const debateId = ID.hexToUuid(item.entityId);
+  const fullscreenHref = NavUtils.toEntity(item.spaceId, item.entityId);
+  // GEO-3973: on Explore (with `exploreRedesign`), full screen steps through the feed's debates.
+  const openFullscreen = useExploreFullscreenOpen(fullscreenHref, item.entityId);
 
   // The feed retains every fetched row, so proximity has to govern the lifetime of the expensive
   // subtree, not just its first request. Once this card leaves the window, unmounting the player
@@ -521,10 +525,11 @@ export function DebateExploreFeedCard({
                   {endSlot}
                   <FullscreenLink
                     requiresFullPage
-                    href={NavUtils.toEntity(item.spaceId, item.entityId)}
+                    href={fullscreenHref}
                     entityId={item.entityId}
                     spaceId={item.spaceId}
                     ariaLabel="Watch this debate full screen"
+                    onClick={openFullscreen}
                   />
                 </div>
               }

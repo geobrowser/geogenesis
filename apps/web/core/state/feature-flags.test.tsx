@@ -27,6 +27,8 @@ describe('feature flags', () => {
     // GEO-2914 hid the Explore side panel behind this rather than deleting it, so off is the
     // shipped state rather than a developer convenience — see the explore-page test.
     expect(defaultFeatureFlags.exploreSidePanel).toBe(false);
+    // GEO-3963: the Explore redesign stays off on preview and prod until launch flips it.
+    expect(defaultFeatureFlags.exploreRedesign).toBe(false);
     expect(defaultFeatureFlags.previousDebateClaims).toBe(false);
     expect(defaultFeatureFlags.lobbyHosting).toBe(false);
     expect(defaultFeatureFlags.spaceCalls).toBe(false);
@@ -44,6 +46,7 @@ describe('feature flags', () => {
       exploreSidePanel: false,
       previousDebateClaims: false,
       forYouFeed: false,
+      exploreRedesign: false,
       lobbyHosting: false,
       spaceCalls: false,
       spaceChat: false,
@@ -83,6 +86,7 @@ describe('feature flags', () => {
       exploreSidePanel: false,
       previousDebateClaims: false,
       forYouFeed: false,
+      exploreRedesign: false,
       lobbyHosting: false,
       spaceCalls: false,
       spaceChat: false,

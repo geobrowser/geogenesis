@@ -62,10 +62,12 @@ function ExploreForYouFeed({
   walletAddress,
   interleave,
   entryEntityId,
+  fullscreenQueue,
 }: {
   walletAddress: string | null;
   entryEntityId: string | null;
   interleave: React.ComponentProps<typeof EntityFeed>['interleave'];
+  fullscreenQueue: boolean;
 }) {
   const { topicIds, isLoading } = useFollowedTopics();
   // Before Privy restores the wallet, the account reads as signed out and the follows as empty.
@@ -93,6 +95,7 @@ function ExploreForYouFeed({
       pendingTopicFollows={heldPicks.length > 0}
       walletAddress={walletAddress}
       interleave={interleave}
+      fullscreenQueue={fullscreenQueue}
     />
   );
 }
@@ -122,6 +125,8 @@ export function ExplorePage({ sidePanel, walletAddress = null, entryEntityId = n
   const forYouEnabled = FOR_YOU_ENABLED_FOR_EVERYONE || forYouFlag;
   // GEO-3421. Published past calls between the cards; off, nothing is fetched or drawn.
   const pastCalls = usePastCallInterleave(useFeatureFlag('spaceCalls'));
+  // GEO-3973. Full screen from a debate card steps through the feed's debates.
+  const fullscreenQueue = useFeatureFlag('exploreRedesign');
 
   return (
     <EntityPageSidebarLayout sidebar={sidePanelEnabled ? sidePanel : null}>
@@ -144,6 +149,7 @@ export function ExplorePage({ sidePanel, walletAddress = null, entryEntityId = n
             walletAddress={walletAddress}
             interleave={pastCalls}
             entryEntityId={entryEntityId}
+            fullscreenQueue={fullscreenQueue}
           />
         ) : (
           <EntityFeed
@@ -153,6 +159,7 @@ export function ExplorePage({ sidePanel, walletAddress = null, entryEntityId = n
             entryEntityId={entryEntityId}
             walletAddress={walletAddress}
             interleave={pastCalls}
+            fullscreenQueue={fullscreenQueue}
           />
         )}
       </main>
