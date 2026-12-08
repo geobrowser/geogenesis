@@ -42,7 +42,7 @@ type AddedRow = {
   note?: string;
   /** Set once published: where the row votes. */
   spaceId?: string;
-  /** Its side's count when it was added: once the fetched count grows past this, it holds the add. */
+  /** The count this add should raise (null: unknown): once the fetched count grows past it, it holds the add. */
   countAtAdd: number | null;
 };
 
@@ -76,12 +76,36 @@ export function ClaimArgumentPanel({
   // Added rows stay pinned for the session, so they are never handed back to the list (see below).
   const added = usePendingAdds<AddedRow>(NOTHING_LISTED);
 
+  // A count, plus this session's published adds it does not hold yet (C9: only what the list shows).
+  // An add is in the count once the list's pages carry it, or once the count has grown past the one
+  // it was expected to raise (the page re-reads it as the indexer catches up; the other tab's list
+  // is not loaded to check against). An add made while the count was unknown is never put on top:
+  // it shows once the count holds it. Null draws no number.
+  const listedIds = React.useMemo(() => new Set(list.rows.map(row => normId(row.entityId))), [list.rows]);
+  const countFor = (tab: ClaimStanceSide) => {
+    const base = tab === 'supporting' ? counts.supporting : counts.opposing;
+    if (base === null) return null;
+    const extra = added.rows.filter(
+      row =>
+        row.side === tab &&
+        row.spaceId &&
+        !(tab === side && listedIds.has(normId(row.id))) &&
+        row.countAtAdd !== null &&
+        base <= row.countAtAdd
+    ).length;
+    return base + extra;
+  };
+
   const composer = useClaimComposer({
     side,
     holdDraft: holdAddDraft,
     onSubmit: draft => {
       const stance = side === 'supporting' ? 'supports' : 'opposes';
-      const countAtAdd = side === 'supporting' ? counts.supporting : counts.opposing;
+      // The count this add should raise: what the tab shows plus this side's adds still publishing
+      // (each will raise it first), so a second add isn't dropped once the first one is counted.
+      const shown = countFor(side);
+      const publishing = added.rows.filter(row => row.side === side && !row.spaceId).length;
+      const countAtAdd = shown === null ? null : shown + publishing;
       added.add(
         state => ({
           side,
@@ -109,24 +133,6 @@ export function ClaimArgumentPanel({
     () => list.groups.map(group => group.filter(row => !pinnedIds.has(normId(row.entityId)))),
     [list.groups, pinnedIds]
   );
-
-  // A count, plus this session's published adds it does not hold yet (C9: only what the list shows).
-  // An add is in the count once the list's pages carry it, or once the count has grown past what it
-  // was when the add was made (the page re-reads it as the indexer catches up; the other tab's list
-  // is not loaded to check against). Null draws no number.
-  const listedIds = React.useMemo(() => new Set(list.rows.map(row => normId(row.entityId))), [list.rows]);
-  const countFor = (tab: ClaimStanceSide) => {
-    const base = tab === 'supporting' ? counts.supporting : counts.opposing;
-    if (base === null) return null;
-    const extra = added.rows.filter(
-      row =>
-        row.side === tab &&
-        row.spaceId &&
-        !(tab === side && listedIds.has(normId(row.id))) &&
-        (row.countAtAdd === null || base <= row.countAtAdd)
-    ).length;
-    return base + extra;
-  };
 
   // Whether the list scrolls inside the panel, kept current across the 840px container breakpoint
   // (a rotated tablet, a resized window) so the observer below is rooted where the list scrolls.
