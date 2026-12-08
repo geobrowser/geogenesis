@@ -98,15 +98,37 @@ export function seriesScheduleLabel(
   const at = next ? Date.parse(next.startsAt) : Number.NaN;
   if (!next || Number.isNaN(at)) return cadence;
   const time = callTimeLabel(next.startsAt, next.endsAt, timeZone);
-  const weekday = new Date(at).toLocaleDateString('en-US', { weekday: 'long', timeZone });
-  const { freq, interval } = parseSchedule(series.schedule);
+  const parsed = parseSchedule(series.schedule);
+  const { freq, interval } = parsed;
+  const days = viewerWeekdays(parsed, at, timeZone).join(' and ');
   const when =
     series.one_off || freq !== 'WEEKLY'
       ? cadence
       : interval > 1
-        ? `Every ${interval} weeks on ${weekday}`
-        : `Every ${weekday}`;
+        ? `Every ${interval} weeks on ${days}`
+        : `Every ${days}`;
   return [when, time].filter(Boolean).join(' · ');
+}
+
+const WEEKDAY_CODES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+function weekdayIndex(at: number, timeZone?: string) {
+  return WEEKDAY_NAMES.indexOf(new Date(at).toLocaleDateString('en-US', { weekday: 'long', timeZone }));
+}
+
+/**
+ * A weekly rule's BYDAY days in `timeZone`, Sunday first: each moves by the day the next call lands
+ * on there versus in the rule's own zone (UTC without a TZID). The next call's day alone without BYDAY.
+ */
+function viewerWeekdays(rule: { byDay: string[]; timezone?: string }, nextAt: number, timeZone?: string): string[] {
+  const viewerDay = weekdayIndex(nextAt, timeZone);
+  const ruleDays = rule.byDay.map(code => WEEKDAY_CODES.indexOf(code.slice(-2))).filter(day => day >= 0);
+  if (ruleDays.length === 0) return [WEEKDAY_NAMES[viewerDay]!];
+  const shift = viewerDay - weekdayIndex(nextAt, rule.timezone ?? 'UTC');
+  return [...new Set(ruleDays.map(day => (((day + shift) % 7) + 7) % 7))]
+    .sort((a, b) => a - b)
+    .map(day => WEEKDAY_NAMES[day]!);
 }
 
 /**

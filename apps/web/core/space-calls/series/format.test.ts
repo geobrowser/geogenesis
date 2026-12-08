@@ -113,6 +113,33 @@ describe('seriesScheduleLabel', () => {
     );
   });
 
+  it('names every BYDAY day of a multi-day rule', () => {
+    const twoDays = { ...weekly, schedule: 'DTSTART:20261108T170000Z\nRRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=SU,MO' };
+    const sunday = { startsAt: '2026-12-06T17:00:00Z', endsAt: null };
+    expect(seriesScheduleLabel(twoDays, sunday, 'America/New_York')).toBe(
+      'Every 2 weeks on Sunday and Monday · 12:00 PM EST'
+    );
+  });
+
+  it('moves the days into the viewer’s zone when the call crosses midnight there', () => {
+    // 02:00 UTC Monday and Tuesday is Sunday and Monday evening in New York.
+    const late = { ...weekly, schedule: 'DTSTART:20261109T020000Z\nRRULE:FREQ=WEEKLY;BYDAY=MO,TU' };
+    const monday = { startsAt: '2026-12-07T02:00:00Z', endsAt: null };
+    expect(seriesScheduleLabel(late, monday, 'America/New_York')).toBe('Every Sunday and Monday · 9:00 PM EST');
+    expect(seriesScheduleLabel(late, monday, 'UTC')).toBe('Every Monday and Tuesday · 2:00 AM UTC');
+  });
+
+  it('reads a TZID rule’s days in its own zone', () => {
+    const la = {
+      ...weekly,
+      schedule: 'DTSTART;TZID=America/Los_Angeles:20261108T180000\nRRULE:FREQ=WEEKLY;BYDAY=SU,WE',
+    };
+    // 18:00 Sunday in Los Angeles is 02:00 Monday UTC.
+    const sunday = { startsAt: '2026-12-07T02:00:00Z', endsAt: null };
+    expect(seriesScheduleLabel(la, sunday, 'America/Los_Angeles')).toBe('Every Sunday and Wednesday · 6:00 PM PST');
+    expect(seriesScheduleLabel(la, sunday, 'Europe/Berlin')).toBe('Every Monday and Thursday · 3:00 AM GMT+1');
+  });
+
   it('keeps the cadence for other rules, and alone without a next call', () => {
     const monthly = { ...weekly, schedule: 'DTSTART:20261104T170000Z\nRRULE:FREQ=MONTHLY' };
     expect(seriesScheduleLabel(monthly, next, 'America/New_York')).toBe('Monthly · 12:00 PM – 1:00 PM EST');
