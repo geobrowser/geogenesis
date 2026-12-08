@@ -280,7 +280,18 @@ function sameFeedOtherThanAccount(a: readonly unknown[], b: readonly unknown[]) 
   return a.length === b.length && a.slice(0, -1).every((part, i) => part === b[i]);
 }
 
-type TopicFacetResult = { topics: Array<{ id: string; name: string | null; count: number }> };
+type FeedRow = ExploreFeedResult['items'][number];
+
+/** The two lists hold the same entities at every index up to and including `through`. */
+function sameRowsThrough(a: readonly FeedRow[], b: readonly FeedRow[], through: number) {
+  if (a.length <= through || b.length <= through) return false;
+  for (let i = 0; i <= through; i += 1) {
+    if (normId(a[i]!.entityId) !== normId(b[i]!.entityId)) return false;
+  }
+  return true;
+}
+
+type TopicFacetResult ={ topics: Array<{ id: string; name: string | null; count: number }> };
 
 async function fetchTopicFacets(
   endpoint: string,
@@ -802,9 +813,31 @@ export function EntityFeed({
   // change or move. It belongs to one feed; another key (sort, filter, account) starts a new one.
   const ledgerKey = JSON.stringify(queryKey);
   const ledgerRef = React.useRef<ExploreRowLedger | null>(null);
+  // The rows that ledger was last composed on, so a placeholder can tell it is showing those rows.
+  const ledgerRowsRef = React.useRef<readonly FeedRow[]>([]);
   const composed = React.useMemo(() => {
     if (!mix) return null;
-    const previous = ledgerRef.current?.key === ledgerKey ? ledgerRef.current : emptyExploreRowLedger(ledgerKey);
+    const current = ledgerRef.current;
+    // Another account's pages kept up while the reader's own load (signing in or out on the page):
+    // their text cards stay where they were, from that account's ledger, read-only. The reader's own
+    // page then starts a fresh ledger, decided on their rows.
+    if (
+      isPlaceholderData &&
+      current &&
+      current.key !== ledgerKey &&
+      sameFeedOtherThanAccount(JSON.parse(current.key) as unknown[], JSON.parse(ledgerKey) as unknown[]) &&
+      sameRowsThrough(ledgerRowsRef.current, items, current.decidedThrough)
+    ) {
+      return composeExploreRows({
+        feed: items,
+        inserts: insertStreams,
+        insertsSettled: true,
+        ledger: current,
+        isSeen: isSeenInsert,
+        enabled: false,
+      });
+    }
+    const previous = current?.key === ledgerKey ? current : emptyExploreRowLedger(ledgerKey);
     const result = composeExploreRows({
       feed: items,
       inserts: insertStreams,
@@ -821,6 +854,7 @@ export function EntityFeed({
     // Idempotent: composing the same inputs again decides nothing new, so a discarded render that
     // wrote here leaves the next one the same rows.
     ledgerRef.current = result.ledger;
+    ledgerRowsRef.current = items;
     return result;
   }, [mix, ledgerKey, items, insertStreams, insertsSettled, isPlaceholderData, isSeenInsert, mixActive, awaitingEntry]);
 

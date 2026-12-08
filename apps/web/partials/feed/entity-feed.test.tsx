@@ -1501,6 +1501,39 @@ describe('EntityFeed mix', () => {
     });
   });
 
+  it('keeps the text cards up while signing in on the page, until the reader’s own page lands', () => {
+    mocks.pages = [debatePage('d')];
+    mocks.insertsPages = [insertsPage()];
+    mocks.insertsStatus = 'success';
+    const props = {
+      apiEndpoint: '/api/explore/feed',
+      initialSort: 'best' as const,
+      showSortFilter: true,
+      cdnFirstPage: true,
+      mix: true,
+    };
+    const view = render(<EntityFeed {...props} walletAddress={null} />);
+    const signedOut = renderedIds();
+    expect(signedOut.some(id => !id.startsWith('d'))).toBe(true);
+    // Signed in on the page: the signed-out pages stay up as a placeholder while the reader's own load.
+    mocks.isPlaceholderData = true;
+    mocks.itemAt = {};
+    view.rerender(<EntityFeed {...props} walletAddress="0xabc" />);
+    expect(renderedIds()).toEqual(signedOut);
+    // The reader's own page decides afresh on their rows.
+    const own = debatePage('d');
+    own.items.splice(3, 0, textItem('fresh', CLAIM_TYPE_ID_FOR_TEST) as never);
+    mocks.pages = [own];
+    mocks.isPlaceholderData = false;
+    mocks.itemAt = {};
+    view.rerender(<EntityFeed {...props} walletAddress="0xabc" />);
+    const ids = renderedIds();
+    expect(ids).toContain('fresh');
+    ids.forEach((id, i) => {
+      if (i > 0 && !id.startsWith('d')) expect(ids[i - 1]!.startsWith('d')).toBe(true);
+    });
+  });
+
   it('decides no gap while the entry card loads, so no text card lands beside it', () => {
     mocks.pages = [debatePage('d')];
     mocks.insertsPages = [insertsPage()];
