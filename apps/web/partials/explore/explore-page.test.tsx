@@ -8,6 +8,7 @@ import { Provider, createStore } from 'jotai';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { EXPLORE_HEAD_SCOPE_CLASS } from './explore-feed-head';
 import { ExplorePage } from './explore-page';
 import { feedTopicsAtom } from '~/atoms/onboarding-feed-topics';
 
@@ -296,6 +297,17 @@ describe('ExplorePage top bar (exploreRedesign)', () => {
     // on the sticky head (the phone drawer handing it back to ☰).
     const css = fs.readFileSync(path.join(__dirname, '../../styles/styles.css'), 'utf8');
     expect(css).not.toMatch(/scroll-padding-top/);
+  });
+
+  it('declares the head height around the head and the feed only, never on <html>', () => {
+    const { container } = renderExplore();
+    const main = container.querySelector('main')!;
+    const scope = main.closest('.contents')!;
+    // One wrapper with no box of its own holds both, so the cards read the head they sit under ...
+    expect(scope.className).toBe(EXPLORE_HEAD_SCOPE_CLASS);
+    expect(scope).toContainElement(container.querySelector('header'));
+    // ... and nothing writes a page-wide value: portaled surfaces keep :root's 44px.
+    expect(document.documentElement.style.getPropertyValue('--app-head-height')).toBe('');
   });
 
   it('pages topics alone under the Topics format', () => {

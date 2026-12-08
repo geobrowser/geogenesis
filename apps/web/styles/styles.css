@@ -671,14 +671,9 @@
 
   :root {
     color-scheme: light;
-    /* The head's height until useAppHeadHeight measures it: the navbar's 44px (APP_NAVBAR_HEIGHT). */
-    --app-head-height: 44px;
-  }
-
-  /* The entity side panel is fixed over the whole viewport, so the page's head is not above it: what
-     its content sits under is the panel's own 44px sticky header. Without this, under Explore's
-     taller feed head a debate card in the panel fit its media to the wrong head. */
-  [data-entity-side-panel] {
+    /* The height of the sticky head content sits under: the navbar's 44px (APP_NAVBAR_HEIGHT). Explore's
+       redesign page redeclares it around its own taller head (explore-page.tsx); anything portaled to
+       <body> (the entity side panel under its own 44px header, menus) keeps this value. */
     --app-head-height: 44px;
   }
 
