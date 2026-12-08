@@ -1,3 +1,5 @@
+import { cache } from 'react';
+
 import {
   type GeoPublicSpaceSummary,
   type GeoSearchResult,
@@ -361,7 +363,9 @@ async function fetchCityVenueSample(city: FlagshipCitySpec, kind: TravelVenueKin
  * Uses `Promise.allSettled` so any optional subspace or city feed degrading never blocks the
  * rest of the page from rendering, and dynamically discovers all city spaces under the Cities hub.
  */
-export async function loadTravelSpaceHome(spaceId: string = TRAVEL_SPACES.ROOT): Promise<TravelSpaceHomeModel> {
+export const loadTravelSpaceHome = cache(loadTravelSpaceHomeUncached);
+
+async function loadTravelSpaceHomeUncached(spaceId: string = TRAVEL_SPACES.ROOT): Promise<TravelSpaceHomeModel> {
   const sampleCities = FLAGSHIP_CITY_SPACES.slice(0, 6); // Paris, Tokyo, NYC, Rome, London, Kyoto
 
   const [

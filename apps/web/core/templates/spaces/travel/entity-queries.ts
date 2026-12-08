@@ -1,3 +1,5 @@
+import { cache } from 'react';
+
 import {
   GeoDbRequestError,
   type GeoEntityRef,
@@ -236,7 +238,13 @@ export type TravelEntityDetailResult =
   | { readonly status: 'not_found' }
   | { readonly status: 'failed' };
 
-export async function loadTravelEntityDetail(spaceId: string, entityId: string): Promise<TravelEntityDetailResult> {
+/**
+ * Per-request memo: metadata and render both load the entity, and the client's abort signal keeps
+ * Next's fetch dedupe from merging their calls.
+ */
+export const loadTravelEntityDetail = cache(loadTravelEntityDetailUncached);
+
+async function loadTravelEntityDetailUncached(spaceId: string, entityId: string): Promise<TravelEntityDetailResult> {
   const citySpec = FLAGSHIP_CITY_SPACES.find(c => c.spaceId.toLowerCase() === spaceId.toLowerCase()) ?? null;
   const isTravelRoot = spaceId.toLowerCase() === TRAVEL_SPACES.ROOT;
 
