@@ -4,7 +4,7 @@ import * as React from 'react';
 
 import cx from 'classnames';
 
-import { APP_FONT_CLASS_NAME } from '~/core/debates/browse/debate-claim-footer';
+import { APP_FONT_CLASS_NAME } from '~/core/debates/browse/app-font';
 
 /**
  * Which rendition of an Explore card to draw. `'default'` is today's card, unchanged; `'explore'` is

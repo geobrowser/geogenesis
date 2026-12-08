@@ -8,6 +8,7 @@ import { CLAIM_RESPONSE_KIND } from '~/core/responses/entity-response';
 import { useQueryEntities } from '~/core/sync/use-store';
 import { normId } from '~/core/utils/norm-id';
 
+import { APP_FONT_CLASS_NAME } from './app-font';
 import { DebateClaimControls } from './debate-claim-controls';
 import { useDebateClaimResponse } from './use-debate-claim-response';
 
@@ -171,14 +172,6 @@ const IGNORE_RESPONSE = () => {};
  */
 const APP_TITLE_CLASS_NAME =
   "mb-5 [&_h2]:[font-family:'Helvetica_Neue',Arial,sans-serif]! [&_h2]:text-[23px]! [&_h2]:leading-[27px]! [&_h2]:font-medium! [&_h2]:tracking-[-0.65px]! [&_h2]:text-[#151515]!";
-
-/**
- * The debates app on the web has no font of its own: its text is React Native Web's system stack, and
- * its claim title is Helvetica Neue (`claimTitleLayout.web.ts`). The app look takes the same, over
- * Geo's Calibre, so the meta row, the vote pills and the results read as they do there.
- */
-export const APP_FONT_CLASS_NAME =
-  "[font-family:-apple-system,BlinkMacSystemFont,'Segoe_UI',Roboto,Helvetica,Arial,sans-serif]";
 
 /**
  * The prototype's debate-card claim (`.moment-card > .claim`): 23/25 at 550, -0.75px; 19/23 at -0.68px
