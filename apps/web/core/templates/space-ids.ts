@@ -54,12 +54,19 @@ export const TRAVEL_ENTITY_SPACE_IDS: readonly string[] = [
 const CUSTOM_HOME_SPACE_IDS: readonly string[] = [TRAVEL_SPACE_ID];
 const CUSTOM_ENTITY_SPACE_IDS: readonly string[] = TRAVEL_ENTITY_SPACE_IDS;
 
+/** Options every lookup takes, so no caller can skip the gate (`geodb-spaces-gate.ts`). */
+export interface GeoDbSpaceGate {
+  readonly enabled: boolean;
+}
+
 /** Returns true when a Space home owns its own full-width page chrome. */
-export function isCustomGeoDbSpace(spaceId: string): boolean {
+export function isCustomGeoDbSpace(spaceId: string, gate: GeoDbSpaceGate): boolean {
+  if (!gate.enabled) return false;
   return CUSTOM_HOME_SPACE_IDS.some(candidate => ID.equals(candidate, spaceId));
 }
 
 /** Returns true when a Space's entity detail routes use custom templates. */
-export function isCustomGeoDbEntitySpace(spaceId: string): boolean {
+export function isCustomGeoDbEntitySpace(spaceId: string, gate: GeoDbSpaceGate): boolean {
+  if (!gate.enabled) return false;
   return CUSTOM_ENTITY_SPACE_IDS.some(candidate => ID.equals(candidate, spaceId));
 }

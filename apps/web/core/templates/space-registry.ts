@@ -1,15 +1,18 @@
-import type { Metadata } from 'next';
 import type * as React from 'react';
+
+import type { Metadata } from 'next';
 
 import { ID } from '~/core/id';
 
 import {
+  type GeoDbSpaceGate,
   TRAVEL_ENTITY_SPACE_IDS,
   TRAVEL_SPACE_ID,
   isCustomGeoDbEntitySpace,
   isCustomGeoDbSpace,
 } from './space-ids';
 
+export type { GeoDbSpaceGate };
 export { TRAVEL_ENTITY_SPACE_IDS, TRAVEL_SPACE_ID, isCustomGeoDbEntitySpace, isCustomGeoDbSpace };
 
 export type SpaceTemplateDataSource = 'geodb' | 'legacy';
@@ -91,7 +94,8 @@ export const SPACE_TEMPLATE_REGISTRY: readonly SpaceTemplateRegistration[] = [
 ] as const;
 
 /** Resolves a registered Space home template by Space ID (accepts dashed or compact 32-hex UUIDs). */
-export function resolveSpaceTemplate(spaceId: string): SpaceTemplateRegistration | null {
+export function resolveSpaceTemplate(spaceId: string, gate: GeoDbSpaceGate): SpaceTemplateRegistration | null {
+  if (!gate.enabled) return null;
   for (const entry of SPACE_TEMPLATE_REGISTRY) {
     if (entry.spaceIds.some(candidate => ID.equals(candidate, spaceId))) {
       return entry;
@@ -101,7 +105,8 @@ export function resolveSpaceTemplate(spaceId: string): SpaceTemplateRegistration
 }
 
 /** Resolves a registered Space entity-template module by Space ID. */
-export function resolveSpaceEntityTemplate(spaceId: string): SpaceTemplateRegistration | null {
+export function resolveSpaceEntityTemplate(spaceId: string, gate: GeoDbSpaceGate): SpaceTemplateRegistration | null {
+  if (!gate.enabled) return null;
   for (const entry of SPACE_TEMPLATE_REGISTRY) {
     if (!entry.loadEntityModule) continue;
     const ids = entry.entitySpaceIds ?? entry.spaceIds;

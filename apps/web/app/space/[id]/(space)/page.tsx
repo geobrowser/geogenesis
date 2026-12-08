@@ -11,6 +11,7 @@ import { fetchCollectionItemsForBlocks } from '~/core/blocks/data/fetch-collecti
 import { RouteEditorProvider, type Tabs } from '~/core/state/editor/editor-provider';
 import { EntityStoreProvider } from '~/core/state/entity-page-store/entity-store-provider';
 import { TrackedErrorBoundary } from '~/core/telemetry/tracked-error-boundary';
+import { isGeoDbSpacesEnabled } from '~/core/templates/geodb-spaces-gate.server';
 import { resolveSpaceTemplate } from '~/core/templates/space-registry';
 import { firstSearchParamValue } from '~/core/utils/search-params';
 import { Spaces } from '~/core/utils/space';
@@ -58,7 +59,7 @@ export default async function SpacePage(props0: Props) {
 
   // Code-split Space template seam: load only the matched space module (e.g. Travel) so other
   // spaces and pages never import its queries, views, or WebGPU map bundle.
-  const customSpace = resolveSpaceTemplate(spaceId);
+  const customSpace = resolveSpaceTemplate(spaceId, { enabled: await isGeoDbSpacesEnabled() });
   if (customSpace) {
     const spaceModule = await customSpace.loadHomeModule();
     const initialTab = firstSearchParamValue(searchParams.tab);

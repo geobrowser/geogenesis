@@ -11,6 +11,7 @@ import { useGraphExplorerActive } from '~/core/graph-explorer/use-graph-explorer
 import { isSpaceCallPath } from '~/core/space-calls/routes';
 import { useDiff } from '~/core/state/diff-store';
 import { isCustomGeoDbEntitySpace, isCustomGeoDbSpace } from '~/core/templates/space-ids';
+import { useGeoDbSpacesEnabled } from '~/core/templates/use-geodb-spaces-enabled';
 
 import { debateFullscreenActiveAtom } from '~/atoms';
 
@@ -28,11 +29,12 @@ export const Main = ({ children }: MainProps) => {
   // viewport, so the feed scrolls up under the sticky navbar.
   const debateFullscreenActive = useAtomValue(debateFullscreenActiveAtom);
   const graphExplorerActive = useGraphExplorerActive();
+  const geoDbGate = { enabled: useGeoDbSpacesEnabled() };
   const spaceHomeMatch = pathname.match(/^\/space\/([^/]+)\/?$/);
   const spaceEntityMatch = pathname.match(/^\/space\/([^/]+)\/([^/]+)\/?$/);
   const isCustomGeoDbRoute =
-    Boolean(spaceHomeMatch?.[1] && isCustomGeoDbSpace(spaceHomeMatch[1])) ||
-    Boolean(spaceEntityMatch?.[1] && isCustomGeoDbEntitySpace(spaceEntityMatch[1]));
+    Boolean(spaceHomeMatch?.[1] && isCustomGeoDbSpace(spaceHomeMatch[1], geoDbGate)) ||
+    Boolean(spaceEntityMatch?.[1] && isCustomGeoDbEntitySpace(spaceEntityMatch[1], geoDbGate));
   const isFullWidth =
     debateFullscreenActive ||
     graphExplorerActive ||
