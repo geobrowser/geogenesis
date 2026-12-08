@@ -60,4 +60,12 @@ describe('ExploreCategoryTabs', () => {
     fireEvent.keyDown(screen.getByRole('tab', { name: 'History' }), { key: 'Home' });
     expect(screen.getByRole('tab', { name: 'Featured' }).getAttribute('aria-selected')).toBe('true');
   });
+
+  it('keeps the first tab reachable with Tab while the selected one is not in the row yet', () => {
+    // A shared link's tab before the featured spaces arrive: only Featured, and it is not selected.
+    render(<ExploreCategoryTabs tabs={[TABS[0]!]} selectedId="a" onSelect={() => {}} />);
+    const featured = screen.getByRole('tab', { name: 'Featured' });
+    expect(featured.getAttribute('aria-selected')).toBe('false');
+    expect(featured.tabIndex).toBe(0);
+  });
 });

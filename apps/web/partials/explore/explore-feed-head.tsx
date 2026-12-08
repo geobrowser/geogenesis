@@ -10,8 +10,8 @@ import { useLeftNavDrawer } from '~/partials/left-nav/left-nav-drawer-context';
  * GEO-3966. Explore's head under `exploreRedesign` (prototype `.feed-head`): the category tabs
  * centered, the sort and filter icons pinned right, and on phones the ☰ that opens the left nav's
  * drawer, since the navbar is not drawn on /explore. Sticky, and the page's `data-app-head`, so
- * `--app-head-height` (AppChrome's `useAppHeadHeight`) follows it: the phone account cluster sits in
- * its top right at its height.
+ * `--app-head-height` (AppChrome's `useAppHeadHeight`) follows it; `data-explore-feed-head` sets the
+ * page's `scroll-padding-top` to that height (styles.css), so a card scrolled into view lands under it.
  *
  * At `md:` and below it is two rows: ☰, the icons and (on phones) the account cluster in the top 44px
  * row, the icons left of the cluster (`--account-cluster-width`); the tab row full width under it,
