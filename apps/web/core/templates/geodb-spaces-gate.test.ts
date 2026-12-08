@@ -13,10 +13,17 @@ import {
 afterEach(() => writeGeoDbSpacesCookie(null));
 
 describe('geoDbSpacesDefault', () => {
-  it('is off on a production deployment and on everywhere else', () => {
-    expect(geoDbSpacesDefault({ vercelEnv: 'production' })).toBe(false);
-    expect(geoDbSpacesDefault({ vercelEnv: 'preview' })).toBe(true);
-    expect(geoDbSpacesDefault({ vercelEnv: undefined })).toBe(true);
+  it('is on only in a Vercel preview or next dev', () => {
+    expect(geoDbSpacesDefault({ vercelEnv: 'preview', nodeEnv: 'production' })).toBe(true);
+    expect(geoDbSpacesDefault({ vercelEnv: undefined, nodeEnv: 'development' })).toBe(true);
+    expect(geoDbSpacesDefault({ vercelEnv: 'production', nodeEnv: 'production' })).toBe(false);
+  });
+
+  // Fails closed: a deployment missing NEXT_PUBLIC_VERCEL_ENV must not turn Travel on for everyone.
+  it('is off when the Vercel env is unset outside next dev', () => {
+    expect(geoDbSpacesDefault({ vercelEnv: undefined, nodeEnv: 'production' })).toBe(false);
+    expect(geoDbSpacesDefault({ vercelEnv: undefined, nodeEnv: undefined })).toBe(false);
+    expect(geoDbSpacesDefault({ vercelEnv: '', nodeEnv: 'test' })).toBe(false);
   });
 
   it('follows the env override in either direction', () => {

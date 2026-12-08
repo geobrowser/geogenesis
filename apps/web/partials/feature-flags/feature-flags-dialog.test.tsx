@@ -28,7 +28,10 @@ describe('FeatureFlagsDialog', () => {
     document.cookie = 'geo-geodb-spaces=; path=/; max-age=0';
   });
 
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllEnvs();
+  });
 
   it('opens with Cmd/Ctrl+Shift+F and toggles local feature flags', async () => {
     render(
@@ -109,6 +112,7 @@ describe('FeatureFlagsDialog', () => {
   });
 
   it('toggles the Travel space gate as a cookie the server can read, and refreshes the route', async () => {
+    vi.stubEnv('NEXT_PUBLIC_VERCEL_ENV', 'preview');
     render(
       <Provider store={createStore()}>
         <FeatureFlagsDialog defaultShortcutOpen />
@@ -116,7 +120,7 @@ describe('FeatureFlagsDialog', () => {
     );
 
     const toggle = await screen.findByRole('button', { name: 'Travel space (GeoDB)' });
-    // Not a production deployment in tests, so the default is on.
+    // A preview deployment, so the default is on.
     await waitFor(() => expect(toggle.getAttribute('aria-pressed')).toBe('true'));
 
     fireEvent.click(toggle);
