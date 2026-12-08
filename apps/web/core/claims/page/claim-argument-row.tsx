@@ -93,10 +93,32 @@ export function ArgumentVoteControl({ title, vote }: { title: string; vote: Temp
   const [editing, setEditing] = React.useState(false);
   const showTally = vote.userVote !== null && !editing;
 
+  // The tally and Agree / Disagree replace each other, unmounting the focused button. When the swap
+  // starts from a control in this row, focus the one that takes its place, so a keyboard reader is
+  // not sent back to the top of the page.
+  const containerRef = React.useRef<HTMLDivElement>(null);
+  const refocusRef = React.useRef(false);
+  const markRefocus = () => {
+    refocusRef.current = Boolean(containerRef.current?.contains(document.activeElement));
+  };
+  React.useEffect(() => {
+    if (!refocusRef.current) return;
+    refocusRef.current = false;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    containerRef.current?.querySelector<HTMLElement>('button:not([disabled])')?.focus({ preventScroll: true });
+  }, [showTally]);
+
   return (
-    <div className="mt-3 flex flex-col gap-1">
+    <div ref={containerRef} className="mt-3 flex flex-col gap-1">
       {showTally ? (
-        <ArgumentTally vote={vote} onEdit={() => setEditing(true)} />
+        <ArgumentTally
+          vote={vote}
+          onEdit={() => {
+            markRefocus();
+            setEditing(true);
+          }}
+        />
       ) : (
         <div className="w-[260px] max-w-full" aria-label={`Vote on ${title}`} role="group">
           <ExploreDecisionRow
@@ -105,6 +127,7 @@ export function ArgumentVoteControl({ title, vote }: { title: string; vote: Temp
             disabled={vote.disabled}
             titleFor={position => vote.titleFor(position ? 'agree' : 'disagree') ?? ''}
             onRespond={position => {
+              markRefocus();
               vote.press(position ? 'agree' : 'disagree');
               setEditing(false);
             }}

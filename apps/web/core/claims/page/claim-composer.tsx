@@ -71,8 +71,9 @@ export function ClaimComposer({
 
   return (
     <div
+      // Not aria-modal: it covers only the panel, and the debate beside it stays usable. The panel
+      // makes what is under the backdrop inert instead.
       role="dialog"
-      aria-modal="true"
       aria-labelledby={titleId}
       className="absolute inset-0 z-[3] grid items-end px-5 pt-2.5 pb-[74px]"
       onKeyDown={event => {

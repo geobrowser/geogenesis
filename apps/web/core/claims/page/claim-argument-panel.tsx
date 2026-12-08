@@ -42,6 +42,8 @@ type AddedRow = {
   note?: string;
   /** Set once published: where the row votes. */
   spaceId?: string;
+  /** Its side's count when it was added: once the fetched count grows past this, it holds the add. */
+  countAtAdd: number | null;
 };
 
 /**
@@ -79,6 +81,7 @@ export function ClaimArgumentPanel({
     holdDraft: holdAddDraft,
     onSubmit: draft => {
       const stance = side === 'supporting' ? 'supports' : 'opposes';
+      const countAtAdd = side === 'supporting' ? counts.supporting : counts.opposing;
       added.add(
         state => ({
           side,
@@ -86,6 +89,7 @@ export function ClaimArgumentPanel({
           kind: draft.kind,
           note: draft.note,
           spaceId: state.status === 'published' ? state.spaceId : undefined,
+          countAtAdd,
         }),
         add({ kind: 'claim', draft: { ...draft, stance } })
       );
@@ -106,17 +110,37 @@ export function ClaimArgumentPanel({
     [list.groups, pinnedIds]
   );
 
-  // A count, plus this session's published adds its pages have not loaded yet (C9: only what the
-  // list shows). Null draws no number.
+  // A count, plus this session's published adds it does not hold yet (C9: only what the list shows).
+  // An add is in the count once the list's pages carry it, or once the count has grown past what it
+  // was when the add was made (the page re-reads it as the indexer catches up; the other tab's list
+  // is not loaded to check against). Null draws no number.
   const listedIds = React.useMemo(() => new Set(list.rows.map(row => normId(row.entityId))), [list.rows]);
   const countFor = (tab: ClaimStanceSide) => {
     const base = tab === 'supporting' ? counts.supporting : counts.opposing;
     if (base === null) return null;
     const extra = added.rows.filter(
-      row => row.side === tab && row.spaceId && (tab !== side || !listedIds.has(normId(row.id)))
+      row =>
+        row.side === tab &&
+        row.spaceId &&
+        !(tab === side && listedIds.has(normId(row.id))) &&
+        (row.countAtAdd === null || base <= row.countAtAdd)
     ).length;
     return base + extra;
   };
+
+  // Whether the list scrolls inside the panel, kept current across the 840px container breakpoint
+  // (a rotated tablet, a resized window) so the observer below is rooted where the list scrolls.
+  const [listScrolls, setListScrolls] = React.useState(false);
+  React.useLayoutEffect(() => {
+    const element = listRef.current;
+    if (!element) return;
+    const measure = () => setListScrolls(listScrollRoot(element) !== null);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
 
   const sentinelRef = React.useRef<HTMLDivElement>(null);
   const { hasNextPage, isFetchingNextPage, fetchNextPage, isFetchNextPageError } = list;
@@ -127,11 +151,11 @@ export function ClaimArgumentPanel({
       entries => {
         if (entries.some(entry => entry.isIntersecting)) fetchNextPage();
       },
-      { root: listScrollRoot(listRef.current), rootMargin: '0px 0px 400px 0px' }
+      { root: listScrolls ? listRef.current : null, rootMargin: '0px 0px 400px 0px' }
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [fetchNextPage, hasNextPage, isFetchNextPageError, isFetchingNextPage]);
+  }, [fetchNextPage, hasNextPage, isFetchNextPageError, isFetchingNextPage, listScrolls]);
 
   const closeComposer = () => {
     composer.setOpen(false);
@@ -183,6 +207,8 @@ export function ClaimArgumentPanel({
         )}
       >
         <div
+          // The composer covers the tabs and the list: nothing under its backdrop takes focus.
+          inert={composer.open}
           className={cx(
             'relative z-[2] shrink-0 border-b border-[#ececec] bg-white/80 pt-[clamp(12px,calc(5cqw-32px),20px)] pb-2.5 backdrop-blur-[10px] @max-[840px]/claimpage:sticky @max-[840px]/claimpage:top-[46px]',
             PANEL_INSET_CLASS
@@ -191,7 +217,7 @@ export function ClaimArgumentPanel({
           <StanceTabs side={side} onSide={selectSide} countFor={countFor} />
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col">
+        <div inert={composer.open} className="flex min-h-0 flex-1 flex-col">
           <div
             ref={listRef}
             id="claim-argument-list"

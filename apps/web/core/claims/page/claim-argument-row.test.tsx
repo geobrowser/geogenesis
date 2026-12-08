@@ -80,12 +80,23 @@ describe('ArgumentVoteControl', () => {
     expect(screen.getByRole('button', { name: 'Change vote: Disagree, 40 percent, 5 votes' })).toBeInTheDocument();
   });
 
+  it('keeps keyboard focus in the row as the tally and the pills replace each other', () => {
+    render(<Host initial="agree" />);
+    const tally = screen.getByRole('button', { name: /^Change vote: Agree/ });
+    tally.focus();
+    fireEvent.click(tally);
+    expect(screen.getByRole('button', { name: 'Agree' })).toHaveFocus();
+
+    const disagree = screen.getByRole('button', { name: 'Disagree' });
+    disagree.focus();
+    fireEvent.click(disagree);
+    expect(screen.getByRole('button', { name: /^Change vote: Disagree/ })).toHaveFocus();
+  });
+
   it('says "Vote" for a single vote', () => {
     render(
       <ArgumentVoteControl title="A claim" vote={binding({ userVote: 'agree', agreeCount: 1, disagreeCount: 0 })} />
     );
-    expect(screen.getByRole('button', { name: 'Change vote: Agree, 100 percent, 1 vote' })).toHaveTextContent(
-      '1 Vote'
-    );
+    expect(screen.getByRole('button', { name: 'Change vote: Agree, 100 percent, 1 vote' })).toHaveTextContent('1 Vote');
   });
 });
