@@ -19,13 +19,20 @@ export interface SpaceCollection<TItem extends SpaceCollectionItemBase> {
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly items: readonly TItem[];
+  /** The signed-in account (lowercase wallet) that made it; absent on collections made signed out or before tagging. */
+  readonly owner?: string;
 }
 
 export interface SpaceCollectionStore<TItem extends SpaceCollectionItemBase> {
   useCollections: () => readonly SpaceCollection<TItem>[];
   getSnapshot: () => readonly SpaceCollection<TItem>[];
   /** `id` lets a caller name the collection up front (optimistic UI, imports); otherwise one is minted. */
-  create: (params: { id?: string; name: string; initialItem?: Omit<TItem, 'addedAt'> }) => SpaceCollection<TItem>;
+  create: (params: {
+    id?: string;
+    name: string;
+    initialItem?: Omit<TItem, 'addedAt'>;
+    owner?: string;
+  }) => SpaceCollection<TItem>;
   rename: (id: string, name: string) => void;
   remove: (id: string) => void;
   /** Adds the item unless the collection already holds it. */
@@ -89,6 +96,7 @@ export function createSpaceCollectionStore<TItem extends SpaceCollectionItemBase
           createdAt: entry.createdAt,
           updatedAt: entry.updatedAt,
           items: entry.items,
+          ...(typeof entry.owner === 'string' ? { owner: entry.owner } : {}),
         }));
     } catch {
       return EMPTY;
@@ -152,6 +160,7 @@ export function createSpaceCollectionStore<TItem extends SpaceCollectionItemBase
         createdAt: now,
         updatedAt: now,
         items: initialItems,
+        ...(params.owner ? { owner: params.owner.toLowerCase() } : {}),
       };
       writeToStorage([created, ...getSnapshot().filter(col => col.id !== created.id)]);
       return created;

@@ -279,7 +279,7 @@ describe('importLocalTrips into the workspace', () => {
     store.create({ id: 'trip_legacy01', name: 'Old Rome', initialItem: COLOSSEUM });
     store.create({ id: TRIP, name: 'New trip' });
 
-    const report = await importLocalTrips(local, await request());
+    const report = await importLocalTrips(local, await request(), { owner: alice.address });
     expect(report.error).toBeNull();
     expect(report.imported.get(TRIP)).toBe(TRIP);
     expect(report.imported.get('trip_legacy01')).toMatch(/^[0-9a-f]{32}$/);
@@ -290,7 +290,7 @@ describe('importLocalTrips into the workspace', () => {
     const editsAfterFirst = relay.edits.length;
 
     store.create({ id: 'trip_legacy01', name: 'Old Rome', initialItem: COLOSSEUM });
-    expect((await importLocalTrips(local, await request())).error).toBeNull();
+    expect((await importLocalTrips(local, await request(), { owner: alice.address })).error).toBeNull();
     expect(relay.edits.length).toBe(editsAfterFirst);
   });
 
@@ -304,12 +304,47 @@ describe('importLocalTrips into the workspace', () => {
     store.create({ id: 'trip_second002', name: 'Second' });
     await (await request()).list();
     // The first trip goes in; the second is refused before anything is sent.
-    const report = await importLocalTrips(local, await request(), async id =>
-      id === 'trip_second002' ? 'not-a-uuid' : importedTripId(id)
-    );
+    const report = await importLocalTrips(local, await request(), {
+      owner: alice.address,
+      idFor: async id => (id === 'trip_second002' ? 'not-a-uuid' : importedTripId(id)),
+    });
     expect(report.error?.code).toBe('invalid');
     expect(report.imported.has('trip_first0001')).toBe(true);
     expect(store.getSnapshot().map(t => t.id)).toEqual(['trip_second002']);
+  });
+
+  it('moves only the signed-in account’s trips, and untagged ones only when no other account tagged any', async () => {
+    const { request } = await setup();
+    const store = createLocalTripStore();
+    store.reset();
+    const local = new LocalTripsRepository(store);
+    const bob = '0x000000000000000000000000000000000000b0b0';
+    store.create({ id: 'trip_alice001', name: 'Alice trip', owner: alice.address });
+    store.create({ id: 'trip_bob00001', name: 'Bob trip', owner: bob });
+    store.create({ id: 'trip_legacy01', name: 'Legacy trip' });
+
+    const report = await importLocalTrips(local, await request(), { owner: alice.address });
+    expect(report.error).toBeNull();
+    expect([...report.imported.keys()]).toEqual(['trip_alice001']);
+    expect(
+      store
+        .getSnapshot()
+        .map(t => t.name)
+        .sort()
+    ).toEqual(['Bob trip', 'Legacy trip']);
+    const listed = await (await request()).list();
+    expect(listed.ok && listed.value.map(t => t.name)).toEqual(['Alice trip']);
+  });
+
+  it('moves untagged trips when this account is the only one that tagged any', async () => {
+    const { request } = await setup();
+    const store = createLocalTripStore();
+    store.reset();
+    const local = new LocalTripsRepository(store);
+    store.create({ id: 'trip_alice001', name: 'Alice trip', owner: alice.address.toUpperCase().replace('0X', '0x') });
+    store.create({ id: 'trip_legacy01', name: 'Legacy trip' });
+    expect((await importLocalTrips(local, await request(), { owner: alice.address })).error).toBeNull();
+    expect(store.getSnapshot()).toEqual([]);
   });
 
   it('keeps the local trips when the import stops part way', async () => {
@@ -320,7 +355,7 @@ describe('importLocalTrips into the workspace', () => {
     store.create({ id: TRIP, name: 'Rome', initialItem: COLOSSEUM });
     await (await request()).list();
     relay.inject('/v1/knowledge/write', 403, { error: 'forbidden_action' });
-    const report = await importLocalTrips(local, await request());
+    const report = await importLocalTrips(local, await request(), { owner: alice.address });
     expect(report.error?.code).toBe('refused');
     expect(store.getSnapshot()).toHaveLength(1);
   });

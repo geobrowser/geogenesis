@@ -24,13 +24,18 @@ export class LocalTripsRepository implements TripsRepository {
     return ok(this.store.getSnapshot());
   }
 
-  async create(input: { id: string; name: string; initialItem?: TravelTripItem }): Promise<TripsResult<TravelTrip>> {
+  async create(input: {
+    id: string;
+    name: string;
+    initialItem?: TravelTripItem;
+    owner?: string;
+  }): Promise<TripsResult<TravelTrip>> {
     const name = normalizeTripName(input.name);
     if (!name) return fail('invalid');
     const existing = this.find(input.id);
     if (existing) return ok(existing);
     if (this.store.getSnapshot().length >= TRIPS_MAX) return fail('invalid', `You can keep up to ${TRIPS_MAX} trips.`);
-    return ok(this.store.create({ id: input.id, name, initialItem: input.initialItem }));
+    return ok(this.store.create({ id: input.id, name, initialItem: input.initialItem, owner: input.owner }));
   }
 
   async rename(tripId: string, name: string): Promise<TripsResult<void>> {

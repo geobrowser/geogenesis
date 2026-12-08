@@ -15,18 +15,20 @@ export type ImportReport = {
 export async function importLocalTrips(
   source: TripsRepository,
   target: TripsRepository,
-  idFor: (localId: string) => Promise<string> = importedTripId
+  options: { owner: string; idFor?: (localId: string) => Promise<string> }
 ): Promise<ImportReport> {
+  const idFor = options.idFor ?? importedTripId;
   const imported = new Map<string, string>();
   const local = await source.list();
   if (!local.ok) return { imported, error: local.error };
-  if (local.value.length === 0) return { imported, error: null };
+  const mine = importableTrips(local.value, options.owner);
+  if (mine.length === 0) return { imported, error: null };
 
   const remote = await target.list();
   if (!remote.ok) return { imported, error: remote.error };
   const remoteById = new Map<string, TravelTrip>(remote.value.map(trip => [trip.id, trip]));
 
-  const oldestFirst = [...local.value].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const oldestFirst = [...mine].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   for (const trip of oldestFirst) {
     const id = isWorkspaceTripId(trip.id) ? trip.id : await idFor(trip.id);
     let held = remoteById.get(id);
@@ -46,6 +48,16 @@ export async function importLocalTrips(
     if (!dropped.ok) return { imported, error: dropped.error };
   }
   return { imported, error: null };
+}
+
+/**
+ * The local trips `owner` may move: those tagged with their wallet, and untagged ones only while no
+ * other account has tagged a trip in this browser (a shared device keeps the untagged ones local).
+ */
+export function importableTrips(trips: readonly TravelTrip[], owner: string): TravelTrip[] {
+  const me = owner.toLowerCase();
+  const shared = trips.some(trip => trip.owner !== undefined && trip.owner !== me);
+  return trips.filter(trip => (trip.owner === undefined ? !shared : trip.owner === me));
 }
 
 /** A workspace id for a prototype trip: SHA-256 of its local id, as a UUIDv4. */

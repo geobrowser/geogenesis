@@ -8,7 +8,7 @@ import { usePrivy, useWallets } from '~/core/wallet/auth-hooks';
 import type { WalletsValue } from '~/core/wallet/auth-store';
 import { embeddedWalletAddress, findEmbeddedWallet } from '~/core/wallet/embedded-wallet';
 
-import { type ImportReport, importLocalTrips, importedTripId } from './trips/import-local-trips';
+import { type ImportReport, importLocalTrips, importableTrips, importedTripId } from './trips/import-local-trips';
 import { LOCAL_TRIPS_STORAGE_KEY, LocalTripsRepository } from './trips/local-trips-repository';
 import { type RelaySessionStatus, fetchRelaySession, providerSigner, signInToRelay } from './trips/relay-sign-in';
 import { RemoteTripsRepository } from './trips/remote-trips-repository';
@@ -74,7 +74,8 @@ async function applyToRepository(
   switch (change.type) {
     case 'create': {
       const initialItem = change.trip.items[0];
-      unwrap(await repository.create({ id: change.trip.id, name: change.trip.name, initialItem }));
+      const { id, name, owner } = change.trip;
+      unwrap(await repository.create({ id, name, initialItem, owner }));
       return null;
     }
     case 'rename':
@@ -144,9 +145,9 @@ function markSignedOut(ctx: RelayContext): void {
   ctx.queryClient.setQueryData(relaySessionKey(ctx.geoWallet), { ...ctx.relay, signedIn: false });
 }
 
-/** Moves any local trips into the workspace; those that did not go in stay local for the next try. */
-function importLeftovers(): Promise<ImportReport> {
-  pendingImport ??= importLocalTrips(localRepository, remoteRepository)
+/** Moves this account's local trips into the workspace; those that did not go in stay local for the next try. */
+function importLeftovers(owner: string): Promise<ImportReport> {
+  pendingImport ??= importLocalTrips(localRepository, remoteRepository, { owner })
     .then(report => {
       for (const [local, remote] of report.imported) importedIds.set(local, remote);
       if (report.error)
@@ -159,9 +160,9 @@ function importLeftovers(): Promise<ImportReport> {
   return pendingImport;
 }
 
-async function hasLocalTrips(): Promise<boolean> {
-  const local = await localRepository.list();
-  return local.ok && local.value.length > 0;
+/** This account's local trips: other accounts' trips on a shared browser are never listed or moved. */
+async function localTripsOf(owner: string): Promise<TravelTrip[]> {
+  return importableTrips(unwrap(await localRepository.list()), owner);
 }
 
 async function workspaceTripId(id: string): Promise<string> {
@@ -185,11 +186,11 @@ async function withRelaySession<T>(ctx: RelayContext, work: () => Promise<T>): P
 /** The workspace trips, plus local trips an import has not yet moved. */
 async function listRelayTrips(ctx: RelayContext): Promise<readonly TravelTrip[]> {
   let remote = await withRelaySession(ctx, async () => unwrap(await remoteRepository.list()));
-  if (!(await hasLocalTrips())) return remote;
-  const report = await importLeftovers();
+  if ((await localTripsOf(ctx.geoWallet)).length === 0) return remote;
+  const report = await importLeftovers(ctx.geoWallet);
   if (report.imported.size > 0) remote = unwrap(await remoteRepository.list());
   if (!report.error) return remote;
-  const leftovers = unwrap(await localRepository.list());
+  const leftovers = await localTripsOf(ctx.geoWallet);
   const shown = new Set(remote.map(trip => trip.id));
   return [...remote, ...leftovers.filter(trip => !shown.has(importedIds.get(trip.id) ?? trip.id))];
 }
@@ -268,7 +269,7 @@ export function useTripActions() {
     const ctx = ctxRef.current;
     if (!ctx) return 'local';
     if (!(await signIn(ctx))) return 'local';
-    if (await hasLocalTrips()) await importLeftovers();
+    if ((await localTripsOf(ctx.geoWallet)).length > 0) await importLeftovers(ctx.geoWallet);
     return 'relay';
   }, []);
 
@@ -338,6 +339,7 @@ export function useTripActions() {
   });
 
   const { mutate, reset, error: mutationError } = mutation;
+  const { geoWallet } = source;
   const error = React.useMemo(
     () => (mutationError instanceof TripsError ? mutationError : mutationError ? new TripsError('unavailable') : null),
     [mutationError]
@@ -356,6 +358,7 @@ export function useTripActions() {
           createdAt: now,
           updatedAt: now,
           items: input.initialItem ? [{ ...input.initialItem, addedAt: now }] : [],
+          ...(geoWallet ? { owner: geoWallet.toLowerCase() } : {}),
         };
         mutate({ type: 'create', trip });
         trackTravelTripCreated(Boolean(input.initialItem));
@@ -379,7 +382,7 @@ export function useTripActions() {
       dismissError: reset,
       pending: mutation.isPending,
     }),
-    [mutate, reset, error, mutation.isPending]
+    [mutate, reset, error, mutation.isPending, geoWallet]
   );
 }
 

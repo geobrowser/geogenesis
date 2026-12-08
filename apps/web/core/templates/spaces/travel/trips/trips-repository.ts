@@ -8,7 +8,13 @@ export interface TripsRepository {
   readonly kind: 'local' | 'relay';
   list(): Promise<TripsResult<readonly TravelTrip[]>>;
   /** `id` comes from the caller (`newTripId`), so a retried create names the same trip. */
-  create(input: { id: string; name: string; initialItem?: TravelTripItem }): Promise<TripsResult<TravelTrip>>;
+  /** `owner`: the signed-in wallet, kept on local trips so an import moves only that account's. */
+  create(input: {
+    id: string;
+    name: string;
+    initialItem?: TravelTripItem;
+    owner?: string;
+  }): Promise<TripsResult<TravelTrip>>;
   rename(tripId: string, name: string): Promise<TripsResult<void>>;
   delete(tripId: string): Promise<TripsResult<void>>;
   /** `baseRev`: the trip revision the change was made against; `conflict` when the trip moved on. */

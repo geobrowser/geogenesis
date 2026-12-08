@@ -78,9 +78,9 @@ function renderWithQuery(ui: React.ReactElement) {
   return render(ui, { wrapper });
 }
 
-function seedLocalTrip(name: string, items: TravelTripItem[] = []): TravelTrip {
+function seedLocalTrip(name: string, items: TravelTripItem[] = [], owner?: string): TravelTrip {
   const store = createLocalTripStore();
-  const trip = store.create({ name, initialItem: items[0] })!;
+  const trip = store.create({ name, initialItem: items[0], owner })!;
   for (const item of items.slice(1)) store.addItem(trip.id, item);
   return store.getSnapshot().find(t => t.id === trip.id)!;
 }
@@ -464,5 +464,49 @@ describe('Travel Trips workflow', () => {
     await waitFor(() => expect(server.remote.get(WORKSPACE_TRIP)?.items).toEqual([]));
     expect(server.calls.filter(c => c.endsWith('removeItem'))).toHaveLength(2);
     expect(hooks.actions!.error).toBeNull();
+  });
+
+  it('tags a trip made while signed in with the Geo wallet', async () => {
+    signInToGeo();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ enabled: false, signedIn: false, chains: [] })))
+    );
+    const hooks: Parameters<typeof Harness>[0]['into'] = {};
+    renderWithQuery(<Harness into={hooks} />);
+    await waitFor(() => expect(hooks.actions).toBeDefined());
+    act(() => {
+      hooks.actions!.createTrip({ name: 'Mine' });
+    });
+    await waitFor(() => expect(createLocalTripStore().getSnapshot()).toHaveLength(1));
+    expect(createLocalTripStore().getSnapshot()[0]?.owner).toBe(WALLET.toLowerCase());
+  });
+
+  it('on a shared browser, neither lists nor moves another account’s trips or the untagged ones', async () => {
+    seedLocalTrip('Bob trip', [], '0x000000000000000000000000000000000000b0b0');
+    seedLocalTrip('Legacy trip');
+    const server = fakeServer();
+    server.state.signedIn = true;
+    server.remote.set(WORKSPACE_TRIP, {
+      id: WORKSPACE_TRIP,
+      name: 'Rome',
+      createdAt: 'a',
+      updatedAt: 'a',
+      rev: 0,
+      items: [],
+    });
+    signInToGeo();
+    const hooks: Parameters<typeof Harness>[0]['into'] = {};
+    renderWithQuery(<Harness into={hooks} />);
+    await waitFor(() => expect(hooks.trips?.map(t => t.name)).toEqual(['Rome']));
+    act(() => hooks.actions!.addItem(WORKSPACE_TRIP, SAMPLE_DESTINATION));
+    await waitFor(() => expect(server.remote.get(WORKSPACE_TRIP)?.items).toHaveLength(1));
+    expect(server.calls.some(c => c.endsWith(' create'))).toBe(false);
+    expect(
+      createLocalTripStore()
+        .getSnapshot()
+        .map(t => t.name)
+        .sort()
+    ).toEqual(['Bob trip', 'Legacy trip']);
   });
 });
