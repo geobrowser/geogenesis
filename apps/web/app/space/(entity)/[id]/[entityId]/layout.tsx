@@ -63,7 +63,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   }
 
   const customSpace = await resolveGatedSpaceEntityTemplate(spaceId);
-  if (customSpace?.loadEntityModule) {
+  if (customSpace) {
     const mod = await customSpace.loadEntityModule();
     return mod.getEntityMetadata({ spaceId, entityId });
   }

@@ -1,4 +1,10 @@
 import type { GeoPoint } from '~/core/io/geodb';
+import {
+  TRAVEL_CITY_SPACE_IDS,
+  TRAVEL_GLOBAL_AIRLINES_SPACE_ID,
+  TRAVEL_SPACE_ID,
+  TRAVEL_WORLD_DESTINATIONS_SPACE_ID,
+} from '~/core/templates/space-ids';
 
 /**
  * Canonical GeoDB Space, Type, and Property IDs for the Travel space experience.
@@ -8,9 +14,9 @@ import type { GeoPoint } from '~/core/io/geodb';
  */
 
 export const TRAVEL_SPACES = {
-  ROOT: '50c40aa5b7284f6ebcc3c643deaa30f2',
-  WORLD_DESTINATIONS: '175df800eba94814a18942ac6cfa95bb',
-  GLOBAL_AIRLINES: 'b7f60ca9e8eb4bf6b1f3dd1b7057eac3',
+  ROOT: TRAVEL_SPACE_ID,
+  WORLD_DESTINATIONS: TRAVEL_WORLD_DESTINATIONS_SPACE_ID,
+  GLOBAL_AIRLINES: TRAVEL_GLOBAL_AIRLINES_SPACE_ID,
   OPENSTREETMAP: '1737092bfbd64068acf5685150713bf1',
   CITIES_HUB: '115b9f3287f942caa54e8a8de53c4cfd',
   WORLD_CITIES_GEONAMES: 'c5be697c17c74815bac5024fd7fc4076',
@@ -106,7 +112,7 @@ function proxiedCommonsImage(filename: string, width = 640): string {
 export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   {
     slug: 'paris',
-    spaceId: '61559f89ee4447c3ad1dda9799fb57e1',
+    spaceId: TRAVEL_CITY_SPACE_IDS.paris,
     name: 'Paris',
     country: 'France',
     tagline: 'Iconic landmarks, Michelin & bistro dining, historic cafes, and arrondissements.',
@@ -122,7 +128,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'tokyo',
-    spaceId: '434068c434ab44bc95f226612e2b829d',
+    spaceId: TRAVEL_CITY_SPACE_IDS.tokyo,
     name: 'Tokyo',
     country: 'Japan',
     tagline: 'Temples, Ginza omakase, kissaten coffeehouses, ryokans, and neon neighborhoods.',
@@ -132,7 +138,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'new-york-city',
-    spaceId: '395e1c38cdda48248c313e833c3c708d',
+    spaceId: TRAVEL_CITY_SPACE_IDS['new-york-city'],
     name: 'New York City',
     country: 'United States',
     tagline: 'Five boroughs of world-class dining, cultural institutions, and skyline landmarks.',
@@ -142,7 +148,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'rome',
-    spaceId: '6f73718f9c634ad59f58ad82538ec211',
+    spaceId: TRAVEL_CITY_SPACE_IDS.rome,
     name: 'Rome',
     country: 'Italy',
     tagline: 'Ancient ruins, sun-warmed piazzas, classic trattorias, and espresso bars.',
@@ -152,7 +158,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'london',
-    spaceId: 'ad51e2c83d1a43b4aef43614916647a5',
+    spaceId: TRAVEL_CITY_SPACE_IDS.london,
     name: 'London',
     country: 'United Kingdom',
     tagline: 'Royal parks, free national museums, historic pubs, and cosmopolitan dining.',
@@ -162,7 +168,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'kyoto',
-    spaceId: '9db6ccecf6274761ba1e97aa41d35794',
+    spaceId: TRAVEL_CITY_SPACE_IDS.kyoto,
     name: 'Kyoto',
     country: 'Japan',
     tagline: 'Bamboo groves, serene shrines, traditional kaiseki, and teahouse lanes.',
@@ -172,7 +178,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'san-francisco',
-    spaceId: 'cd61f0ec783345aaa85603d394c8da30',
+    spaceId: TRAVEL_CITY_SPACE_IDS['san-francisco'],
     name: 'San Francisco',
     country: 'United States',
     tagline: 'Bayfront vistas, California cuisine, third-wave coffee, and hillside neighborhoods.',
@@ -182,7 +188,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'mexico-city',
-    spaceId: '33f3e36db67a49439fe68e2379d76378',
+    spaceId: TRAVEL_CITY_SPACE_IDS['mexico-city'],
     name: 'Mexico City',
     country: 'Mexico',
     tagline: 'Tree-lined avenues, celebrated gastronomy, modernist art, and mezcalerias.',
@@ -192,7 +198,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'barcelona',
-    spaceId: 'fb9b6fc1e7a34eeeb58973d50d79485e',
+    spaceId: TRAVEL_CITY_SPACE_IDS.barcelona,
     name: 'Barcelona',
     country: 'Spain',
     tagline: 'Gaudí architecture, Gothic Quarter alleys, sunlit beaches, and Catalan tapas.',
@@ -202,7 +208,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'lisbon',
-    spaceId: '12922a5b807648299bbb05dc6160bef9',
+    spaceId: TRAVEL_CITY_SPACE_IDS.lisbon,
     name: 'Lisbon',
     country: 'Portugal',
     tagline: 'Hillside miradouros, azulejo-tiled facades, vintage trams, and Atlantic seafood.',
@@ -212,7 +218,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'istanbul',
-    spaceId: '90c962acf2c04501bd7a432ff8612eb7',
+    spaceId: TRAVEL_CITY_SPACE_IDS.istanbul,
     name: 'Istanbul',
     country: 'Turkey',
     tagline: 'Imperial mosques, Bosphorus ferries, historic bazaars, and meyhane dining.',
@@ -222,7 +228,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'amsterdam',
-    spaceId: '7915765807e34dd59fd4577817a35e94',
+    spaceId: TRAVEL_CITY_SPACE_IDS.amsterdam,
     name: 'Amsterdam',
     country: 'Netherlands',
     tagline: 'Ring canals, Dutch Golden Age museums, bicycle boulevards, and brown cafes.',
@@ -232,7 +238,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'bangkok',
-    spaceId: '0ab3998c92fa445b90ba2ba583496b6a',
+    spaceId: TRAVEL_CITY_SPACE_IDS.bangkok,
     name: 'Bangkok',
     country: 'Thailand',
     tagline: 'Gilded temples, Chao Phraya river life, night markets, and celebrated street food.',
@@ -242,7 +248,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'seoul',
-    spaceId: 'f5497f59f7624f59a98443e6caaae7df',
+    spaceId: TRAVEL_CITY_SPACE_IDS.seoul,
     name: 'Seoul',
     country: 'South Korea',
     tagline: 'Joseon palaces, Bukchon hanok villages, design districts, and late-night barbecue.',
@@ -252,7 +258,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'singapore',
-    spaceId: '1d8a666bfe5a43ba95a9454855decf20',
+    spaceId: TRAVEL_CITY_SPACE_IDS.singapore,
     name: 'Singapore',
     country: 'Singapore',
     tagline: 'Botanical conservatories, Marina Bay skyline, heritage shophouses, and hawker centers.',
@@ -262,7 +268,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'dubai',
-    spaceId: 'f62ff36e10814721bf5095c6296eb33d',
+    spaceId: TRAVEL_CITY_SPACE_IDS.dubai,
     name: 'Dubai',
     country: 'United Arab Emirates',
     tagline: 'Futuristic architecture, desert dunes, Al Fahidi heritage lanes, and global dining.',
@@ -272,7 +278,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'sydney',
-    spaceId: '4411d5e4b02b4f1dbed2eb1508975aa9',
+    spaceId: TRAVEL_CITY_SPACE_IDS.sydney,
     name: 'Sydney',
     country: 'Australia',
     tagline: 'Harbour sails, coastal clifftop walks, surf beaches, and waterside dining.',
@@ -282,7 +288,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'florence',
-    spaceId: '1526020d21b44a2ea1e88be17ee5576a',
+    spaceId: TRAVEL_CITY_SPACE_IDS.florence,
     name: 'Florence',
     country: 'Italy',
     tagline: 'Renaissance masterpieces, Brunelleschi’s dome, Oltrarno workshops, and Tuscan wine.',
@@ -292,7 +298,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'prague',
-    spaceId: '026baa616ac44f98a21da8fdd9dc6dbe',
+    spaceId: TRAVEL_CITY_SPACE_IDS.prague,
     name: 'Prague',
     country: 'Czechia',
     tagline: 'Gothic spires, Charles Bridge at dawn, baroque halls, and historic beer gardens.',
@@ -302,7 +308,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'athens',
-    spaceId: '2db1431da1de4dc3b637e31e9ad7d2bf',
+    spaceId: TRAVEL_CITY_SPACE_IDS.athens,
     name: 'Athens',
     country: 'Greece',
     tagline: 'Acropolis sanctuaries, Plaka stairways, ancient agoras, and rooftop tavernas.',
@@ -312,7 +318,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'madrid',
-    spaceId: '99d57bb9c31b43f8aaf5582b31f03fa0',
+    spaceId: TRAVEL_CITY_SPACE_IDS.madrid,
     name: 'Madrid',
     country: 'Spain',
     tagline: 'Golden Triangle art museums, Retiro park, sunlit plazas, and lively vermuterias.',
@@ -322,7 +328,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'berlin',
-    spaceId: '8b8762af33f147adb339a936ba8dd063',
+    spaceId: TRAVEL_CITY_SPACE_IDS.berlin,
     name: 'Berlin',
     country: 'Germany',
     tagline: 'Museum Island, contemporary galleries, leafy canals, and boundary-pushing nightlife.',
@@ -332,7 +338,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'vienna',
-    spaceId: 'dfb6d5c2823f449a95354af21bc78b98',
+    spaceId: TRAVEL_CITY_SPACE_IDS.vienna,
     name: 'Vienna',
     country: 'Austria',
     tagline: 'Imperial palaces, concert halls, Secessionist art, and grand coffeehouse culture.',
@@ -342,7 +348,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'venice',
-    spaceId: '43d96ad1819c4ab9821393872a27d348',
+    spaceId: TRAVEL_CITY_SPACE_IDS.venice,
     name: 'Venice',
     country: 'Italy',
     tagline: 'Lagoon waterways, palazzo galleries, quiet sestieri, and cicchetti bacari.',
@@ -352,7 +358,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'dublin',
-    spaceId: 'cd443668c16a4b208ab25eab5e550c5a',
+    spaceId: TRAVEL_CITY_SPACE_IDS.dublin,
     name: 'Dublin',
     country: 'Ireland',
     tagline: 'Georgian squares, literary heritage, Trinity libraries, and warm neighborhood pubs.',
@@ -362,7 +368,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'edinburgh',
-    spaceId: '92692b66363840e8a620141abd788b44',
+    spaceId: TRAVEL_CITY_SPACE_IDS.edinburgh,
     name: 'Edinburgh',
     country: 'United Kingdom',
     tagline: 'Volcanic crags, medieval Old Town closes, festival stages, and whisky bars.',
@@ -372,7 +378,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'chicago',
-    spaceId: 'fd253fd8783842c19ba96896df62713f',
+    spaceId: TRAVEL_CITY_SPACE_IDS.chicago,
     name: 'Chicago',
     country: 'United States',
     tagline: 'Landmark skyscrapers, Lake Michigan trails, world-class museums, and bold dining.',
@@ -382,7 +388,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'los-angeles',
-    spaceId: 'c309bd4c88b24cce8a13b7125b467acf',
+    spaceId: TRAVEL_CITY_SPACE_IDS['los-angeles'],
     name: 'Los Angeles',
     country: 'United States',
     tagline: 'Pacific beaches, canyon hikes, modernist architecture, and diverse food neighborhoods.',
@@ -392,7 +398,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'miami',
-    spaceId: '58c5349f778a4a978c2715fa72ef5e37',
+    spaceId: TRAVEL_CITY_SPACE_IDS.miami,
     name: 'Miami',
     country: 'United States',
     tagline: 'Art Deco boulevards, turquoise bays, Wynwood murals, and Latin-Caribbean flavors.',
@@ -402,7 +408,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'montreal',
-    spaceId: '32c2b56fc6c140dba6b3487d9e6f884d',
+    spaceId: TRAVEL_CITY_SPACE_IDS.montreal,
     name: 'Montreal',
     country: 'Canada',
     tagline: 'Cobblestone Old Port, Mount Royal views, summer festivals, and Québécois bistros.',
@@ -412,7 +418,7 @@ export const FLAGSHIP_CITY_SPACES: readonly FlagshipCitySpec[] = [
   },
   {
     slug: 'hong-kong',
-    spaceId: '0d870321ba1140228f1565ef17e71e5f',
+    spaceId: TRAVEL_CITY_SPACE_IDS['hong-kong'],
     name: 'Hong Kong',
     country: 'Hong Kong',
     tagline: 'Victoria Harbour skyline, mountain trails, Star Ferry crossings, and dim sum tea houses.',

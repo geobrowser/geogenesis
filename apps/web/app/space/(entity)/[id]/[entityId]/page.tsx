@@ -108,7 +108,7 @@ export default async function EntityTemplateStrategy(props: Props) {
   // Code-split Space entity seam: load only the matched space's entity module (e.g. Travel) so
   // non-matching entity pages never import Travel detail views, queries, or WebGPU maps.
   const customSpace = await resolveGatedSpaceEntityTemplate(params.id);
-  if (customSpace?.loadEntityModule) {
+  if (customSpace) {
     const mod = await customSpace.loadEntityModule();
     return mod.renderSpaceEntity({ spaceId: params.id, entityId: params.entityId });
   }

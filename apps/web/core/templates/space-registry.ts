@@ -2,21 +2,22 @@ import type * as React from 'react';
 
 import type { Metadata } from 'next';
 
-import { ID } from '~/core/id';
 import type { Space } from '~/core/io/dto/spaces';
 
 import {
+  GEODB_SPACE_MANIFEST,
   type GeoDbSpaceGate,
+  type GeoDbSpaceManifestEntry,
   TRAVEL_ENTITY_SPACE_IDS,
   TRAVEL_SPACE_ID,
+  findGeoDbEntitySpace,
+  findGeoDbHomeSpace,
   isCustomGeoDbEntitySpace,
   isCustomGeoDbSpace,
 } from './space-ids';
 
 export type { GeoDbSpaceGate };
 export { TRAVEL_ENTITY_SPACE_IDS, TRAVEL_SPACE_ID, isCustomGeoDbEntitySpace, isCustomGeoDbSpace };
-
-export type SpaceTemplateDataSource = 'geodb' | 'legacy';
 
 export interface SpaceHomeRenderProps {
   spaceId: string;
@@ -33,8 +34,6 @@ export interface SpaceEntityRenderProps {
 export interface SpaceHomeModule {
   /** Server-side renderer for the Space's home route (code-split per space). */
   renderSpaceHome: (props: SpaceHomeRenderProps) => Promise<React.ReactNode>;
-  /** Optional metadata override for the Space's home route. */
-  getSpaceMetadata?: (spaceId: string) => Promise<Metadata> | Metadata;
 }
 
 export interface SpaceEntityModule {
@@ -44,82 +43,41 @@ export interface SpaceEntityModule {
   getEntityMetadata: (props: SpaceEntityRenderProps) => Promise<Metadata>;
 }
 
-export interface SpaceTemplateRegistration {
-  /** Stable key for routing, analytics, and bundle chunking. */
-  readonly slug: string;
-  /** Canonical GeoDB Space ID(s) that activate this Space's home experience. */
-  readonly spaceIds: readonly string[];
-  /**
-   * Space ID(s) whose entity detail routes (`/space/:spaceId/:entityId`) are handled by this
-   * space's code-split entity templates. Defaults to `spaceIds` when omitted.
-   */
-  readonly entitySpaceIds?: readonly string[];
-  /** Human-readable display label. */
-  readonly label: string;
-  /** Default description used for SEO metadata when the space bypasses legacy metadata. */
-  readonly description: string;
-  /** Which backing API powers this space (`geodb` = new Knowledge API, `legacy` = subgraph). */
-  readonly dataSource: SpaceTemplateDataSource;
-  /**
-   * When true, `app/space/[id]/(space)/layout.tsx` skips legacy subgraph space fetching and
-   * renders the space's own full-width chrome directly.
-   */
-  readonly bypassLegacyChrome: boolean;
-  /** `'gaia'` shows Gaia editors and members; `'none'` for spaces that exist only in GeoDB. */
-  readonly social: 'gaia' | 'none';
-  /**
-   * Lazy module loader for the Space's home page so non-matching routes never bundle its code.
-   */
+/** A manifest entry (`space-ids.ts`) plus its code-split modules. */
+export interface SpaceTemplateRegistration extends GeoDbSpaceManifestEntry {
   readonly loadHomeModule: () => Promise<SpaceHomeModule>;
-  /**
-   * Optional lazy module loader for the Space's entity detail templates.
-   */
-  readonly loadEntityModule?: () => Promise<SpaceEntityModule>;
+  readonly loadEntityModule: () => Promise<SpaceEntityModule>;
 }
 
 /**
- * Registry of Space-level custom experiences (`core/templates/spaces/*`).
- *
- * Each entry uses dynamic `import()` boundaries so other pages never load space-specific
- * views, queries, or heavy engines (such as WebGPU maps).
+ * Loaders per manifest slug. Dynamic `import()` boundaries keep other pages from loading a space's
+ * views, queries or map engine.
  */
-export const SPACE_TEMPLATE_REGISTRY: readonly SpaceTemplateRegistration[] = [
-  {
-    slug: 'travel',
-    spaceIds: [TRAVEL_SPACE_ID],
-    entitySpaceIds: TRAVEL_ENTITY_SPACE_IDS,
-    label: 'Travel',
-    description:
-      'Explore world travel destinations, iconic attractions, curated city dining & stays, and interactive 2D/3D maps.',
-    dataSource: 'geodb',
-    bypassLegacyChrome: true,
-    // Travel ids are not Gaia spaces: no members to show and no on-chain join to offer.
-    social: 'none',
+const SPACE_TEMPLATE_LOADERS: Record<
+  GeoDbSpaceManifestEntry['slug'],
+  Pick<SpaceTemplateRegistration, 'loadHomeModule' | 'loadEntityModule'>
+> = {
+  travel: {
     loadHomeModule: () => import('./spaces/travel/home-entry'),
     loadEntityModule: () => import('./spaces/travel/entity-entry'),
   },
-] as const;
+};
+
+export const SPACE_TEMPLATE_REGISTRY: readonly SpaceTemplateRegistration[] = GEODB_SPACE_MANIFEST.map(entry => ({
+  ...entry,
+  ...SPACE_TEMPLATE_LOADERS[entry.slug],
+}));
+
+function withLoaders(entry: GeoDbSpaceManifestEntry | null): SpaceTemplateRegistration | null {
+  return entry ? { ...entry, ...SPACE_TEMPLATE_LOADERS[entry.slug] } : null;
+}
 
 /** Resolves a registered Space home template by Space ID (accepts dashed or compact 32-hex UUIDs). */
 export function resolveSpaceTemplate(spaceId: string, gate: GeoDbSpaceGate): SpaceTemplateRegistration | null {
-  if (!gate.enabled) return null;
-  for (const entry of SPACE_TEMPLATE_REGISTRY) {
-    if (entry.spaceIds.some(candidate => ID.equals(candidate, spaceId))) {
-      return entry;
-    }
-  }
-  return null;
+  return withLoaders(findGeoDbHomeSpace(spaceId, gate));
 }
 
 /** Resolves a registered Space entity-template module by Space ID. */
 export function resolveSpaceEntityTemplate(spaceId: string, gate: GeoDbSpaceGate): SpaceTemplateRegistration | null {
-  if (!gate.enabled) return null;
-  for (const entry of SPACE_TEMPLATE_REGISTRY) {
-    if (!entry.loadEntityModule) continue;
-    const ids = entry.entitySpaceIds ?? entry.spaceIds;
-    if (ids.some(candidate => ID.equals(candidate, spaceId))) {
-      return entry;
-    }
-  }
-  return null;
+  return withLoaders(findGeoDbEntitySpace(spaceId, gate));
 }

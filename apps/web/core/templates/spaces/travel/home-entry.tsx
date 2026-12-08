@@ -1,7 +1,5 @@
 import * as React from 'react';
 
-import type { Metadata } from 'next';
-
 import { SpaceSocialHeader } from '../../space-app/space-social-header';
 import type { SpaceHomeRenderProps } from '../../space-registry';
 import { TravelSpaceHome } from './home/travel-space-home';
@@ -32,12 +30,4 @@ export async function renderSpaceHome({
       }
     />
   );
-}
-
-export function getSpaceMetadata(): Metadata {
-  return {
-    title: 'Travel',
-    description:
-      'Explore world travel destinations, iconic attractions, curated city dining & stays, and interactive 3D maps.',
-  };
 }
