@@ -3,7 +3,7 @@ import * as React from 'react';
 import { preload } from 'react-dom';
 
 import { readWalletSession } from '~/core/auth/server/wallet-session';
-import { PUBLIC_BEST_FEED_PATH } from '~/core/explore/explore-feed-params';
+import { PUBLIC_BEST_FEED_PATH, parseExploreFeedSearch } from '~/core/explore/explore-feed-params';
 import { readLeadPosterUrls } from '~/core/explore/lead-poster-preload';
 
 import { ExplorePage } from '~/partials/explore/explore-page';
@@ -73,7 +73,13 @@ export default async function ExploreRoutePage({
   // A signed-in reader's Best request carries an identity token while interleaving is on, and a
   // preload can't send one, so the feed's fetch would ignore it and the request would run twice.
   const bestSendsIdentityToken = wallet !== undefined && process.env.NEXT_PUBLIC_FEED_INTERLEAVING_ENABLED === 'true';
-  const opensOnBest = entryEntityId !== null || process.env.NEXT_PUBLIC_FOR_YOU_ENABLED !== 'true';
+  const feedSearch = exploreViewSearch(params);
+  // GEO-3966: a link that names another tab, sort or format (only the `exploreRedesign` top bar writes
+  // them) opens that view, so Best's page and lead stills would be fetched for nothing.
+  const view = parseExploreFeedSearch(feedSearch);
+  const namesOpeningView = view.tab === null && view.format === 'all' && view.sort === 'best';
+  const opensOnBest =
+    namesOpeningView && (entryEntityId !== null || process.env.NEXT_PUBLIC_FOR_YOU_ENABLED !== 'true');
   if (opensOnBest) {
     // Every reader gets the CDN-cached public page: a signed-in reader's feed paints from it while
     // their own page is built (`EntityFeed`'s `cdnFirstPage`), which is most of a second later.
@@ -95,7 +101,7 @@ export default async function ExploreRoutePage({
         }
         walletAddress={wallet || null}
         entryEntityId={entryEntityId}
-        feedSearch={exploreViewSearch(params)}
+        feedSearch={feedSearch}
       />
       {opensOnBest && !entryEntityId ? (
         <React.Suspense fallback={null}>
