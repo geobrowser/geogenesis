@@ -1,4 +1,7 @@
 import {
+  GeoDbRequestError,
+  type GeoEntityRef,
+  type GeoTableRow,
   cellBoolean,
   cellEntities,
   cellEntity,
@@ -10,8 +13,6 @@ import {
   fetchGeoDbEntity,
   fetchGeoDbRows,
   resolveKnowledgeImageUrl,
-  type GeoEntityRef,
-  type GeoTableRow,
 } from '~/core/io/geodb';
 
 import type {
@@ -27,8 +28,8 @@ import {
   TRAVEL_SPACES,
   TRAVEL_TYPES,
   TRAVEL_TYPE_ALIASES,
-  getVenueTypeIdForCity,
   type TravelVenueKind,
+  getVenueTypeIdForCity,
 } from './ontology';
 
 const PRIMARY_PROPERTY_IDS = new Set<string>([
@@ -230,10 +231,12 @@ function extractExtraFacts(
  * For Flagship City Spaces, composes `[citySpace, OpenStreetMap]` so curated hospitality context
  * overlays seamlessly onto OpenStreetMap coordinates and base metadata.
  */
-export async function loadTravelEntityDetail(
-  spaceId: string,
-  entityId: string
-): Promise<TravelEntityDetailModel | null> {
+export type TravelEntityDetailResult =
+  | { readonly status: 'ok'; readonly model: TravelEntityDetailModel }
+  | { readonly status: 'not_found' }
+  | { readonly status: 'failed' };
+
+export async function loadTravelEntityDetail(spaceId: string, entityId: string): Promise<TravelEntityDetailResult> {
   const citySpec = FLAGSHIP_CITY_SPACES.find(c => c.spaceId.toLowerCase() === spaceId.toLowerCase()) ?? null;
   const isTravelRoot = spaceId.toLowerCase() === TRAVEL_SPACES.ROOT;
 
@@ -245,17 +248,19 @@ export async function loadTravelEntityDetail(
       spaces: citySpec ? [citySpec.spaceId, TRAVEL_SPACES.OPENSTREETMAP] : undefined,
       revalidate: 120,
     });
-  } catch {
-    return null;
+  } catch (error) {
+    // A GeoDB outage is not a missing place: only a 404 from GeoDB means not found.
+    if (error instanceof GeoDbRequestError && error.status === 404) return { status: 'not_found' };
+    return { status: 'failed' };
   }
 
   if (!entityResponse?.rows?.length) {
-    return null;
+    return { status: 'not_found' };
   }
 
   const row = collapseEntityResponseToRow(entityId, entityResponse);
   const name = cellText(row, TRAVEL_PROPERTIES.NAME);
-  if (!name) return null;
+  if (!name) return { status: 'not_found' };
 
   const types = cellEntities(row, TRAVEL_PROPERTIES.TYPES);
   const { archetype, venueKind, transitKind } = resolveTravelEntityArchetype(types);
@@ -271,6 +276,8 @@ export async function loadTravelEntityDetail(
   let relatedSecondaryTitle: string | null = null;
   let relatedPrimary: TravelPlaceCardModel[] = [];
   let relatedSecondary: TravelPlaceCardModel[] = [];
+  let relatedPrimaryFailed = false;
+  let relatedSecondaryFailed = false;
 
   if (archetype === 'venue' && citySpec) {
     const primaryKind: TravelVenueKind = venueKind ?? 'restaurant';
@@ -301,6 +308,8 @@ export async function loadTravelEntityDetail(
       }),
     ]);
 
+    relatedPrimaryFailed = pRes.status === 'rejected';
+    relatedSecondaryFailed = sRes.status === 'rejected';
     if (pRes.status === 'fulfilled') {
       relatedPrimary = (pRes.value.rows ?? [])
         .filter(r => r.entityId !== entityId)
@@ -332,6 +341,8 @@ export async function loadTravelEntityDetail(
         revalidate: 120,
       }),
     ]);
+    relatedPrimaryFailed = pRes.status === 'rejected';
+    relatedSecondaryFailed = sRes.status === 'rejected';
     if (pRes.status === 'fulfilled') {
       relatedPrimary = (pRes.value.rows ?? [])
         .map(r => mapRelatedRow(r, 'restaurant', citySpec.spaceId, citySpec.name, citySpec.country))
@@ -345,8 +356,7 @@ export async function loadTravelEntityDetail(
         .slice(0, 8);
     }
   } else {
-    relatedPrimaryTitle =
-      archetype === 'attraction' ? 'More Iconic Attractions' : 'Iconic Attractions & Wonders';
+    relatedPrimaryTitle = archetype === 'attraction' ? 'More Iconic Attractions' : 'Iconic Attractions & Wonders';
     relatedSecondaryTitle = 'Featured World Destinations';
 
     const [attrRes, destRes] = await Promise.allSettled([
@@ -365,6 +375,8 @@ export async function loadTravelEntityDetail(
         revalidate: 120,
       }),
     ]);
+    relatedPrimaryFailed = attrRes.status === 'rejected';
+    relatedSecondaryFailed = destRes.status === 'rejected';
     if (attrRes.status === 'fulfilled') {
       relatedPrimary = (attrRes.value.rows ?? [])
         .filter(r => r.entityId !== entityId)
@@ -381,7 +393,7 @@ export async function loadTravelEntityDetail(
     }
   }
 
-  return {
+  const model: TravelEntityDetailModel = {
     id: entityId,
     spaceId,
     spaceName,
@@ -428,5 +440,8 @@ export async function loadTravelEntityDetail(
     relatedPrimary,
     relatedSecondaryTitle,
     relatedSecondary,
+    relatedPrimaryFailed,
+    relatedSecondaryFailed,
   };
+  return { status: 'ok', model };
 }

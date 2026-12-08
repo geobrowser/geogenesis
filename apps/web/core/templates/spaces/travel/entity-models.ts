@@ -66,4 +66,7 @@ export interface TravelEntityDetailModel {
   readonly relatedPrimary: readonly TravelPlaceCardModel[];
   readonly relatedSecondaryTitle: string | null;
   readonly relatedSecondary: readonly TravelPlaceCardModel[];
+  /** True when the shelf's GeoDB call failed, as opposed to returning no places. */
+  readonly relatedPrimaryFailed: boolean;
+  readonly relatedSecondaryFailed: boolean;
 }

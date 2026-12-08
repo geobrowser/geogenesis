@@ -1,5 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
+
 import * as React from 'react';
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { TravelEntityDetailModel } from '../entity-models';
@@ -10,6 +12,12 @@ import { DestinationDetailView } from './destination-detail-view';
 import { HospitalityVenueDetailView } from './hospitality-venue-detail-view';
 import { TransitDetailView } from './transit-detail-view';
 import { TravelGuideDetailView } from './travel-guide-detail-view';
+
+const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock('next/navigation', async importOriginal => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  useRouter: () => router,
+}));
 
 vi.mock('~/core/templates/primitives/geo-map-canvas', () => ({
   GeoMapCanvas: ({ ariaLabel }: { ariaLabel?: string }) => <div data-testid="mock-map" aria-label={ariaLabel} />,
@@ -57,6 +65,8 @@ function makeModel(overrides: Partial<TravelEntityDetailModel>): TravelEntityDet
     relatedPrimary: [],
     relatedSecondaryTitle: null,
     relatedSecondary: [],
+    relatedPrimaryFailed: false,
+    relatedSecondaryFailed: false,
     ...overrides,
   };
 }
@@ -70,9 +80,10 @@ describe('resolveTravelEntityArchetype', () => {
       ])
     ).toEqual({ archetype: 'attraction' });
 
-    expect(
-      resolveTravelEntityArchetype([{ id: TRAVEL_TYPE_ALIASES.RESTAURANT[2], name: 'Restaurant' }])
-    ).toEqual({ archetype: 'venue', venueKind: 'restaurant' });
+    expect(resolveTravelEntityArchetype([{ id: TRAVEL_TYPE_ALIASES.RESTAURANT[2], name: 'Restaurant' }])).toEqual({
+      archetype: 'venue',
+      venueKind: 'restaurant',
+    });
 
     expect(resolveTravelEntityArchetype([{ id: TRAVEL_TYPES.HOTEL, name: 'Hotel' }])).toEqual({
       archetype: 'venue',
@@ -164,5 +175,21 @@ describe('Travel detail views', () => {
     );
     expect(screen.getByRole('heading', { name: 'Haneda Airport' })).toBeTruthy();
     expect(screen.getAllByText('HND').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('shows a retry for a related shelf whose GeoDB call failed, and nothing for an empty one', () => {
+    render(
+      <DestinationDetailView
+        model={makeModel({
+          relatedPrimaryFailed: true,
+          relatedSecondaryTitle: 'Featured World Destinations',
+          relatedSecondaryFailed: false,
+        })}
+      />
+    );
+
+    const alerts = screen.getAllByRole('alert');
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]!.textContent).toContain('Iconic Attractions didn’t load');
   });
 });

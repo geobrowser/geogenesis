@@ -1,9 +1,10 @@
 'use client';
 
+import * as React from 'react';
+
 import cx from 'classnames';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import * as React from 'react';
 
 import type { GeoPoint } from '~/core/io/geodb';
 import { TEMPLATE_CARD_SURFACE } from '~/core/templates/primitives/template-shell';
@@ -12,27 +13,25 @@ import {
   EntityFactCard,
   EntityProvenanceBar,
   SpaceHorizontalGallery,
+  SpaceLoadError,
   SpaceShareButton,
 } from '~/core/templates/space-app';
 
 import type { TravelEntityDetailModel, TravelEntityFactItem } from '../entity-models';
 import { TravelPlaceCard } from '../home/travel-cards';
 import { TRAVEL_SPACES } from '../ontology';
-import { AddToTripControl } from '../trips/add-to-trip-control';
 import { tripItemFromEntityDetail } from '../trips-store';
+import { AddToTripControl } from '../trips/add-to-trip-control';
 
-const GeoMapCanvas = dynamic(
-  () => import('~/core/templates/primitives/geo-map-canvas').then(mod => mod.GeoMapCanvas),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex h-[320px] w-full flex-col items-center justify-center gap-2 rounded-xl border border-black/[0.06] bg-gradient-to-br from-[#f3f6fc] via-[#eef3fb] to-[#e7eef9]">
-        <div className="h-5 w-5 animate-spin rounded-full border-2 border-ctaPrimary/25 border-t-ctaPrimary" />
-        <span className="text-[12.5px] font-medium text-grey-04">Loading 3D Map…</span>
-      </div>
-    ),
-  }
-);
+const GeoMapCanvas = dynamic(() => import('~/core/templates/primitives/geo-map-canvas').then(mod => mod.GeoMapCanvas), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-[320px] w-full flex-col items-center justify-center gap-2 rounded-xl border border-black/[0.06] bg-gradient-to-br from-[#f3f6fc] via-[#eef3fb] to-[#e7eef9]">
+      <div className="h-5 w-5 animate-spin rounded-full border-2 border-ctaPrimary/25 border-t-ctaPrimary" />
+      <span className="text-[12.5px] font-medium text-grey-04">Loading 3D Map…</span>
+    </div>
+  ),
+});
 
 export function formatCompactNumber(value: number): string {
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
@@ -89,7 +88,7 @@ export function TravelDetailHero({
     <section className={cx(TEMPLATE_CARD_SURFACE)}>
       <div className={cx('grid gap-0', hasPhoto ? 'grid-cols-12 lg:grid-cols-1' : 'grid-cols-1')}>
         {hasPhoto && (
-          <div className="relative col-span-7 min-h-[320px] max-h-[440px] overflow-hidden rounded-l-xl bg-grey-01 lg:col-span-1 lg:aspect-[16/9] lg:min-h-[240px] lg:rounded-t-xl lg:rounded-bl-none">
+          <div className="relative col-span-7 max-h-[440px] min-h-[320px] overflow-hidden rounded-l-xl bg-grey-01 lg:col-span-1 lg:aspect-[16/9] lg:min-h-[240px] lg:rounded-t-xl lg:rounded-bl-none">
             <img
               src={model.imageUrl!}
               alt={model.name}
@@ -121,9 +120,7 @@ export function TravelDetailHero({
               {model.name}
             </h1>
 
-            {model.description && (
-              <p className="m-0 text-[14.5px] leading-relaxed text-grey-04">{model.description}</p>
-            )}
+            {model.description && <p className="m-0 text-[14.5px] leading-relaxed text-grey-04">{model.description}</p>}
           </div>
 
           {highlights && highlights.length > 0 && (
@@ -251,6 +248,7 @@ export function TravelProvenanceCard({ model }: { model: TravelEntityDetailModel
 export function TravelRelatedShelves({ model }: { model: TravelEntityDetailModel }) {
   return (
     <div className="space-y-8 pt-2">
+      {model.relatedPrimaryFailed && <SpaceLoadError title={`${model.relatedPrimaryTitle} didn’t load`} compact />}
       {model.relatedPrimary.length > 0 && (
         <SpaceHorizontalGallery title={model.relatedPrimaryTitle} rows={1}>
           {model.relatedPrimary.map(item => (
@@ -259,6 +257,9 @@ export function TravelRelatedShelves({ model }: { model: TravelEntityDetailModel
         </SpaceHorizontalGallery>
       )}
 
+      {model.relatedSecondaryTitle && model.relatedSecondaryFailed && (
+        <SpaceLoadError title={`${model.relatedSecondaryTitle} didn’t load`} compact />
+      )}
       {model.relatedSecondaryTitle && model.relatedSecondary.length > 0 && (
         <SpaceHorizontalGallery title={model.relatedSecondaryTitle} rows={1}>
           {model.relatedSecondary.map(item => (

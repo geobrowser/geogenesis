@@ -1,7 +1,10 @@
-import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
 import * as React from 'react';
 
+import type { Metadata } from 'next';
+
+import { notFound } from 'next/navigation';
+
+import { SpaceLoadError } from '../../space-app/space-load-error';
 import type { SpaceEntityRenderProps } from '../../space-registry';
 import { loadTravelEntityDetail } from './entity-queries';
 import { AttractionDetailView } from './views/attraction-detail-view';
@@ -17,10 +20,16 @@ import { TravelGuideDetailView } from './views/travel-guide-detail-view';
  * Travel detail views, queries, or the WebGPU map engine.
  */
 export async function renderSpaceEntity({ spaceId, entityId }: SpaceEntityRenderProps): Promise<React.ReactNode> {
-  const model = await loadTravelEntityDetail(spaceId, entityId);
-  if (!model) {
-    notFound();
+  const result = await loadTravelEntityDetail(spaceId, entityId);
+  if (result.status === 'not_found') notFound();
+  if (result.status === 'failed') {
+    return (
+      <div className="mx-auto max-w-[1200px] px-6 pt-10 pb-20 mobile:px-4">
+        <SpaceLoadError title="This place didn’t load" />
+      </div>
+    );
   }
+  const { model } = result;
 
   switch (model.archetype) {
     case 'attraction':
@@ -38,10 +47,10 @@ export async function renderSpaceEntity({ spaceId, entityId }: SpaceEntityRender
 }
 
 export async function getEntityMetadata({ spaceId, entityId }: SpaceEntityRenderProps): Promise<Metadata> {
-  const model = await loadTravelEntityDetail(spaceId, entityId);
-  if (!model) {
-    return { title: 'Place Not Found — Travel' };
-  }
+  const result = await loadTravelEntityDetail(spaceId, entityId);
+  if (result.status === 'not_found') return { title: 'Place Not Found — Travel' };
+  if (result.status === 'failed') return { title: 'Travel' };
+  const { model } = result;
   const subtitleParts = [model.cityContext?.name, model.country?.name, 'Travel'].filter(Boolean);
   return {
     title: `${model.name} · ${subtitleParts.join(' · ')}`,
