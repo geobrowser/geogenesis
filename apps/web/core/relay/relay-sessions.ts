@@ -29,7 +29,6 @@ export class RelayAuthError extends Error {
 export interface CookieJar {
   get(name: string): { value: string } | undefined;
   set(name: string, value: string, options: CookieOptions): void;
-  delete(name: string): void;
 }
 
 export type CookieOptions = {
@@ -171,9 +170,9 @@ export class RelaySessions {
     }
   }
 
-  /** Clears the session cookie: a 401 from Relay mid-request, or a sign-out. */
+  /** Clears the session cookie with the attributes it was set with: browsers ignore a `__Host-` delete without `Secure`. */
   clear(jar: CookieJar): void {
-    jar.delete(this.codec.cookieName);
+    jar.set(this.codec.cookieName, '', this.cookieOptions(0));
   }
 
   private open(jar: CookieJar) {
@@ -181,13 +180,12 @@ export class RelaySessions {
   }
 
   private write(jar: CookieJar, value: RelaySessionValue, expiresAt: number): void {
-    jar.set(this.codec.cookieName, this.codec.seal(value, expiresAt), {
-      httpOnly: true,
-      secure: this.config.webOrigin.startsWith('https:'),
-      sameSite: 'lax',
-      path: '/',
-      maxAge: Math.max(0, Math.floor((expiresAt - this.client.now()) / 1000)),
-    });
+    const maxAge = Math.max(0, Math.floor((expiresAt - this.client.now()) / 1000));
+    jar.set(this.codec.cookieName, this.codec.seal(value, expiresAt), this.cookieOptions(maxAge));
+  }
+
+  private cookieOptions(maxAge: number): CookieOptions {
+    return { httpOnly: true, secure: this.config.webOrigin.startsWith('https:'), sameSite: 'lax', path: '/', maxAge };
   }
 }
 

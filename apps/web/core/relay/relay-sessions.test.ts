@@ -144,6 +144,8 @@ describe('RelaySessions', () => {
     const credentials = (await runtime.sessions.session(jar, alice.address)).credentials;
     expect(await runtime.sessions.signOut(jar)).toEqual({ revoked: true });
     expect(jar.values.size).toBe(0);
+    // A `__Host-` cookie only clears with the attributes it was set with.
+    expect(jar.options.get('__Host-geo_relay')).toEqual({ httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 0 });
     await expect(runtime.client.verify(credentials)).rejects.toMatchObject({ status: 401 });
 
     const again = await signIn(fakeRelayRuntime());

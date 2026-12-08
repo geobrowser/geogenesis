@@ -39,7 +39,7 @@ export function fakeRelayRuntime(overrides: Partial<RelayConfig> = {}) {
   return { config, relay, runtime: buildRuntime(config, relay.fetch) };
 }
 
-/** A cookie jar over a map, recording what a response would set. */
+/** A cookie jar over a map, recording the options of each Set-Cookie; maxAge 0 removes. */
 export function memoryJar(): CookieJar & { values: Map<string, string>; options: Map<string, CookieOptions> } {
   const values = new Map<string, string>();
   const options = new Map<string, CookieOptions>();
@@ -48,11 +48,9 @@ export function memoryJar(): CookieJar & { values: Map<string, string>; options:
     options,
     get: name => (values.has(name) ? { value: values.get(name)! } : undefined),
     set: (name, value, opts) => {
-      values.set(name, value);
       options.set(name, opts);
-    },
-    delete: name => {
-      values.delete(name);
+      if (opts.maxAge === 0) values.delete(name);
+      else values.set(name, value);
     },
   };
 }

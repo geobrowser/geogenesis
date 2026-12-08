@@ -12,9 +12,6 @@ export async function requestCookies(): Promise<{ jar: CookieJar; geoWallet: str
     set: (name, value, options) => {
       store.set(name, value, options);
     },
-    delete: name => {
-      store.delete(name);
-    },
   };
   return { jar, geoWallet: readWalletSessionFrom(store)?.address ?? null };
 }
