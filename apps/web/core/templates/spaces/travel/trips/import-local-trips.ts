@@ -1,10 +1,17 @@
-import { TRIP_ITEMS_MAX, type TravelTrip, type TravelTripItem, isWorkspaceTripId, parseTripItem } from './trip-model';
+import {
+  TRIP_ITEMS_MAX,
+  TRIP_NAME_MAX,
+  type TravelTrip,
+  type TravelTripItem,
+  isWorkspaceTripId,
+  parseTripItem,
+} from './trip-model';
 import type { TripsError, TripsErrorCode, TripsRepository } from './trips-repository';
 
 export type ImportReport = {
   /** Local trip id → the id it has in the target. */
   readonly imported: ReadonlyMap<string, string>;
-  /** Trips refused for good this run; kept local and not retried until their backoff ends. */
+  /** Trips refused for good; kept local and not retried on this page. */
   readonly skipped: readonly string[];
   /** A transient failure that stopped the import; the rest stay local for the next try. */
   readonly error: TripsError | null;
@@ -13,7 +20,7 @@ export type ImportReport = {
 /** What the trip graph accepts as a place reference. */
 const ENTITY_ID = /^[0-9a-f]{32}$/;
 
-/** Failures worth retrying soon; anything else skips the trip with a backoff. */
+/** Failures worth retrying soon; anything else skips the trip for the rest of the page's life. */
 const TRANSIENT: ReadonlySet<TripsErrorCode> = new Set([
   'unavailable',
   'sign_in_required',
@@ -28,10 +35,9 @@ const TRANSIENT: ReadonlySet<TripsErrorCode> = new Set([
 export async function importLocalTrips(
   source: TripsRepository,
   target: TripsRepository,
-  options: { owner: string; skips?: ImportSkips; now?: number }
+  options: { owner: string; skips?: Set<string> }
 ): Promise<ImportReport> {
-  const skips = options.skips ?? browserImportSkips();
-  const now = options.now ?? Date.now();
+  const skips = options.skips ?? pageSkips;
   const imported = new Map<string, string>();
   const skipped: string[] = [];
   const done = (error: TripsError | null): ImportReport => ({ imported, skipped, error });
@@ -46,14 +52,14 @@ export async function importLocalTrips(
 
   for (const trip of [...mine].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
     const id = await remoteIdFor(trip.id);
-    // A trip in backoff still has its local copy dropped once a workspace copy exists.
-    if (!remoteIds.has(id) && skips.blocked(trip.id, now)) continue;
+    // A skipped trip still has its local copy dropped once a workspace copy exists.
+    if (!remoteIds.has(id) && skips.has(trip.id)) continue;
     if (!remoteIds.has(id)) {
-      const created = await target.create({ id, name: trip.name, items: importableItems(trip) });
+      const created = await target.create({ id, name: importableName(trip.name), items: importableItems(trip) });
       if (!created.ok && TRANSIENT.has(created.error.code)) return done(created.error);
       if (!created.ok) {
         console.warn('[trips] Trip not imported; kept on this device', trip.id, created.error.code);
-        skips.skip(trip.id, now);
+        skips.add(trip.id);
         skipped.push(trip.id);
         continue;
       }
@@ -86,48 +92,22 @@ function importableItems(trip: TravelTrip): TravelTripItem[] {
   return items;
 }
 
-/** Per-browser record of trips the import refused, with a doubling backoff. */
-export type ImportSkips = { blocked(id: string, now: number): boolean; skip(id: string, now: number): void };
+/** Trips refused for good on this page. */
+const pageSkips = new Set<string>();
 
-const SKIPS_KEY = 'geo.travel.trip-import-skips.v1';
-const SKIP_BASE_MS = 60 * 60_000;
-const SKIP_MAX_MS = 7 * 24 * 60 * 60_000;
-
-export function browserImportSkips(storage: Pick<Storage, 'getItem' | 'setItem'> | null = safeStorage()): ImportSkips {
-  let memory: Record<string, { until: number; attempts: number }> = {};
-  const read = () => {
-    if (!storage) return memory;
-    try {
-      const parsed: unknown = JSON.parse(storage.getItem(SKIPS_KEY) ?? '{}');
-      return parsed && typeof parsed === 'object' ? (parsed as typeof memory) : {};
-    } catch {
-      return {};
-    }
-  };
-  const write = (value: typeof memory) => {
-    memory = value;
-    try {
-      storage?.setItem(SKIPS_KEY, JSON.stringify(value));
-    } catch {
-      /* quota or private mode: the in-memory record still holds */
-    }
-  };
-  return {
-    blocked: (id, now) => (read()[id]?.until ?? 0) > now,
-    skip: (id, now) => {
-      const all = read();
-      const attempts = (all[id]?.attempts ?? 0) + 1;
-      write({ ...all, [id]: { until: now + Math.min(SKIP_BASE_MS * 2 ** (attempts - 1), SKIP_MAX_MS), attempts } });
-    },
-  };
+export function resetImportSkipsForTests(): void {
+  pageSkips.clear();
 }
 
-function safeStorage(): Storage | null {
-  try {
-    return typeof window === 'undefined' ? null : window.localStorage;
-  } catch {
-    return null;
-  }
+/** A prototype name the workspace accepts: control characters out, cut to the limit. */
+function importableName(name: string): string {
+  return (
+    name
+      .replace(/\p{Cc}/gu, ' ')
+      .trim()
+      .slice(0, TRIP_NAME_MAX)
+      .trim() || 'Untitled trip'
+  );
 }
 
 /**

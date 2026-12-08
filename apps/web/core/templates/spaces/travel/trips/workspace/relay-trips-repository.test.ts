@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { buildRuntime } from '~/core/relay/runtime';
 import { fakeRelayRuntime, memoryJar } from '~/core/relay/testing/fixtures';
 
-import { browserImportSkips, importLocalTrips, remoteIdFor } from '../import-local-trips';
+import { importLocalTrips, remoteIdFor } from '../import-local-trips';
 import { LocalTripsRepository, createLocalTripStore } from '../local-trips-repository';
 import type { TravelTripItem } from '../trip-model';
 import { RelayTripsRepository } from './relay-trips-repository';
@@ -273,10 +273,9 @@ describe('importLocalTrips into the workspace', () => {
     const store = createLocalTripStore();
     store.reset();
     const local = new LocalTripsRepository(store);
-    const skips = browserImportSkips(null);
-    const run = async (now = Date.now()) =>
-      importLocalTrips(local, await fixture.request(), { owner: alice.address, skips, now });
-    return { ...fixture, store, local, skips, run: async (now?: number) => run(now) };
+    const skips = new Set<string>();
+    const run = async () => importLocalTrips(local, await fixture.request(), { owner: alice.address, skips });
+    return { ...fixture, store, local, skips, run };
   }
 
   async function later() {
@@ -340,7 +339,7 @@ describe('importLocalTrips into the workspace', () => {
     expect(listed.ok && listed.value).toHaveLength(2);
   });
 
-  it('skips a trip refused for good, imports the rest, and waits out a backoff before retrying it', async () => {
+  it('skips a trip refused for good, imports the rest, and does not retry it on this page', async () => {
     const { store, run, relay } = await importSetup();
     store.create({ id: 'trip_first001', name: 'First' });
     await later();
@@ -349,8 +348,7 @@ describe('importLocalTrips into the workspace', () => {
     store.create({ id: 'trip_third003', name: 'Third' });
     // The second trip's write is refused; the first and third go in.
     relay.inject('/v1/knowledge/write', 403, { error: 'forbidden_action' }, 1);
-    const now = Date.now();
-    const report = await run(now);
+    const report = await run();
     expect(report.error).toBeNull();
     expect(report.skipped).toEqual(['trip_second02']);
     expect([...report.imported.keys()]).toEqual(['trip_first001', 'trip_third003']);
@@ -358,10 +356,18 @@ describe('importLocalTrips into the workspace', () => {
 
     const writes = () => relay.calls.filter(c => c.path === '/v1/knowledge/write').length;
     const before = writes();
-    expect((await run(now + 60_000)).imported.size).toBe(0);
+    expect((await run()).imported.size).toBe(0);
     expect(writes()).toBe(before);
-    expect((await run(now + 2 * 60 * 60_000)).imported.get('trip_second02')).toBeDefined();
-    expect(store.getSnapshot()).toEqual([]);
+  });
+
+  it('imports a prototype name the workspace would refuse, cleaned up', async () => {
+    const { store, run, request } = await importSetup();
+    store.create({ id: 'trip_longname', name: `Tab\there ${'x'.repeat(120)}` });
+    expect((await run()).skipped).toEqual([]);
+    const listed = await (await request()).list();
+    const name = listed.ok ? listed.value[0]?.name : '';
+    expect(name).toMatch(/^Tab here x+$/);
+    expect(name?.length).toBe(80);
   });
 
   it('stops on a transient failure and keeps what is left for the next try', async () => {
