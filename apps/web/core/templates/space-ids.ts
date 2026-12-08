@@ -110,9 +110,8 @@ export function isCustomGeoDbEntitySpace(spaceId: string, gate: GeoDbSpaceGate):
 }
 
 /**
- * True for a `/space/...` path under a gated GeoDB space that no GeoDB template renders. The
- * bypassed layouts would run its legacy page without chrome, so `proxy.ts` 404s it. Served: a home
- * (`/space/:home`) and an entity (`/space/:space/:entity`); not sub-routes of either.
+ * True for a `/space/...` path under a gated GeoDB space that no template serves (anything but a
+ * home or an entity page). Its layouts are bypassed, so `proxy.ts` 404s it.
  */
 export function isUnservedGeoDbSpacePath(pathname: string, gate: GeoDbSpaceGate): boolean {
   const [root, spaceId, second, third] = pathname.split('/').filter(Boolean);

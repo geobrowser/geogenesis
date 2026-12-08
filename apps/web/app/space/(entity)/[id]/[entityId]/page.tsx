@@ -112,7 +112,7 @@ export default async function EntityTemplateStrategy(props: Props) {
   // non-matching entity pages never import Travel detail views, queries, or WebGPU maps.
   const customSpace = await resolveGatedSpaceEntityTemplate(params.id);
   if (customSpace) {
-    // No hidden-entity moderation here on purpose: public GeoDB spaces are team-controlled for now.
+    // No hidden-entity moderation: public GeoDB spaces are team-controlled for now.
     const mod = await customSpace.loadEntityModule();
     return (
       <TrackedErrorBoundary fallback={<EmptyErrorComponent />}>
