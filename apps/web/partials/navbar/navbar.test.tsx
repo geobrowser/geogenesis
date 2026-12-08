@@ -156,6 +156,5 @@ describe('Navbar', () => {
 
     expect(screen.queryByTestId('client-actions')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Open browse menu' })).toBeInTheDocument();
-    expect(screen.getByRole('navigation')).toHaveAttribute('data-app-head');
   });
 });

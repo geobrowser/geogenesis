@@ -19,7 +19,6 @@ import { DebateRecordingUploadCoordinator } from '~/core/debates/recording-uploa
 import { requestsAnyModal } from '~/core/deep-links/modal-deep-link';
 import { noteEmailArrival } from '~/core/deep-links/ref-email';
 import { useGraphExplorerActive } from '~/core/graph-explorer/use-graph-explorer-active';
-import { useAppHeadHeight } from '~/core/hooks/use-app-head-height';
 import { useEntityCommentsPanel } from '~/core/hooks/use-entity-comments-panel';
 import { useEntitySidePanel } from '~/core/hooks/use-entity-side-panel';
 import { useGeoLogoutCleanup } from '~/core/hooks/use-geo-logout';
@@ -328,7 +327,6 @@ function AppChrome({
   // GEO-3965: the left nav, its phone drawer and the account cluster replace the browse sidebar and
   // the navbar's controls. Off, everything below renders exactly as before.
   const redesign = useFeatureFlag('exploreRedesign');
-  useAppHeadHeight(redesign);
   // GEO-3966: Explore's feed head (tabs, sort, filter, and ☰ on phones) takes the navbar's place there.
   const pathname = usePathname();
   const pageOwnsHead = redesign && pathname === '/explore';

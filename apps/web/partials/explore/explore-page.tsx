@@ -21,7 +21,7 @@ import { EntityFeed } from '~/partials/feed/entity-feed';
 
 import { ExploreEmailCapturePopup } from './email-capture-popup';
 import { type ExploreCategoryTab, ExploreCategoryTabs } from './explore-category-tabs';
-import { ExploreFeedHead } from './explore-feed-head';
+import { EXPLORE_HEAD_SCOPE_CLASS, ExploreFeedHead } from './explore-feed-head';
 import { ExploreFeedOptions } from './explore-feed-options';
 import { ExploreLiveLobbiesBanner } from './explore-live-lobbies-banner';
 import { ExploreTopicsFeed } from './explore-topics-feed';
@@ -246,7 +246,7 @@ function ExploreRedesignPage({
   const feedView = { sort: view.sort, time: view.time, spaceId: view.tab, format: view.format };
 
   return (
-    <>
+    <div className={EXPLORE_HEAD_SCOPE_CLASS}>
       <ExploreFeedHead
         tabs={<ExploreCategoryTabs tabs={tabs} selectedId={view.tab} onSelect={tab => changeView({ ...view, tab })} />}
         options={
@@ -308,6 +308,6 @@ function ExploreRedesignPage({
           )}
         </main>
       </EntityPageSidebarLayout>
-    </>
+    </div>
   );
 }

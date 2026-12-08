@@ -182,6 +182,8 @@ function FeedOptionsMenu({
     }
   };
 
+  // The list scrolls inside whatever room Radix measures under the trigger (less its 8px collision
+  // padding and the 1px borders), so it fits on a short phone whichever head row the trigger sits in.
   return (
     <Menu
       asChild
@@ -190,7 +192,7 @@ function FeedOptionsMenu({
       align="end"
       sideOffset={8}
       className="w-[min(248px,calc(100vw-74px))] max-w-none! rounded-[19px]! border-[#e3e3e3]! shadow-[0_3px_8px_#00000006,0_10px_28px_#0000000c]!"
-      viewportClassName="max-h-[min(480px,calc(100dvh-var(--app-head-height,44px)-20px))] overflow-y-auto overscroll-contain bg-white p-1.5"
+      viewportClassName="max-h-[min(480px,calc(var(--radix-popover-content-available-height,75vh)-2px))] overflow-y-auto overscroll-contain bg-white p-1.5"
       trigger={
         <button
           type="button"

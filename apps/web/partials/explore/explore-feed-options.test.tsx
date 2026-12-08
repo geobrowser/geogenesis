@@ -75,6 +75,19 @@ describe('ExploreFeedOptions', () => {
     expect(screen.queryByRole('group', { name: 'Time range' })).toBeNull();
   });
 
+  // jsdom does no layout, so this pins the rule: the list's height comes from the room Radix measures
+  // under the trigger, not from a page head height that is wrong for a menu portaled to <body>.
+  it('fits the list to the room under its trigger and scrolls inside it', async () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sort debates' }));
+    await flushFrame();
+    const viewport = screen.getByRole('menuitemradio', { name: 'Best' }).closest('.overflow-y-auto')!;
+    expect(viewport.className.split(' ')).toContain(
+      'max-h-[min(480px,calc(var(--radix-popover-content-available-height,75vh)-2px))]'
+    );
+    expect(viewport.className).not.toContain('--app-head-height');
+  });
+
   it('closes on a pick, and on Escape', async () => {
     render(<Harness />);
     const trigger = screen.getByRole('button', { name: 'Sort debates' });
