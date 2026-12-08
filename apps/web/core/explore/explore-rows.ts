@@ -22,6 +22,10 @@ import { EXPLORE_MIX } from './explore-diversity';
  *   queue and fill later gaps ("late inserts roll forward").
  * - The gap after the last loaded feed row stays open until the next row is known, so a text card
  *   never lands next to a non-debate row the next page opens with.
+ * - Rule (b) holds across what stays: a kept card that a replaced row now shows or argues is decided
+ *   again, from its own gap. Rows on pages past the decided ones never reopen a kept gap.
+ * - A gap holding another card (a past call, `closedGaps`) is text for the adjacency rule: no text
+ *   card is placed there, and a kept one there is left out while that card shows.
  *
  * Pure: the ledger is an input and an output, and nothing reads a clock or the DOM.
  */
@@ -79,7 +83,8 @@ function truncateLedger(
   ledger: ExploreRowLedger,
   keep: number,
   feed: readonly ExploreFeedItem[],
-  mix: ExploreMix
+  mix: ExploreMix,
+  closedGaps: ((index: number) => boolean) | undefined
 ): ExploreRowLedger {
   const slots = new Map<number, { item: ExploreFeedItem; kind: ExploreTextKind }>();
   const consumed = new Set(ledger.consumed);
@@ -93,12 +98,13 @@ function truncateLedger(
     if (!isExploreDebate(feed[index]!)) continue;
     credit += mix.textPerDebate;
     if (credit < 1 - 1e-9) continue;
-    if (!isExploreDebate(feed[index + 1]!)) {
+    const slot = slots.get(index);
+    // A kept slot was an open gap when it was decided, whatever is beside it now.
+    if (!slot && (!isExploreDebate(feed[index + 1]!) || (closedGaps?.(index) ?? false))) {
       credit = Math.min(credit, 1);
       continue;
     }
     credit -= 1;
-    const slot = slots.get(index);
     if (slot) nextKind = slot.kind === 'claim' ? 'topic' : 'claim';
   }
   return {
@@ -153,6 +159,11 @@ export type ComposeExploreRowsInput = {
    * show only where the rows still match the ones they were decided on).
    */
   enabled?: boolean;
+  /**
+   * Gaps (by the feed index they follow) that hold another card, e.g. a past call. That card is text
+   * for the adjacency rule (A/C contract item 3), so no text card goes there.
+   */
+  closedGaps?: (index: number) => boolean;
   mix?: ExploreMix;
 };
 
@@ -180,6 +191,7 @@ export function composeExploreRows({
   ledger: previous,
   isSeen,
   enabled = true,
+  closedGaps,
   mix = EXPLORE_MIX,
 }: ComposeExploreRowsInput): ComposeExploreRowsResult {
   // Rule (b): an insert equal to a feed row, or to the claim a loaded debate argued, never shows.
@@ -195,7 +207,22 @@ export function composeExploreRows({
   let matching = 0;
   const comparable = Math.min(feedIds.length, previous.rowIds.length);
   while (matching < comparable && feedIds[matching] === previous.rowIds[matching]) matching += 1;
-  const current = matching < comparable ? truncateLedger(previous, Math.max(0, matching - 1), feed, mix) : previous;
+  let keep = previous.decidedThrough;
+  if (matching < comparable) {
+    keep = Math.max(0, matching - 1);
+    // Rule (b) across what stays: rows that replaced decided rows (the old decided range only, so a
+    // new page never reopens an earlier one) must not be, or argue, a card kept above them.
+    const replaced = new Set<string>();
+    for (let index = matching; index < comparable; index += 1) {
+      const item = feed[index]!;
+      replaced.add(normId(item.entityId));
+      if (item.debateClaim) replaced.add(normId(item.debateClaim.entityId));
+    }
+    for (const [index, slot] of previous.slots) {
+      if (index < keep && replaced.has(normId(slot.item.entityId))) keep = index;
+    }
+  }
+  const current = keep < previous.decidedThrough ? truncateLedger(previous, keep, feed, mix, closedGaps) : previous;
 
   let { decidedThrough, credit, nextKind } = current;
   let slots = current.slots;
@@ -232,8 +259,9 @@ export function composeExploreRows({
       if (!isExploreDebate(feed[index]!)) continue;
       credit += mix.textPerDebate;
       if (credit < 1 - 1e-9) continue;
-      // The row after the gap is text: keep the credit for the next gap that can take it.
-      if (!isExploreDebate(feed[index + 1]!)) {
+      // The row after the gap is text, or another card holds the gap: keep the credit for the next
+      // gap that can take it.
+      if (!isExploreDebate(feed[index + 1]!) || (closedGaps?.(index) ?? false)) {
         credit = Math.min(credit, 1);
         continue;
       }
@@ -278,8 +306,9 @@ export function composeExploreRows({
   const rows: ExploreRow[] = [];
   feed.forEach((item, index) => {
     rows.push({ kind: 'item', item, index, mixed: composed.mixedRows.has(index) });
-    // The gap after the last loaded row waits for the next row (only a shortened feed has one here).
-    const slot = index < feed.length - 1 ? composed.slots.get(index) : undefined;
+    // The gap after the last loaded row waits for the next row (only a shortened feed has one here),
+    // and a gap another card took after it was decided shows that card alone.
+    const slot = index < feed.length - 1 && !(closedGaps?.(index) ?? false) ? composed.slots.get(index) : undefined;
     if (slot) rows.push({ kind: 'text', item: slot.item, textKind: slot.kind, afterIndex: index });
   });
 
@@ -296,4 +325,31 @@ export function composeExploreRows({
 /** The debates in the order the reader sees them: what full screen steps through (contract item 1). */
 export function exploreDebateOrder(rows: readonly ExploreRow[]): ExploreFeedItem[] {
   return rows.flatMap(row => (row.kind === 'item' && isExploreDebate(row.item) ? [row.item] : []));
+}
+
+/**
+ * Ledgers by feed key, kept for the life of the page: the debate and inserts pages stay cached when
+ * the reader leaves Explore or switches tab, so coming back composes the same rows only if the
+ * decisions come back too. The ledger checks its rows itself, so it needs no clearing on an account
+ * change. A few recent feeds are enough; the oldest goes first.
+ */
+const EXPLORE_ROW_LEDGER_LIMIT = 8;
+const exploreRowLedgers = new Map<string, ExploreRowLedger>();
+
+export function readExploreRowLedger(key: string): ExploreRowLedger | null {
+  return exploreRowLedgers.get(key) ?? null;
+}
+
+export function writeExploreRowLedger(ledger: ExploreRowLedger): void {
+  if (exploreRowLedgers.get(ledger.key) === ledger) return;
+  exploreRowLedgers.delete(ledger.key);
+  exploreRowLedgers.set(ledger.key, ledger);
+  while (exploreRowLedgers.size > EXPLORE_ROW_LEDGER_LIMIT) {
+    exploreRowLedgers.delete(exploreRowLedgers.keys().next().value!);
+  }
+}
+
+/** For tests: every feed starts with no decisions. */
+export function resetExploreRowLedgers(): void {
+  exploreRowLedgers.clear();
 }
