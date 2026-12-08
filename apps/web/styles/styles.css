@@ -675,12 +675,6 @@
     --app-head-height: 44px;
   }
 
-  /* GEO-3966: Explore's feed head (74px, two rows on phones) is taller than the navbar; a card
-     scrolled into view (a debate's tap to play) lands under it rather than behind it. */
-  html:has([data-explore-feed-head]) {
-    scroll-padding-top: var(--app-head-height);
-  }
-
   body {
     @apply overflow-x-clip overflow-y-scroll bg-white;
     scrollbar-gutter: stable;

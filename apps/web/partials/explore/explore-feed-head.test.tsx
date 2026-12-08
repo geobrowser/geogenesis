@@ -19,8 +19,7 @@ describe('ExploreFeedHead', () => {
         <ExploreFeedHead tabs={<div>tabs</div>} options={<div>options</div>} />
       </LeftNavDrawerContext.Provider>
     );
-    // `data-explore-feed-head` is what styles.css keys the page's scroll padding on.
-    expect(container.querySelector('header[data-app-head][data-explore-feed-head]')).toBeTruthy();
+    expect(container.querySelector('header[data-app-head]')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Explorer' })).toBeTruthy();
     const menu = screen.getByRole('button', { name: 'Open browse menu' });
     expect(triggerRef.current).toBe(menu);

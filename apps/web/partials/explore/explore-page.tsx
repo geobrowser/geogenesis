@@ -263,7 +263,11 @@ function ExploreRedesignPage({
       />
       <EntityPageSidebarLayout sidebar={sidePanel}>
         <ExploreEmailCapturePopup />
-        <main className="min-w-0 pt-2">
+        {/* A card scrolled into view (a debate's tap to play) lands under the sticky feed head, not
+            behind it. A margin on the cards, not `scroll-padding-top` on the page: padding would also
+            count the head's own ☰, tabs and icons as hidden behind it, so focusing one (the drawer
+            handing focus back to ☰, Shift+Tab up from the feed) would scroll the page half a screen. */}
+        <main className="min-w-0 pt-2 [&_article]:scroll-mt-[var(--app-head-height)]">
           <div className={EXPLORE_FEED_COLUMN_CLASS}>
             <ExploreWelcomeBanner />
             <ExploreLiveLobbiesBanner />

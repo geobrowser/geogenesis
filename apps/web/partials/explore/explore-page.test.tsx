@@ -3,7 +3,9 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 
 import * as React from 'react';
 
+import fs from 'fs';
 import { Provider, createStore } from 'jotai';
+import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ExplorePage } from './explore-page';
@@ -283,6 +285,17 @@ describe('ExplorePage top bar (exploreRedesign)', () => {
     renderExplore();
     expect(screen.getByRole('tab', { name: 'Crypto' })).toHaveAttribute('aria-selected', 'true');
     expect(mocks.feedProps.at(-1)?.view).toEqual({ sort: 'top', time: 'week', spaceId: CRYPTO, format: 'claims' });
+  });
+
+  it("keeps a card scrolled into view clear of the feed head, without padding the head's own controls", () => {
+    const { container } = renderExplore();
+    // jsdom applies no stylesheet: the feed's cards carry the head's height as their scroll margin
+    // (a debate's tap to play scrolls its card into view) ...
+    expect(container.querySelector('main')?.className).toContain('[&_article]:scroll-mt-[var(--app-head-height)]');
+    // ... and the page has no root scroll padding, which would scroll the page whenever focus lands
+    // on the sticky head (the phone drawer handing it back to ☰).
+    const css = fs.readFileSync(path.join(__dirname, '../../styles/styles.css'), 'utf8');
+    expect(css).not.toMatch(/scroll-padding-top/);
   });
 
   it('pages topics alone under the Topics format', () => {
