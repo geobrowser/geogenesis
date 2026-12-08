@@ -331,6 +331,7 @@ export function SpaceTabs({
   // Calls (GEO-3420), except where geo-chat says the space has none (a personal one).
   const callsQuery = useSpaceCalls(spaceId, showCommunity && isSpaceCallsEnabled, { live: false });
   const showCalls = showCommunity && isSpaceCallsEnabled && callsQuery.data?.supported !== false;
+  // Fresh through the header's live read of the same list (SpaceCallEntry, on every space with Calls).
   const callsLive = liveSpaceCall(callsQuery.data) !== null;
   const callsTab = showCalls
     ? [{ label: 'Calls', href: spaceCallsTabPath(spaceId), ...(callsLive ? { live: true } : {}) }]
