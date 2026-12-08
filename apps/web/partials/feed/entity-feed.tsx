@@ -15,6 +15,7 @@ import { DebateFeedAutoplay } from '~/core/debates/debate-playback-gate';
 import { type HubFilterOption, HubMultiFilterMenu, pickerLabel } from '~/core/debates/matchmaking/hub-filter-menu';
 import { keepSelectableTopics, orderFacetOptions, toggleId } from '~/core/debates/matchmaking/topic-facets';
 import { FEED_SESSION_GC_MS } from '~/core/explore/explore-constants';
+import { EXPLORE_SORT_LABELS, EXPLORE_TIME_OPTIONS } from '~/core/explore/explore-feed-labels';
 import { type ExplorePageSort, PUBLIC_FEED_PARAM } from '~/core/explore/explore-feed-params';
 import {
   type FeedQueryParams,
@@ -101,13 +102,6 @@ function LoadingSkeleton() {
   );
 }
 
-const SORT_LABELS: Record<ExplorePageSort, string> = {
-  'for-you': 'For you',
-  best: 'Best',
-  new: 'New',
-  top: 'Top',
-};
-
 const DEFAULT_SORT_OPTIONS: readonly ExplorePageSort[] = ['best', 'new', 'top'];
 
 /** GEO-3144. Read by the server too: Explore pages are interleaved for experiment groups only when set. */
@@ -127,14 +121,6 @@ const FEED_INTERLEAVING_ENABLED = process.env.NEXT_PUBLIC_FEED_INTERLEAVING_ENAB
  * `explore-debate-tag-filter` for the numbers.
  */
 const SORTS_WITH_TIME_RANGE: readonly ExplorePageSort[] = ['top'];
-
-const TIME_OPTIONS: { value: ExploreTime; label: string }[] = [
-  { value: 'today', label: 'Today' },
-  { value: 'week', label: 'This week' },
-  { value: 'month', label: 'Last month' },
-  { value: 'year', label: 'Last year' },
-  { value: 'all', label: 'All time' },
-];
 
 type EntityFeedProps = {
   /** REST endpoint this feed fetches from (e.g. `/api/explore/feed` or `/api/activity/feed`). */
@@ -907,8 +893,8 @@ export function EntityFeed({
     remainingTopics,
   ]);
 
-  const timeLabel = TIME_OPTIONS.find(o => o.value === time)?.label ?? time;
-  const sortLabel = SORT_LABELS[sort];
+  const timeLabel = EXPLORE_TIME_OPTIONS.find(o => o.value === time)?.label ?? time;
+  const sortLabel = EXPLORE_SORT_LABELS[sort];
   const filterTriggerClassName = cx(
     'flex items-center gap-1.5 text-metadata text-grey-04 transition-colors duration-150',
     compactHeader
@@ -962,7 +948,7 @@ export function EntityFeed({
                       setSortMenuOpen(false);
                     }}
                   >
-                    {SORT_LABELS[option]}
+                    {EXPLORE_SORT_LABELS[option]}
                   </MenuItem>
                 ))}
                 {showMoreFilters ? (
@@ -994,7 +980,7 @@ export function EntityFeed({
                   </button>
                 }
               >
-                {TIME_OPTIONS.map(o => (
+                {EXPLORE_TIME_OPTIONS.map(o => (
                   <MenuItem
                     key={o.value}
                     active={o.value === time}

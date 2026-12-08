@@ -133,4 +133,22 @@ describe('ExploreFeedOptions', () => {
     fireEvent.keyDown(menu, { key: 'c' });
     expect(document.activeElement?.textContent).toBe('Claims');
   });
+
+  it('moves into an open menu from the trigger, and still opens on the checked item next time', async () => {
+    render(<Harness />);
+    const trigger = screen.getByRole('button', { name: 'Sort debates' });
+    fireEvent.click(trigger);
+    await flushFrame();
+    act(() => trigger.focus());
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    await flushFrame();
+    expect(document.activeElement?.textContent).toBe('For you');
+    fireEvent.keyDown(trigger, { key: 'ArrowUp' });
+    expect(document.activeElement?.textContent).toBe('Top');
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    fireEvent.click(trigger);
+    if (screen.queryByRole('menu') === null) fireEvent.click(trigger);
+    await flushFrame();
+    expect(document.activeElement?.textContent).toBe('Best');
+  });
 });

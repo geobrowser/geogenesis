@@ -4,6 +4,7 @@ import * as React from 'react';
 
 import cx from 'classnames';
 
+import { EXPLORE_SORT_LABELS, EXPLORE_TIME_OPTIONS } from '~/core/explore/explore-feed-labels';
 import type { ExplorePageSort } from '~/core/explore/explore-feed-params';
 import type { ExploreFormat } from '~/core/explore/explore-format';
 import type { ExploreTime } from '~/core/explore/fetch-explore-feed';
@@ -70,22 +71,13 @@ function Glyph({ name }: { name: GlyphKey | null }) {
   );
 }
 
-/** Decision A6: For you / Best / New / Top; the prototype's A–Z is dropped. */
-export const EXPLORE_SORT_OPTIONS: Record<ExplorePageSort, { label: string; glyph: GlyphKey }> = {
-  'for-you': { label: 'For you', glyph: 'heart' },
-  best: { label: 'Best', glyph: 'menu' },
-  new: { label: 'New', glyph: 'descending' },
-  top: { label: 'Top', glyph: 'vote' },
+/** Decision A6: For you / Best / New / Top; the prototype's A–Z is dropped. Labels: `EXPLORE_SORT_LABELS`. */
+const SORT_GLYPHS: Record<ExplorePageSort, GlyphKey> = {
+  'for-you': 'heart',
+  best: 'menu',
+  new: 'descending',
+  top: 'vote',
 };
-
-/** Top's range, under Top only (the one sort that asks "of when?"; see `SORTS_WITH_TIME_RANGE`). */
-export const EXPLORE_TIME_OPTIONS: { value: ExploreTime; label: string }[] = [
-  { value: 'today', label: 'Today' },
-  { value: 'week', label: 'This week' },
-  { value: 'month', label: 'Last month' },
-  { value: 'year', label: 'Last year' },
-  { value: 'all', label: 'All time' },
-];
 
 /** Prototype `feedOptions.filters`, word for word. */
 export const EXPLORE_FORMAT_OPTIONS: { value: ExploreFormat; label: string; glyph: GlyphKey }[] = [
@@ -145,6 +137,12 @@ function FeedOptionsMenu({
   const onTriggerKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
     event.preventDefault();
+    if (open) {
+      // Already open (focus went back to the trigger): the open effect won't run again, so move now.
+      const items = menuItems(menuRef.current);
+      (event.key === 'ArrowDown' ? items[0] : items.at(-1))?.focus();
+      return;
+    }
     focusOnOpen.current = event.key === 'ArrowDown' ? 'first' : 'last';
     onOpenChange(true);
   };
@@ -227,7 +225,7 @@ function FeedOptionsMenu({
                 onClick={option.onSelect}
                 data-geo-analytics-label={`${analyticsLabel} ${option.label}`}
                 className={cx(
-                  'flex min-h-12 w-full items-center justify-between gap-3 rounded-xl px-3.5 py-2 text-left text-[0.9375rem] tracking-[-0.3px] text-[#151515] focus-visible:bg-[#f4f4f4] focus-visible:outline-1 focus-visible:outline-offset-[-1px] focus-visible:outline-[#a6a6a6] active:bg-[#ebebeb] [@media(hover:hover)]:hover:bg-[#f4f4f4]',
+                  'flex min-h-12 w-full items-center justify-between gap-3 rounded-xl px-3.5 py-2 text-left text-[18px] tracking-[-0.35px] text-[#151515] focus-visible:bg-[#f4f4f4] focus-visible:outline-1 focus-visible:outline-offset-[-1px] focus-visible:outline-[#a6a6a6] active:bg-[#ebebeb] [@media(hover:hover)]:hover:bg-[#f4f4f4]',
                   option.checked ? 'font-medium' : 'font-[450]'
                 )}
               >
@@ -273,8 +271,8 @@ export function ExploreFeedOptions({
     {
       options: sortOptions.map(option => ({
         value: option,
-        label: EXPLORE_SORT_OPTIONS[option].label,
-        glyph: EXPLORE_SORT_OPTIONS[option].glyph,
+        label: EXPLORE_SORT_LABELS[option],
+        glyph: SORT_GLYPHS[option],
         checked: option === sort,
         onSelect: () => {
           onSortChange(option);
