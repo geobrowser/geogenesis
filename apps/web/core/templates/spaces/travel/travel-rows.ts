@@ -268,9 +268,8 @@ export function slugifyCityName(name: string): string {
 }
 
 /**
- * Merges live city spaces discovered under `TRAVEL_SPACES.CITIES_HUB` with our curated visual &
- * geographic catalog (`FLAGSHIP_CITY_SPACES`), so any newly published city spaces appear
- * automatically in rank order while preserving verified photos, countries, and coordinates.
+ * Live city spaces under `TRAVEL_SPACES.CITIES_HUB`, in rank order, with photos, countries and
+ * coordinates from `FLAGSHIP_CITY_SPACES` where known.
  */
 export function buildDynamicCityList(liveSpaces: readonly GeoPublicSpaceSummary[]): TravelFlagshipCityModel[] {
   const bySpaceId = new Map<string, FlagshipCitySpec>(
