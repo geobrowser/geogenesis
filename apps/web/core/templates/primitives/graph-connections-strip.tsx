@@ -15,7 +15,7 @@ import {
   TemplateRelationPill,
   useEntityActionContext,
 } from './entity-overflow-menu';
-import { TEMPLATE_CARD_SURFACE, TemplateEmptyState } from './template-shell';
+import { TEMPLATE_CARD_SURFACE } from './template-shell';
 
 const GROUPS_PER_PAGE = 5;
 const PILLS_COLLAPSE_CAP = 6;
@@ -44,13 +44,24 @@ export function GraphConnectionsStrip({ groups = [], target, className }: GraphC
       ...groups,
       ...addedTriples.map(triple => ({
         predicate: triple.predicate,
-        items: triple.values.map(val => ({
-          id: val.id,
-          label: val.label,
-          kind: 'entity' as const,
-          href: val.href,
-          onSelect: val.onSelect,
-        })),
+        // The local sync store feeds new relations back through `groups`. Once there, use the
+        // real relation (and its delete/navigation IDs) instead of also showing its optimistic pill.
+        items: triple.values
+          .filter(
+            val =>
+              !groups.some(
+                group =>
+                  group.predicate.toLowerCase() === triple.predicate.toLowerCase() &&
+                  group.items.some(item => item.label === val.label)
+              )
+          )
+          .map(val => ({
+            id: val.id,
+            label: val.label,
+            kind: 'entity' as const,
+            href: val.href,
+            onSelect: val.onSelect,
+          })),
       })),
     ];
 
@@ -69,18 +80,21 @@ export function GraphConnectionsStrip({ groups = [], target, className }: GraphC
   }, [target?.id]);
 
   // Nothing to read and (with Add context off, GEO-3819) nothing to add: no section.
-  if (visibleGroups.length === 0 && (!target || !TEMPLATE_ACTIONS.addContext)) return null;
+  const canAdd = Boolean(target && ctx && (ctx.callbacks?.onAddTriple || TEMPLATE_ACTIONS.addContext));
+  if (visibleGroups.length === 0 && !canAdd) return null;
 
   const totalPages = Math.max(1, Math.ceil(visibleGroups.length / GROUPS_PER_PAGE));
   const safePage = Math.min(page, totalPages);
   const pagedGroups = visibleGroups.slice((safePage - 1) * GROUPS_PER_PAGE, safePage * GROUPS_PER_PAGE);
 
   return (
-    <section aria-label="Properties" className={cx('flex flex-col gap-3', className)}>
+    <section aria-label="Context" className={cx('flex flex-col gap-3', className)}>
       <div className="flex items-center justify-between gap-3">
-        <h2 className="m-0 text-mediumTitle font-semibold text-text">Properties</h2>
+        <h2 className="m-0 text-mediumTitle font-semibold text-text">Context</h2>
 
-        {target && ctx && <AddContextPopover onSubmit={(pred, vals) => ctx.addTriple(target.id, pred, vals)} />}
+        {canAdd && target && ctx && (
+          <AddContextPopover enabled onSubmit={(pred, vals) => ctx.addTriple(target.id, pred, vals)} />
+        )}
       </div>
 
       {pagedGroups.length > 0 ? (
@@ -152,7 +166,7 @@ export function GraphConnectionsStrip({ groups = [], target, className }: GraphC
                       </button>
                     )}
 
-                    {target && ctx && TEMPLATE_ACTIONS.addContext && (
+                    {target && ctx && canAdd && (
                       <TemplateAddRelationPillPopover
                         predicate={group.predicate}
                         existingLabels={group.items.map(i => i.label)}
@@ -165,10 +179,12 @@ export function GraphConnectionsStrip({ groups = [], target, className }: GraphC
             })}
           </dl>
 
-          <InlinePagination page={safePage} totalPages={totalPages} onPageChange={setPage} label="Properties pages" />
+          <InlinePagination page={safePage} totalPages={totalPages} onPageChange={setPage} label="Context pages" />
         </div>
       ) : (
-        <TemplateEmptyState>No properties added yet.</TemplateEmptyState>
+        <div className="h-2 rounded-full bg-grey-01/60">
+          <span className="sr-only">No context added yet.</span>
+        </div>
       )}
     </section>
   );

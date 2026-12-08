@@ -88,7 +88,7 @@ import {
   topicVoteClaimIds,
 } from './topic-template-queries';
 import { useDebateParticipantsBatch } from './use-debate-participants-batch';
-import { type TweetAuthorMetadata, fetchPostAuthorMetadata } from './use-hydrated-source-cards';
+import { type TweetAuthorMetadata, fetchPostAuthorMetadata, useHydratedSourceCards } from './use-hydrated-source-cards';
 import { useInitialHydrationGate } from './use-initial-hydration-gate';
 import { useLiveEntityActions } from './use-live-entity-actions';
 import { useTopicTaggedInSpace } from './use-topic-tagged-in-space';
@@ -520,6 +520,17 @@ export function useLiveTopicTemplate({
       }),
     [coverage.page.rows, coverageTailPages, directStories, sourcesActive, viewerCoverageRows, viewerLocalSources]
   );
+  // Direct Stories and staged sources only carry names here. Hydrate them through the same
+  // source-card adapter as other templates so their covers and publisher URLs are not discarded.
+  const sourceSeeds = React.useMemo(
+    () => sourceEntries.flatMap(entry => (entry.kind === 'row' ? [] : [entry.kind === 'story' ? entry : entry.source])),
+    [sourceEntries]
+  );
+  const hydratedSources = useHydratedSourceCards({ sources: sourceSeeds, spaceId });
+  const hydratedSourceById = React.useMemo(
+    () => new Map(hydratedSources.items.map(item => [ID.uuidToHex(item.id), item])),
+    [hydratedSources.items]
+  );
 
   // Present for every Topic, even one with nothing more to load, so the rail pairs its cards the same
   // way before and after the last page lands.
@@ -920,6 +931,8 @@ export function useLiveTopicTemplate({
           mediaType: 'article',
           publisher: 'News story',
           title: entry.name,
+          thumbnailUrl: hydratedSourceById.get(ID.uuidToHex(entry.id))?.thumbnailUrl,
+          externalUrl: hydratedSourceById.get(ID.uuidToHex(entry.id))?.externalUrl,
           href: NavUtils.toEntity(entry.spaceId ?? spaceId, entry.id),
         };
       }
@@ -933,6 +946,8 @@ export function useLiveTopicTemplate({
           mediaType,
           publisher: label,
           title: source.name || source.id,
+          thumbnailUrl: hydratedSourceById.get(ID.uuidToHex(source.id))?.thumbnailUrl,
+          externalUrl: hydratedSourceById.get(ID.uuidToHex(source.id))?.externalUrl,
           href: NavUtils.toEntity(source.spaceId, source.id),
         };
       }
@@ -956,7 +971,8 @@ export function useLiveTopicTemplate({
         date: formatOntologyDate(row.publishedAt),
         title: row.title || row.entityId,
         excerpt: row.description ?? undefined,
-        thumbnailUrl: resolveTemplateImageUrl(row.imageUrl) ?? undefined,
+        thumbnailUrl: row.imageUrl ?? undefined,
+        externalUrl: row.sourceUrl ?? undefined,
         href: NavUtils.toEntity(row.spaceId || spaceId, row.entityId),
       };
     });
@@ -1032,6 +1048,7 @@ export function useLiveTopicTemplate({
     bestDebates,
     countsByTopicId,
     debateParticipantsQuery.data,
+    hydratedSourceById,
     entity,
     entityId,
     hydratedClaimKindByHex,

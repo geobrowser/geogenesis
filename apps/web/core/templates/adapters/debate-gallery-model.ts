@@ -81,6 +81,7 @@ export function toDebateGalleryModel(
         position: livePair?.slot1?.position ?? 'Agree',
         communityColor: '#3963fe',
         avatarUrl: resolveDebateStillSrc(row.debatePosters?.slot1, normDebateId, 1),
+        stillRecoveryUrl: `/api/debates/still/${normDebateId}/1`,
         profileAvatarUrl: livePair?.slot1?.avatarUrl ?? null,
       },
       {
@@ -88,6 +89,7 @@ export function toDebateGalleryModel(
         position: livePair?.slot2?.position ?? 'Disagree',
         communityColor: '#6833ff',
         avatarUrl: resolveDebateStillSrc(row.debatePosters?.slot2, normDebateId, 2),
+        stillRecoveryUrl: `/api/debates/still/${normDebateId}/2`,
         profileAvatarUrl: livePair?.slot2?.avatarUrl ?? null,
       },
     ],

@@ -56,11 +56,10 @@ describe('SpaceOverviewBody', () => {
 describe('SpaceTopicExploreBody', () => {
   const TOPIC_ID = '4ed3162278994f29bde7a6f7cf60e28e';
 
-  it('puts Featured topics above the topic feed, streamed under its own Suspense (GEO-3909)', () => {
+  it('passes the streamed topics section into the topic template', () => {
     const body = SpaceTopicExploreBody({ spaceId: SPACE_ID, spaceTopicId: TOPIC_ID });
-    const [featured, content] = React.Children.toArray(body.props.children) as React.ReactElement<{
-      children?: React.ReactElement<{ spaceId: string; spaceTopicId: string }>;
-    }>[];
+    const content = React.Children.only(body.props.children);
+    const featured = content.props.topicsSection;
 
     expect(featured.type).toBe(React.Suspense);
     expect(featured.props.children?.type).toBe(mocks.SpaceFeaturedTopicsContainer);

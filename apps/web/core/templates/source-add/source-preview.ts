@@ -6,6 +6,8 @@ export type SourcePreview = {
   siteName: string | null;
   /** ISO instant. */
   publishedAt: string | null;
+  /** Publisher-supplied preview; optional when the page has no usable image. */
+  imageUrl?: string;
 };
 
 const PREVIEW_TIMEOUT_MS = 10_000;

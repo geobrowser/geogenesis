@@ -24,6 +24,8 @@ export type CallListItem = {
   status: 'live' | 'scheduled';
   headcount: number;
   avatars: DebateLobbyPerson[];
+  /** Who has hosted it so far, starter first. */
+  hosts: DebateLobbyPerson[];
   /** The Call Event entity once written (GEO-3593). */
   entityId: string | null;
 };
@@ -45,6 +47,7 @@ export function callListItem(call: SpaceCallSummary): CallListItem | null {
     status,
     headcount: call.headcount,
     avatars: call.avatars,
+    hosts: call.hosts ?? [],
     entityId: call.entity_id ? dashlessId(call.entity_id) : null,
   };
 }

@@ -155,6 +155,10 @@ function scopedTopicCoverageSource() {
           date
           text
         }
+        sourceUrls: valuesList(filter: { propertyId: { is: "${TEMPLATE_ONTOLOGY.WEB_URL_PROPERTY_ID}" } }) {
+          spaceId
+          text
+        }
       }
     }
   }
@@ -168,7 +172,7 @@ export const topicCoverageDocument = parse(topicCoverageSource(false)) as TypedD
 export const relationScopedTopicCoverageDocument = parse(topicCoverageSource(true)) as TypedDocumentNode<any, any>;
 
 /** `publishedAt` is read by the relation-scoped query only. */
-export type TopicCoverageRow = ExploreFeedRow & { publishedAt?: string | null };
+export type TopicCoverageRow = ExploreFeedRow & { publishedAt?: string | null; sourceUrl?: string | null };
 
 export type TopicCoveragePage = {
   /** Card rows, still missing the parts only a space lookup can answer. */
@@ -218,12 +222,14 @@ export function decodeCoverage(response: CoverageResponse): TopicCoveragePage {
 
   const entities: ExploreCardEntity[] = [];
   const datesById = new Map<string, readonly DateValue[]>();
+  const urlsById = new Map<string, { spaceId: string; text?: string | null }[]>();
   for (const node of connection?.nodes ?? []) {
     const raw = byEntity ? node : node?.fromEntity;
     const decoded = decodeExploreCardEntity(raw);
     if (!decoded) continue;
     entities.push(decoded);
     datesById.set(decoded.id, (raw as { publishDates?: DateValue[] | null }).publishDates ?? []);
+    urlsById.set(decoded.id, (raw as { sourceUrls?: { spaceId: string; text?: string | null }[] }).sourceUrls ?? []);
   }
 
   // The spaces these rows themselves named, which is the only space list this query can have. It
@@ -237,6 +243,11 @@ export function decodeCoverage(response: CoverageResponse): TopicCoveragePage {
     rows: buildExploreFeedRows(entities, openableSpaceIds, new Set()).map(row => ({
       ...row,
       publishedAt: publishedAtOf(datesById.get(row.entityId) ?? [], row.spaceId),
+      sourceUrl:
+        (
+          urlsById.get(row.entityId)?.find(value => value.text && ID.equals(value.spaceId, row.spaceId)) ??
+          urlsById.get(row.entityId)?.find(value => value.text)
+        )?.text ?? null,
     })),
     endCursor: connection?.pageInfo?.endCursor ?? null,
     hasNextPage: connection?.pageInfo?.hasNextPage ?? false,

@@ -466,11 +466,12 @@ export function AddFormSurface({
 type AddContextPopoverProps = {
   onSubmit: (predicate: string, values: readonly string[]) => void;
   align?: 'start' | 'center' | 'end';
+  enabled?: boolean;
 };
 
 /** Hidden while `TEMPLATE_ACTIONS.addContext` is off (GEO-3819). */
 export function AddContextPopover(props: AddContextPopoverProps) {
-  if (!TEMPLATE_ACTIONS.addContext) return null;
+  if (!(props.enabled ?? TEMPLATE_ACTIONS.addContext)) return null;
   return <AddContextPopoverInner {...props} />;
 }
 
@@ -1374,7 +1375,7 @@ function TripleKeyValueList({
         })}
       </dl>
 
-      <InlinePagination page={safePage} totalPages={totalPages} onPageChange={setPage} label="Properties pages" />
+      <InlinePagination page={safePage} totalPages={totalPages} onPageChange={setPage} label="Context pages" />
     </div>
   );
 }
@@ -1828,11 +1829,11 @@ export function EntityActionProvider({
             {/* Context section with real section header & right-aligned borderless + anchored popover.
                 With Add context off (GEO-3819) it only shows when there is context to read. */}
             {(TEMPLATE_ACTIONS.addContext || viewerData.triples.length > 0) && (
-              <section aria-label="Properties" className="flex flex-col gap-3">
+              <section aria-label="Context" className="flex flex-col gap-3">
                 <div className="flex items-center justify-between gap-2">
                   <h4 className="m-0 inline-flex items-center gap-2 text-[17px] leading-[22px] font-semibold text-text">
                     <NetworkIcon className="size-4 text-grey-04" />
-                    <span>Properties</span>
+                    <span>Context</span>
                   </h4>
                   <AddContextPopover onSubmit={(pred, vals) => addTriple(activePaneTarget.id, pred, vals)} />
                 </div>

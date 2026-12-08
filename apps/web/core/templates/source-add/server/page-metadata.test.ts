@@ -3,6 +3,24 @@ import { describe, expect, it } from 'vitest';
 import { parsePageMetadata, toPublishedAt } from './page-metadata';
 
 describe('parsePageMetadata', () => {
+  it('resolves an article preview image, preferring OpenGraph and falling back to Twitter', () => {
+    expect(
+      parsePageMetadata(
+        '<meta property="og:image" content="/cover.jpg?a=1&amp;b=2">',
+        'https://publisher.example/news/a'
+      ).imageUrl
+    ).toBe('https://publisher.example/cover.jpg?a=1&b=2');
+    expect(
+      parsePageMetadata(
+        '<meta property="og:image" content="javascript:alert(1)"><meta name="twitter:image" content="https://cdn.example/cover.jpg">',
+        'https://publisher.example/a'
+      ).imageUrl
+    ).toBe('https://cdn.example/cover.jpg');
+    expect(
+      parsePageMetadata('<meta property="og:image" content="http://127.0.0.1/private">', 'https://publisher.example/a')
+        .imageUrl
+    ).toBeUndefined();
+  });
   it('reads OpenGraph first', () => {
     expect(
       parsePageMetadata(`<html><head><title>Tab | Reuters</title>

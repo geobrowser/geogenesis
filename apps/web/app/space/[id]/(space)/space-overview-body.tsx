@@ -110,11 +110,15 @@ export async function SpaceOverviewBody({
 export function SpaceTopicExploreBody({ spaceId, spaceTopicId }: { spaceId: string; spaceTopicId: string }) {
   return (
     <EntityPageSidebarLayout sidebar={<SpaceOverviewSidebar spaceId={spaceId} isRootSpace={spaceId === ROOT_SPACE} />}>
-      {/* Above everything else on the homepage, subtopic chips included (GEO-3909). */}
-      <React.Suspense fallback={null}>
-        <SpaceFeaturedTopicsContainer spaceId={spaceId} spaceTopicId={spaceTopicId} />
-      </React.Suspense>
-      <SpaceTopicExploreContent spaceId={spaceId} spaceTopicId={spaceTopicId} />
+      <SpaceTopicExploreContent
+        spaceId={spaceId}
+        spaceTopicId={spaceTopicId}
+        topicsSection={
+          <React.Suspense fallback={null}>
+            <SpaceFeaturedTopicsContainer spaceId={spaceId} spaceTopicId={spaceTopicId} />
+          </React.Suspense>
+        }
+      />
     </EntityPageSidebarLayout>
   );
 }

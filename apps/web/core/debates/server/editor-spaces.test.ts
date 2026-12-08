@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { listEditorSpaceIds } from './editor-spaces';
+import { listEditorSpaceIds, listSweepEditorSpaceIds, resetSweepNoSpacesReportsForTests } from './editor-spaces';
 
 const request = vi.fn();
+const reportEvent = vi.hoisted(() => vi.fn());
+
+vi.mock('~/core/telemetry/logger', () => ({ reportEvent }));
 
 vi.mock('graphql-request', () => ({
   GraphQLClient: class {
@@ -84,5 +87,41 @@ describe('listEditorSpaceIds', () => {
 
     await expect(listEditorSpaceIds(MEMBER)).resolves.toEqual([SPACE_A, SPACE_B]);
     expect(request.mock.calls.map(([, variables]) => variables.after)).toEqual([null, 'c1', 'c1']);
+  });
+});
+
+// The sweeps take the list at face value; an empty one stalls every publish, so it is reported.
+describe('listSweepEditorSpaceIds', () => {
+  beforeEach(() => {
+    request.mockReset();
+    reportEvent.mockReset();
+    resetSweepNoSpacesReportsForTests();
+    vi.useRealTimers();
+  });
+
+  it('returns the list as is, without reporting', async () => {
+    request.mockResolvedValue(page([SPACE_A]));
+
+    await expect(listSweepEditorSpaceIds(MEMBER, 'publish')).resolves.toEqual([SPACE_A]);
+    expect(reportEvent).not.toHaveBeenCalled();
+  });
+
+  it('reports an empty list once per sweep per 10 minutes, and still returns it', async () => {
+    vi.useFakeTimers();
+    request.mockResolvedValue(page([]));
+
+    await expect(listSweepEditorSpaceIds(MEMBER, 'publish')).resolves.toEqual([]);
+    await listSweepEditorSpaceIds(MEMBER, 'publish');
+    await listSweepEditorSpaceIds(MEMBER, 'publish-claims');
+    expect(reportEvent.mock.calls.map(([event]) => event.tags.sweep)).toEqual(['publish', 'publish-claims']);
+
+    vi.advanceTimersByTime(10 * 60_000);
+    await listSweepEditorSpaceIds(MEMBER, 'publish');
+    expect(reportEvent).toHaveBeenCalledTimes(3);
+    expect(reportEvent).toHaveBeenCalledWith({
+      name: 'debate-acceptor-sweep-no-spaces',
+      level: 'warning',
+      tags: { sweep: 'publish' },
+    });
   });
 });
