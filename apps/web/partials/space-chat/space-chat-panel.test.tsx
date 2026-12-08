@@ -32,6 +32,7 @@ const mocks = vi.hoisted(() => ({
   thread: null as unknown,
   markRead: vi.fn(),
   calls: undefined as unknown,
+  markThreadRead: vi.fn(),
 }));
 
 vi.mock('~/core/debates/hooks', () => ({
@@ -62,7 +63,10 @@ vi.mock('./call-message-card', () => ({
 }));
 vi.mock('~/core/space-calls/hooks', () => ({ useSpaceCalls: () => ({ data: mocks.calls }) }));
 vi.mock('~/core/space-calls/series/past-calls', () => ({ useSpacePastCalls: () => ({ data: undefined }) }));
-vi.mock('~/core/space-chat/channel-hooks', () => ({ useMarkChannelRead: mocks.markRead }));
+vi.mock('~/core/space-chat/channel-hooks', () => ({
+  useMarkChannelRead: mocks.markRead,
+  useMarkThreadRead: mocks.markThreadRead,
+}));
 vi.mock('~/core/space-chat/hooks', () => ({
   useChatViewer: () => (mocks.authenticated ? { userId: 'viewer', personId: mocks.personId } : null),
   useSpaceChatAuth: () => ({ ready: mocks.ready, auth: null, settingUp: mocks.settingUp }),
@@ -651,6 +655,20 @@ describe('SpaceChatPanel threads and calls (GEO-3885)', () => {
       fireEvent.click(screen.getByRole('button', { name: SPACE_CHAT_VIEW_COPY.send }));
     });
     expect(mocks.send).toHaveBeenCalledWith('hey', null, { kind: 'call', callId: 'c' });
+  });
+
+  it('marks a call’s chat read with its newest reply only while shown', () => {
+    mocks.thread = ready;
+    mocks.messages = [reply('a2'), wire('a1'), wire('a0')];
+    render(<SpaceChatPanel spaceId={SPACE} callId="c" />);
+    expect(mocks.markThreadRead).toHaveBeenLastCalledWith('a1', 'a2', true);
+    cleanup();
+    render(<SpaceChatPanel spaceId={SPACE} callId="c" shown={false} />);
+    expect(mocks.markThreadRead).toHaveBeenLastCalledWith('a1', 'a2', false);
+    cleanup();
+    mocks.thread = { ...ready, status: 'loading' };
+    render(<SpaceChatPanel spaceId={SPACE} callId="c" />);
+    expect(mocks.markThreadRead).toHaveBeenLastCalledWith('a1', null, true);
   });
 
   it('offers no composer on a call page whose server has no call chat', () => {
