@@ -1,8 +1,7 @@
 'use client';
 
-import * as React from 'react';
-
 import cx from 'classnames';
+import * as React from 'react';
 
 import type { GeoMapBounds, GeoMapHandle, GeoMapPin, GeoMapsWebModule, MapViewMode } from './geo-maps-types';
 
@@ -367,7 +366,7 @@ export function GeoMapCanvas({
             </div>
           )}
 
-          <div className="shadow-sm pointer-events-none absolute top-3 left-3 rounded-full border border-black/[0.06] bg-white/90 px-3 py-1 text-[12px] font-medium text-grey-04 backdrop-blur-sm">
+          <div className="pointer-events-none absolute top-3 left-3 rounded-full border border-black/[0.06] bg-white/90 px-3 py-1 text-[12px] font-medium text-grey-04 shadow-sm backdrop-blur-sm">
             {pins.length.toLocaleString()} plotted {pins.length === 1 ? 'place' : 'places'} · 2D pin view
           </div>
         </div>

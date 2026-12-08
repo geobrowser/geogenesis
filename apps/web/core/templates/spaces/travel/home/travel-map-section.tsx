@@ -1,9 +1,8 @@
 'use client';
 
-import * as React from 'react';
-
 import cx from 'classnames';
 import dynamic from 'next/dynamic';
+import * as React from 'react';
 
 import type { GeoMapCanvasHandle, GeoMapCanvasPin } from '~/core/templates/primitives/geo-map-canvas';
 import { TEMPLATE_CARD_SURFACE } from '~/core/templates/primitives/template-shell';
@@ -14,15 +13,18 @@ import type { TravelFlagshipCityModel, TravelMapPinModel } from '../models';
  * Dynamically split out the WebGPU map engine so it is never evaluated during SSR
  * and never bundled into non-map routes.
  */
-const GeoMapCanvas = dynamic(() => import('~/core/templates/primitives/geo-map-canvas').then(mod => mod.GeoMapCanvas), {
-  ssr: false,
-  loading: () => (
-    <div className="flex h-full min-h-[360px] w-full flex-col items-center justify-center gap-2 rounded-xl border border-black/[0.06] bg-gradient-to-br from-[#f3f6fc] via-[#eef3fb] to-[#e7eef9]">
-      <div className="h-6 w-6 animate-spin rounded-full border-2 border-ctaPrimary/25 border-t-ctaPrimary" />
-      <span className="text-[13px] font-medium text-grey-04">Preparing 3D Map…</span>
-    </div>
-  ),
-});
+const GeoMapCanvas = dynamic(
+  () => import('~/core/templates/primitives/geo-map-canvas').then(mod => mod.GeoMapCanvas),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-full min-h-[360px] w-full flex-col items-center justify-center gap-2 rounded-xl border border-black/[0.06] bg-gradient-to-br from-[#f3f6fc] via-[#eef3fb] to-[#e7eef9]">
+        <div className="h-6 w-6 animate-spin rounded-full border-2 border-ctaPrimary/25 border-t-ctaPrimary" />
+        <span className="text-[13px] font-medium text-grey-04">Preparing 3D Map…</span>
+      </div>
+    ),
+  }
+);
 
 const DEFAULT_NYC_BOUNDS = {
   lonMin: -74.045,
@@ -119,10 +121,7 @@ export function TravelMapSection({
       <section aria-labelledby="travel-map-heading" className="space-y-3">
         <div className="flex items-end justify-between gap-4 mobile:flex-col mobile:items-start">
           <div>
-            <h2
-              id="travel-map-heading"
-              className="m-0 text-[20px] leading-snug font-semibold tracking-[-0.015em] text-text"
-            >
+            <h2 id="travel-map-heading" className="m-0 text-[20px] leading-snug font-semibold tracking-[-0.015em] text-text">
               Explore on the 3D Map
             </h2>
             <p className="m-0 mt-0.5 text-[13.5px] text-grey-04">
@@ -142,7 +141,7 @@ export function TravelMapSection({
         </div>
 
         <div className={cx(TEMPLATE_CARD_SURFACE, 'flex flex-col gap-3 p-3.5')}>
-          <div className="flex [scrollbar-width:none] items-center gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+          <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] pb-0.5 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
             <span className="mr-1 shrink-0 text-[12px] font-medium text-grey-04">Fly to a city</span>
             {flagshipCities.map(city => (
               <button
@@ -213,7 +212,7 @@ export function TravelMapSection({
       </div>
 
       {/* Quick city jump strip */}
-      <div className="flex [scrollbar-width:none] items-center gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+      <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] pb-0.5 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
         <span className="mr-1 shrink-0 text-[12px] font-medium text-grey-04">Quick jump</span>
         {flagshipCities.map(city => (
           <button
