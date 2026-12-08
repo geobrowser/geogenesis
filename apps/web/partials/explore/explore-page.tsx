@@ -19,6 +19,7 @@ import { EntityFeed } from '~/partials/feed/entity-feed';
 import { ExploreEmailCapturePopup } from './email-capture-popup';
 import { ExploreLiveLobbiesBanner } from './explore-live-lobbies-banner';
 import { ExploreWelcomeBanner } from './explore-welcome-banner';
+import { ExploreSaveToGeoPrompt } from './save-to-geo-prompt';
 import { feedTopicsAtom, heldTopicsFor } from '~/atoms/onboarding-feed-topics';
 
 const FOR_YOU_SORT_OPTIONS: readonly ExplorePageSort[] = ['for-you', 'best', 'top', 'new'];
@@ -131,6 +132,8 @@ export function ExplorePage({ sidePanel, walletAddress = null, entryEntityId = n
           reachable at all. It renders nothing until it is shown, so it costs the tab order
           nothing the rest of the time. */}
       <ExploreEmailCapturePopup />
+      {/* The same corner, for the extension (GEO-3972). Never up together with the card above. */}
+      <ExploreSaveToGeoPrompt />
       <main className="min-w-0 pt-2">
         <div className="mx-auto w-full max-w-[880px]">
           <ExploreWelcomeBanner />

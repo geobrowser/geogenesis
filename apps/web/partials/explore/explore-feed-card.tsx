@@ -26,6 +26,7 @@ import {
   ExploreCardSurface,
 } from './explore-card-chrome';
 import { ExploreCardTitle } from './explore-card-title';
+import { DEBATE_ORDINAL_ATTRIBUTE } from './explore-debate-ordinal';
 import { ExploreMetaRow } from './explore-meta-row';
 import { RankingCardBody } from './explore-ranking-card-body';
 import { TopicExploreFeedCardArticle } from './topic-explore-feed-card';
@@ -59,6 +60,11 @@ type ExploreFeedCardProps = {
    * `DeferredExploreFeedCard`.
    */
   deferUntilNearViewport?: boolean;
+  /**
+   * A debate's 1-based position among the debates the feed draws, stamped on the card's root and on
+   * its placeholder for Explore's Save to Geo prompt (GEO-3972). Only set on debates.
+   */
+  debateOrdinal?: number;
 };
 
 const COMMUNITY_CALL_EVENT_TYPE = normId(EVENT_SCHEMA.COMMUNITY_CALL_EVENT_TYPE);
@@ -116,7 +122,7 @@ export function ExploreFeedCard(props: ExploreFeedCardProps) {
   if (showCard && !rendered) setRendered(true);
 
   if (!showCard) {
-    return <ExploreFeedCardPlaceholder ref={ref} types={props.item.types} />;
+    return <ExploreFeedCardPlaceholder ref={ref} types={props.item.types} debateOrdinal={props.debateOrdinal} />;
   }
 
   return (
@@ -125,6 +131,7 @@ export function ExploreFeedCard(props: ExploreFeedCardProps) {
       itemPosition={props.itemPosition}
       listId={props.listId}
       variant={props.claimCardVariant}
+      debateOrdinal={props.debateOrdinal}
     >
       <ExploreFeedCardBody {...props} />
     </ExploreCardSurface>
@@ -150,14 +157,17 @@ export function ExploreFeedCard(props: ExploreFeedCardProps) {
 function ExploreFeedCardPlaceholder({
   ref,
   types,
+  debateOrdinal,
 }: {
   ref: (element: HTMLDivElement | null) => void;
   types: ExploreFeedItem['types'];
+  debateOrdinal?: number;
 }) {
   return (
     <div
       ref={ref}
       data-testid="explore-feed-card-placeholder"
+      {...(debateOrdinal === undefined ? {} : { [DEBATE_ORDINAL_ATTRIBUTE]: debateOrdinal })}
       className={cx(EXPLORE_CARD_CLASS, isDebateEntity(types) ? 'min-h-[600px] lg:min-h-[820px]' : 'min-h-[140px]')}
     />
   );

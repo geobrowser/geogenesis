@@ -12,6 +12,7 @@ import { browseSidebarVisibleSpaces } from '~/core/browse/fetch-browse-sidebar-d
 import { useCachedBrowseSidebarData } from '~/core/browse/use-browse-sidebar-cache';
 import { keepSelectableSpaces } from '~/core/debates/claim-space-allowlist';
 import { DebateFeedAutoplay } from '~/core/debates/debate-playback-gate';
+import { isDebateEntity } from '~/core/debates/is-debate-entity';
 import { type HubFilterOption, HubMultiFilterMenu, pickerLabel } from '~/core/debates/matchmaking/hub-filter-menu';
 import { keepSelectableTopics, orderFacetOptions, toggleId } from '~/core/debates/matchmaking/topic-facets';
 import { FEED_SESSION_GC_MS } from '~/core/explore/explore-constants';
@@ -815,6 +816,19 @@ export function EntityFeed({
   // Slots follow the unfiltered list, so leaving a replaced card out cannot move them.
   const interleaved = unfiltered ? interleave?.(items.length) : undefined;
 
+  // Each drawn debate's position among the drawn debates, which Explore's Save to Geo prompt reads
+  // off the cards (GEO-3972). A card an interleaved one stands in for is not drawn and not counted.
+  const debateOrdinals = React.useMemo(() => {
+    const ordinals = new Map<string, number>();
+    for (const item of items) {
+      if (!isDebateEntity(item.types)) continue;
+      const key = feedEditionKey(item.spaceId, item.entityId);
+      if (interleaved?.replaces.has(key)) continue;
+      ordinals.set(key, ordinals.size + 1);
+    }
+    return ordinals;
+  }, [items, interleaved?.replaces]);
+
   const timeLabel = TIME_OPTIONS.find(o => o.value === time)?.label ?? time;
   const sortLabel = SORT_LABELS[sort];
   const filterTriggerClassName = cx(
@@ -991,6 +1005,7 @@ export function EntityFeed({
                     titleOpensSidePanel={titleOpensSidePanel}
                     claimCardVariant={claimCardVariant}
                     deferUntilNearViewport={index >= EAGER_CARD_COUNT}
+                    debateOrdinal={debateOrdinals.get(feedEditionKey(item.spaceId, item.entityId))}
                   />
                 </DebateFeedAutoplay>
               )}

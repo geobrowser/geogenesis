@@ -14,6 +14,7 @@ import { ENTITY_COMMENTS_ANCHOR_ID } from '~/partials/comments/entity-comments-a
 import { EntityRowActions } from '~/partials/entity-page/entity-row-actions';
 
 import { ExploreCardTitle } from './explore-card-title';
+import { DEBATE_ORDINAL_ATTRIBUTE } from './explore-debate-ordinal';
 import { ExploreFeedCommentLink } from './explore-feed-comment-link';
 
 /**
@@ -36,18 +37,24 @@ export function ExploreCardSurface({
   itemPosition,
   listId,
   variant = 'default',
+  debateOrdinal,
   children,
 }: {
   item: ExploreFeedItem;
   itemPosition?: number;
   listId?: string;
   variant?: string;
+  /** Stamped on the card's root for Explore's Save to Geo prompt; see `DEBATE_ORDINAL_ATTRIBUTE`. */
+  debateOrdinal?: number;
   children: React.ReactNode;
 }) {
   const parentScope = useActionScope();
   return (
     <ActionSurface
       asChild
+      rootAttribute={
+        debateOrdinal === undefined ? undefined : { name: DEBATE_ORDINAL_ATTRIBUTE, value: String(debateOrdinal) }
+      }
       value={{
         component: 'explore_feed_card',
         target_id: item.entityId,
