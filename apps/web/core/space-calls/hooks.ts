@@ -80,11 +80,7 @@ export function useSpaceCalls(spaceId: string, enabled = true, { live = true }: 
   });
 }
 
-/**
- * A space's calls list and its live call, if any: the header's join pill and the Calls tab's dot.
- * One key for both. Only `poll` (the header's entry) keeps it current; the tab follows the same
- * cache without a second poller or gateway scope.
- */
+/** A space's calls list and its live call. Only `poll` (the header entry) keeps it current; the tab follows the cache. */
 export function useSpaceCallsLive(spaceId: string, enabled = true, { poll = true }: { poll?: boolean } = {}) {
   const query = useSpaceCalls(spaceId, enabled, { live: poll });
   return { query, live: liveSpaceCall(query.data) };

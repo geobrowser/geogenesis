@@ -61,9 +61,8 @@ function weekdayIndex(at: number, timeZone?: string): number {
 }
 
 /**
- * A weekly rule's BYDAY days in `timeZone`, Sunday first: each moves by the day the next call
- * (`nextAt`) lands on there versus in the rule's own zone (UTC without a TZID). Without BYDAY, the
- * next call's day alone.
+ * A weekly rule's BYDAY days in `timeZone`, Sunday first, shifted as `nextAt` shifts from the rule's
+ * zone (UTC without a TZID). Without BYDAY, `nextAt`'s day.
  */
 export function viewerWeekdays(
   rule: { byDay: string[]; timezone?: string },

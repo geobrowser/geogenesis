@@ -16,11 +16,7 @@ export function LiveIndicatorDot({ size = 'sm', pulse = false }: { size?: 'sm' |
   );
 }
 
-/**
- * "● Live · …" on a green pill. `className` sets its padding and type; the debate lobby's header
- * passes its own, so its look is unchanged. The fill stays the lobby pill's green/15, a shade off
- * successTertiary.
- */
+/** "● Live · …" on a green pill; `className` sets padding and type. Fill is green/15, the debate pill's. */
 export function LiveIndicator({
   children,
   dot = 'sm',
