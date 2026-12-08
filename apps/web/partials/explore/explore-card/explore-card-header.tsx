@@ -20,7 +20,10 @@ export function ExploreCardHeader({ children, className }: { children: React.Rea
   return (
     <div
       data-explore-card-header=""
-      className={cx('flex flex-wrap items-center gap-2.5 max-[360px]:gap-x-1.5 max-[360px]:[&>*]:px-2.5', className)}
+      className={cx(
+        'flex flex-wrap items-center gap-2.5 explore-narrow:gap-x-1.5 explore-narrow:[&>*:not([data-explore-offer-slot])]:px-2.5',
+        className
+      )}
     >
       {children}
     </div>
@@ -85,7 +88,7 @@ export function KindTag({ children }: { children: React.ReactNode }) {
       className={cx(
         BADGE_SHAPE_CLASS,
         BADGE_TEXT_CLASS,
-        'min-w-[79px] bg-white px-[15px] shadow-[0_0_0_0.5px_rgb(0_0_0/4%),0_0_4px_rgb(0_0_0/8%)] max-[360px]:min-w-0'
+        'min-w-[79px] bg-white px-[15px] shadow-[0_0_0_0.5px_rgb(0_0_0/4%),0_0_4px_rgb(0_0_0/8%)] explore-narrow:min-w-0'
       )}
     >
       {children}
@@ -108,13 +111,13 @@ export function TopicBadge() {
  */
 export const EXPLORE_OFFER_PILL_CLASS = cx(
   BADGE_SHAPE_CLASS,
-  'border border-[#555] bg-white px-[15px] text-[15px] tracking-[-0.35px] text-[#151515] transition-colors hover:bg-[#f5f5f5] disabled:opacity-60'
+  'border border-[#555] bg-white px-[15px] text-[15px] tracking-[-0.35px] text-[#151515] transition-colors hover:bg-[#f5f5f5] disabled:opacity-60 explore-narrow:px-2.5'
 );
 
 /** The same pill once a join request is waiting: greyed, and nothing left to press. */
 export const EXPLORE_OFFER_PILL_PENDING_CLASS = cx(
   BADGE_SHAPE_CLASS,
-  'border border-[#d7d7d7] bg-white px-[15px] text-[15px] tracking-[-0.35px] text-[#595959]'
+  'border border-[#d7d7d7] bg-white px-[15px] text-[15px] tracking-[-0.35px] text-[#595959] explore-narrow:px-2.5'
 );
 
 export const EXPLORE_OFFER_PILL_MIN_WIDTH_CLASS = 'min-w-[88px]';
