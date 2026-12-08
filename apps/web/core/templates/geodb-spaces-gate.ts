@@ -1,12 +1,6 @@
 /**
- * Gate for the GeoDB-backed space templates (Travel).
- *
- * Client-safe: no `next/headers`. The server reads the cookie in `geodb-spaces-gate.server.ts`;
- * client chrome reads it with `useGeoDbSpacesEnabled`.
- *
- * Default: on everywhere except a Vercel production deployment. `NEXT_PUBLIC_GEODB_SPACES_ENABLED`
- * (`true`/`false`) overrides the default for a whole deployment. The cookie overrides both for one
- * browser, and is set from the feature flags dialog.
+ * Gate for the GeoDB space templates (client-safe). Off on Vercel production, on elsewhere;
+ * `NEXT_PUBLIC_GEODB_SPACES_ENABLED` overrides per deployment, this cookie per browser.
  */
 export const GEODB_SPACES_COOKIE = 'geo-geodb-spaces';
 

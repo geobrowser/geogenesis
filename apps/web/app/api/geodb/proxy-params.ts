@@ -1,9 +1,6 @@
 /**
- * What the browser may ask the GeoDB proxy for.
- *
- * Server components call GeoDB directly, so this only has to cover the browser's calls in
- * `core/io/geodb/client.ts`: rows (GET, or POST with a cursor or many spaces) and search. Every
- * param is checked against that shape; anything else is refused rather than forwarded.
+ * The browser's GeoDB calls (`core/io/geodb/client.ts`): rows and search. Server components call
+ * GeoDB directly. Params outside this shape are refused, not forwarded.
  */
 
 export const HEX32 = /^[0-9a-f]{32}$/;
