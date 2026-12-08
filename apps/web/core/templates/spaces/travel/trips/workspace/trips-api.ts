@@ -1,0 +1,67 @@
+import { parseTripItem } from '../trip-model';
+import type { TripsErrorCode, TripsRepository, TripsResult } from '../trips-repository';
+
+/** The trips route's operations: `POST /api/travel/trips {op, ...}`. `GET` lists. */
+export type TripsOperation =
+  | { op: 'create'; tripId: string; name: string; item?: unknown }
+  | { op: 'rename'; tripId: string; name: string }
+  | { op: 'delete'; tripId: string }
+  | { op: 'addItem'; tripId: string; item: unknown }
+  | { op: 'removeItem'; tripId: string; itemId: string };
+
+export const TRIPS_BODY_KEYS = ['op', 'tripId', 'name', 'item', 'itemId'] as const;
+
+export const TRIPS_ERROR_STATUS: Record<TripsErrorCode, number> = {
+  sign_in_required: 401,
+  account_changed: 409,
+  unavailable: 503,
+  refused: 422,
+  conflict: 409,
+  not_found: 404,
+  invalid: 400,
+  storage: 500,
+};
+
+type Answer = { status: number; body: unknown };
+
+export async function listTrips(repo: TripsRepository): Promise<Answer> {
+  return answer(await repo.list(), trips => ({ trips }));
+}
+
+/** One operation, its input checked before anything reaches the repository. */
+export async function runTripsOperation(repo: TripsRepository, body: Record<string, unknown>): Promise<Answer> {
+  const tripId = typeof body.tripId === 'string' ? body.tripId : null;
+  const name = typeof body.name === 'string' ? body.name : null;
+  if (!tripId) return invalid();
+  switch (body.op) {
+    case 'create': {
+      if (name === null) return invalid();
+      const initialItem = body.item === undefined ? undefined : parseTripItem(body.item);
+      if (initialItem === null) return invalid();
+      return answer(await repo.create({ id: tripId, name, initialItem }), trip => ({ trip }));
+    }
+    case 'rename':
+      return name === null ? invalid() : answer(await repo.rename(tripId, name), () => ({ ok: true }));
+    case 'delete':
+      return answer(await repo.delete(tripId), () => ({ ok: true }));
+    case 'addItem': {
+      const item = parseTripItem(body.item);
+      return item ? answer(await repo.addItem(tripId, item), () => ({ ok: true })) : invalid();
+    }
+    case 'removeItem':
+      return typeof body.itemId === 'string'
+        ? answer(await repo.removeItem(tripId, body.itemId), () => ({ ok: true }))
+        : invalid();
+    default:
+      return invalid();
+  }
+}
+
+function answer<T>(result: TripsResult<T>, body: (value: T) => unknown): Answer {
+  if (result.ok) return { status: 200, body: body(result.value) };
+  return { status: TRIPS_ERROR_STATUS[result.error.code], body: { error: result.error.code } };
+}
+
+function invalid(): Answer {
+  return { status: 400, body: { error: 'invalid' } };
+}

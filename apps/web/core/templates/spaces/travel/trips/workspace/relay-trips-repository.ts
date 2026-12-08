@@ -1,0 +1,279 @@
+import { createHash, randomUUID } from 'node:crypto';
+
+import type { EditRequest } from '~/vendor/geodb-host/edit';
+
+import { graphEnvelope } from '~/core/relay/graph-envelope';
+import { RelayError, type Credentials, type RelayClient, type ServiceSigner } from '~/core/relay/relay-client';
+import type { SignedInSession } from '~/core/relay/relay-sessions';
+import type { ServiceSignerProvider } from '~/core/relay/service-signer';
+
+import { TRAVEL_SPACES } from '../../ontology';
+import { normalizeTripName, type TravelTrip, type TravelTripItem, categoryForKind } from '../trip-model';
+import { fail, ok, okVoid, TripsError, type TripsRepository, type TripsResult } from '../trips-repository';
+import {
+  MY_TRIPS_WORKSPACE_NAME,
+  TripEditInvalid,
+  createTripEdit,
+  deleteTripEdit,
+  parseTripDetails,
+  renameTripEdit,
+  setTripItemsEdit,
+  type TripEditContext,
+} from './trip-graph';
+import type { TripsCodec } from './trips-codec';
+import type { TripsWorkspaceReader, WorkspaceTrip } from './trips-reader';
+
+type Workspace = { readonly id: string; readonly branch: string };
+
+export type RelayTripsDeps = {
+  readonly client: RelayClient;
+  readonly signer: ServiceSignerProvider;
+  readonly reader: TripsWorkspaceReader;
+  readonly codec: TripsCodec;
+  readonly session: SignedInSession;
+  /** Keeps the workspace found, so the next request skips finding it (the session cookie); null forgets it. */
+  readonly rememberWorkspace: (workspace: Workspace | null) => void;
+  /** Ends the Relay session here after Relay answered 401. */
+  readonly signedOut: () => void;
+  readonly now?: () => Date;
+  readonly newKey?: () => string;
+};
+
+/**
+ * Trips in the person's private "My trips" GeoDB workspace, for one request, under their Relay
+ * session. Reads go through `TripsWorkspaceReader` with a Relay read grant; each change is one
+ * GeoDB edit, sealed, sent to Relay's `POST /v1/knowledge/write` in admitted mode (the person's
+ * session and the app's service token, no per-workspace delegation).
+ */
+export class RelayTripsRepository implements TripsRepository {
+  readonly kind = 'relay' as const;
+  private readonly deps: RelayTripsDeps;
+  private readonly credentials: Credentials;
+  private workspace: Workspace | null;
+  private access: Promise<{ author: string; signer: ServiceSigner; trips: readonly WorkspaceTrip[] }> | null = null;
+
+  constructor(deps: RelayTripsDeps) {
+    this.deps = deps;
+    this.credentials = deps.session.credentials;
+    this.workspace = deps.session.value.account?.workspace ?? null;
+  }
+
+  list(): Promise<TripsResult<readonly TravelTrip[]>> {
+    return this.run(async () => {
+      const { trips } = await this.read();
+      return trips.map(toTravelTrip).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    });
+  }
+
+  create(input: { id: string; name: string; initialItem?: TravelTripItem }): Promise<TripsResult<TravelTrip>> {
+    return this.run(async () => {
+      const name = normalizeTripName(input.name);
+      if (!name) throw new TripsError('invalid');
+      const { trips } = await this.read();
+      const held = trips.find(trip => trip.id === input.id);
+      if (held) return toTravelTrip(held);
+      const now = this.now();
+      const items = input.initialItem ? [{ ...input.initialItem, addedAt: now }] : [];
+      // The key is the trip's, so a retried create is the same transaction.
+      await this.write(ctx => createTripEdit(ctx, { tripId: input.id, name, items, now }), derivedKey(`create:${input.id}`));
+      return { id: input.id, name, createdAt: now, updatedAt: now, items };
+    });
+  }
+
+  rename(tripId: string, name: string): Promise<TripsResult<void>> {
+    return this.run(async () => {
+      const trimmed = normalizeTripName(name);
+      if (!trimmed) throw new TripsError('invalid');
+      await this.existing(tripId);
+      await this.write(ctx => renameTripEdit(ctx, { tripId, name: trimmed }));
+    });
+  }
+
+  delete(tripId: string): Promise<TripsResult<void>> {
+    return this.run(async () => {
+      const { trips } = await this.read();
+      if (!trips.some(trip => trip.id === tripId)) return;
+      await this.write(ctx => deleteTripEdit(ctx, { tripId }));
+    });
+  }
+
+  addItem(tripId: string, item: TravelTripItem): Promise<TripsResult<void>> {
+    return this.run(async () => {
+      const trip = toTravelTrip(await this.existing(tripId));
+      if (trip.items.some(existing => existing.id === item.id)) return;
+      const now = this.now();
+      const items = [...trip.items, { ...item, addedAt: now }];
+      await this.write(ctx => setTripItemsEdit(ctx, { tripId, items, createdAt: trip.createdAt, now }));
+    });
+  }
+
+  removeItem(tripId: string, itemId: string): Promise<TripsResult<void>> {
+    return this.run(async () => {
+      const trip = toTravelTrip(await this.existing(tripId));
+      if (!trip.items.some(existing => existing.id === itemId)) return;
+      const items = trip.items.filter(existing => existing.id !== itemId);
+      await this.write(ctx => setTripItemsEdit(ctx, { tripId, items, createdAt: trip.createdAt, now: this.now() }));
+    });
+  }
+
+  private async existing(tripId: string): Promise<WorkspaceTrip> {
+    const { trips } = await this.read();
+    const trip = trips.find(candidate => candidate.id === tripId);
+    if (!trip) throw new TripsError('not_found');
+    return trip;
+  }
+
+  /** The workspace's trips and the author edits carry, read once per request. */
+  private read() {
+    this.access ??= (async () => {
+      const workspace = await this.findWorkspace();
+      const signer = await this.deps.signer.signer();
+      const grant = await this.deps.client.readGrant(this.credentials, signer, [workspace.id]);
+      const author =
+        grant.author ?? (await this.deps.client.authorizeWrite(this.credentials, signer, workspace.id)).author;
+      const trips = await this.deps.reader.readTrips({
+        branch: workspace.branch,
+        proof: { principal: signer.principal, token: Buffer.from(grant.grant, 'base64url'), sign: signer.sign },
+      });
+      return { author, signer, trips };
+    })();
+    return this.access;
+  }
+
+  /**
+   * The person's "My trips" workspace: the one this session remembered, else reserved under a
+   * key derived from the person's subject (so every device finds the same one) and provisioned
+   * with the app's signer when Relay does not yet list it as active.
+   */
+  private async findWorkspace(): Promise<Workspace> {
+    if (this.workspace) return this.workspace;
+    const { client } = this.deps;
+    const id = await client.reserveWorkspace(this.credentials, {
+      name: MY_TRIPS_WORKSPACE_NAME,
+      key: derivedKey(`workspace:${this.credentials.subjectId}`),
+    });
+    const listed = (await client.listWorkspaces(this.credentials)).find(space => space.id === id);
+    const active = listed ?? (await client.provisionWorkspace(this.credentials, id, await this.deps.signer.signer()));
+    const workspace = { id: active.id, branch: active.branch };
+    this.workspace = workspace;
+    this.deps.rememberWorkspace(workspace);
+    return workspace;
+  }
+
+  /**
+   * One edit, sealed: `ApplyAndSeal` in one request, else `ApplyEdit` then `SaveBranch` on a
+   * Relay that refuses the compound kind. A lost reply is checked once by its receipt.
+   */
+  private async write(build: (ctx: TripEditContext) => EditRequest, key: string = this.newKey()): Promise<void> {
+    const { author, signer } = await this.read();
+    const workspace = await this.findWorkspace();
+    const ctx: TripEditContext = { branch: workspace.branch, author, key };
+    const edit = build(ctx);
+    const encoded = this.deps.codec.encodeEdit(edit);
+    const sealKey = derivedKey(`seal:${key}`);
+    try {
+      await this.send(workspace, signer, key, graphEnvelope(2, encoded.request, encoded.values, sealKey));
+    } catch (error) {
+      if (!(error instanceof RelayError && error.status === 400 && /^malformed|^invalid_envelope/.test(error.code))) {
+        throw error;
+      }
+      const applied = await this.send(workspace, signer, key, graphEnvelope(0, encoded.request, encoded.values));
+      const seal = this.deps.codec.encodeSaveBranch({ branch: workspace.branch, key: sealKey, target: applied.versionSeq });
+      await this.send(workspace, signer, sealKey, graphEnvelope(1, seal, new Uint8Array()));
+    }
+    this.access = null;
+  }
+
+  private async send(workspace: Workspace, signer: ServiceSigner, key: string, body: Uint8Array) {
+    const { client, codec } = this.deps;
+    let outcome;
+    try {
+      outcome = await client.write(this.credentials, signer, workspace.id, key, body);
+    } catch (error) {
+      if (!(error instanceof RelayError && error.status === 503)) throw error;
+      outcome = await client.receipt(this.credentials, signer, workspace.id, key).catch(() => null);
+      if (!outcome) throw new TripsError('conflict', 'The save may not have gone through. Reload and check.', { cause: error });
+      // No receipt: the write never landed, so a retry is safe.
+      if (outcome.phase === 'missing') throw new TripsError('unavailable', undefined, { cause: error });
+    }
+    if (outcome.phase === 'refused') throw new TripsError('refused', undefined, { cause: codec.refusalName(outcome.bytes) });
+    if (outcome.phase !== 'applied') throw new TripsError('conflict', 'The save is still pending. Reload in a moment.');
+    const receipt = codec.readReceipt(outcome.bytes);
+    if (!receipt.durable) throw new TripsError('conflict', 'The save is still pending. Reload in a moment.');
+    return receipt;
+  }
+
+  private async run<T>(work: () => Promise<T>): Promise<TripsResult<T>> {
+    try {
+      const value = await work();
+      return (value === undefined ? okVoid : ok(value)) as TripsResult<T>;
+    } catch (error) {
+      return fail(...this.classify(error));
+    }
+  }
+
+  private classify(error: unknown): [TripsError['code'], string | undefined, unknown] {
+    if (error instanceof TripsError) return [error.code, error.message, error.cause];
+    if (error instanceof TripEditInvalid) return ['invalid', undefined, error];
+    if (error instanceof RelayError) {
+      if (error.status === 401) {
+        this.deps.signedOut();
+        return ['sign_in_required', undefined, error];
+      }
+      if (error.status === 409 || error.code === 'stale_epoch') return ['conflict', undefined, error];
+      if (error.status === 429 || error.status >= 500) return ['unavailable', undefined, error];
+      if (error.code === 'forbidden_resource') this.deps.rememberWorkspace(null);
+      return ['refused', undefined, error];
+    }
+    return ['unavailable', undefined, error];
+  }
+
+  private now(): string {
+    return (this.deps.now?.() ?? new Date()).toISOString();
+  }
+
+  private newKey(): string {
+    return this.deps.newKey?.() ?? randomUUID().replace(/-/g, '');
+  }
+}
+
+/** A UUIDv4 (32 hex digits) derived from `label`: the same label, the same key. */
+export function derivedKey(label: string): string {
+  const bytes = createHash('sha256').update(`geo.travel.trips.key.v1:${label}`).digest().subarray(0, 16);
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  return bytes.toString('hex');
+}
+
+/** A trip as the UI takes it: places in the relations' order, each shown by its saved snapshot. */
+export function toTravelTrip(trip: WorkspaceTrip): TravelTrip {
+  const details = parseTripDetails(trip.details);
+  const byId = new Map((details?.items ?? []).map(item => [item.id, item]));
+  const createdAt = details?.createdAt ?? new Date(0).toISOString();
+  return {
+    id: trip.id,
+    name: trip.name || 'Untitled trip',
+    createdAt,
+    updatedAt: details?.updatedAt ?? createdAt,
+    items: trip.itemIds.map(id => byId.get(id) ?? placeholderItem(id)),
+  };
+}
+
+function placeholderItem(id: string): TravelTripItem {
+  return {
+    id,
+    spaceId: TRAVEL_SPACES.ROOT,
+    name: 'Saved place',
+    kind: 'destination',
+    category: categoryForKind('destination'),
+    imageUrl: null,
+    country: null,
+    cityName: null,
+    neighborhood: null,
+    coordinates: null,
+    priceTier: null,
+    michelinStars: null,
+    bestTimeToVisit: null,
+    addedAt: new Date(0).toISOString(),
+  };
+}
