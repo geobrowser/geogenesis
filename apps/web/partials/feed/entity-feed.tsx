@@ -29,10 +29,11 @@ import { ExploreFormatContext } from '~/core/explore/explore-format-context';
 import { EXPLORE_INSERTS_REQUEST_TIMEOUT_MS, exploreInsertsQueryOptions } from '~/core/explore/explore-inserts-query';
 import { EXPLORE_FEED_COLUMN_CLASS } from '~/core/explore/explore-layout';
 import {
-  type ExploreRowLedger,
   composeExploreRows,
   emptyExploreRowLedger,
   exploreInsertsNeededPerPage,
+  readExploreRowLedger,
+  writeExploreRowLedger,
 } from '~/core/explore/explore-rows';
 import type { ExploreFeedResult, ExploreTime } from '~/core/explore/fetch-explore-feed';
 import { composeSeenPages } from '~/core/explore/seen-demotion/hide-seen';
@@ -832,14 +833,22 @@ export function EntityFeed({
   // The row ledger (A/C contract item 2): a gap decided once stays decided while the rows beside it
   // are the ones it was decided on, so rendered rows never change or move. It belongs to one feed,
   // whoever reads it: signing in or out keeps it, and the reader's own rows are checked against it
-  // (the composer decides again only from the first row that differs). Another sort or filter
-  // starts a new one.
+  // (the composer decides again only from the first row that differs). Kept beside the query cache
+  // rather than in this component, so Back to Explore and a tab round trip find the same rows. The
+  // key is the feed's query key less the viewer, so whatever picks the request (sort, range, tab,
+  // the format's types, the mix) picks the ledger too. Not on the server: requests share modules.
   const ledgerKey = feedKey;
-  const ledgerRef = React.useRef<ExploreRowLedger | null>(null);
+  // A past call sits after these rows; it counts as text, so no text card shares its gap.
+  const callGapsKey = interleaved ? [...interleaved.cards.keys()].join(',') : '';
+  const closedGaps = React.useMemo(() => {
+    if (!callGapsKey) return undefined;
+    const gaps = new Set(callGapsKey.split(',').map(Number));
+    return (index: number) => gaps.has(index);
+  }, [callGapsKey]);
   const composed = React.useMemo(() => {
     if (!mix) return null;
-    const current = ledgerRef.current;
-    const previous = current?.key === ledgerKey ? current : emptyExploreRowLedger(ledgerKey);
+    const onServer = typeof window === 'undefined';
+    const previous = (onServer ? null : readExploreRowLedger(ledgerKey)) ?? emptyExploreRowLedger(ledgerKey);
     const result = composeExploreRows({
       feed: items,
       inserts: insertStreams,
@@ -852,10 +861,11 @@ export function EntityFeed({
       // Nothing is decided on rows the reader can't see yet: an `?entry=` card still loading would
       // shift every index under the decided gaps.
       enabled: mixActive && !awaitingEntry,
+      closedGaps,
     });
     // Idempotent: composing the same inputs again decides nothing new, so a discarded render that
     // wrote here leaves the next one the same rows.
-    ledgerRef.current = result.ledger;
+    if (!onServer) writeExploreRowLedger(result.ledger);
     // Where the strip sits (-1: none), so the cards below it keep the positions they had without it.
     return { ...result, trendingRowIndex: result.rows.findIndex(row => row.kind === 'trending') };
   }, [
@@ -869,6 +879,7 @@ export function EntityFeed({
     mixActive,
     awaitingEntry,
     trendingTopics,
+    closedGaps,
   ]);
 
   // Keep the queue one debate page ahead: once a page is composed, fetch more inserts while either

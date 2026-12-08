@@ -15,6 +15,7 @@ import {
   PAPER_TYPE_ID,
 } from '~/core/explore/explore-constants';
 import { PUBLIC_BEST_FEED_PATH } from '~/core/explore/explore-feed-params';
+import { resetExploreRowLedgers } from '~/core/explore/explore-rows';
 
 import { EntityFeed, FEED_REQUEST_TIMEOUT_MS, buildFeedQuery, leadFirst } from './entity-feed';
 import { feedEditionKey } from './feed-edition-key';
@@ -185,6 +186,7 @@ vi.mock('~/partials/explore/explore-feed-card', async () => {
 });
 
 beforeEach(() => {
+  resetExploreRowLedgers();
   mocks.queryOptions = null;
   mocks.facetQueryOptions = null;
   mocks.publicQueryOptions = null;
@@ -1617,6 +1619,59 @@ describe('EntityFeed mix', () => {
     view.rerender(<EntityFeed {...props} walletAddress="0xabc" />);
     // Nothing moves: no card slides in under the playing lead, none is swapped.
     expect(renderedIds()).toEqual(signedOut);
+  });
+
+  // Signed out on a cold load: the debates beat the inserts, so the gap after the lead closed empty.
+  const coldSignedOut = (props: Partial<React.ComponentProps<typeof EntityFeed>> = {}) => {
+    mocks.pages = [debatePage('d')];
+    const view = renderFeed(props);
+    mocks.insertsPages = [insertsPage()];
+    mocks.insertsStatus = 'success';
+    view.rerender(
+      <EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" showSortFilter cdnFirstPage mix {...props} />
+    );
+    mocks.pages = [debatePage('d'), debatePage('e')];
+    mocks.itemAt = {};
+    view.rerender(
+      <EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" showSortFilter cdnFirstPage mix {...props} />
+    );
+    const rows = renderedIds();
+    expect(rows.slice(0, 2)).toEqual(['d0', 'd1']);
+    return { view, rows };
+  };
+
+  it('Back to Explore (a new mount over the same cached pages) shows the rows the reader left', () => {
+    const { view, rows } = coldSignedOut();
+    view.unmount();
+    mocks.itemAt = {};
+    renderFeed();
+    // No card slides in under the lead, nothing below moves.
+    expect(renderedIds()).toEqual(rows);
+  });
+
+  it('a sort round trip (Best, New, Best) brings Best back with the same rows', () => {
+    const { rows } = coldSignedOut();
+    pickOption('New');
+    mocks.itemAt = {};
+    pickOption('Best');
+    expect(renderedIds()).toEqual(rows);
+  });
+
+  it('puts no text card in the gap a past call takes: debate, call, debate', () => {
+    mocks.pages = [debatePage('d')];
+    mocks.insertsPages = [insertsPage()];
+    mocks.insertsStatus = 'success';
+    const interleave = () => ({
+      cards: new Map<number, React.ReactNode>([[2, <p key="call">past call</p>]]),
+      replaces: new Set<string>(),
+    });
+    renderFeed({ interleave });
+    const ids = renderedIds();
+    // Without the call: d0 c0 d1 d2 t0 d3.
+    expect(ids.slice(0, 5)).toEqual(['d0', 'c0', 'd1', 'd2', 'd3']);
+    expect(screen.getByText('past call')).toBeTruthy();
+    // The card that gap would have taken goes to the next open one.
+    expect(ids[5]).toBe('t0');
   });
 });
 

@@ -1143,12 +1143,15 @@ describe('DebateExploreFeedCard', () => {
       expect(media(container)).not.toContainElement(screen.getByTestId('claim-footer'));
     });
 
-    // jsdom applies no stylesheet, so this pins the rule itself: the side panel is fixed over the
-    // whole viewport under its own 44px header, whatever head the page behind it has.
-    it('measures from the side panel header, not the page head, inside the entity side panel', () => {
+    // jsdom applies no stylesheet, so this pins the rules themselves. The page head's height is
+    // declared only around Explore's head and feed; the entity side panel, portaled to <body> under
+    // its own 44px header, inherits :root's 44px with no override of its own.
+    it("measures from :root's 44px head outside Explore's head scope, with no side panel override", () => {
       const css = fs.readFileSync(path.join(__dirname, '../../styles/styles.css'), 'utf8');
 
-      expect(css).toMatch(/\[data-entity-side-panel\]\s*\{\s*--app-head-height:\s*44px;\s*\}/);
+      expect(css).toMatch(/:root\s*\{[^}]*--app-head-height:\s*44px;/);
+      expect(css.match(/--app-head-height:/g)).toHaveLength(1);
+      expect(css).not.toMatch(/\[data-entity-side-panel\]\s*\{[^}]*--app-head-height/);
     });
 
     it('spans the column under fullWidth, with the media still height-fit', () => {

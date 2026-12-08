@@ -54,7 +54,12 @@ function feedSession(mix: ExploreMix = EXPLORE_MIX) {
   return (
     feed: ExploreFeedItem[],
     inserts: ExploreInsertStreams,
-    opts: { settled?: boolean; isSeen?: (id: string) => boolean; enabled?: boolean } = {}
+    opts: {
+      settled?: boolean;
+      isSeen?: (id: string) => boolean;
+      enabled?: boolean;
+      closedGaps?: (index: number) => boolean;
+    } = {}
   ) => {
     const result = composeExploreRows({
       feed,
@@ -63,6 +68,7 @@ function feedSession(mix: ExploreMix = EXPLORE_MIX) {
       ledger,
       isSeen: opts.isSeen,
       enabled: opts.enabled,
+      closedGaps: opts.closedGaps,
       mix,
     });
     ledger = result.ledger;
@@ -70,6 +76,8 @@ function feedSession(mix: ExploreMix = EXPLORE_MIX) {
   };
 }
 
+const textAt = (rows: ExploreRow[]) =>
+  rows.flatMap(row => (row.kind === 'text' ? [[row.afterIndex, row.item.entityId] as const] : []));
 const ids = (rows: ExploreRow[]) =>
   rows.map(row => (row.kind === 'trending' ? 'TRENDING' : `${row.kind === 'text' ? 'T:' : ''}${row.item.entityId}`));
 const itemId = (row: ExploreRow) => (row.kind === 'trending' ? null : row.item.entityId);
@@ -186,8 +194,6 @@ describe('composeExploreRows append-only (contract item 2)', () => {
     refetched[3] = debate('x3');
     refetched[10] = debate('x10');
     const second = compose(refetched, streams(40, 40)).rows;
-    const textAt = (rows: ExploreRow[]) =>
-      rows.flatMap(row => (row.kind === 'text' ? [[row.afterIndex, row.item.entityId] as const] : []));
     expect(textAt(second)).toEqual(textAt(first));
     // The same item objects, so the rendered cards are not rebuilt.
     expect(textRows(second).map(row => row.item)).toEqual(textRows(first).map(row => row.item));
@@ -197,8 +203,6 @@ describe('composeExploreRows append-only (contract item 2)', () => {
     const compose = feedSession();
     const page1 = debates('a', 22);
     const first = compose(page1, streams(40, 40)).rows;
-    const textAt = (rows: ExploreRow[]) =>
-      rows.flatMap(row => (row.kind === 'text' ? [[row.afterIndex, row.item.entityId] as const] : []));
     // The reader's own page: a claim row at 5 and a debate arguing a claim placed further down.
     const placedLater = textAt(first).find(([afterIndex]) => afterIndex > 8)!;
     const own = [...page1];
@@ -238,26 +242,46 @@ describe('composeExploreRows append-only (contract item 2)', () => {
     expect(ids(compose(feed, later).rows)).toEqual(before);
   });
 
-  it('property: any sequence of new pages and arriving inserts only ever appends rows', () => {
+  it('property: new pages, arriving inserts, refetches, sign-in cut-backs and disabled steps keep every rule', () => {
     let seed = 7;
     const random = () => {
       seed = (seed * 1103515245 + 12345) % 2 ** 31;
       return seed / 2 ** 31;
     };
-    for (let run = 0; run < 40; run++) {
+    const rowFor = (tag: string) =>
+      random() < 0.15
+        ? claim(`${tag}c`)
+        : debate(`${tag}d`, random() < 0.2 ? `c${Math.floor(random() * 40)}` : undefined);
+    const page = (tag: string) => Array.from({ length: 22 }, (_, i) => rowFor(`${tag}i${i}`));
+    for (let run = 0; run < 60; run++) {
       const compose = feedSession();
+      // Half the runs have past calls after rows 3, 13, 23...
+      const closedGaps = run % 2 === 0 ? (index: number) => index % 10 === 3 : undefined;
       let feed: ExploreFeedItem[] = [];
       let insertPages = 0;
-      let previous: string[] = [];
-      for (let step = 0; step < 12; step++) {
-        if (random() < 0.5) {
-          // A debate page, sometimes with non-debate rows mixed in, sometimes repeating a claim.
-          const page = Array.from({ length: 22 }, (_, i) =>
-            random() < 0.15
-              ? claim(`r${run}s${step}c${i}`)
-              : debate(`r${run}s${step}d${i}`, random() < 0.2 ? 'c3' : undefined)
-          );
-          feed = [...feed, ...page];
+      let previous: ExploreRow[] = [];
+      let previousFeed: ExploreFeedItem[] = [];
+      // Where each text card first showed: the feed length then (rows it was decided against).
+      const decidedAgainst = new Map<string, number>();
+      for (let step = 0; step < 14; step++) {
+        const tag = `r${run}s${step}`;
+        const roll = random();
+        if (roll < 0.4 || feed.length === 0) {
+          feed = [...feed, ...page(tag)];
+        } else if (roll < 0.55 && feed.length > 0) {
+          // A refetch replaces a few rows.
+          feed = [...feed];
+          const k = 1 + Math.floor(random() * 3);
+          for (let j = 0; j < k; j++) feed[Math.floor(random() * feed.length)] = rowFor(`${tag}x${j}`);
+        } else if (roll < 0.65 && feed.length > 22) {
+          // Sign-in: the reader's own page 1 (same rows), then their page 2 with other rows.
+          compose(feed.slice(0, 22), { claims: [], topics: [] }, { closedGaps, isSeen: id => id === 'c5' });
+          feed = [...feed.slice(0, 22), ...page(`${tag}own`)];
+        } else if (roll < 0.75) {
+          // Rows shifted while disabled (an entry card reloading): nothing is kept from it.
+          const shifted = [claim(`${tag}entry`), ...feed];
+          const disabled = compose(shifted, { claims: [], topics: [] }, { enabled: false, closedGaps });
+          expectNoAdjacentText(disabled.rows);
         } else {
           insertPages += 1;
         }
@@ -268,16 +292,191 @@ describe('composeExploreRows append-only (contract item 2)', () => {
           ).flat(),
           topics: Array.from({ length: insertPages * 12 }, (_, i) => topic(`t${i}`)),
         };
-        const rows = compose(feed, pool, { isSeen: id => id === 'c5' }).rows;
+        const rows = compose(feed, pool, { isSeen: id => id === 'c5', closedGaps }).rows;
         const now = ids(rows);
-        expect(now.slice(0, previous.length)).toEqual(previous);
+
+        // Rows before the first changed feed row stay, text included, unless a replaced row is (or
+        // argues) a card there: rule (b) reopens that card's gap.
+        let firstChange = 0;
+        while (
+          firstChange < Math.min(feed.length, previousFeed.length) &&
+          feed[firstChange]!.entityId === previousFeed[firstChange]!.entityId
+        )
+          firstChange += 1;
+        const replaced = new Set<string>();
+        for (let i = firstChange; i < Math.min(feed.length, previousFeed.length); i++) {
+          replaced.add(feed[i]!.entityId);
+          if (feed[i]!.debateClaim) replaced.add(feed[i]!.debateClaim!.entityId);
+        }
+        let stable = 0;
+        while (stable < previous.length) {
+          const row = previous[stable]!;
+          if (row.kind === 'item' && row.index >= firstChange - 1) break;
+          if (row.kind === 'text' && (row.afterIndex >= firstChange - 1 || replaced.has(row.item.entityId))) break;
+          stable += 1;
+        }
+        expect(now.slice(0, stable), `run ${run} step ${step}`).toEqual(ids(previous).slice(0, stable));
+
         expectNoAdjacentText(rows);
-        // No id twice, no seen card.
+        // No id twice, no seen card, nothing where a past call is.
         expect(new Set(now.map(id => id.replace('T:', ''))).size).toBe(now.length);
         expect(now).not.toContain('T:c5');
-        previous = now;
+        if (closedGaps) expect(textAt(rows).filter(([afterIndex]) => closedGaps(afterIndex))).toEqual([]);
+        // Rule (b): no card is, or is argued by, a row it was decided against (later pages may repeat it).
+        for (const [afterIndex, id] of textAt(rows)) {
+          const key = `${afterIndex}:${id}`;
+          if (!decidedAgainst.has(key)) decidedAgainst.set(key, feed.length);
+          const against = feed.slice(0, decidedAgainst.get(key));
+          expect(
+            against.some(row => row.entityId === id || row.debateClaim?.entityId === id),
+            `run ${run} step ${step}: ${id}`
+          ).toBe(false);
+        }
+        for (const [key, length] of [...decidedAgainst]) {
+          if (!textAt(rows).some(([afterIndex, id]) => `${afterIndex}:${id}` === key)) decidedAgainst.delete(key);
+          // Rows cut off the feed (signing in) come back as new pages.
+          else decidedAgainst.set(key, Math.min(length, feed.length));
+        }
+        previous = rows;
+        previousFeed = feed;
       }
     }
+  });
+});
+
+describe('composeExploreRows rule (b) across a kept prefix', () => {
+  const placed = () => {
+    const compose = feedSession();
+    const page1 = debates('a', 22);
+    const first = compose(page1, streams(40, 40)).rows;
+    return { compose, page1, first };
+  };
+
+  it('a replaced row arguing a kept card reopens that card’s gap; gaps above it stay', () => {
+    const { compose, page1, first } = placed();
+    const x = textAt(first).find(([gap, id]) => gap >= 3 && id.startsWith('c'))!;
+    const own = [...page1];
+    own[12] = debate('z', x[1]);
+    const second = compose(own, streams(40, 40)).rows;
+    expect(ids(second)).not.toContain(`T:${x[1]}`);
+    expect(textAt(second).filter(([gap]) => gap < x[0])).toEqual(textAt(first).filter(([gap]) => gap < x[0]));
+    expectNoAdjacentText(second);
+  });
+
+  it('a replaced row that is a kept card reopens its gap too', () => {
+    const { compose, page1, first } = placed();
+    const x = textAt(first).find(([gap]) => gap >= 3)!;
+    const own = [...page1];
+    own[12] = item(x[1], CLAIM_TYPE_ID);
+    expect(ids(compose(own, streams(40, 40)).rows)).not.toContain(`T:${x[1]}`);
+  });
+
+  it('a new page never reopens an earlier one, even when it argues a card there (append-only)', () => {
+    const { compose, page1, first } = placed();
+    const x = textAt(first).find(([gap]) => gap >= 3 && gap < 20)!;
+    const page2 = debates('b', 22);
+    page2[8] = debate('z', x[1]);
+    const second = compose([...page1, ...page2], streams(40, 40)).rows;
+    expect(ids(second).slice(0, ids(first).length)).toEqual(ids(first));
+    expect(ids(second)).toContain(`T:${x[1]}`);
+  });
+});
+
+describe('composeExploreRows idempotence (StrictMode, HMR, discarded renders)', () => {
+  const feed = debates('a', 22);
+  const input = (ledger: ExploreRowLedger, extra: Partial<Parameters<typeof composeExploreRows>[0]> = {}) => ({
+    feed,
+    inserts: streams(40, 40),
+    insertsSettled: true,
+    ledger,
+    ...extra,
+  });
+
+  it('a plain compose run again returns the same ledger object and rows', () => {
+    const first = composeExploreRows(input(emptyExploreRowLedger('k')));
+    const second = composeExploreRows(input(first.ledger));
+    expect(second.ledger).toBe(first.ledger);
+    expect(second.rows).toEqual(first.rows);
+  });
+
+  it('a compose that cut back, run again, returns the same ledger object and rows', () => {
+    const decided = composeExploreRows(input(emptyExploreRowLedger('k'))).ledger;
+    const changed = [...feed];
+    changed[6] = debate('x6');
+    const first = composeExploreRows({ ...input(decided), feed: changed });
+    expect(first.ledger).not.toBe(decided);
+    const second = composeExploreRows({ ...input(first.ledger), feed: changed });
+    expect(second.ledger).toBe(first.ledger);
+    expect(second.rows).toEqual(first.rows);
+  });
+
+  it('a disabled compose returns the ledger it was given, and the same rows again', () => {
+    const decided = composeExploreRows(input(emptyExploreRowLedger('k'))).ledger;
+    const shifted = [claim('entry'), ...feed];
+    const first = composeExploreRows({ ...input(decided), feed: shifted, enabled: false });
+    expect(first.ledger).toBe(decided);
+    const second = composeExploreRows({ ...input(first.ledger), feed: shifted, enabled: false });
+    expect(second.ledger).toBe(decided);
+    expect(second.rows).toEqual(first.rows);
+  });
+});
+
+describe('composeExploreRows under changing inserts', () => {
+  it('inserts refetched with other cards in another order leave every rendered card; new ones go to new gaps', () => {
+    const compose = feedSession();
+    const page1 = debates('a', 22);
+    const first = compose(page1, streams(40, 40)).rows;
+    const reordered = {
+      claims: [...streams(10, 0, 'n').claims, ...[...streams(40, 40).claims].reverse()],
+      topics: [...streams(0, 10, 'n').topics, ...[...streams(40, 40).topics].reverse()],
+    };
+    const second = compose(page1, reordered).rows;
+    expect(textRows(second).map(row => row.item)).toEqual(textRows(first).map(row => row.item));
+    const third = compose([...page1, ...debates('b', 22)], reordered).rows;
+    expect(ids(third).slice(0, ids(first).length)).toEqual(ids(first));
+    expect(ids(third).slice(ids(first).length)).toContain('T:nc0');
+  });
+
+  it('a cut-back while the next inserts page is in flight re-offers the released cards before that page’s', () => {
+    const compose = feedSession();
+    const page1 = debates('a', 22);
+    const pageA = streams(12, 12);
+    const first = compose(page1, pageA).rows;
+    const releasedFrom = 4;
+    const changed = [...page1];
+    changed[releasedFrom + 1] = debate('x');
+    // Page B lands in the same render as the changed rows.
+    const pageB = streams(12, 12, 'b');
+    const both = { claims: [...pageA.claims, ...pageB.claims], topics: [...pageA.topics, ...pageB.topics] };
+    const second = compose(changed, both).rows;
+    const released = textAt(first)
+      .filter(([gap]) => gap >= releasedFrom)
+      .map(([, id]) => id);
+    const reDecided = textAt(second)
+      .filter(([gap]) => gap >= releasedFrom)
+      .map(([, id]) => id);
+    expect(reDecided).toEqual(released);
+    expect(reDecided.some(id => id.startsWith('b'))).toBe(false);
+  });
+});
+
+describe('composeExploreRows past calls (contract item 3: any non-debate card is text)', () => {
+  it('places no text card in a gap a past call holds; the card moves to the next open gap', () => {
+    const compose = feedSession();
+    const rows = compose(debates('a', 22), streams(40, 40), { closedGaps: index => index === 1 || index === 2 }).rows;
+    expect(textAt(rows).some(([gap]) => gap === 1 || gap === 2)).toBe(false);
+    expect(textAt(rows).some(([gap]) => gap === 3)).toBe(true);
+  });
+
+  it('a call that arrives over a decided card shows alone there; nothing else moves, and the ledger keeps the card', () => {
+    const compose = feedSession();
+    const page1 = debates('a', 22);
+    const first = compose(page1, streams(40, 40));
+    const [gap, id] = textAt(first.rows).find(([g]) => g >= 3)!;
+    const second = compose(page1, streams(40, 40), { closedGaps: index => index === gap });
+    expect(textAt(second.rows)).toEqual(textAt(first.rows).filter(([g]) => g !== gap));
+    expect(second.ledger).toBe(first.ledger);
+    expect(ids(second.rows)).not.toContain(`T:${id}`);
   });
 });
 
