@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { browseSidebarShownAtom } from '~/core/state/browse-sidebar-state';
 import { featureFlagsAtom } from '~/core/state/feature-flags';
 
-import { LeftNav } from './left-nav';
+import { LeftNav, LeftNavLoginPill } from './left-nav';
 
 const mocks = vi.hoisted(() => ({
   pathname: '/explore',
@@ -29,11 +29,6 @@ vi.mock('~/core/wallet/account-readiness', () => ({ useAccountAddress: () => moc
 vi.mock('~/core/wallet', () => ({ useGeoConnectLogin: () => ({ onLogin: mocks.login, localVoteCount: 0 }) }));
 vi.mock('~/core/debates/matchmaking/use-debates-hub', () => ({ useDebatesHub: () => mocks.hub }));
 vi.mock('~/core/bounties/config', () => ({ useBountiesEnabled: () => true }));
-vi.mock('~/core/hooks/use-geo-profile', () => ({ useGeoProfile: () => ({ profile: null }) }));
-vi.mock('~/core/state/pending-personal-space', () => ({
-  usePendingPersonalSpace: () => ({ isPending: false, topicId: null }),
-}));
-vi.mock('~/core/analytics', () => ({ personalSpaceViewed: vi.fn() }));
 vi.mock('~/partials/browse-sidebar/use-browse-sidebar-background', () => ({
   useBrowseSidebarBackground: () => mocks.background,
 }));
@@ -46,12 +41,10 @@ vi.mock('~/partials/browse-sidebar/browse-sidebar', () => ({
       </section>
     ),
   SpaceRowLink: ({ row }: { row: { id: string; name: string } }) => <a href={`/space/${row.id}`}>{row.name}</a>,
+  PersonalSpaceNavLink: ({ personalSpaceId }: { personalSpaceId: string | null }) =>
+    personalSpaceId ? <a href={`/space/${personalSpaceId}`}>Personal space</a> : null,
 }));
 vi.mock('~/partials/navbar/mobile-navbar-brand', () => ({ MobileNavbarBrand: () => <a href="/explore">Geo</a> }));
-vi.mock('~/partials/onboarding/onboarding-atoms', async () => {
-  const { atom } = await import('jotai');
-  return { avatarAtom: atom('') };
-});
 vi.mock('~/design-system/prefetch-link', () => ({
   PrefetchLink: ({ children, prefetch: _prefetch, ...props }: React.ComponentProps<'a'> & { prefetch?: boolean }) => (
     <a {...props}>{children}</a>
@@ -99,6 +92,27 @@ describe('LeftNav', () => {
     expect(names).toEqual(['Search', 'Explorer', 'Bounties', 'Docs', 'Debate', 'More']);
     expect(within(nav).getByRole('link', { name: 'Explorer' })).toHaveAttribute('aria-current', 'page');
     expect(within(nav).getByRole('link', { name: 'Docs' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('sets the items and the pill in the app’s Calibre, not the prototype’s Geist', () => {
+    renderNav();
+
+    const nav = screen.getByRole('navigation', { name: 'Main navigation' });
+    for (const item of Array.from(nav.querySelectorAll<HTMLElement>('a, button'))) {
+      expect(item.className).not.toMatch(/font-geist|family-name/);
+      expect(item).toHaveClass('text-browseMenu');
+    }
+    render(<LeftNavLoginPill />);
+    const pill = screen.getByRole('button', { name: 'Login or Sign up' });
+    expect(pill.className).not.toMatch(/font-geist|family-name/);
+    expect(pill).toHaveClass('text-button');
+  });
+
+  it('lists Personal space with the reader’s spaces', () => {
+    mocks.address = '0xabc';
+    mocks.background = { data: null, personalSpaceId: 'p1', memberOfRows: [] };
+    renderNav();
+    expect(screen.getByRole('link', { name: 'Personal space' })).toHaveAttribute('href', '/space/p1');
   });
 
   it('opens search from Search and the debates hub from Debate (decision A8)', async () => {
