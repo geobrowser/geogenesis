@@ -21,8 +21,7 @@ export interface TravelTripItem extends SpaceCollectionItemBase {
   readonly bestTimeToVisit: string | null;
 }
 
-/** `rev` counts a workspace trip's place changes; local trips have none. */
-export type TravelTrip = SpaceCollection<TravelTripItem> & { readonly rev?: number };
+export type TravelTrip = SpaceCollection<TravelTripItem>;
 
 export const TRIP_NAME_MAX = 80;
 export const TRIP_ITEMS_MAX = 128;

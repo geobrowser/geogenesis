@@ -82,7 +82,7 @@ describe('trip edit encoding', () => {
   });
 
   it('rewrites the places whole, in order, so reads need no statement ids', () => {
-    const edit = setTripItemsEdit(ctx, { tripId: TRIP, items: [NARISAWA, JIRO], createdAt: 'a', now: 'b', rev: 1 });
+    const edit = setTripItemsEdit(ctx, { tripId: TRIP, items: [NARISAWA, JIRO], createdAt: 'a', now: 'b' });
     expect(edit.intents[0]).toEqual({ op: 'unset', entity: TRIP, property: TRIP_GRAPH.collectionItem });
     const adds = edit.intents.filter(intent => intent.op === 'add');
     expect(
@@ -110,11 +110,11 @@ describe('trip edit encoding', () => {
     expect(() => createTripEdit(ctx, { tripId: 'trip_abc', name: 'T', now: 'n' })).toThrow(TripEditInvalid);
     expect(() => renameTripEdit(ctx, { tripId: TRIP, name: '   ' })).toThrow(TripEditInvalid);
     expect(() =>
-      setTripItemsEdit(ctx, { tripId: TRIP, items: [item('amalfi-1', 'x')], createdAt: 'a', now: 'b', rev: 1 })
+      setTripItemsEdit(ctx, { tripId: TRIP, items: [item('amalfi-1', 'x')], createdAt: 'a', now: 'b' })
     ).toThrow(TripEditInvalid);
-    expect(() =>
-      setTripItemsEdit(ctx, { tripId: TRIP, items: [JIRO, JIRO], createdAt: 'a', now: 'b', rev: 1 })
-    ).toThrow(TripEditInvalid);
+    expect(() => setTripItemsEdit(ctx, { tripId: TRIP, items: [JIRO, JIRO], createdAt: 'a', now: 'b' })).toThrow(
+      TripEditInvalid
+    );
     expect(() => renameTripEdit({ ...ctx, author: 'nope' }, { tripId: TRIP, name: 'T' })).toThrow(TripEditInvalid);
   });
 
@@ -131,8 +131,8 @@ describe('trip edit encoding', () => {
     const edits = [
       createTripEdit(ctx, { tripId: TRIP, name: 'Tokyo', items: [JIRO], now: '2026-12-08T00:00:00.000Z' }),
       renameTripEdit(ctx, { tripId: TRIP, name: 'Kyoto' }),
-      setTripItemsEdit(ctx, { tripId: TRIP, items: [JIRO, NARISAWA], createdAt: 'a', now: 'b', rev: 1 }),
-      setTripItemsEdit(ctx, { tripId: TRIP, items: [], createdAt: 'a', now: 'b', rev: 1 }),
+      setTripItemsEdit(ctx, { tripId: TRIP, items: [JIRO, NARISAWA], createdAt: 'a', now: 'b' }),
+      setTripItemsEdit(ctx, { tripId: TRIP, items: [], createdAt: 'a', now: 'b' }),
       deleteTripEdit(ctx, { tripId: TRIP }),
     ];
     for (const edit of edits) {

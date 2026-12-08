@@ -32,8 +32,6 @@ export type TripDetails = {
   readonly v: 1;
   readonly createdAt: string;
   readonly updatedAt: string;
-  /** Bumped by every place change; checked before the next rewrite. */
-  readonly rev: number;
   readonly items: readonly TravelTripItem[];
 };
 
@@ -81,7 +79,7 @@ export function createTripEdit(
       property: TRIP_GRAPH.name,
       value: { kind: 'text', text: name },
     },
-    ...itemIntents(ctx, tripId, items, { createdAt: input.now, updatedAt: input.now, rev: 0 }, false),
+    ...itemIntents(ctx, tripId, items, { createdAt: input.now, updatedAt: input.now }, false),
   ];
   return request(ctx, intents);
 }
@@ -106,12 +104,11 @@ export function deleteTripEdit(ctx: TripEditContext, input: { tripId: string }):
 /** The trip's places become exactly `items`, in order: what add and remove both write. */
 export function setTripItemsEdit(
   ctx: TripEditContext,
-  input: { tripId: string; items: readonly TravelTripItem[]; createdAt: string; now: string; rev: number }
+  input: { tripId: string; items: readonly TravelTripItem[]; createdAt: string; now: string }
 ): EditRequest {
   const tripId = checkTripId(input.tripId);
   const items = checkItems(input.items);
-  if (!Number.isSafeInteger(input.rev) || input.rev < 0) throw new TripEditInvalid('rev');
-  const times = { createdAt: input.createdAt, updatedAt: input.now, rev: input.rev };
+  const times = { createdAt: input.createdAt, updatedAt: input.now };
   return request(ctx, itemIntents(ctx, tripId, items, times, true));
 }
 
@@ -119,7 +116,7 @@ function itemIntents(
   ctx: TripEditContext,
   tripId: string,
   items: readonly TravelTripItem[],
-  times: { createdAt: string; updatedAt: string; rev: number },
+  times: { createdAt: string; updatedAt: string },
   replace: boolean
 ): EditIntent[] {
   const intents: EditIntent[] = [];
@@ -188,6 +185,5 @@ export function parseTripDetails(text: string | null): TripDetails | null {
     return null;
   }
   const items = v.items.map(parseTripItem).filter((item): item is TravelTripItem => item !== null);
-  const rev = Number.isSafeInteger(v.rev) && (v.rev as number) >= 0 ? (v.rev as number) : 0;
-  return { v: 1, createdAt: v.createdAt, updatedAt: v.updatedAt, rev, items };
+  return { v: 1, createdAt: v.createdAt, updatedAt: v.updatedAt, items };
 }

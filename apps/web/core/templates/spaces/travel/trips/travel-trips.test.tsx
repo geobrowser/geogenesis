@@ -127,26 +127,20 @@ function fakeServer(
       if (body.op === 'create') {
         if (options.refuseCreate?.(String(body.name))) return json(503, { error: 'unavailable' });
         const items = (body.items as TravelTripItem[] | undefined) ?? (body.item ? [body.item as TravelTripItem] : []);
-        const trip = remote.get(id) ?? { id, name: String(body.name), createdAt: now, updatedAt: now, rev: 0, items };
+        const trip = remote.get(id) ?? { id, name: String(body.name), createdAt: now, updatedAt: now, items };
         remote.set(id, trip);
         return json(200, { trip });
       }
       const trip = remote.get(id);
       if (!trip) return json(404, { error: 'not_found' });
-      const rev = trip.rev ?? 0;
-      if ((body.op === 'addItem' || body.op === 'removeItem') && body.rev !== undefined && body.rev !== rev) {
-        return json(409, { error: 'conflict' });
-      }
       if (body.op === 'addItem') {
         const item = body.item as TravelTripItem;
-        if (!trip.items.some(i => i.id === item.id))
-          remote.set(id, { ...trip, rev: rev + 1, items: [...trip.items, item] });
+        if (!trip.items.some(i => i.id === item.id)) remote.set(id, { ...trip, items: [...trip.items, item] });
       }
-      if (body.op === 'removeItem')
-        remote.set(id, { ...trip, rev: rev + 1, items: trip.items.filter(i => i.id !== body.itemId) });
+      if (body.op === 'removeItem') remote.set(id, { ...trip, items: trip.items.filter(i => i.id !== body.itemId) });
       if (body.op === 'rename') remote.set(id, { ...trip, name: String(body.name) });
       if (body.op === 'delete') remote.delete(id);
-      return json(200, { ok: true, rev: remote.get(id)?.rev ?? null });
+      return json(200, { ok: true });
     }
     return json(404, { error: 'not_found' });
   });
@@ -407,7 +401,6 @@ describe('Travel Trips workflow', () => {
       name: 'Rome',
       createdAt: 'a',
       updatedAt: 'a',
-      rev: 0,
       items: [],
     });
     const sign = signInToGeo();
@@ -443,17 +436,10 @@ describe('Travel Trips workflow', () => {
     expect(screen.queryByText(/could not be loaded/i)).toBeNull();
   });
 
-  it('runs place changes one at a time so neither is lost, and re-applies one made against an old revision', async () => {
+  it('runs place changes one at a time so neither is lost', async () => {
     const server = fakeServer();
     server.state.signedIn = true;
-    server.remote.set(WORKSPACE_TRIP, {
-      id: WORKSPACE_TRIP,
-      name: 'Mix',
-      createdAt: 'a',
-      updatedAt: 'a',
-      rev: 0,
-      items: [],
-    });
+    server.remote.set(WORKSPACE_TRIP, { id: WORKSPACE_TRIP, name: 'Mix', createdAt: 'a', updatedAt: 'a', items: [] });
     signInToGeo();
     const hooks: Parameters<typeof Harness>[0]['into'] = {};
     renderWithQuery(<Harness into={hooks} />);
@@ -464,15 +450,6 @@ describe('Travel Trips workflow', () => {
     });
     await waitFor(() => expect(server.remote.get(WORKSPACE_TRIP)?.items).toHaveLength(2));
     expect(server.calls.filter(c => c.endsWith('addItem'))).toHaveLength(2);
-
-    // Another device removes a place; this page still holds the old revision.
-    await waitFor(() => expect(hooks.trips?.[0]?.rev).toBe(2));
-    const held = server.remote.get(WORKSPACE_TRIP)!;
-    server.remote.set(WORKSPACE_TRIP, { ...held, rev: 3, items: [held.items[1]!] });
-    act(() => hooks.actions!.removeItem(WORKSPACE_TRIP, SAMPLE_RESTAURANT.id));
-    await waitFor(() => expect(server.remote.get(WORKSPACE_TRIP)?.items).toEqual([]));
-    expect(server.calls.filter(c => c.endsWith('removeItem'))).toHaveLength(2);
-    expect(hooks.actions!.error).toBeNull();
   });
 
   it('tags a trip made while signed in with the Geo wallet', async () => {
@@ -501,7 +478,6 @@ describe('Travel Trips workflow', () => {
       name: 'Rome',
       createdAt: 'a',
       updatedAt: 'a',
-      rev: 0,
       items: [],
     });
     signInToGeo();
@@ -551,7 +527,6 @@ describe('Travel Trips workflow', () => {
       name: 'Partial',
       createdAt: 'a',
       updatedAt: 'a',
-      rev: 0,
       items: [SAMPLE_DESTINATION],
     });
     signInToGeo();
@@ -579,7 +554,6 @@ describe('Travel Trips workflow', () => {
       name: 'Rome',
       createdAt: 'a',
       updatedAt: 'a',
-      rev: 0,
       items: [],
     });
     signInToGeo();

@@ -141,23 +141,18 @@ describe('RelayTripsRepository', () => {
     expect(writes).toHaveLength(5);
   });
 
-  it('bumps the revision on each place change and refuses a change made against an older one', async () => {
+  it('adds and removes places as set operations on what is stored now', async () => {
     const { request, relay } = await setup();
     await (await request()).create({ id: TRIP, name: 'Rome', initialItem: COLOSSEUM });
-    const listed = await (await request()).list();
-    expect(listed.ok && listed.value[0]!.rev).toBe(0);
-
-    expect(await (await request()).addItem(TRIP, PANTHEON, 0)).toEqual({ ok: true, value: { rev: 1 } });
-    // A second tab still on revision 0 would drop the Pantheon by rewriting from its own copy.
-    const stale = await (await request()).removeItem(TRIP, COLOSSEUM.id, 0);
-    expect(stale).toMatchObject({ ok: false, error: { code: 'conflict' } });
+    expect(await (await request()).addItem(TRIP, PANTHEON)).toEqual({ ok: true, value: undefined });
+    // Repeating a change writes nothing.
+    expect(await (await request()).addItem(TRIP, PANTHEON)).toEqual({ ok: true, value: undefined });
     expect(relay.edits).toHaveLength(2);
-
-    expect(await (await request()).removeItem(TRIP, COLOSSEUM.id, 1)).toEqual({ ok: true, value: { rev: 2 } });
+    expect(await (await request()).removeItem(TRIP, COLOSSEUM.id)).toEqual({ ok: true, value: undefined });
+    expect(await (await request()).removeItem(TRIP, COLOSSEUM.id)).toEqual({ ok: true, value: undefined });
+    expect(relay.edits).toHaveLength(3);
     const after = await (await request()).list();
-    expect(after.ok && after.value[0]).toMatchObject({ rev: 2, items: [{ id: PANTHEON.id }] });
-    // No base revision: applied to what is read now.
-    expect(await (await request()).addItem(TRIP, COLOSSEUM)).toEqual({ ok: true, value: { rev: 3 } });
+    expect(after.ok && after.value[0]?.items.map(i => i.id)).toEqual([PANTHEON.id]);
   });
 
   it('keeps the places as Collection Item relations to the public entities', async () => {

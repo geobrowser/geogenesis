@@ -1,6 +1,5 @@
 import type { TravelTrip, TravelTripItem } from './trip-model';
 import {
-  type ItemChange,
   TripsError,
   type TripsRepository,
   type TripsResult,
@@ -54,19 +53,12 @@ export class RemoteTripsRepository implements TripsRepository {
     return this.done(this.call('POST', { op: 'delete', tripId }));
   }
 
-  addItem(tripId: string, item: TravelTripItem, baseRev?: number) {
-    return this.itemChange(this.call('POST', { op: 'addItem', tripId, item, rev: baseRev }));
+  addItem(tripId: string, item: TravelTripItem) {
+    return this.done(this.call('POST', { op: 'addItem', tripId, item }));
   }
 
-  removeItem(tripId: string, itemId: string, baseRev?: number) {
-    return this.itemChange(this.call('POST', { op: 'removeItem', tripId, itemId, rev: baseRev }));
-  }
-
-  private async itemChange(pending: Promise<TripsResult<unknown>>): Promise<TripsResult<ItemChange>> {
-    const result = await pending;
-    if (!result.ok) return result;
-    const rev = (result.value as { rev?: unknown }).rev;
-    return ok({ rev: typeof rev === 'number' ? rev : null });
+  removeItem(tripId: string, itemId: string) {
+    return this.done(this.call('POST', { op: 'removeItem', tripId, itemId }));
   }
 
   private async done(pending: Promise<TripsResult<unknown>>): Promise<TripsResult<void>> {

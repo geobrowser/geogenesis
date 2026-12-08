@@ -13,7 +13,7 @@ import { LOCAL_TRIPS_STORAGE_KEY, LocalTripsRepository } from './trips/local-tri
 import { type RelaySessionStatus, fetchRelaySession, providerSigner, signInToRelay } from './trips/relay-sign-in';
 import { RemoteTripsRepository } from './trips/remote-trips-repository';
 import { type TravelTrip, type TravelTripItem, newTripId } from './trips/trip-model';
-import { type ItemChange, TripsError, type TripsRepository, unwrap } from './trips/trips-repository';
+import { TripsError, type TripsRepository, unwrap } from './trips/trips-repository';
 import { trackTravelPlaceAddedToTrip, trackTravelTripCreated } from './travel-analytics';
 
 export {
@@ -66,28 +66,25 @@ export function applyTripChange(trips: readonly TravelTrip[], change: TripChange
   }
 }
 
-async function applyToRepository(
-  repository: TripsRepository,
-  change: TripChange,
-  baseRev?: number
-): Promise<ItemChange | null> {
+async function applyToRepository(repository: TripsRepository, change: TripChange): Promise<void> {
   switch (change.type) {
     case 'create': {
       const initialItem = change.trip.items[0];
       const { id, name, owner } = change.trip;
       unwrap(await repository.create({ id, name, initialItem, owner }));
-      return null;
+      return;
     }
     case 'rename':
       unwrap(await repository.rename(change.tripId, change.name));
-      return null;
+      return;
     case 'delete':
       unwrap(await repository.delete(change.tripId));
-      return null;
+      return;
     case 'addItem':
-      return unwrap(await repository.addItem(change.tripId, change.item, baseRev));
+      unwrap(await repository.addItem(change.tripId, change.item));
+      return;
     case 'removeItem':
-      return unwrap(await repository.removeItem(change.tripId, change.itemId, baseRev));
+      unwrap(await repository.removeItem(change.tripId, change.itemId));
   }
 }
 
@@ -278,8 +275,6 @@ export function useTravelTrips(): readonly TravelTrip[] {
   return useTravelTripsQuery().data ?? EMPTY;
 }
 
-const REV_CHANGES: ReadonlySet<TripChange['type']> = new Set(['addItem', 'removeItem']);
-
 /** Trip changes, each optimistic and run one at a time. `error` is the last refusal, for the caller to show. */
 export function useTripActions() {
   const source = useTripsSource();
@@ -298,40 +293,16 @@ export function useTripActions() {
 
   const saveToWorkspace = React.useCallback(
     async (ctx: RelayContext, change: TripChange) => {
-      const key = listKey('relay', ctx.geoWallet);
       let mapped: TripChange = change;
       if (change.type !== 'create') {
         const route = await routeChange(ctx, change.tripId);
         if (route.local) return applyToRepository(localRepository, change);
         mapped = { ...change, tripId: route.id };
       }
-      const revOf = (trips: readonly TravelTrip[] | undefined) =>
-        mapped.type === 'create' ? undefined : trips?.find(trip => trip.id === mapped.tripId)?.rev;
-      const run = (rev: number | undefined) =>
-        withRelaySession(ctx, () =>
-          applyToRepository(remoteRepository, mapped, REV_CHANGES.has(mapped.type) ? rev : undefined)
-        );
-      let result: ItemChange | null;
-      try {
-        result = await run(revOf(queryClient.getQueryData<readonly TravelTrip[]>(key)));
-      } catch (error) {
-        if (!(error instanceof TripsError && error.code === 'conflict' && REV_CHANGES.has(mapped.type))) throw error;
-        // Another change got there first: re-read, keep this and the queued changes on screen, retry once.
-        const fresh = unwrap(await remoteRepository.list());
-        const later = pendingChanges(queryClient).filter(pending => pending !== change);
-        const shown = later.reduce(applyTripChange, applyTripChange(await withLeftovers(fresh, ctx.geoWallet), mapped));
-        queryClient.setQueryData<readonly TravelTrip[]>(key, shown);
-        result = await run(revOf(fresh));
-      }
-      if (result?.rev != null && mapped.type !== 'create') {
-        const rev = result.rev;
-        queryClient.setQueryData<readonly TravelTrip[]>(key, trips =>
-          trips?.map(trip => (trip.id === mapped.tripId ? { ...trip, rev } : trip))
-        );
-      }
-      return result;
+      // Two devices writing at once: the last write wins.
+      return withRelaySession(ctx, () => applyToRepository(remoteRepository, mapped));
     },
-    [queryClient]
+    []
   );
 
   // Kept apart from the mutation's own error, which follows only the latest call: an earlier queued
