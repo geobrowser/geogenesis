@@ -228,10 +228,11 @@ describe('TopicTemplate ↔ ClaimTemplate ↔ Event ↔ Story ↔ Source ↔ Pos
 
     // Accepted claims follow the disputed ones in the one list (GEO-3854), past the first page here.
     const claimsSection = screen.getByRole('region', { name: 'Claims' });
-    fireEvent.click(within(claimsSection).getByRole('button', { name: 'Next page' }));
-    fireEvent.click(
-      within(claimsSection).getByRole('button', { name: 'Most of Gaza’s buildings are damaged or destroyed' })
-    );
+    const acceptedClaim = { name: 'Most of Gaza’s buildings are damaged or destroyed' };
+    while (!within(claimsSection).queryByRole('button', acceptedClaim)) {
+      fireEvent.click(within(claimsSection).getByRole('button', { name: 'Next page' }));
+    }
+    fireEvent.click(within(claimsSection).getByRole('button', acceptedClaim));
 
     // Clicking the claim row opens the ContextPeekDrawer with accepted basis & primary sources
     const drawer = screen.getByRole('dialog');
@@ -250,7 +251,7 @@ describe('TopicTemplate ↔ ClaimTemplate ↔ Event ↔ Story ↔ Source ↔ Pos
     expect(screen.getByRole('heading', { name: 'Disputed next' })).toBeInTheDocument();
   });
 
-  it('renders 10 claims, Recent debates gallery, 8 timeline items, and Sources cleanly without removed sections', () => {
+  it('renders 5 claims a page, Recent debates gallery, 8 timeline items, and Sources cleanly without removed sections', () => {
     render(<FixtureHarness />);
 
     expect(screen.queryByRole('region', { name: 'In each community’s own words' })).toBeNull();
@@ -266,7 +267,9 @@ describe('TopicTemplate ↔ ClaimTemplate ↔ Event ↔ Story ↔ Source ↔ Pos
     const timeline = screen.getByRole('region', { name: 'Timeline' });
     const sources = screen.getByRole('region', { name: 'Sources' });
 
-    expect(within(claims).getAllByRole('group', { name: /^Vote on /i })).toHaveLength(10);
+    // The Topic shows 5 claims a page (GEO-3958).
+    expect(within(claims).getAllByRole('group', { name: /^Vote on /i })).toHaveLength(5);
+    expect(within(claims).getByRole('navigation', { name: 'Claims pages' })).toBeInTheDocument();
     expect(within(claims).getByRole('button', { name: 'Add claim' })).toBeInTheDocument();
     // One list, no Disputed / Accepted toggle (GEO-3854).
     expect(within(claims).queryByRole('tab')).toBeNull();
@@ -1557,5 +1560,41 @@ describe('ClaimTemplate from its Supporting claims, below a debate (GEO-3869)', 
     expect(pageColumn(container).className).toMatch(/\bpy-8\b/);
     expect(screen.getByRole('heading', { level: 1, name: model.title })).toBeInTheDocument();
     expect(screen.getByText('Everyone accepts the basis.')).toBeInTheDocument();
+  });
+});
+
+describe('Claims per page (GEO-3958)', () => {
+  const many = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      id: `c-${i + 1}`,
+      title: `Claim number ${i + 1}`,
+      split: { rows: [], isSplit: true, totalVotes: 0 },
+    }));
+  const visibleTitles = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll('#claims .divide-y > *')).map(
+      row => (row.textContent ?? '').match(/Claim number \d+/)?.[0]
+    );
+
+  it('shows the Topic’s 40 claims 5 to a page, across 8 pages, ranks running on', () => {
+    const { container } = render(
+      <TopicTemplate model={{ id: 'topic-1', title: 'Topic', stats: [], claims: many(40) }} />
+    );
+    expect(visibleTitles(container)).toEqual([1, 2, 3, 4, 5].map(n => `Claim number ${n}`));
+    expect(screen.getByText('1 / 8')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(visibleTitles(container)).toEqual([6, 7, 8, 9, 10].map(n => `Claim number ${n}`));
+    expect(container.querySelector('#claims .divide-y > *')?.textContent).toMatch(/^6/);
+    expect(screen.getByText('2 / 8')).toBeInTheDocument();
+  });
+
+  it('keeps 10 to a page on a Source', () => {
+    const { container } = render(
+      <SourceTemplate
+        model={{ id: 'source-1', title: 'A report', metadata: [], supportedClaims: many(12), sections: [] }}
+      />
+    );
+    expect(visibleTitles(container)).toHaveLength(10);
+    expect(screen.getByText('1 / 2')).toBeInTheDocument();
   });
 });
