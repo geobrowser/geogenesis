@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 import * as React from 'react';
 
@@ -9,6 +9,9 @@ import { ClaimArgumentPanel, listScrollRoot } from './claim-argument-panel';
 
 const mocks = vi.hoisted(() => ({
   observerOptions: [] as (IntersectionObserverInit | undefined)[],
+  resizeCallbacks: [] as (() => void)[],
+  counts: { supporting: 1 as number | null, opposing: 0 as number | null },
+  add: (() => undefined) as () => Promise<unknown> | undefined,
 }));
 
 vi.mock('~/core/claims/stance/use-claim-stance-claims', () => ({
@@ -24,10 +27,10 @@ vi.mock('~/core/claims/stance/use-claim-stance-claims', () => ({
     error: null,
     refetch: () => {},
   }),
-  useClaimStanceCounts: () => ({ supporting: 1, opposing: 0 }),
+  useClaimStanceCounts: () => mocks.counts,
 }));
 vi.mock('~/core/templates/adapters/use-template-add-publish', () => ({
-  useTemplateAddPublish: () => ({ add: () => undefined, holdAddDraft: () => {} }),
+  useTemplateAddPublish: () => ({ add: () => mocks.add(), holdAddDraft: () => {} }),
 }));
 vi.mock('~/core/templates/primitives/template-claim-vote', () => ({
   TemplateVoteRows: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -39,6 +42,21 @@ vi.mock('./claim-argument-row', async importOriginal => ({
 
 beforeEach(() => {
   mocks.observerOptions = [];
+  mocks.resizeCallbacks = [];
+  mocks.counts = { supporting: 1, opposing: 0 };
+  mocks.add = () => undefined;
+  // jsdom has no element scrolling; the panel scrolls its list to the top on a tab switch or an add.
+  HTMLElement.prototype.scrollTo = () => {};
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback: () => void) {
+        mocks.resizeCallbacks.push(callback);
+      }
+      observe() {}
+      disconnect() {}
+    }
+  );
   vi.stubGlobal(
     'IntersectionObserver',
     class {
@@ -98,5 +116,62 @@ describe('ClaimArgumentPanel', () => {
     const root = mocks.observerOptions.at(-1)?.root;
     expect(root).toBe(document.getElementById('claim-argument-list'));
     vi.restoreAllMocks();
+  });
+
+  it('re-roots the next-page observer when a resize changes where the list scrolls', () => {
+    let overflowY = 'auto';
+    const getComputedStyle = window.getComputedStyle;
+    vi.spyOn(window, 'getComputedStyle').mockImplementation(element =>
+      element instanceof HTMLElement && element.id === 'claim-argument-list'
+        ? ({ overflowY } as CSSStyleDeclaration)
+        : getComputedStyle(element)
+    );
+    render(<ClaimArgumentPanel claimId="c" claimName="Claim" spaceId="s" />);
+    expect(mocks.observerOptions.at(-1)?.root).toBe(document.getElementById('claim-argument-list'));
+
+    // Narrowed past the breakpoint: the list grows with the page, which scrolls.
+    overflowY = 'visible';
+    act(() => mocks.resizeCallbacks.forEach(callback => callback()));
+    expect(mocks.observerOptions.at(-1)?.root).toBeNull();
+
+    overflowY = 'auto';
+    act(() => mocks.resizeCallbacks.forEach(callback => callback()));
+    expect(mocks.observerOptions.at(-1)?.root).toBe(document.getElementById('claim-argument-list'));
+    vi.restoreAllMocks();
+  });
+
+  it('keeps what the composer covers out of focus, without claiming the whole page is modal', () => {
+    render(<ClaimArgumentPanel claimId="c" claimName="Claim" spaceId="s" />);
+    const list = document.getElementById('claim-argument-list') as HTMLElement;
+    const tabs = screen.getByRole('tablist');
+    expect(list.closest('[inert]')).toBeNull();
+    expect(tabs.closest('[inert]')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add a claim' }));
+
+    expect(screen.getByRole('dialog')).not.toHaveAttribute('aria-modal');
+    expect(list.closest('[inert]')).not.toBeNull();
+    expect(tabs.closest('[inert]')).not.toBeNull();
+    expect(screen.getByRole('dialog').closest('[inert]')).toBeNull();
+  });
+
+  it("counts an added claim once on a tab that isn't showing, after the count catches up", async () => {
+    mocks.add = () => Promise.resolve({ ok: true, id: 'new-claim', spaceId: 's' });
+    const { rerender } = render(<ClaimArgumentPanel claimId="c" claimName="Claim" spaceId="s" />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add a claim' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Claim' }), { target: { value: 'A new claim' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Add supporting claim' }));
+    });
+    expect(screen.getByRole('tab', { name: /^Supporting claims/ })).toHaveTextContent('2');
+
+    fireEvent.click(screen.getByRole('tab', { name: /^Opposing claims/ }));
+    expect(screen.getByRole('tab', { name: /^Supporting claims/ })).toHaveTextContent('2');
+
+    // The page re-reads the count once the indexer has the new claim.
+    mocks.counts = { supporting: 2, opposing: 0 };
+    rerender(<ClaimArgumentPanel claimId="c" claimName="Claim" spaceId="s" />);
+    expect(screen.getByRole('tab', { name: /^Supporting claims/ })).toHaveTextContent('2');
   });
 });
