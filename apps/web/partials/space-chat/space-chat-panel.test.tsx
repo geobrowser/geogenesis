@@ -784,7 +784,7 @@ describe('callThreadState', () => {
   it('reads live, cancelled, else the date', () => {
     expect(callThreadState({ status: 'live', starts_at: '' })).toBe('live');
     expect(callThreadState({ status: 'cancelled', starts_at: '' })).toBe('cancelled');
-    expect(callThreadState({ status: 'ended', starts_at: '2026-10-14T16:00:00Z' })).toMatch(/14/);
+    expect(callThreadState({ status: 'ended', starts_at: '2026-10-14T16:00:00Z' })).toMatch(/^Wed, Oct 14$/);
     expect(callThreadState({ status: 'ended', starts_at: '' })).toBeNull();
   });
 });

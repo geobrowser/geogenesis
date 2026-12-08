@@ -14,6 +14,7 @@ import { useIsMembershipPending } from '~/core/hooks/use-pending-memberships';
 import { usePrivySignIn } from '~/core/hooks/use-privy-sign-in';
 import { useSpace } from '~/core/hooks/use-space';
 import { useSpaceCalls } from '~/core/space-calls/hooks';
+import { callDateLabel } from '~/core/space-calls/series/format';
 import { useSpacePastCalls } from '~/core/space-calls/series/past-calls';
 import type { SpaceChatMessage, SpaceChatRoom, SpaceChatThreadTarget } from '~/core/space-chat/api';
 import { useMarkChannelRead } from '~/core/space-chat/channel-hooks';
@@ -446,13 +447,11 @@ export function SpaceChatPanel({
   );
 }
 
-/** "live" while on, "cancelled", else the call's date ("14 Oct"). */
+/** "live" while on, "cancelled", else the call's date ("Wed, Oct 14"). */
 export function callThreadState(call: { status: string; starts_at: string }): string | null {
   if (call.status === 'live') return SPACE_CHAT_COPY.callLive;
   if (call.status === 'cancelled') return SPACE_CHAT_COPY.callCancelled;
-  const at = new Date(call.starts_at);
-  if (Number.isNaN(at.getTime())) return null;
-  return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' }).format(at);
+  return callDateLabel(call.starts_at);
 }
 
 const ALSO_POSTS_TO_CHANNEL = `# ${GENERAL_CHANNEL}`;

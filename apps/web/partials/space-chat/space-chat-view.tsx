@@ -1241,7 +1241,6 @@ function sameId(a: string, b: string) {
   return a.replaceAll('-', '').toLowerCase() === b.replaceAll('-', '').toLowerCase();
 }
 
-/** Today's as a time, an older day's as its date. */
 /** "now", "5 min ago", then a time today, else a date. */
 export function replyTimeLabel(iso: string, now: number = Date.now()) {
   const date = new Date(iso);
