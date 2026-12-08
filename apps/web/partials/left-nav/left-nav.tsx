@@ -6,28 +6,22 @@ import cx from 'classnames';
 import { useAtom, useAtomValue } from 'jotai';
 import { usePathname } from 'next/navigation';
 
-import { personalSpaceViewed } from '~/core/analytics';
 import { useBountiesEnabled } from '~/core/bounties/config';
 import { DOCUMENTATION_SPACE_ENTITY_ID, DOCUMENTATION_SPACE_ID } from '~/core/constants';
 import { useDebatesHub } from '~/core/debates/matchmaking/use-debates-hub';
-import { useGeoProfile } from '~/core/hooks/use-geo-profile';
 import { browseSidebarShownAtom } from '~/core/state/browse-sidebar-state';
 import { featureFlagsAtom } from '~/core/state/feature-flags';
-import { usePendingPersonalSpace } from '~/core/state/pending-personal-space';
 import { NavUtils } from '~/core/utils/utils';
 import { useGeoConnectLogin } from '~/core/wallet';
 import { useAccountAddress } from '~/core/wallet/account-readiness';
 
-import { Avatar } from '~/design-system/avatar';
-import { FallbackImage } from '~/design-system/fallback-image';
 import { Close } from '~/design-system/icons/close';
 import { Menu } from '~/design-system/menu';
 import { PrefetchLink as Link } from '~/design-system/prefetch-link';
 
-import { CollapsibleSection, SpaceRowLink } from '~/partials/browse-sidebar/browse-sidebar';
+import { CollapsibleSection, PersonalSpaceNavLink, SpaceRowLink } from '~/partials/browse-sidebar/browse-sidebar';
 import { useBrowseSidebarBackground } from '~/partials/browse-sidebar/use-browse-sidebar-background';
 import { MobileNavbarBrand } from '~/partials/navbar/mobile-navbar-brand';
-import { avatarAtom } from '~/partials/onboarding/onboarding-atoms';
 
 import { LEFT_NAV_ICON, leftNavMoreLinks } from './left-nav-links';
 
@@ -40,9 +34,11 @@ export const ACCOUNT_CLUSTER_HEIGHT_VAR = '--account-cluster-height';
 /** Its width, which the phone head's breadcrumb stops short of. */
 export const ACCOUNT_CLUSTER_WIDTH_VAR = '--account-cluster-width';
 
-// guest.css `.nlink`: 36px tall, 12px in (13px on the rail), 13px gap, 8px radius, #444 at 500/15px.
+// guest.css `.nlink`: 36px tall, 12px in (13px on the rail), 13px gap, 8px radius, #444 at weight 500.
+// The type is the app's Calibre, not the prototype's Geist, at the old sidebar's `text-browseMenu` size
+// (Calibre sets smaller than Geist, so the prototype's 15px would read undersized).
 const itemBase =
-  'group/nav-item flex h-9 min-h-9 w-full shrink-0 items-center gap-[13px] overflow-hidden rounded-lg text-left font-[family-name:var(--font-geist-medium)] text-[15px] leading-none font-medium tracking-[-0.42px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text';
+  'group/nav-item flex h-9 min-h-9 w-full shrink-0 items-center gap-[13px] overflow-hidden rounded-lg text-left text-browseMenu leading-none font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text';
 const itemIdle = 'text-[#444] hover:bg-[#efefef]';
 const itemActive = 'bg-[#efefef] text-text';
 // The design system's `MenuItem` look, as plain links: it has no way to open in a new tab.
@@ -154,46 +150,6 @@ function MoreMenu({ rail, signedIn }: { rail: boolean; signedIn: boolean }) {
   );
 }
 
-function PersonalSpaceLink({ personalSpaceId }: { personalSpaceId: string | null }) {
-  const address = useAccountAddress() ?? undefined;
-  const { profile } = useGeoProfile(address);
-  const { isPending, topicId } = usePendingPersonalSpace();
-  const pendingAvatar = useAtomValue(avatarAtom);
-  const pathname = usePathname() ?? '';
-  // Optimistic: link to the navigable `pending:` page until the real spaceId lands.
-  const href = personalSpaceId
-    ? NavUtils.toSpace(personalSpaceId)
-    : isPending && topicId
-      ? `/space/pending/${topicId}`
-      : null;
-  if (!href) return null;
-  const avatar = profile?.avatarUrl || (isPending ? pendingAvatar : '');
-
-  return (
-    <Link
-      href={href}
-      className={cx(
-        'flex items-center gap-3 rounded-lg p-2.5 text-browseMenu font-normal not-italic',
-        pathname === href ? 'bg-divider text-text' : 'text-text hover:bg-grey-01'
-      )}
-      onClick={() => {
-        if (personalSpaceId) {
-          personalSpaceViewed(personalSpaceId, { navigation_source: 'browse_sidebar_primary', page_path: pathname });
-        }
-      }}
-    >
-      <span className="relative h-4 w-4 shrink-0 overflow-hidden rounded-[4px] bg-grey-01">
-        {avatar ? (
-          <FallbackImage value={avatar} sizes="32px" className="object-cover" />
-        ) : (
-          <Avatar size={16} avatarUrl={null} value={address ?? personalSpaceId ?? topicId ?? ''} square />
-        )}
-      </span>
-      <span>Personal space</span>
-    </Link>
-  );
-}
-
 /** "Login or Sign up" (guest.css `.guest-login`); on the rail, the profile glyph in a 44px pill. */
 export function LeftNavLoginPill({
   rail = false,
@@ -217,7 +173,7 @@ export function LeftNavLoginPill({
       data-geo-analytics-label="Left nav sign in"
       data-geo-analytics-intent="sign_in"
       className={cx(
-        'relative grid shrink-0 place-items-center overflow-hidden rounded-[32px] bg-[#151515] font-[family-name:var(--font-geist-medium)] text-[15px] font-medium tracking-[-0.35px] whitespace-nowrap text-white transition-colors hover:bg-[#333] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text',
+        'relative grid shrink-0 place-items-center overflow-hidden rounded-[32px] bg-[#151515] text-button whitespace-nowrap text-white transition-colors hover:bg-[#333] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text',
         rail ? 'h-11 w-[calc(100%-4px)] self-center' : 'h-[49px] w-full',
         className
       )}
@@ -386,7 +342,7 @@ export function LeftNav({ presentation = 'desktop', onSearch, onDebate, onClose,
 
         {signedIn && !rail ? (
           <div className="mt-4">
-            <PersonalSpaceLink personalSpaceId={personalSpaceId} />
+            <PersonalSpaceNavLink personalSpaceId={personalSpaceId} />
             {!data ? (
               <p className="mt-4 px-2 text-browseMenu text-grey-04 not-italic">Loading spaces…</p>
             ) : (

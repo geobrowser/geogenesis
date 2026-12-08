@@ -105,12 +105,52 @@ function GeoAppsSidebarLinks() {
   );
 }
 
-function BrowseNavPrimaryLinks({ personalSpaceId }: { personalSpaceId: string | null }) {
+/**
+ * "Personal space", with the profile's avatar. Shared with the redesigned `LeftNav` (GEO-3965).
+ * Optimistic: it links to the navigable `pending:` page until the real spaceId lands.
+ */
+export function PersonalSpaceNavLink({ personalSpaceId }: { personalSpaceId: string | null }) {
   const address = useAccountAddress() ?? undefined;
-  const isSignedIn = !!address;
   const { profile } = useGeoProfile(address);
   const { isPending, topicId } = usePendingPersonalSpace();
   const pendingAvatar = useAtomValue(avatarAtom);
+  const pathname = usePathname() ?? '';
+  const personalHref = personalSpaceId
+    ? NavUtils.toSpace(personalSpaceId)
+    : isPending && topicId
+      ? `/space/pending/${topicId}`
+      : null;
+  if (!personalHref) return null;
+  const personalAvatar = profile?.avatarUrl || (isPending ? pendingAvatar : '');
+
+  return (
+    <Link
+      href={personalHref}
+      className={pathname === personalHref ? navLinkActive : navLinkIdle}
+      onClick={() => {
+        if (personalSpaceId) {
+          personalSpaceViewed(personalSpaceId, {
+            navigation_source: 'browse_sidebar_primary',
+            page_path: pathname,
+          });
+        }
+      }}
+    >
+      <span className="relative h-4 w-4 shrink-0 overflow-hidden rounded-[4px] bg-grey-01">
+        {personalAvatar ? (
+          <FallbackImage value={personalAvatar} sizes="32px" className="object-cover" />
+        ) : (
+          <Avatar size={16} avatarUrl={null} value={address ?? personalSpaceId ?? topicId ?? ''} square />
+        )}
+      </span>
+      <span>Personal space</span>
+    </Link>
+  );
+}
+
+function BrowseNavPrimaryLinks({ personalSpaceId }: { personalSpaceId: string | null }) {
+  const address = useAccountAddress() ?? undefined;
+  const isSignedIn = !!address;
   const pathname = usePathname() ?? '';
   const bountiesEnabled = useBountiesEnabled();
 
@@ -118,14 +158,6 @@ function BrowseNavPrimaryLinks({ personalSpaceId }: { personalSpaceId: string | 
   const isBounties = pathname === '/bounties' || pathname.startsWith('/bounties/');
   const isRoot = pathname === '/root';
   const isGovernance = pathname === '/home' || pathname.startsWith('/home/');
-  // Optimistic: link to the navigable `pending:` page until the real spaceId lands.
-  const personalHref = personalSpaceId
-    ? NavUtils.toSpace(personalSpaceId)
-    : isPending && topicId
-      ? `/space/pending/${topicId}`
-      : null;
-  const personalAvatar = profile?.avatarUrl || (isPending ? pendingAvatar : '');
-  const isPersonal = !!personalHref && pathname === personalHref;
   const docHref = NavUtils.toEntity(DOCUMENTATION_SPACE_ID, DOCUMENTATION_SPACE_ENTITY_ID);
   const isDoc = pathname.startsWith(`/space/${DOCUMENTATION_SPACE_ID}`);
 
@@ -139,29 +171,7 @@ function BrowseNavPrimaryLinks({ personalSpaceId }: { personalSpaceId: string | 
         />
         <span>Explore</span>
       </Link>
-      {personalHref ? (
-        <Link
-          href={personalHref}
-          className={isPersonal ? navLinkActive : navLinkIdle}
-          onClick={() => {
-            if (personalSpaceId) {
-              personalSpaceViewed(personalSpaceId, {
-                navigation_source: 'browse_sidebar_primary',
-                page_path: pathname,
-              });
-            }
-          }}
-        >
-          <span className="relative h-4 w-4 shrink-0 overflow-hidden rounded-[4px] bg-grey-01">
-            {personalAvatar ? (
-              <FallbackImage value={personalAvatar} sizes="32px" className="object-cover" />
-            ) : (
-              <Avatar size={16} avatarUrl={null} value={address ?? personalSpaceId ?? topicId ?? ''} square />
-            )}
-          </span>
-          <span>Personal space</span>
-        </Link>
-      ) : null}
+      <PersonalSpaceNavLink personalSpaceId={personalSpaceId} />
       {isSignedIn ? (
         <Link href={NavUtils.toHome()} prefetch className={isGovernance ? navLinkActive : navLinkIdle}>
           <BrowseNavIconSwap
