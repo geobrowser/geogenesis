@@ -4,7 +4,9 @@ import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-l
 
 import * as React from 'react';
 
+import fs from 'fs';
 import { Provider, createStore, useAtomValue, useSetAtom } from 'jotai';
+import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Debate } from '~/core/debates/api';
@@ -1139,6 +1141,14 @@ describe('DebateExploreFeedCard', () => {
       expect(media(container)).toHaveClass('mx-auto', 'w-[var(--debate-card-media-width)]', 'max-w-full');
       // The claim and the votes are outside the media frame, so they keep the card's full width.
       expect(media(container)).not.toContainElement(screen.getByTestId('claim-footer'));
+    });
+
+    // jsdom applies no stylesheet, so this pins the rule itself: the side panel is fixed over the
+    // whole viewport under its own 44px header, whatever head the page behind it has.
+    it('measures from the side panel header, not the page head, inside the entity side panel', () => {
+      const css = fs.readFileSync(path.join(__dirname, '../../styles/styles.css'), 'utf8');
+
+      expect(css).toMatch(/\[data-entity-side-panel\]\s*\{\s*--app-head-height:\s*44px;\s*\}/);
     });
 
     it('spans the column under fullWidth, with the media still height-fit', () => {
