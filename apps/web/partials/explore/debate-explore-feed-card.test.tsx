@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import '@testing-library/jest-dom/vitest';
-import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react';
 
 import * as React from 'react';
 
@@ -112,6 +112,7 @@ vi.mock('~/core/debates/browse/debate-feed-player', async () => {
       onOpenClaims,
       tapToPlay,
       onPlaybackRequest,
+      exploreTools,
     }: {
       debate: Debate;
       active: boolean;
@@ -123,8 +124,15 @@ vi.mock('~/core/debates/browse/debate-feed-player', async () => {
       onOpenClaims?: () => void;
       tapToPlay?: boolean;
       onPlaybackRequest?: () => void;
+      exploreTools?: { fullScreen: React.ReactNode; share: React.ReactNode | null };
     }) => (
       <>
+        {exploreTools ? (
+          <div data-explore-media-tools="" data-testid="explore-tools">
+            {exploreTools.fullScreen}
+            {exploreTools.share}
+          </div>
+        ) : null}
         {/* The real player's Play on a card waiting for a tap: it calls `onPlaybackRequest`. */}
         {tapToPlay && !active ? (
           <button type="button" data-testid="player-play" onClick={() => onPlaybackRequest?.()}>
@@ -1546,5 +1554,77 @@ describe('DebateExploreFeedCard outside a feed (GEO-3812)', () => {
     expect(mocks.playerToggle).toHaveBeenCalledOnce();
     expect(scrollIntoView).not.toHaveBeenCalled();
     expect(player()).toHaveAttribute('data-active', 'false');
+  });
+});
+
+describe("DebateExploreFeedCard's explore look (GEO-3967)", () => {
+  const ready = () => {
+    mocks.debateQuery = { data: watchableDebate(), isError: false };
+    mocks.mediaQuery = { data: { artifacts: [{ kind: 'final_video' }] }, isError: false };
+  };
+  const media = (container: HTMLElement) => container.querySelector('[data-debate-card-media]') as HTMLElement;
+
+  it('has no meta row: no space, no Join, and full screen sits in the media with share', () => {
+    ready();
+    const { container } = renderCard({ item: { ...item, isMemberOrEditor: false }, look: 'explore' });
+    intersectAll(0.7);
+
+    expect(screen.queryByTestId('join-button')).toBeNull();
+    expect(screen.queryByText('Fashion')).toBeNull();
+    const tools = within(media(container)).getByTestId('explore-tools');
+    expect(within(tools).getByRole('link', { name: 'Watch this debate full screen' })).toBeDefined();
+    expect(within(tools).getByRole('button', { name: 'Share debate' })).toHaveAttribute('aria-haspopup', 'dialog');
+    // One full-screen way out, in the media.
+    expect(screen.getAllByRole('link', { name: 'Watch this debate full screen' })).toHaveLength(1);
+  });
+
+  it("sizes the media to the prototype's box, capped by the window's height", () => {
+    ready();
+    const { container } = renderCard({ look: 'explore' });
+
+    expect(media(container).className).toContain('aspect-[970/1044]');
+    expect(media(container).className).toContain('w-[var(--explore-media-width)]');
+    const surface = container.querySelector('[data-debate-card-surface="explore"]') as HTMLElement;
+    expect(surface.style.getPropertyValue('--explore-media-width')).toBe(
+      'clamp(240px, calc((100svh - 76px - var(--explore-card-chrome)) * 970 / 1044), 100%)'
+    );
+    expect(surface.className).toContain('[--explore-card-chrome:200px]');
+    expect(surface.className).toContain('md:[--explore-card-chrome:160px]');
+  });
+
+  it('keeps the stills in the same box while the debate loads', () => {
+    const { container } = renderCard({
+      look: 'explore',
+      item: { ...item, debatePosters: { slot1: 'https://cdn.test/1.jpg', slot2: 'https://cdn.test/2.jpg' } },
+    });
+
+    const tiles = Array.from(media(container).querySelectorAll('[data-debate-poster-slot]'));
+    expect(tiles).toHaveLength(2);
+    for (const tile of tiles) expect(tile.className).toContain('flex-1');
+  });
+
+  it('does not read a click on a tool as a click on the video', () => {
+    ready();
+    const { container } = renderCard({ look: 'explore' });
+    intersectAll(0.3);
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(container.querySelector('article'), 'scrollIntoView', { value: scrollIntoView });
+
+    fireEvent.click(within(screen.getByTestId('explore-tools')).getByRole('button', { name: 'Share debate' }));
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    // The video itself still asks.
+    fireEvent.click(screen.getByTestId('player'));
+    expect(scrollIntoView).toHaveBeenCalledOnce();
+  });
+
+  it('leaves the default card with its meta row and full screen there', () => {
+    ready();
+    const { container } = renderCard({ item: { ...item, isMemberOrEditor: false } });
+    intersectAll(0.7);
+
+    expect(screen.getByTestId('join-button')).toBeDefined();
+    expect(screen.queryByTestId('explore-tools')).toBeNull();
+    expect(media(container).className).not.toContain('aspect-[970/1044]');
   });
 });

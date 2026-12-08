@@ -10,7 +10,9 @@ import type { Debate } from '~/core/debates/api';
 import { DebateClaimFooter } from '~/core/debates/browse/debate-claim-footer';
 import { DebateFeedPlayer } from '~/core/debates/browse/debate-feed-player';
 import { DebateInteractionBar } from '~/core/debates/browse/debate-interaction-bar';
+import { type ExploreMediaTools, ExploreRoundTool } from '~/core/debates/browse/explore-media-tools';
 import { DEBATE_FEED_HOLDS_FULL_PLAYBACK } from '~/core/debates/browse/feed-full-playback';
+import { Share } from '~/core/debates/browse/icons';
 import { useInlinePlaybackUnavailable } from '~/core/debates/browse/inline-playback';
 import { DebateShareDialog } from '~/core/debates/browse/lazy-share-dialog';
 import { useDebateShareAction } from '~/core/debates/browse/use-debate-share-action';
@@ -75,6 +77,26 @@ const DEBATE_CARD_MEDIA_WIDTH = 'clamp(280px, calc((100svh - 76px - var(--debate
 
 const DEBATE_CARD_STYLE = { '--debate-card-media-width': DEBATE_CARD_MEDIA_WIDTH } as React.CSSProperties;
 
+/**
+ * The Explore redesign's media (GEO-3967): the prototype's `.media-space`, 970 wide by 1044 tall, the
+ * two speakers split at a 50% seam. Its width is held so the whole card — the media, the claim and
+ * the vote row — fits the window it is watched in, as {@link DEBATE_CARD_MEDIA_WIDTH} does for
+ * today's card:
+ *
+ *   `(100svh − 44px navbar − 32px feed gap − chrome) × 970/1044`
+ *
+ * The chrome is everything in the card that is not the media: 40 (the shell's 20px padding top and
+ * bottom) + 20 (one card padding above the claim) + 50 (two 25px claim lines, the clamp) + 24 (above
+ * the vote row) + 50 (the vote row) + 16 to spare = **200px on desktop**; on phones 32 + 16 + 46 + 20
+ * + 44 + 2 = **160px**. At 1280×720 that is (720 − 76 − 200) × 0.929 = 412px wide and 444px tall,
+ * with the vote row inside the window; at 1366×768, 457 × 492. Never under 240px, and never wider
+ * than the card. The results band that slides open after a vote is not reserved: it grows the card
+ * downward from the vote row, so the card's top and everything above it stay where they were.
+ */
+const EXPLORE_MEDIA_WIDTH = 'clamp(240px, calc((100svh - 76px - var(--explore-card-chrome)) * 970 / 1044), 100%)';
+
+const EXPLORE_CARD_STYLE = { '--explore-media-width': EXPLORE_MEDIA_WIDTH } as React.CSSProperties;
+
 type DebateExploreFeedCardProps = {
   item: ExploreFeedItem;
   /** Hide the space thumbnail + space-name link in the meta row (same semantics as ExploreFeedCard). */
@@ -106,9 +128,10 @@ type DebateExploreFeedCardProps = {
   /**
    * `'explore'` is the Explore redesign's card (GEO-3963): `ExploreCardShell`'s frame, the explore
    * footer (the claim, the split Agree/Disagree pill with share and comments beside it, the results
-   * band) and no 480px cap. With `compactChrome` it drops the meta row and keeps that footer — the
-   * claim page's rail tiles pass both. The media, the video tools and the meta row's removal follow in
-   * GEO-3967.
+   * band) and no 480px cap. Its media is the prototype's (GEO-3967, {@link EXPLORE_MEDIA_WIDTH}) with
+   * the round video tools in its corner, and it has no meta row — so `hideSpaceLink`,
+   * `hideJoinButton` and `endSlot` do nothing under it, and full screen is one of the tools. With
+   * `compactChrome` (the claim page's rail tiles) it is the same card.
    */
   look?: ExploreCardLook;
   /** See `ExploreCardTitle`'s `as`: `'h1'` where this card heads its page. */
@@ -367,6 +390,7 @@ export function DebateExploreFeedCard({
     if (readyDebate) setClaimsPanel({ debateId, debate: readyDebate, scope: scopeRef.current });
   }, [debateId, readyDebate, setClaimsPanel]);
   const share = useDebateShareAction();
+  const { open: shareOpen, onOpen: openShare } = share;
   const { commentsTarget, openComments } = useEntityCommentsPanel();
   // The feed's count is server-rendered and frozen: posting from the panel this pill opens writes
   // the new row into the comments cache and nothing re-runs that count, so the number sat one
@@ -374,6 +398,38 @@ export function DebateExploreFeedCard({
   // request — it subscribes without enabling a query. Reached through `EntityCommentsButton`
   // before the shared bar replaced it, which is how it went missing.
   const commentCount = useCommentCount(item.entityId, item.commentCount);
+
+  // Memoized: the player under them is, and the card re-renders on every comments-panel change.
+  const exploreTools = React.useMemo<ExploreMediaTools | undefined>(
+    () =>
+      exploreLook
+        ? {
+            fullScreen: (
+              <FullscreenLink
+                requiresFullPage
+                href={NavUtils.toEntity(item.spaceId, item.entityId)}
+                entityId={item.entityId}
+                spaceId={item.spaceId}
+                ariaLabel="Watch this debate full screen"
+                variant="round"
+              />
+            ),
+            share: (
+              <ExploreRoundTool
+                aria-label="Share debate"
+                aria-haspopup="dialog"
+                aria-expanded={shareOpen}
+                data-geo-analytics-label="Debate share"
+                data-geo-analytics-intent="debate_action"
+                onClick={openShare}
+              >
+                <Share />
+              </ExploreRoundTool>
+            ),
+          }
+        : undefined,
+    [exploreLook, item.entityId, item.spaceId, openShare, shareOpen]
+  );
 
   // Runs after every hook so the early return never skips one.
   if (notWatchable) {
@@ -416,7 +472,7 @@ export function DebateExploreFeedCard({
         className={cx(
           'flex w-full min-w-0 flex-col bg-white',
           surface === 'explore'
-            ? cx(EXPLORE_CARD_SHELL_CLASS, 'max-w-full [--debate-card-chrome:240px] md:[--debate-card-chrome:212px]')
+            ? cx(EXPLORE_CARD_SHELL_CLASS, 'max-w-full [--explore-card-chrome:200px] md:[--explore-card-chrome:160px]')
             : surface === 'compact'
               ? 'max-w-full overflow-hidden rounded-lg border border-grey-02'
               : cx(
@@ -425,7 +481,7 @@ export function DebateExploreFeedCard({
                   fullWidth ? 'max-w-full' : 'max-w-[480px]'
                 )
         )}
-        style={surface === 'compact' ? undefined : DEBATE_CARD_STYLE}
+        style={surface === 'explore' ? EXPLORE_CARD_STYLE : surface === 'compact' ? undefined : DEBATE_CARD_STYLE}
       >
         {/* The videos first, then the claim they argue and the reader's side on it — the same card
             the full-screen feed draws (GEO-3454). The player draws no corners of its own: the frame
@@ -433,9 +489,11 @@ export function DebateExploreFeedCard({
         <div
           data-debate-card-media=""
           className={
-            surface === 'compact'
-              ? undefined
-              : 'mx-auto w-[var(--debate-card-media-width)] max-w-full overflow-hidden rounded-[20px] bg-[#151515]'
+            surface === 'explore'
+              ? 'relative [isolation:isolate] mx-auto aspect-[970/1044] w-[var(--explore-media-width)] max-w-full overflow-hidden rounded-[20px] bg-[#161616]'
+              : surface === 'compact'
+                ? undefined
+                : 'mx-auto w-[var(--debate-card-media-width)] max-w-full overflow-hidden rounded-[20px] bg-[#151515]'
           }
           onClickCapture={mediaMounted && !tapToPlay ? requestPlayback : undefined}
         >
@@ -452,11 +510,17 @@ export function DebateExploreFeedCard({
               onOpenClaims={openClaims}
               tapToPlay={tapToPlay}
               onPlaybackRequest={tapToPlay ? tapToPlayNow : undefined}
+              exploreTools={exploreTools}
             />
           ) : item.debatePosters ? (
-            <DebatePosterSkeleton debateId={debateId} posters={item.debatePosters} topSlot={topSlot} />
+            <DebatePosterSkeleton
+              debateId={debateId}
+              posters={item.debatePosters}
+              topSlot={topSlot}
+              fill={exploreLook}
+            />
           ) : (
-            <DebateVideoSkeleton />
+            <DebateVideoSkeleton fill={exploreLook} />
           )}
         </div>
 
@@ -468,8 +532,10 @@ export function DebateExploreFeedCard({
           // The way out of the card and into the debate at full size sits at the end of the meta
           // row. The shared metadata keeps fallback cards' space and offer identical; the type tag
           // is left to them, since the card's own shape says what it is.
+          // The explore card has no meta row (GEO-3967, as the prototype): no space, no Join, and
+          // full screen moves into the media's round tools.
           meta={
-            exploreLook && compactChrome ? null : (
+            exploreLook ? null : (
               <DebateExploreMetaRow
                 item={item}
                 hideSpaceLink={hideSpaceLink}
@@ -545,6 +611,7 @@ const DebateCardVideos = React.memo(function DebateCardVideos({
   onOpenClaims,
   tapToPlay,
   onPlaybackRequest,
+  exploreTools,
 }: {
   debate: Debate;
   stills: ExploreFeedItem['debatePosters'];
@@ -555,6 +622,7 @@ const DebateCardVideos = React.memo(function DebateCardVideos({
   onOpenClaims: () => void;
   tapToPlay: boolean;
   onPlaybackRequest?: () => void;
+  exploreTools?: ExploreMediaTools;
 }) {
   return (
     <DebateFeedPlayer
@@ -570,6 +638,7 @@ const DebateCardVideos = React.memo(function DebateCardVideos({
       onOpenClaims={onOpenClaims}
       tapToPlay={tapToPlay}
       onPlaybackRequest={onPlaybackRequest}
+      exploreTools={exploreTools}
     />
   );
 });
@@ -584,20 +653,24 @@ function DebatePosterSkeleton({
   debateId,
   posters,
   topSlot,
+  fill = false,
 }: {
   debateId: string;
   posters: NonNullable<ExploreFeedItem['debatePosters']>;
   /** The slot drawn on top — the Agree speaker's, as the player draws it (GEO-3833). */
   topSlot: 1 | 2;
+  /** Fill the explore card's media box, a tile per half, as the player does there (GEO-3967). */
+  fill?: boolean;
 }) {
   return (
-    <div className="flex flex-col overflow-hidden" aria-hidden="true">
+    <div className={cx('flex flex-col overflow-hidden', fill && 'size-full')} aria-hidden="true">
       {[posters.slot1, posters.slot2].map((src, index) => (
         <div
           key={index}
           data-debate-poster-slot={index + 1}
           className={cx(
-            'relative aspect-480/289 w-full overflow-hidden bg-grey-01',
+            'relative w-full overflow-hidden bg-grey-01',
+            fill ? 'min-h-0 flex-1 basis-0' : 'aspect-480/289',
             topSlot === 2 && (index === 0 ? 'order-2' : 'order-1')
           )}
         >
@@ -623,11 +696,12 @@ function DebatePosterSkeleton({
   );
 }
 
-function DebateVideoSkeleton() {
+function DebateVideoSkeleton({ fill = false }: { fill?: boolean }) {
+  const tile = cx('w-full animate-pulse bg-grey-01', fill ? 'min-h-0 flex-1 basis-0' : 'aspect-480/289');
   return (
-    <div className="flex flex-col" aria-hidden="true">
-      <div className="aspect-480/289 w-full animate-pulse bg-grey-01" />
-      <div className="aspect-480/289 w-full animate-pulse bg-grey-01" />
+    <div className={cx('flex flex-col', fill && 'size-full')} aria-hidden="true">
+      <div className={tile} />
+      <div className={tile} />
     </div>
   );
 }

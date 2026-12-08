@@ -64,6 +64,12 @@ import { DebateClaimCounter } from './debate-claim-counter';
 import { ClaimScrubberMarkers, DebateClaimTickerStack, useDebateClaimTicker } from './debate-claim-ticker';
 import { DebateEndCard } from './debate-end-card';
 import { DebateRoundBadge, DebateRoundBanner, DebateRoundCard } from './debate-round-cues';
+import {
+  EXPLORE_TOOLS_CLEARANCE_CLASS,
+  type ExploreMediaTools,
+  ExploreRoundTool,
+  ExploreToolsCluster,
+} from './explore-media-tools';
 import { type DebatePreviewClips, debatePreviewClips, feedFullPlaybackStartedAtom } from './feed-full-playback';
 import { FeedVideo } from './feed-video';
 import { Pause, Play, Speaker, SpeakerMuted } from './icons';
@@ -238,6 +244,16 @@ type DebateFeedPlayerProps = {
   onSoundBlockedChange?: (blocked: boolean) => void;
   /** The editor's controls. Null on the combined-video fallback, which plays another clock. */
   ref?: React.Ref<DebateFeedPlayerHandle>;
+  /**
+   * The Explore redesign's debate card (GEO-3967). The player fills its host's box (the card gives
+   * it the prototype's 970/1044 media) with the two tiles splitting it at a 50% seam, and draws the
+   * prototype's round tools in the top-right corner: sound, then the card's full screen and share.
+   * Before the debate is started only full screen shows, and the Play over the stills is a small
+   * dark circle that appears on hover or focus (on touch the whole picture is the tap target). The
+   * sound control moves into the tools, so the top-left corner keeps only Start over and the touch
+   * sound hint, and desktop's corner play/pause goes: a click on the video toggles it, as before.
+   */
+  exploreTools?: ExploreMediaTools;
 };
 
 /**
@@ -285,6 +301,7 @@ export function DebateFeedPlayer(props: DebateFeedPlayerProps) {
         reducedOverlays={props.reducedOverlays || props.editorMode}
         stills={props.stills}
         measure={props.measure}
+        exploreTools={props.exploreTools}
       />
     );
   }
@@ -320,8 +337,10 @@ function PairedDebateFeedPlayer({
   onJumpTransition,
   onSoundBlockedChange,
   ref,
+  exploreTools,
 }: DebateFeedPlayerProps) {
   const reducedOverlays = reducedOverlaysProp || editorMode;
+  const exploreLook = exploreTools != null;
   // Read first, so whatever decides how the debate opens can see a saved position.
   const resumeSeconds = useDebateResume(debate.id);
   // A tap-to-play card has its own hold, below, and keeps out of the feeds' one entirely.
@@ -1394,23 +1413,36 @@ function PairedDebateFeedPlayer({
           // Taller than the top tile's, per the frame.
           scrimClassName: 'h-[4.625rem]',
         };
+  const toggleMute = () => {
+    measurement.control(mutedByUser ? 'unmute' : 'mute');
+    // On a refused card, Unmute starts it with sound.
+    if (mutedByUser && autoplayBlocked && !playing) {
+      togglePlayback('explicit');
+      return;
+    }
+    if (mutedByUser && playing) unmuteInGesture('explicit');
+    else setMutedByUser(current => !current);
+  };
   // Not on a held card: there is nothing to pause, and an unmute there would have no element to make
   // audible inside the tap.
-  const topControls =
-    ready && !playbackEnded && !held && !editorMode ? (
-      <div className="flex items-center gap-2">
-        {/* Desktop: a persistent play/pause beside the mute control. Mobile keeps the
+  const soundControlShown = ready && !playbackEnded && !held && !editorMode;
+  const topControls = soundControlShown ? (
+    <div className="flex items-center gap-2">
+      {/* The explore card's sound control is one of its round tools instead (`exploreTools`). */}
+      {!exploreLook && (
+        <>
+          {/* Desktop: a persistent play/pause beside the mute control. Mobile keeps the
                   centred paused glyph and tap-to-toggle instead. */}
-        {!refusedPrompt && (
-          <ControlCircle
-            ariaLabel={playing ? 'Pause debate' : 'Play debate'}
-            onClick={() => togglePlayback()}
-            className="md:hidden"
-          >
-            {playing ? <Pause /> : <Play />}
-          </ControlCircle>
-        )}
-        {/* Feed debates autoplay muted, so the unmute control stays visible during
+          {!refusedPrompt && (
+            <ControlCircle
+              ariaLabel={playing ? 'Pause debate' : 'Play debate'}
+              onClick={() => togglePlayback()}
+              className="md:hidden"
+            >
+              {playing ? <Pause /> : <Play />}
+            </ControlCircle>
+          )}
+          {/* Feed debates autoplay muted, so the unmute control stays visible during
                   playback — otherwise there's no way to hear audio. Once unmuted it recedes
                   to hover-only on desktop; touch has no hover, so on mobile it stays visible
                   or there'd be no way to find it again.
@@ -1419,63 +1451,56 @@ function PairedDebateFeedPlayer({
                   held in landscape is wider than the `md` breakpoint and still has no hover, so
                   width alone left the control faded out but tappable there — a tap aimed at
                   play/pause muted the debate instead, with nothing able to bring the control back. */}
-        <ControlCircle
-          ariaLabel={mutedByUser ? 'Unmute' : 'Mute'}
-          onClick={() => {
-            measurement.control(mutedByUser ? 'unmute' : 'mute');
-            // On a refused card, Unmute starts it with sound.
-            if (mutedByUser && autoplayBlocked && !playing) {
-              togglePlayback('explicit');
-              return;
+          <ControlCircle
+            ariaLabel={mutedByUser ? 'Unmute' : 'Mute'}
+            onClick={toggleMute}
+            className={
+              mutedByUser
+                ? undefined
+                : cx(
+                    'opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 md:opacity-100 no-hover:opacity-100',
+                    stamped && 'duration-150 ease-out motion-reduce:transition-none'
+                  )
             }
-            if (mutedByUser && playing) unmuteInGesture('explicit');
-            else setMutedByUser(current => !current);
+          >
+            {mutedByUser ? <SpeakerMuted /> : <Speaker />}
+          </ControlCircle>
+        </>
+      )}
+      {startOverOffered && !refusedPrompt && (
+        <button
+          type="button"
+          onClick={event => {
+            event.stopPropagation();
+            restartWhenActive('start_over');
           }}
-          className={
-            mutedByUser
-              ? undefined
-              : cx(
-                  'opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 md:opacity-100 no-hover:opacity-100',
-                  stamped && 'duration-150 ease-out motion-reduce:transition-none'
-                )
-          }
+          className={cx(
+            'flex h-10.5 items-center gap-1 rounded-full bg-white text-smallButton text-text shadow-light',
+            reducedOverlays
+              ? 'w-10.5 justify-center [&>svg]:scale-[1.3]'
+              : 'px-3 @max-md:w-10.5 @max-md:justify-center @max-md:px-0 @max-md:[&>svg]:scale-[1.3]'
+          )}
         >
-          {mutedByUser ? <SpeakerMuted /> : <Speaker />}
-        </ControlCircle>
-        {startOverOffered && !refusedPrompt && (
-          <button
-            type="button"
-            onClick={event => {
-              event.stopPropagation();
-              restartWhenActive('start_over');
-            }}
-            className={cx(
-              'flex h-10.5 items-center gap-1 rounded-full bg-white text-smallButton text-text shadow-light',
-              reducedOverlays
-                ? 'w-10.5 justify-center [&>svg]:scale-[1.3]'
-                : 'px-3 @max-md:w-10.5 @max-md:justify-center @max-md:px-0 @max-md:[&>svg]:scale-[1.3]'
-            )}
-          >
-            <RetrySmall />
-            <span className={reducedOverlays ? 'sr-only' : '@max-md:sr-only'}>Start over</span>
-          </button>
-        )}
-        {/* Not a button, so a tap on it is a page tap and gives sound; Unmute is the control
+          <RetrySmall />
+          <span className={reducedOverlays ? 'sr-only' : '@max-md:sr-only'}>Start over</span>
+        </button>
+      )}
+      {/* Not a button, so a tap on it is a page tap and gives sound; Unmute is the control
                   a screen reader gets. */}
-        {soundHint && (
-          <span
-            aria-hidden
-            data-debate-sound-hint
-            className={cx(
-              'flex h-8 items-center rounded-full bg-white px-3 text-[0.8125rem] leading-none text-text shadow-light',
-              startOverOffered && !refusedPrompt && '@max-md:hidden'
-            )}
-          >
-            Tap for sound
-          </span>
-        )}
-      </div>
-    ) : null;
+      {soundHint && (
+        <span
+          aria-hidden
+          data-debate-sound-hint
+          className={cx(
+            'flex h-8 items-center rounded-full bg-white px-3 text-[0.8125rem] leading-none text-text shadow-light',
+            startOverOffered && !refusedPrompt && '@max-md:hidden'
+          )}
+        >
+          Tap for sound
+        </span>
+      )}
+    </div>
+  ) : null;
   const scrubberControl =
     ready && !held && !refusedPrompt && !editorMode ? (
       // Always available so the viewer can seek. During playback it recedes to
@@ -1558,7 +1583,9 @@ function PairedDebateFeedPlayer({
         // same component is a feed card, an explore card and a fullscreen player, and a breakpoint
         // would get two of the three wrong.
         className={cx(
-          'group @container relative flex flex-col overflow-hidden',
+          // `group/stage` as well: the explore tools show on hovering the player, not the card.
+          'group group/stage @container relative flex flex-col overflow-hidden',
+          exploreLook && 'size-full',
           framed ? null : reducedOverlays ? 'rounded-lg' : 'rounded-xl',
           stamped && endCardShown && '[&_[data-debate-end-card]>section]:animate-[fadeIn_250ms_ease-out_both]'
         )}
@@ -1610,6 +1637,8 @@ function PairedDebateFeedPlayer({
           onClaimsHoverChange={onTileHover(1)}
           topLeft={topSlot === 1 ? topControls : undefined}
           scrubber={topSlot === 1 ? undefined : scrubberControl}
+          exploreLook={exploreLook}
+          clearTools={exploreLook && topSlot === 1}
           {...tilePositionProps(1)}
         />
         <DebaterVideo
@@ -1654,6 +1683,8 @@ function PairedDebateFeedPlayer({
           {...tilePositionProps(2)}
           topLeft={topSlot === 2 ? topControls : undefined}
           scrubber={topSlot === 1 ? scrubberControl : undefined}
+          exploreLook={exploreLook}
+          clearTools={exploreLook && topSlot === 2}
         />
 
         {/* Straddling the seam between the tiles, which is the one strip of the player that is never
@@ -1776,16 +1807,53 @@ function PairedDebateFeedPlayer({
           </>
         )}
 
-        {/* A held card's one control, at every width: nothing plays until it is pressed. */}
-        {held && (
-          <button
-            type="button"
-            aria-label="Play debate"
-            onClick={tapHeld ? playFromTap : startFullPlayback}
-            className={cx(CENTERED_PLAYBACK_CONTROL_CLASS, 'z-30 grid')}
-          >
-            <Play />
-          </button>
+        {/* A held card's one control, at every width: nothing plays until it is pressed.
+
+            On the explore card it is the prototype's poster Play (`#stream .poster-play`): a 50px
+            dark circle that is invisible until the picture is hovered or the button has keyboard
+            focus. On touch it never shows; a tap anywhere on the stills plays, as it does here. */}
+        {held &&
+          (exploreLook ? (
+            <button
+              type="button"
+              aria-label="Play debate"
+              data-explore-poster-play=""
+              onClick={tapHeld ? playFromTap : startFullPlayback}
+              className="group/poster absolute top-1/2 left-1/2 z-30 grid size-[50px] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full text-white focus-visible:outline-none"
+            >
+              <span
+                className={cx(
+                  'grid size-[50px] scale-[.94] place-items-center rounded-full bg-[#15151589] opacity-0',
+                  'transition-[opacity,transform] duration-[160ms] motion-reduce:transition-none',
+                  'group-hover/stage:scale-100 group-hover/stage:opacity-100',
+                  'group-focus-visible/poster:scale-100 group-focus-visible/poster:opacity-100'
+                )}
+              >
+                <Play />
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              aria-label="Play debate"
+              onClick={tapHeld ? playFromTap : startFullPlayback}
+              className={cx(CENTERED_PLAYBACK_CONTROL_CLASS, 'z-30 grid')}
+            >
+              <Play />
+            </button>
+          ))}
+
+        {exploreTools && (
+          <ExploreToolsCluster>
+            {/* Before the debate starts only full screen, as the prototype has it. */}
+            {soundControlShown && (
+              <ExploreRoundTool aria-label={mutedByUser ? 'Unmute' : 'Mute'} onClick={toggleMute}>
+                {mutedByUser ? <SpeakerMuted /> : <Speaker />}
+              </ExploreRoundTool>
+            )}
+            {exploreTools.fullScreen}
+            {held ? null : exploreTools.share}
+          </ExploreToolsCluster>
         )}
 
         {/* Desktop only — mobile already shows the centred paused glyph in this spot. */}
@@ -1887,6 +1955,8 @@ function DebaterVideo({
   stamped = false,
   hideForAnnouncement = false,
   className,
+  exploreLook = false,
+  clearTools = false,
 }: {
   participant: DebateParticipant | null;
   byline: string | null;
@@ -1981,6 +2051,14 @@ function DebaterVideo({
   topLeft?: React.ReactNode;
   scrubber?: React.ReactNode;
   scrimClassName?: string;
+  /**
+   * The explore card's tile (GEO-3967): half of the host's box instead of its own 480/289, and the
+   * prototype's identity (a 36px face, the name at 15/500, 21px in from the left and 15px up; 14
+   * and 11 on phones).
+   */
+  exploreLook?: boolean;
+  /** The tile under the explore tools: its turn timer and round tag drop below them. */
+  clearTools?: boolean;
 }) {
   const name = participant ? speakerLabel(participant) : 'Debater';
 
@@ -2247,7 +2325,11 @@ function DebaterVideo({
       // tile" is otherwise only checkable by counting DOM order.
       data-debate-slot={participant?.participant_slot}
       inert={inert}
-      className={cx('relative aspect-480/289 w-full overflow-hidden bg-grey-01', className)}
+      className={cx(
+        'relative w-full overflow-hidden bg-grey-01',
+        exploreLook ? 'min-h-0 flex-1 basis-0' : 'aspect-480/289',
+        className
+      )}
     >
       {/* Clicking anywhere on the video toggles pause/play. */}
       <button
@@ -2385,8 +2467,18 @@ function DebaterVideo({
         <div className={cx('absolute top-3 left-3 flex items-center gap-2', stamped ? 'z-30' : 'z-10')}>{topLeft}</div>
       )}
 
-      {countdown && <CountdownBadge seconds={countdown.seconds} progress={countdown.progress} smooth={stamped} />}
-      {countdown && <DebateRoundBadge cue={roundBadge ?? null} stamped={stamped} />}
+      {countdown &&
+        (clearTools ? (
+          <div className={EXPLORE_TOOLS_CLEARANCE_CLASS}>
+            <CountdownBadge seconds={countdown.seconds} progress={countdown.progress} smooth={stamped} />
+            <DebateRoundBadge cue={roundBadge ?? null} stamped={stamped} />
+          </div>
+        ) : (
+          <>
+            <CountdownBadge seconds={countdown.seconds} progress={countdown.progress} smooth={stamped} />
+            <DebateRoundBadge cue={roundBadge ?? null} stamped={stamped} />
+          </>
+        ))}
 
       {/* This debater's claims, in the bottom-right of their own tile. One corner each rather than
           one for the player: a viewer is looking at whoever is talking, and a shared corner asks
@@ -2554,7 +2646,10 @@ function DebaterVideo({
           visibility: hideForAnnouncement ? 'hidden' : undefined,
         }}
         className={cx(
-          'pointer-events-none absolute bottom-3 left-4 z-10 flex w-[calc(100%-2rem)] items-center gap-2 duration-150',
+          'pointer-events-none absolute z-10 flex items-center duration-150',
+          exploreLook
+            ? 'bottom-[15px] left-[21px] w-[calc(100%-42px)] gap-[7px] md:bottom-[11px] md:left-[14px] md:w-[calc(100%-28px)]'
+            : 'bottom-3 left-4 w-[calc(100%-2rem)] gap-2',
           stamped
             ? 'transition-[padding-bottom] ease-out motion-reduce:transition-none'
             : 'transition-[padding-bottom,opacity]',
@@ -2577,9 +2672,16 @@ function DebaterVideo({
             aria-hidden
             data-debater-avatar
             onClick={openProfile}
-            className="block size-8 cursor-pointer overflow-hidden rounded-full bg-white"
+            className={cx(
+              'block cursor-pointer overflow-hidden rounded-full bg-white',
+              exploreLook ? 'size-9' : 'size-8'
+            )}
           >
-            <Avatar avatarUrl={participant?.avatar_cid} value={participant?.profile_space_id} size={32} />
+            <Avatar
+              avatarUrl={participant?.avatar_cid}
+              value={participant?.profile_space_id}
+              size={exploreLook ? 36 : 32}
+            />
           </span>
           {participant && validateSpaceId(participant.profile_space_id) ? (
             <FollowButton
@@ -2599,7 +2701,16 @@ function DebaterVideo({
             <span className="flex min-w-0 items-center gap-2">
               {/* The debates app's identity metrics (GEO-3833): a 14px name and the stance as
                   plain 11px text beside it rather than a chip. */}
-              <span className="truncate text-[14px] leading-[18px] font-semibold text-white">{name}</span>
+              <span
+                className={cx(
+                  'truncate text-white',
+                  exploreLook
+                    ? 'text-[15px] leading-[18px] font-medium tracking-[-0.4px]'
+                    : 'text-[14px] leading-[18px] font-semibold'
+                )}
+              >
+                {name}
+              </span>
               {/* Named from the side rather than read off `position_label`, for the same reason
                   the room tile is: geo-chat still calls a factual claim's sides "Verify" and
                   "Dispute", which is a word this app no longer has a way to publish. `position`

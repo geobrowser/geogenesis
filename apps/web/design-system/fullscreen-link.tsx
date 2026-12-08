@@ -4,6 +4,8 @@ import * as React from 'react';
 
 import cx from 'classnames';
 
+import { EXPLORE_ROUND_TOOL_CLASS } from '~/core/debates/browse/explore-media-tools';
+
 import { Fullscreen } from '~/design-system/icons/full-screen';
 import { PrefetchLink as Link } from '~/design-system/prefetch-link';
 
@@ -25,6 +27,11 @@ type FullscreenLinkProps = {
   entityId?: string;
   spaceId?: string;
   className?: string;
+  /**
+   * `'round'` is the Explore debate card's video tool (GEO-3967): a white glyph in the 38px round
+   * button the media's other tools use, rather than the bare grey glyph.
+   */
+  variant?: 'bare' | 'round';
 };
 
 /**
@@ -47,7 +54,9 @@ export function FullscreenLink({
   entityId,
   spaceId,
   className,
+  variant = 'bare',
 }: FullscreenLinkProps) {
+  const round = variant === 'round';
   return (
     <Link
       href={href}
@@ -63,14 +72,16 @@ export function FullscreenLink({
       // href has to stay for the enabled case, so refusing the navigation is what closes it.
       onClick={disabled ? event => event.preventDefault() : undefined}
       className={cx(
-        'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border-none bg-transparent text-grey-04',
+        round
+          ? EXPLORE_ROUND_TOOL_CLASS
+          : 'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border-none bg-transparent text-grey-04',
         disabled
           ? 'pointer-events-none'
-          : 'transition hover:bg-bg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-grey-04',
+          : !round && 'transition hover:bg-bg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-grey-04',
         className
       )}
     >
-      <Fullscreen color="grey-04" />
+      <Fullscreen color={round ? undefined : 'grey-04'} />
     </Link>
   );
 }
