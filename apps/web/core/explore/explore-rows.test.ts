@@ -70,9 +70,12 @@ function feedSession(mix: ExploreMix = EXPLORE_MIX) {
   };
 }
 
-const ids = (rows: ExploreRow[]) => rows.map(row => `${row.kind === 'text' ? 'T:' : ''}${row.item.entityId}`);
+const ids = (rows: ExploreRow[]) =>
+  rows.map(row => (row.kind === 'trending' ? 'TRENDING' : `${row.kind === 'text' ? 'T:' : ''}${row.item.entityId}`));
+const itemId = (row: ExploreRow) => (row.kind === 'trending' ? null : row.item.entityId);
 const textRows = (rows: ExploreRow[]) => rows.filter(row => row.kind === 'text');
-const isText = (row: ExploreRow) => row.kind === 'text' || !row.item.types.some(t => t.id === DEBATE_TYPE_ID);
+const isText = (row: ExploreRow) =>
+  row.kind === 'trending' || row.kind === 'text' || !row.item.types.some(t => t.id === DEBATE_TYPE_ID);
 
 /** No inserted card next to another text row (the feed's own back-to-back claims are its business). */
 function expectNoAdjacentText(rows: ExploreRow[]) {
@@ -142,7 +145,7 @@ describe('composeExploreRows adjacency (contract item 3)', () => {
     const compose = feedSession();
     const page1 = debates('a', 22);
     const first = compose(page1, streams(40, 40));
-    expect(first.rows.at(-1)!.item.entityId).toBe('a21');
+    expect(itemId(first.rows.at(-1)!)).toBe('a21');
     const second = compose([...page1, claim('b-claim'), ...debates('b', 21)], streams(40, 40));
     expectNoAdjacentText(second.rows);
     const at = ids(second.rows).indexOf('b-claim');
@@ -352,7 +355,8 @@ describe('composeExploreRows analytics tag', () => {
         .some(row => row.kind === 'item' && row.mixed && row.index < 21)
     ).toBe(false);
     // Items are the feed's own objects, never copies.
-    expect(next[0]!.item).toBe(page1[0]);
+    const lead = next[0]!;
+    expect(lead.kind === 'item' && lead.item).toBe(page1[0]);
   });
 });
 

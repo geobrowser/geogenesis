@@ -64,6 +64,7 @@ const mocks = vi.hoisted(() => ({
         topics: Record<string, unknown>[];
         nextCursor: string | null;
         ended?: { claims: boolean; topics: boolean };
+        trending?: { id: string; name: string; spaceId: string; imageUrl: string | null }[] | null;
       }[]
     | null,
   insertsStatus: 'pending' as 'pending' | 'success' | 'error',
