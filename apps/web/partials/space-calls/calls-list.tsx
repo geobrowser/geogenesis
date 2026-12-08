@@ -185,7 +185,7 @@ export function LiveCallPill({ headcount }: { headcount: number }) {
 }
 
 /** A live card's button. */
-export const CALL_CARD_COPY = { join: 'Join call' } as const;
+export const SPACE_CALL_CARD_COPY = { join: 'Join call' } as const;
 
 /**
  * A call on the Calls tab as a card. Upcoming: its day as a badge, its series' cadence, the series'
@@ -241,7 +241,7 @@ export function CallCard({ spaceId, call, action }: { spaceId: string; call: Cal
           <>
             <LobbyAvatarStack people={call.avatars} total={call.headcount} />
             <Link href={href} className={hubPillClassName('primary')} data-geo-analytics-label="Calls tab join">
-              {CALL_CARD_COPY.join}
+              {SPACE_CALL_CARD_COPY.join}
             </Link>
           </>
         ) : (
@@ -329,7 +329,7 @@ export function SeriesLiveCard({ spaceId, call }: { spaceId: string; call: CallL
         className={hubPillClassName('primary', 'w-full justify-center', 'large')}
         data-geo-analytics-label="Series page join"
       >
-        {CALL_CARD_COPY.join}
+        {SPACE_CALL_CARD_COPY.join}
       </Link>
     </div>
   );

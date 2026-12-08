@@ -1254,7 +1254,8 @@ export function replyTimeLabel(iso: string, now: number = Date.now()) {
     : new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(date);
 }
 
-function timeLabel(iso: string) {
+/** A message's time of day, "6:12 PM" in the viewer's locale; empty when unreadable. */
+export function timeLabel(iso: string) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '';
   return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(date);

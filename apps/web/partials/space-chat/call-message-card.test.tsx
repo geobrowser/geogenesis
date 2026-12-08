@@ -8,6 +8,7 @@ import { spaceCallKeys } from '~/core/space-calls/query-keys';
 import type { SpaceChatCall } from '~/core/space-chat/api';
 
 import { CALL_CARD_COPY, CALL_LIST_RECHECK_JITTER_MS, CallMessageCard } from './call-message-card';
+import { SPACE_CHAT_VIEW_COPY } from './space-chat-view';
 
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),
@@ -168,7 +169,7 @@ describe('CallMessageCard host', () => {
   it('names a live call’s starter, else its first host, with the Host tag', () => {
     cached({ ...row(), started_by: person(1), hosts: [person(2)] });
     const { rerender } = render(card());
-    expect(host()).toHaveTextContent(`Person 1${CALL_CARD_COPY.host}`);
+    expect(host()).toHaveTextContent(`Person 1${SPACE_CHAT_VIEW_COPY.host}`);
     act(() => void cached({ ...row(), started_by: null, hosts: [person(2)] }));
     rerender(card());
     expect(host()).toHaveTextContent('Person 2');

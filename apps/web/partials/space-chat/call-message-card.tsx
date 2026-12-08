@@ -25,6 +25,7 @@ import { AvatarGroup } from '~/design-system/avatar-group';
 import { LiveIndicatorDot } from '~/design-system/live-indicator';
 
 import { PlayIcon, VideoCallIcon } from './chat-icons';
+import { RolePill, timeLabel } from './space-chat-view';
 
 export const CALL_CARD_COPY = {
   live: 'live',
@@ -35,7 +36,6 @@ export const CALL_CARD_COPY = {
   join: 'Join call',
   watch: 'Watch',
   open: 'Open',
-  host: 'Host',
 } as const;
 
 /** A re-read starts within this, so a call's first message does not send every viewer to geo-chat at once. */
@@ -210,7 +210,7 @@ export function endedCallPeople(
 
 /** Who hosts the call and when it was posted; the message itself comes from the system account. */
 function CallHost({ host, createdAt }: { host: DebateLobbyPerson | null; createdAt: string | null }) {
-  const time = createdAt ? messageTimeLabel(createdAt) : '';
+  const time = createdAt ? timeLabel(createdAt) : '';
   return (
     <div className="flex min-w-0 items-baseline gap-1.5" data-testid="space-chat-call-host">
       {host ? (
@@ -218,9 +218,7 @@ function CallHost({ host, createdAt }: { host: DebateLobbyPerson | null; created
           <span className="truncate text-metadataMedium text-text">
             <HostName host={host} analyticsLabel="Call card host" />
           </span>
-          <span className="shrink-0 self-center rounded-sm bg-grey-01 px-1 text-footnoteMedium text-grey-04">
-            {CALL_CARD_COPY.host}
-          </span>
+          <RolePill role="host" />
         </>
       ) : null}
       {time ? (
@@ -230,10 +228,4 @@ function CallHost({ host, createdAt }: { host: DebateLobbyPerson | null; created
       ) : null}
     </div>
   );
-}
-
-function messageTimeLabel(iso: string) {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '';
-  return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(date);
 }
