@@ -65,15 +65,44 @@ async function setup() {
 }
 
 describe('RelayTripsRepository', () => {
-  it('finds or makes the private "My trips" workspace once, then remembers it in the session', async () => {
+  it('lists without making anything, makes the private "My trips" workspace on the first write, then remembers it', async () => {
     const { request, relay } = await setup();
-    expect((await (await request()).list()).ok).toBe(true);
+    expect(await (await request()).list()).toEqual({ ok: true, value: [] });
+    expect(relay.workspaceCount()).toBe(0);
+    expect(relay.calls.some(c => c.method === 'POST' && c.path.startsWith('/v1/knowledge/'))).toBe(false);
+
+    expect((await (await request()).create({ id: TRIP, name: 'Rome' })).ok).toBe(true);
     expect(relay.workspaceCount()).toBe(1);
     const provisions = () => relay.calls.filter(c => c.path === '/v1/knowledge/provision').length;
     expect(provisions()).toBe(1);
-    await (await request()).list();
+    await (await request()).create({ id: OTHER, name: 'Paris' });
     expect(provisions()).toBe(1);
-    expect(relay.calls.filter(c => c.path === '/v1/knowledge/spaces').length).toBe(2);
+    expect(relay.calls.filter(c => c.method === 'POST' && c.path === '/v1/knowledge/spaces')).toHaveLength(1);
+  });
+
+  it('a new device finds the existing workspace by listing, without reserving', async () => {
+    const { request, relay, runtime, jar } = await setup();
+    await (await request()).create({ id: TRIP, name: 'Rome' });
+    const session = await runtime.sessions.session(jar, alice.address);
+    runtime.sessions.rememberWorkspace(jar, session, null);
+    const reserves = relay.calls.filter(c => c.method === 'POST' && c.path === '/v1/knowledge/spaces').length;
+    const listed = await (await request()).list();
+    expect(listed.ok && listed.value.map(t => t.name)).toEqual(['Rome']);
+    expect(relay.calls.filter(c => c.method === 'POST' && c.path === '/v1/knowledge/spaces')).toHaveLength(reserves);
+  });
+
+  it('caps the number of trips', async () => {
+    const { request } = await setup();
+    const repo = await request();
+    const hex = (n: number) => n.toString(16).padStart(12, '0');
+    for (let n = 0; n < 100; n++)
+      expect(
+        (await repo.create({ id: `${hex(n)}4000800000000000${hex(n).slice(0, 4)}`.slice(0, 32), name: `T${n}` })).ok
+      ).toBe(true);
+    expect(await repo.create({ id: OTHER, name: 'One too many' })).toMatchObject({
+      ok: false,
+      error: { code: 'invalid' },
+    });
   });
 
   it('creates, renames, adds and removes places, and deletes, each as one sealed admitted write', async () => {

@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import 'server-only';
 
 import { graphEnvelope } from '~/core/relay/graph-envelope';
 import { type Credentials, type RelayClient, RelayError, type ServiceSigner } from '~/core/relay/relay-client';
@@ -6,7 +7,7 @@ import type { SignedInSession } from '~/core/relay/relay-sessions';
 import type { ServiceSignerProvider } from '~/core/relay/service-signer';
 
 import { TRAVEL_SPACES } from '../../ontology';
-import { type TravelTrip, type TravelTripItem, categoryForKind, normalizeTripName } from '../trip-model';
+import { TRIPS_MAX, type TravelTrip, type TravelTripItem, categoryForKind, normalizeTripName } from '../trip-model';
 import {
   type ItemChange,
   TripsError,
@@ -56,6 +57,7 @@ export class RelayTripsRepository implements TripsRepository {
   private readonly credentials: Credentials;
   private workspace: Workspace | null;
   private access: Promise<{ author: string; signer: ServiceSigner; trips: readonly WorkspaceTrip[] }> | null = null;
+  private browsing: Promise<readonly WorkspaceTrip[]> | null = null;
 
   constructor(deps: RelayTripsDeps) {
     this.deps = deps;
@@ -63,9 +65,10 @@ export class RelayTripsRepository implements TripsRepository {
     this.workspace = deps.session.value.account?.workspace ?? null;
   }
 
+  /** Reads only: with no workspace yet, there are no trips and nothing is reserved or provisioned. */
   list(): Promise<TripsResult<readonly TravelTrip[]>> {
     return this.run(async () => {
-      const { trips } = await this.read();
+      const trips = this.access ? (await this.access).trips : await this.browse();
       return trips.map(toTravelTrip).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     });
   }
@@ -77,6 +80,7 @@ export class RelayTripsRepository implements TripsRepository {
       const { trips } = await this.read();
       const held = trips.find(trip => trip.id === input.id);
       if (held) return toTravelTrip(held);
+      if (trips.length >= TRIPS_MAX) throw new TripsError('invalid', `You can keep up to ${TRIPS_MAX} trips.`);
       const now = this.now();
       const items = input.initialItem ? [{ ...input.initialItem, addedAt: now }] : [];
       // The key is the trip's, so a retried create is the same transaction.
@@ -142,7 +146,7 @@ export class RelayTripsRepository implements TripsRepository {
     return trip;
   }
 
-  /** The workspace's trips and the author edits carry, read once per request. */
+  /** The workspace's trips and the author edits carry, read once per request; makes the workspace if need be. */
   private read() {
     this.access ??= (async () => {
       const workspace = await this.findWorkspace();
@@ -150,13 +154,36 @@ export class RelayTripsRepository implements TripsRepository {
       const grant = await this.deps.client.readGrant(this.credentials, signer, [workspace.id]);
       const author =
         grant.author ?? (await this.deps.client.authorizeWrite(this.credentials, signer, workspace.id)).author;
-      const trips = await this.deps.reader.readTrips({
-        branch: workspace.branch,
-        proof: { principal: signer.principal, token: Buffer.from(grant.grant, 'base64url'), sign: signer.sign },
-      });
-      return { author, signer, trips };
+      return { author, signer, trips: await this.readTrips(workspace, signer, grant.grant) };
     })();
     return this.access;
+  }
+
+  /** The trips, if the workspace exists: the remembered one, else the active one Relay lists by name. */
+  private browse() {
+    this.browsing ??= (async () => {
+      let workspace = this.workspace;
+      if (!workspace) {
+        const listed = (await this.deps.client.listWorkspaces(this.credentials)).find(
+          space => space.name === MY_TRIPS_WORKSPACE_NAME && space.visibility === 'private' && space.role === 'owner'
+        );
+        if (!listed) return [];
+        workspace = { id: listed.id, branch: listed.branch };
+        this.workspace = workspace;
+        this.deps.rememberWorkspace(workspace);
+      }
+      const signer = await this.deps.signer.signer();
+      const grant = await this.deps.client.readGrant(this.credentials, signer, [workspace.id]);
+      return this.readTrips(workspace, signer, grant.grant);
+    })();
+    return this.browsing;
+  }
+
+  private readTrips(workspace: Workspace, signer: ServiceSigner, grant: string) {
+    return this.deps.reader.readTrips({
+      branch: workspace.branch,
+      proof: { principal: signer.principal, token: Buffer.from(grant, 'base64url'), sign: signer.sign },
+    });
   }
 
   /**

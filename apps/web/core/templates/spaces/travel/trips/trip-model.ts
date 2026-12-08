@@ -26,6 +26,8 @@ export type TravelTrip = SpaceCollection<TravelTripItem> & { readonly rev?: numb
 
 export const TRIP_NAME_MAX = 80;
 export const TRIP_ITEMS_MAX = 128;
+/** Trips per person; the workspace read returns at most 200. */
+export const TRIPS_MAX = 100;
 
 const ITEM_KINDS: ReadonlySet<string> = new Set([
   'destination',

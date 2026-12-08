@@ -3,7 +3,7 @@ import {
   createSpaceCollectionStore,
 } from '~/core/templates/space-app/space-collections-store';
 
-import { TRIP_ITEMS_MAX, type TravelTrip, type TravelTripItem, normalizeTripName } from './trip-model';
+import { TRIPS_MAX, TRIP_ITEMS_MAX, type TravelTrip, type TravelTripItem, normalizeTripName } from './trip-model';
 import { type ItemChange, type TripsRepository, type TripsResult, fail, ok, okVoid } from './trips-repository';
 
 /** The key trips have been kept under in this browser since the Travel prototype. */
@@ -29,6 +29,7 @@ export class LocalTripsRepository implements TripsRepository {
     if (!name) return fail('invalid');
     const existing = this.find(input.id);
     if (existing) return ok(existing);
+    if (this.store.getSnapshot().length >= TRIPS_MAX) return fail('invalid', `You can keep up to ${TRIPS_MAX} trips.`);
     return ok(this.store.create({ id: input.id, name, initialItem: input.initialItem }));
   }
 
