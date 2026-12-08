@@ -111,7 +111,9 @@ describe('the topic coverage document', () => {
     const feedNodeFields = names(
       child(fields(operation(exploreEntitiesConnectionDocument).selectionSet.selections)[0], 'nodes')
     );
-    expect(names(child(root, 'nodes')).filter(name => name !== 'publishDates')).toEqual(feedNodeFields);
+    expect(names(child(root, 'nodes')).filter(name => name !== 'publishDates' && name !== 'sourceUrls')).toEqual(
+      feedNodeFields
+    );
     expect(names(root)).toEqual(['nodes', 'pageInfo']);
   });
 
@@ -126,6 +128,10 @@ describe('the topic coverage document', () => {
       types: [],
       valuesList: [],
       relationsList: [],
+      sourceUrls: [
+        { spaceId: 'c9f267dcb0d270718c2a3c45a64afd32', text: 'https://example.com/other' },
+        { spaceId: '41e851610e13a19441c4d980f2f2ce6b', text: 'https://example.com/article' },
+      ],
       publishDates: [
         {
           propertyId: TEMPLATE_ONTOLOGY.PUBLISH_DATE_PROPERTY_ID,
@@ -138,6 +144,7 @@ describe('the topic coverage document', () => {
       entitiesConnection: { pageInfo: { hasNextPage: true, endCursor: 'c1' }, nodes: [node] },
     });
     expect(byEntity.rows.map(row => [row.entityId, row.publishedAt])).toEqual([[node.id, '2026-11-29']]);
+    expect(byEntity.rows[0]?.sourceUrl).toBe('https://example.com/article');
     expect(byEntity).toMatchObject({ hasNextPage: true, endCursor: 'c1' });
     const byRelation = decodeCoverage({ relationsConnection: { nodes: [{ fromEntity: node }] } });
     expect(byRelation.rows.map(row => row.entityId)).toEqual([node.id]);

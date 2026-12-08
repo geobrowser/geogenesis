@@ -1,10 +1,10 @@
-import { cleanSourceUrl } from '~/core/templates/source-add/source-url';
+import { MAX_SOURCE_URL_CHARS, cleanSourceUrl } from '~/core/templates/source-add/source-url';
 
 import { lensEntityId } from './ids';
 import type { FlagStance } from './ontology';
 
 // The draft Geo Lens hands the window; nothing from the extension is drawn or published unparsed.
-// Limits match the extension's (src/background/messages.ts, src/anchoring/stored.ts).
+// Limits match the extension's (src/flags/draft.ts, src/anchoring/stored.ts).
 
 export const DRAFT_VERSION = 1;
 export const ANCHOR_VERSION = 1;
@@ -12,7 +12,8 @@ export const ANCHOR_VERSION = 1;
 export const DRAFT_LIMITS = {
   note: 2_000,
   sources: 20,
-  url: 8_192,
+  /** Page and source links, as Sources "+" takes them. */
+  url: MAX_SOURCE_URL_CHARS,
   title: 1_000,
   claimName: 1_000,
   quote: 5_000,
@@ -22,7 +23,7 @@ export const DRAFT_LIMITS = {
 
 export type Span = [number, number, 'sup' | 'sub'];
 export type StoredText = { text: string; raised: Span[] };
-/** The extension's StoredAnchor v1: a folded quote with up to 1,000 characters on each side. */
+/** The extension's StoredAnchor v1: the page's exact words, with up to 1,000 characters on each side. */
 export type StoredAnchor = { v: typeof ANCHOR_VERSION; quote: StoredText; prefix: StoredText; suffix: StoredText };
 
 export type FlagDraft = {
@@ -53,8 +54,8 @@ const isObject = (raw: unknown): raw is Record<string, unknown> =>
 const isId = (raw: unknown): raw is string => typeof raw === 'string' && GEO_ID.test(raw);
 const isText = (raw: unknown, max: number): raw is string => typeof raw === 'string' && raw.length <= max;
 
-/** A link as Lens keys and publishes it: tracking parameters and anchors dropped, as Sources "+" does. */
-export const normaliseLink = (url: string): string => cleanSourceUrl(url) ?? url;
+/** A link as Lens keys and publishes it: tracking parameters and anchors dropped, as Sources "+" does. Null if it can't be. */
+export const normaliseLink = (url: string): string | null => cleanSourceUrl(url);
 
 export function isWebUrl(raw: unknown): raw is string {
   if (!isText(raw, DRAFT_LIMITS.url) || raw.length === 0) return false;
@@ -98,6 +99,39 @@ export function parseStoredAnchor(raw: unknown): StoredAnchor | null {
   return quote && prefix && suffix && quote.text.trim() ? { v: ANCHOR_VERSION, quote, prefix, suffix } : null;
 }
 
+/** What Text anchor publishes: the version and raised spans, without the words. */
+export type AnchorSpans = {
+  v: typeof ANCHOR_VERSION;
+  quote: { raised: Span[] };
+  prefix: { raised: Span[] };
+  suffix: { raised: Span[] };
+};
+
+export const anchorSpans = (anchor: StoredAnchor): AnchorSpans => ({
+  v: anchor.v,
+  quote: { raised: anchor.quote.raised },
+  prefix: { raised: anchor.prefix.raised },
+  suffix: { raised: anchor.suffix.raised },
+});
+
+/** A published flag's StoredAnchor, from its Quote, Text before, Text after and Text anchor. Null if they don't fit. */
+export function readStoredAnchor(values: { quote: string; textBefore: string; textAfter: string; textAnchor: string }) {
+  let spans: unknown;
+  try {
+    spans = JSON.parse(values.textAnchor);
+  } catch {
+    return null;
+  }
+  if (!isObject(spans)) return null;
+  const raised = (part: unknown) => (isObject(part) ? part.raised : undefined);
+  return parseStoredAnchor({
+    v: spans.v,
+    quote: { text: values.quote, raised: raised(spans.quote) },
+    prefix: { text: values.textBefore, raised: raised(spans.prefix) },
+    suffix: { text: values.textAfter, raised: raised(spans.suffix) },
+  });
+}
+
 function parseClaim(raw: unknown): FlagDraft['claim'] | undefined {
   if (raw === null || raw === undefined) return null;
   if (!isObject(raw) || !isId(raw.entityId) || !isId(raw.spaceId) || !isText(raw.name, DRAFT_LIMITS.claimName))
@@ -113,6 +147,7 @@ export function parseFlagDraft(raw: unknown): FlagDraft | null {
   if (label !== 'Context' && label !== 'Dispute') return null;
   if (!isText(note, DRAFT_LIMITS.note) || !note.trim()) return null;
   if (!isObject(page) || !isWebUrl(page.url) || !isText(page.title, DRAFT_LIMITS.title)) return null;
+  if (!normaliseLink(page.url)) return null;
 
   const anchor = parseStoredAnchor(rawAnchor);
   if (!anchor) return null;
@@ -122,6 +157,7 @@ export function parseFlagDraft(raw: unknown): FlagDraft | null {
   for (const source of rawSources as unknown[]) {
     if (!isWebUrl(source)) return null;
     const url = normaliseLink(source);
+    if (!url) return null;
     // A link sent twice is one source.
     if (!sources.includes(url)) sources.push(url);
   }

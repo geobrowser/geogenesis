@@ -12,6 +12,8 @@ export type ChatViewAuthor = {
   /** Seeds the generated avatar. */
   avatarSeed: string;
   profileLink?: string | null;
+  /** A pill after the name: a space editor, or a host in their call's thread. */
+  role?: 'editor' | 'host' | null;
 };
 
 export type ChatViewReaction = { value: string; count: number; reacted: boolean };

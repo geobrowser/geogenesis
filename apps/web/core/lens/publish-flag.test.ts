@@ -32,7 +32,7 @@ describe('publishFlag', () => {
     expect(result).toEqual({
       id: testDraft().flagId,
       spaceId: SPACE,
-      replyTo: { entityId: readerLinkId(SPACE, 'page', testDraft().page.url), spaceId: SPACE },
+      replyTo: { entityId: readerLinkId(SPACE, testDraft().page.url), spaceId: SPACE },
     });
     expect(d.publishEdit).toHaveBeenCalledTimes(1);
     expect(vi.mocked(d.publishEdit).mock.calls[0]![0]).toMatchObject({

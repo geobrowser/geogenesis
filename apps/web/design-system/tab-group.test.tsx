@@ -85,6 +85,14 @@ function clickTab(label: string, init?: MouseEventInit) {
   return event;
 }
 
+describe('TabGroup live dot', () => {
+  it('dots only the live tab', () => {
+    render(<TabGroup tabs={[TABS[0]!, { ...TABS[1]!, live: true }, TABS[2]!]} />);
+    expect(screen.getAllByTestId('tab-live-dot')).toHaveLength(1);
+    expect(screen.getByRole('link', { name: /Community/ })).toContainElement(screen.getByTestId('tab-live-dot'));
+  });
+});
+
 describe('TabGroup pending state', () => {
   it('marks the tab being navigated to, before the route commits', () => {
     mocks.pending = new Set(['/space/space-1/community']);
