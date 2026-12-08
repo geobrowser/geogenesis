@@ -139,18 +139,18 @@ const loadVenueSample = cache(
   }
 );
 
+/** Without airports, so the map doesn't wait on them; the client adds their pins when they arrive. */
 const loadMapPins = cache(async (spaceId: string) => {
-  const [destinations, attractions, flagshipCities, airports] = await Promise.all([
+  const [destinations, attractions, flagshipCities] = await Promise.all([
     loadPlacePage(spaceId, 'destination'),
     loadPlacePage(spaceId, 'attraction'),
     loadCities(),
-    loadCarriers(spaceId, 'airport'),
   ]);
   return buildInitialMapPins({
     destinations: destinations.data.items,
     attractions: attractions.data.items,
     flagshipCities,
-    airports: airports.data,
+    airports: [],
   });
 });
 

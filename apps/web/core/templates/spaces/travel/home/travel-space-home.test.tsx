@@ -521,4 +521,22 @@ describe('TravelSpaceHome', () => {
     expect(router.replace).not.toHaveBeenCalled();
     expect(window.location.search).toBe('?tab=destinations');
   });
+
+  it('shows the Discover map before airports load, then adds their pins', async () => {
+    let resolveAirports!: (value: { data: TravelCarrierRowModel[]; failed: boolean }) => void;
+    const airports = new Promise<{ data: TravelCarrierRowModel[]; failed: boolean }>(resolve => {
+      resolveAirports = resolve;
+    });
+    const shelves = { ...only(shelvesFrom(MOCK_MODEL), TRAVEL_TAB_SHELVES.discover), airports };
+    render(<TravelSpaceHome spaceId={MOCK_MODEL.spaceId} shelves={shelves} />);
+
+    const map = await screen.findByTestId('mock-geo-map');
+    const before = Number.parseInt(map.textContent ?? '', 10);
+    expect(before).toBe(MOCK_MODEL.mapPins.length);
+
+    await act(async () => resolveAirports({ data: MOCK_MODEL.airports, failed: false }));
+    await waitFor(() =>
+      expect(Number.parseInt(screen.getByTestId('mock-geo-map').textContent ?? '', 10)).toBe(before + 1)
+    );
+  });
 });

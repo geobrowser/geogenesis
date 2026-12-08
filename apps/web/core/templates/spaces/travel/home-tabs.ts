@@ -16,11 +16,11 @@ export function normalizeTravelTab(raw?: string): TravelHomeTabId {
 
 /** Shelves each tab renders. `stats` feeds the header badges on every tab. */
 export const TRAVEL_TAB_SHELVES: Record<TravelHomeTabId, readonly TravelHomeShelfId[]> = {
-  discover: ['stats', 'cities', 'destinations', 'regions', 'attractions', 'dining', 'stays', 'mapPins'],
+  discover: ['stats', 'cities', 'destinations', 'regions', 'attractions', 'dining', 'stays', 'mapPins', 'airports'],
   destinations: ['stats', 'destinations', 'regions'],
   attractions: ['stats', 'cities', 'attractions'],
   'eat-and-stay': ['stats', 'cities', 'dining', 'stays'],
-  map: ['stats', 'cities', 'mapPins'],
+  map: ['stats', 'cities', 'mapPins', 'airports'],
   transit: ['stats', 'airports', 'airlines'],
   trips: ['stats'],
 };

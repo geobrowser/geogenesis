@@ -22,6 +22,7 @@ import {
 
 import { TRAVEL_TAB_SHELVES, normalizeTravelTab } from '../home-tabs';
 import type {
+  TravelCarrierRowModel,
   TravelFlagshipCityModel,
   TravelHomeShelves,
   TravelHomeTabId,
@@ -36,6 +37,7 @@ import {
   fetchMoreTravelPlacesClient,
   searchTravelSpaceClient,
 } from '../queries.client';
+import { buildInitialMapPins } from '../travel-rows';
 import { useTravelTrips } from '../trips-store';
 import { CreateTripDialog } from '../trips/create-trip-dialog';
 import { TravelTripsTab } from '../trips/travel-trips-tab';
@@ -145,13 +147,20 @@ function toMapPin(item: TravelPlaceCardModel): TravelMapPinModel | null {
   };
 }
 
-/** The server's pins plus any loaded-more places with coordinates. */
-function withMorePins(pins: readonly TravelMapPinModel[], more: readonly TravelPlaceCardModel[]) {
+/** The server's pins plus loaded-more places and airports with coordinates. */
+function withMorePins(
+  pins: readonly TravelMapPinModel[],
+  more: readonly TravelPlaceCardModel[],
+  airports: readonly TravelCarrierRowModel[] = []
+) {
   const seen = new Set(pins.map(p => p.id));
   const extras: TravelMapPinModel[] = [];
-  for (const item of more) {
-    const pin = seen.has(item.id) ? null : toMapPin(item);
-    if (!pin) continue;
+  const candidates = [
+    ...more.map(toMapPin),
+    ...buildInitialMapPins({ destinations: [], attractions: [], flagshipCities: [], airports }),
+  ];
+  for (const pin of candidates) {
+    if (!pin || seen.has(pin.id)) continue;
     seen.add(pin.id);
     extras.push(pin);
   }
@@ -184,6 +193,8 @@ export function TravelSpaceHome({ spaceId, shelves, initialTab, socialHeader }: 
     setLoaded(prev => ({ ...prev, ...shelves }));
   }
   const stats = useSettled(loaded.stats);
+  // Airport pins join the maps when their shelf arrives, rather than holding the maps back.
+  const airportPins = useSettled(loaded.airports)?.data;
 
   React.useEffect(() => {
     if (!recentCreatedTrip) return;
@@ -588,7 +599,7 @@ export function TravelSpaceHome({ spaceId, shelves, initialTab, socialHeader }: 
               {({ mapPins, cities }) => (
                 <TravelMapSection
                   mode="embedded"
-                  pins={withMorePins(mapPins, morePlaces)}
+                  pins={withMorePins(mapPins, morePlaces, airportPins)}
                   flagshipCities={cities}
                   focusedPin={focusedPin}
                   onOpenFullMap={() => handleSelectTab('map')}
@@ -1164,7 +1175,7 @@ export function TravelSpaceHome({ spaceId, shelves, initialTab, socialHeader }: 
             {({ mapPins, cities }) => (
               <TravelMapSection
                 mode="full"
-                pins={withMorePins(mapPins, morePlaces)}
+                pins={withMorePins(mapPins, morePlaces, airportPins)}
                 flagshipCities={cities}
                 focusedPin={focusedPin}
                 onSelectCityGuide={handleExploreCity}

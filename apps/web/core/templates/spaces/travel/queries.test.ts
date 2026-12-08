@@ -53,7 +53,7 @@ describe('startTravelHomeShelves', () => {
   it('returns without waiting for any GeoDB call', () => {
     geodb.fetchGeoDbRows.mockReturnValue(new Promise(() => {}));
     const shelves = startTravelHomeShelves(ROOT, 'discover');
-    expect(Object.keys(shelves).length).toBe(8);
+    expect(Object.keys(shelves).length).toBe(9);
   });
 
   it('reads curated data with a 300 s revalidate, and optional shelves with a 4 s timeout', async () => {
@@ -64,6 +64,19 @@ describe('startTravelHomeShelves', () => {
     expect(byType.get(TRAVEL_TYPES.TRAVEL_REGION)).toMatchObject({ revalidate: 300, timeoutMs: 4000 });
     expect(byType.get(TRAVEL_TYPES.RESTAURANT)).toMatchObject({ revalidate: 300, timeoutMs: 4000 });
     expect(geodb.fetchGeoDbScreen.mock.calls[0]![1]).toMatchObject({ revalidate: 300, timeoutMs: 4000 });
+  });
+});
+
+describe('map pins', () => {
+  it('resolve without waiting on the airports call', async () => {
+    geodb.fetchGeoDbRows.mockImplementation(async (_space: string, { typeId }: { typeId: string }) =>
+      typeId === TRAVEL_TYPES.AIRPORT ? new Promise(() => {}) : EMPTY_PAGE
+    );
+    const shelves = startTravelHomeShelves(ROOT, 'discover');
+    expect(shelves.airports).toBeDefined();
+    const pins = await shelves.mapPins!;
+    expect(pins.length).toBeGreaterThan(0);
+    expect(pins.some(pin => pin.kind === 'airport')).toBe(false);
   });
 });
 
