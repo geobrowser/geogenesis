@@ -283,7 +283,13 @@ function LobbyAccess({
             chat={
               callChat
                 ? ({ callId, spaceId, roomId }) => (
-                    <CallChatPanel callId={callId} spaceId={spaceId} roomId={roomId} className="min-h-0 flex-1" />
+                    <CallChatPanel
+                      callId={callId}
+                      spaceId={spaceId}
+                      roomId={roomId}
+                      untitled
+                      className="min-h-0 flex-1"
+                    />
                   )
                 : undefined
             }

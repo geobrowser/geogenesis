@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -47,6 +47,9 @@ vi.mock('~/core/space-calls/recording/past-call-card', async importOriginal => (
   PastCallCard: ({ call }: { call: { name: string } }) => <div data-testid="past-call-card">{call.name}</div>,
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock('~/partials/space-chat/space-chat-panel', () => ({
+  SpaceChatPanel: ({ roomId }: { roomId: string | null }) => <div data-testid="space-chat-panel" data-room={roomId} />,
+}));
 vi.mock('./delete-call-dialog', () => ({
   CallManageMenu: ({ call }: { call: unknown }) => <div data-testid="manage">{JSON.stringify(call)}</div>,
   DeleteCallDialog: () => null,
@@ -59,6 +62,7 @@ vi.mock('./call-remind', () => ({
 }));
 
 const { CallPreOpen } = await import('./call-pre-open');
+const { RoomCapabilitiesProvider } = await import('~/core/debates/lobbies/room-capabilities');
 
 beforeEach(() => mocks.past.mockReturnValue({}));
 
@@ -128,7 +132,7 @@ describe('CallPreOpen', () => {
     expect(screen.queryByRole('link', { name: series.name })).not.toBeInTheDocument();
   });
 
-  it('shows a weekly series’ last call, as a row when unrecorded and a card when published', () => {
+  it('shows a weekly series’ last call as a tile, its still once published', () => {
     mocks.past.mockReturnValue(
       pastPages(pastCall('other', 'elsewhere'), pastCall('prev', 'SERIES1'), pastCall('older', 'series1'))
     );
@@ -137,11 +141,11 @@ describe('CallPreOpen', () => {
     const section = screen.getByRole('region', { name: 'Last time' });
     expect(section).toHaveTextContent('Call prev');
     expect(section).not.toHaveTextContent('Call older');
-    expect(screen.queryByTestId('past-call-card')).not.toBeInTheDocument();
+    expect(within(section).getByTestId('past-call-placeholder')).toBeInTheDocument();
 
     mocks.past.mockReturnValue(pastPages(pastCall('prev', 'series1', true)));
     rerender(<CallPreOpen lobby={lobby({ series, agenda: null })} />);
-    expect(screen.getByTestId('past-call-card')).toHaveTextContent('Call prev');
+    expect(within(screen.getByRole('region', { name: 'Last time' })).getByRole('link')).toHaveTextContent('Call prev');
   });
 
   it('lets a host copy the agenda of the series’ last call', async () => {
@@ -202,7 +206,33 @@ describe('CallPreOpen', () => {
       call: false,
       series: true,
     });
-    expect(screen.getByRole('link', { name: '← Back to Crypto' })).toHaveAttribute('href', '/space/space1/calls');
+    const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(within(crumbs).getByRole('link', { name: 'Crypto' })).toHaveAttribute('href', '/space/space1');
+    expect(within(crumbs).getByRole('link', { name: 'Calls' })).toHaveAttribute('href', '/space/space1/calls');
+    // The room's open time from the call's own times, not a fixed lead.
+    expect(screen.getByTestId('pre-call-when')).toHaveTextContent(/The room opens 10 min before · /);
+  });
+
+  it('shows #general beside the page in a call with space chat, and says where the chat goes', () => {
+    render(
+      <RoomCapabilitiesProvider purpose={{ purpose: 'call', spaceId: 'space1', exitHref: '/space/space1/calls' }}>
+        <CallPreOpen lobby={lobby({ series, agenda: null, chat_room_id: 'room1' })} />
+      </RoomCapabilitiesProvider>
+    );
+    expect(within(screen.getByTestId('pre-call-chat')).getByTestId('space-chat-panel')).toHaveAttribute(
+      'data-room',
+      'room1'
+    );
+    expect(within(screen.getByTestId('pre-call-meta')).getByRole('link', { name: '# general' })).toHaveAttribute(
+      'href',
+      '/space/space1/chat'
+    );
+  });
+
+  it('shows no chat outside a call room, or with space chat off', () => {
+    render(<CallPreOpen lobby={lobby({ series, agenda: null, chat_room_id: 'room1' })} />);
+    expect(screen.queryByTestId('pre-call-chat')).not.toBeInTheDocument();
+    expect(screen.getByTestId('pre-call-meta')).not.toHaveTextContent('# general');
   });
 
   it('says scheduled calls are paused for a held call, and keeps Remind me', () => {
@@ -243,7 +273,7 @@ describe('CallPreOpen', () => {
   });
 
   it('links editors to the schedule form, one-offs included', () => {
-    const edit = () => screen.queryByRole('link', { name: 'Edit schedule' });
+    const edit = () => screen.queryByRole('link', { name: 'Edit' });
     const { rerender } = render(<CallPreOpen lobby={lobby({ series, agenda: null })} />);
     expect(edit()).not.toBeInTheDocument();
 

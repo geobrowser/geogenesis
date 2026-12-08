@@ -52,6 +52,32 @@ function byDayLabel(token: string): string {
   return ordinal && day ? `the ${ordinal} ${day}` : token;
 }
 
+/** BYDAY codes in calendar order, Sunday first. */
+const WEEK = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+
+function weekdayIndex(at: number, timeZone?: string): number {
+  const name = new Date(at).toLocaleDateString('en-US', { weekday: 'long', timeZone });
+  return WEEK.findIndex(code => DAY_NAMES[code] === name);
+}
+
+/**
+ * A weekly rule's BYDAY days in `timeZone`, Sunday first, shifted as `nextAt` shifts from the rule's
+ * zone (UTC without a TZID). Without BYDAY, `nextAt`'s day.
+ */
+export function viewerWeekdays(
+  rule: { byDay: string[]; timezone?: string },
+  nextAt: number,
+  timeZone?: string
+): string[] {
+  const viewerDay = weekdayIndex(nextAt, timeZone);
+  const ruleDays = rule.byDay.map(code => WEEK.indexOf(code.slice(-2))).filter(day => day >= 0);
+  if (ruleDays.length === 0) return [byDayLabel(WEEK[viewerDay]!)];
+  const shift = viewerDay - weekdayIndex(nextAt, rule.timezone ?? 'UTC');
+  return [...new Set(ruleDays.map(day => (((day + shift) % 7) + 7) % 7))]
+    .sort((a, b) => a - b)
+    .map(day => byDayLabel(WEEK[day]!));
+}
+
 const FREQ_LABELS: Record<string, string> = {
   DAILY: 'Daily',
   WEEKLY: 'Weekly',
