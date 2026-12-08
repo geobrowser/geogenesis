@@ -408,7 +408,7 @@ export function DebateExploreFeedCard({
   const surface = exploreLook ? 'explore' : compactChrome ? 'compact' : 'app';
 
   return (
-    <ActionSurfaceArticle ref={setContainer} className={cx('flex flex-col', !compactChrome && 'py-2')}>
+    <ActionSurfaceArticle ref={setContainer} className={cx('flex flex-col', !compactChrome && !exploreLook && 'py-2')}>
       {/* The debates app's card surface, or — in a gallery, which draws the tile's frame itself —
           today's compact frame. See {@link DEBATE_CARD_MEDIA_WIDTH} for how the media is sized. */}
       <div
