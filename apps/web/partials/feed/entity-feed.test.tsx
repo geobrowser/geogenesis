@@ -59,8 +59,15 @@ const mocks = vi.hoisted(() => ({
   /** GEO-3964. The inserts query: its options, the pages it has, and whether it has answered. */
   insertsOptions: null as Record<string, unknown> | null,
   insertsPages: null as
-    { claims: Record<string, unknown>[]; topics: Record<string, unknown>[]; nextCursor: string | null }[] | null,
+    | {
+        claims: Record<string, unknown>[];
+        topics: Record<string, unknown>[];
+        nextCursor: string | null;
+        ended?: { claims: boolean; topics: boolean };
+      }[]
+    | null,
   insertsStatus: 'pending' as 'pending' | 'success' | 'error',
+  insertsFailureCount: 0,
   insertsHasNextPage: false,
   insertsFetchNextPage: vi.fn(),
   /** Props each feed position last rendered with. */
@@ -92,6 +99,7 @@ vi.mock('@tanstack/react-query', () => ({
       return {
         data: options.enabled && mocks.insertsPages ? { pages: mocks.insertsPages } : undefined,
         status: options.enabled ? mocks.insertsStatus : 'pending',
+        failureCount: mocks.insertsFailureCount,
         isFetching: false,
         isError: mocks.insertsStatus === 'error',
         hasNextPage: mocks.insertsHasNextPage,
@@ -190,6 +198,7 @@ beforeEach(() => {
   mocks.insertsOptions = null;
   mocks.insertsPages = null;
   mocks.insertsStatus = 'pending';
+  mocks.insertsFailureCount = 0;
   mocks.insertsHasNextPage = false;
   mocks.insertsFetchNextPage.mockReset();
   mocks.entryItem = null;
@@ -1287,10 +1296,11 @@ describe('EntityFeed mix', () => {
     items: Array.from({ length: n }, (_, i) => debateItem(`${prefix}${i}`)),
     nextCursor: 'next',
   });
-  const insertsPage = (prefix = '') => ({
+  const insertsPage = (prefix = '', topicCount = 22, ended = { claims: false, topics: false }) => ({
     claims: Array.from({ length: 22 }, (_, i) => textItem(`${prefix}c${i}`, CLAIM_TYPE_ID_FOR_TEST)),
-    topics: Array.from({ length: 12 }, (_, i) => textItem(`${prefix}t${i}`, TOPIC_TYPE_ID_FOR_TEST)),
-    nextCursor: 'x1.s.12',
+    topics: Array.from({ length: topicCount }, (_, i) => textItem(`${prefix}t${i}`, TOPIC_TYPE_ID_FOR_TEST)),
+    nextCursor: 'x1.s.22',
+    ended,
   });
   const renderFeed = (props: Partial<React.ComponentProps<typeof EntityFeed>> = {}) =>
     render(
@@ -1405,11 +1415,86 @@ describe('EntityFeed mix', () => {
 
   it('tops the inserts up while a stream is short of what the next page needs', () => {
     mocks.pages = [debatePage('d')];
-    mocks.insertsPages = [insertsPage()];
+    mocks.insertsPages = [insertsPage('', 12)];
     mocks.insertsStatus = 'success';
     mocks.insertsHasNextPage = true;
     renderFeed();
     // Page 1 used most of the 12 topics, so the next page could not alternate: fetch more.
     expect(mocks.insertsFetchNextPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('makes one inserts request at load: a full answer covers page 1 and the next', () => {
+    mocks.pages = [debatePage('d')];
+    mocks.insertsPages = [insertsPage()];
+    mocks.insertsStatus = 'success';
+    mocks.insertsHasNextPage = true;
+    renderFeed();
+    expect(mocks.insertsFetchNextPage).not.toHaveBeenCalled();
+  });
+
+  it('stops topping up a stream that has ended', () => {
+    mocks.pages = [debatePage('d', 6)];
+    mocks.insertsPages = [insertsPage('', 3, { claims: false, topics: true })];
+    mocks.insertsStatus = 'success';
+    mocks.insertsHasNextPage = true;
+    renderFeed();
+    // Topics ran out and the claim queue still covers the next page: nothing to ask for.
+    expect(mocks.insertsFetchNextPage).not.toHaveBeenCalled();
+  });
+
+  it('ends the hold on the first failed attempt, not after the retry', () => {
+    mocks.pages = [debatePage('d')];
+    const view = renderFeed();
+    // Still pending: only the gap after the lead has closed, so nothing below it is decided.
+    mocks.insertsFailureCount = 1;
+    view.rerender(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" showSortFilter cdnFirstPage mix />);
+    // The retry answers: page 1's gaps closed on the failure, so its rows stay debates only.
+    mocks.insertsPages = [insertsPage()];
+    mocks.insertsStatus = 'success';
+    view.rerender(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" showSortFilter cdnFirstPage mix />);
+    expect(renderedIds()).toEqual(debatePage('d').items.map(item => item.entityId));
+  });
+
+  it('ends the hold at the client timeout even if the request never settles', () => {
+    vi.useFakeTimers();
+    try {
+      mocks.pages = [debatePage('d')];
+      const view = renderFeed();
+      act(() => {
+        vi.advanceTimersByTime(2_500);
+      });
+      mocks.insertsPages = [insertsPage()];
+      mocks.insertsStatus = 'success';
+      view.rerender(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" showSortFilter cdnFirstPage mix />);
+      expect(renderedIds()).toEqual(debatePage('d').items.map(item => item.entityId));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('decides no gap while the entry card loads, so no text card lands beside it', () => {
+    mocks.pages = [debatePage('d')];
+    mocks.insertsPages = [insertsPage()];
+    mocks.insertsStatus = 'success';
+    mocks.entryPending = true;
+    const view = renderFeed({ entryEntityId: 'entry' });
+    mocks.entryPending = false;
+    mocks.entryItem = textItem('entry', CLAIM_TYPE_ID_FOR_TEST);
+    mocks.itemAt = {};
+    view.rerender(
+      <EntityFeed
+        apiEndpoint="/api/explore/feed"
+        initialSort="best"
+        showSortFilter
+        cdnFirstPage
+        mix
+        entryEntityId="entry"
+      />
+    );
+    const ids = renderedIds();
+    expect(ids[0]).toBe('entry');
+    ids.forEach((id, i) => {
+      if (i > 0 && !id.startsWith('d')) expect(ids[i - 1]!.startsWith('d')).toBe(true);
+    });
   });
 });

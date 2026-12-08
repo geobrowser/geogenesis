@@ -23,7 +23,7 @@ import {
   exploreFeedQueryOptions,
   fetchFeedPage,
 } from '~/core/explore/explore-feed-query';
-import { exploreInsertsQueryOptions } from '~/core/explore/explore-inserts-query';
+import { EXPLORE_INSERTS_REQUEST_TIMEOUT_MS, exploreInsertsQueryOptions } from '~/core/explore/explore-inserts-query';
 import {
   type ExploreRowLedger,
   composeExploreRows,
@@ -764,10 +764,12 @@ export function EntityFeed({
   // them, and the debate query's refetches never touch them. Nothing is inserted into a feed narrowed
   // by the old menus (hidden while the mix is on, but a guard all the same).
   const mixActive = mix && typeIds === undefined && selectedTopicIds.length === 0 && requestedSpaceIds.length <= 1;
-  const inserts = useInfiniteQuery({
-    ...exploreInsertsQueryOptions({ sort, time: requestedTime, spaceId: requestedSpaceIds[0] ?? null }),
-    enabled: mixActive,
+  const insertsOptions = exploreInsertsQueryOptions({
+    sort,
+    time: requestedTime,
+    spaceId: requestedSpaceIds[0] ?? null,
   });
+  const inserts = useInfiniteQuery({ ...insertsOptions, enabled: mixActive });
   const insertStreams = React.useMemo(
     () => ({
       claims: (inserts.data?.pages ?? []).flatMap(page => page.claims ?? []),
@@ -775,7 +777,18 @@ export function EntityFeed({
     }),
     [inserts.data?.pages]
   );
-  const insertsSettled = inserts.status !== 'pending';
+  // The approved hold (rows 2+ of page 1 wait for the first inserts) ends at the client timeout
+  // whatever happens to the request: on its first failure (not after the retry), and on a timer for
+  // browsers without `AbortSignal.timeout`, where the request itself has no client deadline.
+  const insertsKey = JSON.stringify(insertsOptions.queryKey);
+  const [insertsHoldExpiredFor, setInsertsHoldExpiredFor] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    if (!mixActive) return;
+    const timer = setTimeout(() => setInsertsHoldExpiredFor(insertsKey), EXPLORE_INSERTS_REQUEST_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [mixActive, insertsKey]);
+  const insertsSettled =
+    inserts.status !== 'pending' || inserts.failureCount > 0 || insertsHoldExpiredFor === insertsKey;
   // Rule (c): a card this browser has seen is skipped where seen demotion hides seen cards.
   const seenDemotionConfig = readSeenDemotionPageConfig(data?.pages[0]?.seenDemotion);
   const isSeenInsert = React.useMemo(() => {
@@ -798,13 +811,15 @@ export function EntityFeed({
       insertsSettled,
       ledger: previous,
       isSeen: isSeenInsert,
-      enabled: mixActive,
+      // Nothing is decided on rows the reader can't see yet: an `?entry=` card still loading would
+      // shift every index under the decided gaps.
+      enabled: mixActive && !awaitingEntry,
     });
     // Idempotent: composing the same inputs again decides nothing new, so a discarded render that
     // wrote here leaves the next one the same rows.
     ledgerRef.current = result.ledger;
     return result;
-  }, [mix, ledgerKey, items, insertStreams, insertsSettled, isSeenInsert, mixActive]);
+  }, [mix, ledgerKey, items, insertStreams, insertsSettled, isSeenInsert, mixActive, awaitingEntry]);
 
   // Keep the queue one debate page ahead: once a page is composed, fetch more inserts while either
   // stream has fewer unused cards than the next page needs. Bounded per debate page, so a stream that
@@ -833,7 +848,11 @@ export function EntityFeed({
       return;
     }
     const need = exploreInsertsNeededPerPage();
-    if (!insertsHaveMore || (remainingClaims >= need && remainingTopics >= need)) return;
+    // A stream that has ended counts as enough: the composer fills its slots from the other one.
+    const ended = insertsData.pages.at(-1)?.ended;
+    const claimsEnough = remainingClaims >= need || ended?.claims === true;
+    const topicsEnough = remainingTopics >= need || ended?.topics === true;
+    if (!insertsHaveMore || (claimsEnough && topicsEnough)) return;
     insertTopUps.current.count += 1;
     void fetchMoreInserts();
   }, [

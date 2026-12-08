@@ -132,11 +132,12 @@ describe('fetchExploreInserts', () => {
       { version: 'topic-suggestions.1+mix.1', slot: 'topic' },
       { version: 'topic-suggestions.1+mix.1', slot: 'topic' },
     ]);
-    // Two topics came back for twelve asked: the topic stream has ended.
+    // Two topics came back for 22 asked: the topic stream has ended.
     expect(decodeInsertsCursor(page.nextCursor)).toEqual({
       claims: { ended: false, cursor: 'w1:abc.def=' },
       topics: { ended: true },
     });
+    expect(page.ended).toEqual({ claims: false, topics: true });
     expect(page.partial).toBe(false);
   });
 
@@ -145,7 +146,7 @@ describe('fetchExploreInserts', () => {
     expect(mocks.graphql).toHaveBeenCalledTimes(1);
     expect(mocks.graphql.mock.calls[0]![0]).toEqual({
       spaceIds: [FEATURED_A, FEATURED_B],
-      first: 12,
+      first: 22,
       offset: 0,
       filter: { spaceIds: { overlaps: [FEATURED_A, FEATURED_B] } },
     });
@@ -160,11 +161,12 @@ describe('fetchExploreInserts', () => {
 
   it('pages topics by offset while full pages come back', async () => {
     mocks.graphql.mockResolvedValue({
-      topicSuggestionsForSpaces: Array.from({ length: 12 }, (_, i) => ({ id: `t${i}` })),
+      topicSuggestionsForSpaces: Array.from({ length: 22 }, (_, i) => ({ id: `t${i}` })),
     });
-    const page = await run({ cursor: { ...START, topics: { ended: false, offset: 12 } } });
-    expect(mocks.graphql.mock.calls[0]![0]).toMatchObject({ offset: 12 });
-    expect(decodeInsertsCursor(page.nextCursor).topics).toEqual({ ended: false, offset: 24 });
+    const page = await run({ cursor: { ...START, topics: { ended: false, offset: 22 } } });
+    expect(mocks.graphql.mock.calls[0]![0]).toMatchObject({ offset: 22 });
+    expect(decodeInsertsCursor(page.nextCursor).topics).toEqual({ ended: false, offset: 44 });
+    expect(page.ended).toEqual({ claims: false, topics: false });
   });
 
   it('scopes to one tab space', async () => {
