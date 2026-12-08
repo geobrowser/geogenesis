@@ -15,8 +15,7 @@ import { SpaceVerifyButton } from '~/core/space/space-verify-button';
 import { RouteEditorProvider, Tabs } from '~/core/state/editor/editor-provider';
 import { EntityStoreProvider } from '~/core/state/entity-page-store/entity-store-provider';
 import { TabContentPending } from '~/core/state/pending-tab';
-import { isGeoDbSpacesEnabled } from '~/core/templates/geodb-spaces-gate.server';
-import { isCustomGeoDbSpace } from '~/core/templates/space-registry';
+import { isGatedCustomGeoDbSpace } from '~/core/templates/geodb-spaces-gate.server';
 import { Entities } from '~/core/utils/entity';
 import { Spaces } from '~/core/utils/space';
 import { spacePageEntityId } from '~/core/utils/space/space-page';
@@ -70,7 +69,7 @@ export default async function Layout(props0: LayoutProps) {
 
   // Spaces migrated to the new GeoDB Knowledge API own their full-width consumer home chrome and
   // bypass legacy subgraph fetches completely.
-  if (isCustomGeoDbSpace(spaceId, { enabled: await isGeoDbSpacesEnabled() })) {
+  if (await isGatedCustomGeoDbSpace(spaceId)) {
     return <>{children}</>;
   }
 
