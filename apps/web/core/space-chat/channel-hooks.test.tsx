@@ -5,22 +5,36 @@ import * as React from 'react';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { GeoChatRequestError } from '~/core/debates/api';
+
 import type { SpaceChatRoom } from './api';
-import { READ_CURSOR_DELAY_MS, useMarkChannelRead, useMarkThreadRead, withWrittenRoom } from './channel-hooks';
+import {
+  READ_CURSOR_DELAY_MS,
+  READ_CURSOR_RETRIES,
+  useMarkChannelRead,
+  useMarkThreadRead,
+  withWrittenRoom,
+} from './channel-hooks';
 import { getShownChatRoom } from './shown-room';
 import { type SpaceChatRoomsData, spaceChatQueryKeys } from './state';
 
-const mocks = vi.hoisted(() => ({ markRead: vi.fn(), markThreadRead: vi.fn(), refreshUnread: vi.fn() }));
+const accounts = vi.hoisted(() => ({
+  a: { accountKey: 'acct', getPrivyIdentityToken: async () => 'token' },
+  b: { accountKey: 'acct-b', getPrivyIdentityToken: async () => 'token-b' },
+}));
+const mocks = vi.hoisted(() => ({
+  markRead: vi.fn(),
+  markThreadRead: vi.fn(),
+  refreshUnread: vi.fn(),
+  auth: null as { accountKey: string; getPrivyIdentityToken: () => Promise<string> } | null,
+}));
 vi.mock('~/core/notifications/bell-keys', () => ({ refreshUnreadAfterRead: mocks.refreshUnread }));
 vi.mock('./api', async importOriginal => ({
   ...(await importOriginal<typeof import('./api')>()),
   markSpaceChatRoomRead: mocks.markRead,
   markSpaceChatThreadRead: mocks.markThreadRead,
 }));
-vi.mock('./hooks', () => {
-  const auth = { accountKey: 'acct', getPrivyIdentityToken: async () => 'token' };
-  return { useSpaceChatAuth: () => ({ ready: true, auth, settingUp: false }) };
-});
+vi.mock('./hooks', () => ({ useSpaceChatAuth: () => ({ ready: true, auth: mocks.auth, settingUp: false }) }));
 
 const room: SpaceChatRoom = { id: 'r1', public_dao_space_id: 'p', space_id: 's', kind: 'channel', key: 'k' };
 let hidden = false;
@@ -47,6 +61,7 @@ function renderRead(initial: { newestId: string; room?: SpaceChatRoom }) {
 beforeEach(() => {
   vi.useFakeTimers();
   hidden = false;
+  mocks.auth = accounts.a;
   vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => (hidden ? 'hidden' : 'visible'));
   mocks.markRead.mockReset();
   mocks.markRead.mockResolvedValue(undefined);
@@ -80,6 +95,26 @@ describe('useMarkChannelRead', () => {
     });
     await act(async () => {});
     expect(mocks.refreshUnread).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries a failed write with backoff while shown, and not a refused one', async () => {
+    const after = async (ms: number) => {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+    };
+    mocks.markRead.mockRejectedValueOnce(new GeoChatRequestError('down', null, 503)).mockResolvedValue(undefined);
+    const { rerender } = renderRead({ newestId: '01' });
+    await after(READ_CURSOR_DELAY_MS);
+    await after(READ_CURSOR_DELAY_MS);
+    expect(mocks.markRead).toHaveBeenCalledTimes(2);
+    expect(mocks.refreshUnread).toHaveBeenCalledTimes(1);
+
+    mocks.markRead.mockRejectedValue(new GeoChatRequestError('no', 'forbidden', 403));
+    rerender({ newestId: '02' });
+    await after(READ_CURSOR_DELAY_MS);
+    await after(READ_CURSOR_DELAY_MS * 16);
+    expect(mocks.markRead).toHaveBeenCalledTimes(3);
   });
 
   it('writes what is pending when the tab hides, and nothing while hidden', () => {
@@ -254,6 +289,98 @@ describe('useMarkThreadRead', () => {
     unmount();
     expect(mocks.markThreadRead).toHaveBeenCalledTimes(3);
     expect(mocks.markThreadRead).toHaveBeenLastCalledWith('r', '03', expect.anything());
+  });
+
+  const settle = () => act(async () => {});
+  const after = async (ms: number) => {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  };
+
+  it('retries a failed write with backoff while the thread is shown, then counts it written', async () => {
+    mocks.markThreadRead
+      .mockRejectedValueOnce(new GeoChatRequestError('down', null, 503))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue(undefined);
+    const { rerender } = renderThread({ rootId: 'r', newestId: '01', showing: true });
+    await after(READ_CURSOR_DELAY_MS);
+    expect(mocks.markThreadRead).toHaveBeenCalledTimes(1);
+    await after(READ_CURSOR_DELAY_MS);
+    expect(mocks.markThreadRead).toHaveBeenCalledTimes(2);
+    await after(READ_CURSOR_DELAY_MS * 2);
+    expect(mocks.markThreadRead).toHaveBeenCalledTimes(3);
+    expect(mocks.refreshUnread).toHaveBeenCalledTimes(1);
+
+    // Written now: the same reply isn't sent again.
+    rerender({ rootId: 'r', newestId: '01', showing: true });
+    await after(READ_CURSOR_DELAY_MS * 8);
+    expect(mocks.markThreadRead).toHaveBeenCalledTimes(3);
+  });
+
+  it('gives up after the last retry, and retries nothing once the thread closes', async () => {
+    mocks.markThreadRead.mockRejectedValue(new GeoChatRequestError('down', null, 502));
+    const { rerender } = renderThread({ rootId: 'r', newestId: '01', showing: true });
+    await after(READ_CURSOR_DELAY_MS * 2 ** (READ_CURSOR_RETRIES + 1));
+    expect(mocks.markThreadRead).toHaveBeenCalledTimes(READ_CURSOR_RETRIES + 1);
+
+    mocks.markThreadRead.mockClear();
+    rerender({ rootId: 'r', newestId: '02', showing: true });
+    rerender({ rootId: 'r', newestId: '02', showing: false });
+    await settle();
+    expect(mocks.markThreadRead).toHaveBeenCalledTimes(1);
+    await after(READ_CURSOR_DELAY_MS * 16);
+    expect(mocks.markThreadRead).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not retry a 404, nor write that root again', async () => {
+    mocks.markThreadRead.mockRejectedValue(new GeoChatRequestError('not found', 'not_found', 404));
+    const { rerender } = renderThread({ rootId: 'r', newestId: '01', showing: true });
+    await after(READ_CURSOR_DELAY_MS);
+    await after(READ_CURSOR_DELAY_MS * 8);
+    expect(mocks.markThreadRead).toHaveBeenCalledTimes(1);
+    rerender({ rootId: 'r', newestId: '02', showing: true });
+    await after(READ_CURSOR_DELAY_MS);
+    expect(mocks.markThreadRead).toHaveBeenCalledTimes(1);
+
+    // Another root still writes.
+    mocks.markThreadRead.mockResolvedValue(undefined);
+    rerender({ rootId: 'r2', newestId: '03', showing: true });
+    await after(READ_CURSOR_DELAY_MS);
+    expect(mocks.markThreadRead).toHaveBeenLastCalledWith('r2', '03', expect.anything());
+  });
+
+  it("does not retry the last account's failed write after the account changes", async () => {
+    let fail: (error: unknown) => void = () => undefined;
+    mocks.markThreadRead.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          fail = reject;
+        })
+    );
+    const { rerender } = renderThread({ rootId: 'r', newestId: '01', showing: true });
+    await after(READ_CURSOR_DELAY_MS);
+    mocks.auth = accounts.b;
+    rerender({ rootId: 'r', newestId: null, showing: true });
+    await act(async () => {
+      fail(new GeoChatRequestError('down', null, 503));
+    });
+    await after(READ_CURSOR_DELAY_MS * 16);
+    expect(mocks.markThreadRead).toHaveBeenCalledTimes(1);
+  });
+
+  it('writes the same reply again for another account, and drops what the last one had pending', async () => {
+    const { rerender } = renderThread({ rootId: 'r', newestId: '01', showing: true });
+    await after(READ_CURSOR_DELAY_MS);
+    expect(mocks.markThreadRead).toHaveBeenLastCalledWith('r', '01', accounts.a);
+
+    // A reply pending for account A is dropped when B signs in.
+    rerender({ rootId: 'r', newestId: '02', showing: true });
+    mocks.auth = accounts.b;
+    rerender({ rootId: 'r', newestId: '01', showing: true });
+    await after(READ_CURSOR_DELAY_MS);
+    expect(mocks.markThreadRead).toHaveBeenCalledTimes(2);
+    expect(mocks.markThreadRead).toHaveBeenLastCalledWith('r', '01', accounts.b);
   });
 
   it('reads the badge again after a write lands, and not after a failed one', async () => {

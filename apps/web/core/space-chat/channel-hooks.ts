@@ -124,7 +124,18 @@ export function useSpaceChannelMembers(roomId: string | null, enabled: boolean) 
 /** A shown channel's read cursor is written this long after its newest message, at most. */
 export const READ_CURSOR_DELAY_MS = 5_000;
 
-type ReadCursor = { roomId: string; messageId: string; auth: SpaceChatAuth };
+/** Retries of a failed cursor write, while it stays shown: 5 s, 10 s, 20 s, 40 s. */
+export const READ_CURSOR_RETRIES = 4;
+
+/** When to try a failed cursor write again; null when it won't pass (a 4xx) or the retries are spent. */
+function retryDelay(error: unknown, attempt: number): number | null {
+  if (attempt >= READ_CURSOR_RETRIES) return null;
+  const passable =
+    !(error instanceof GeoChatRequestError) || error.status >= 500 || error.status === 408 || error.status === 429;
+  return passable ? READ_CURSOR_DELAY_MS * 2 ** attempt : null;
+}
+
+type ReadCursor = { roomId: string; messageId: string; auth: SpaceChatAuth; attempt: number };
 
 function subscribeVisibility(onChange: () => void) {
   document.addEventListener('visibilitychange', onChange);
@@ -146,6 +157,7 @@ export function useMarkChannelRead(room: SpaceChatRoom | null, newestId: string 
   const visible = usePageVisible();
   const pending = React.useRef<ReadCursor | null>(null);
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const live = React.useRef(false);
   const roomId = room?.id ?? null;
   const spaceId = room?.space_id ?? null;
   const lastRead = room?.last_read_message_id ?? null;
@@ -156,13 +168,26 @@ export function useMarkChannelRead(room: SpaceChatRoom | null, newestId: string 
     timer.current = null;
     const cursor = pending.current;
     pending.current = null;
-    // Geo-chat never moves the cursor back; a failure shows again on the next list read.
-    if (cursor) {
-      markSpaceChatRoomRead(cursor.roomId, cursor.messageId, cursor.auth)
-        .then(() => refreshUnreadAfterRead(queryClient))
-        .catch(() => undefined);
-    }
+    if (!cursor) return;
+    // Geo-chat never moves the cursor back. A write that fails for good shows again on the next list read.
+    markSpaceChatRoomRead(cursor.roomId, cursor.messageId, cursor.auth)
+      .then(() => refreshUnreadAfterRead(queryClient))
+      .catch(error => {
+        const delay = retryDelay(error, cursor.attempt);
+        if (delay !== null && live.current && !pending.current) {
+          pending.current = { ...cursor, attempt: cursor.attempt + 1 };
+          timer.current ??= setTimeout(flush, delay);
+        }
+      });
   }, [queryClient]);
+
+  // Retries only while the channel is on screen; never after it closes or unmounts.
+  React.useEffect(() => {
+    live.current = showing && visible;
+    return () => {
+      live.current = false;
+    };
+  }, [showing, visible]);
 
   React.useEffect(() => {
     if (!auth || !roomId || !spaceId || !newestId || !showing || !visible) return;
@@ -183,7 +208,7 @@ export function useMarkChannelRead(room: SpaceChatRoom | null, newestId: string 
           : current
     );
     if (cursorAhead) return;
-    pending.current = { roomId, messageId: newestId, auth };
+    pending.current = { roomId, messageId: newestId, auth, attempt: 0 };
     timer.current ??= setTimeout(flush, READ_CURSOR_DELAY_MS);
   }, [auth, flush, lastRead, newestId, queryClient, roomId, showing, spaceId, unread, visible]);
 
@@ -204,7 +229,7 @@ export function useMarkChannelRead(room: SpaceChatRoom | null, newestId: string 
   React.useEffect(() => flush, [flush, roomId]);
 }
 
-type ThreadCursor = { rootId: string; messageId: string; auth: SpaceChatAuth };
+type ThreadCursor = { key: string; rootId: string; messageId: string; auth: SpaceChatAuth; attempt: number };
 
 /**
  * Writes a shown thread's or call chat's cursor at most once per `READ_CURSOR_DELAY_MS`, and at once on
@@ -216,7 +241,13 @@ export function useMarkThreadRead(rootId: string | null, newestId: string | null
   const visible = usePageVisible();
   const pending = React.useRef<ThreadCursor | null>(null);
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Keyed by account, root and message; `written` only once geo-chat took it.
   const written = React.useRef<string | null>(null);
+  const sending = React.useRef<string | null>(null);
+  // Roots geo-chat answered 404 for (gone, or a geo-chat without the route): not written again.
+  const missing = React.useRef(new Set<string>());
+  const live = React.useRef(false);
+  const accountKey = auth?.accountKey ?? null;
 
   const flush = React.useCallback(() => {
     if (timer.current !== null) clearTimeout(timer.current);
@@ -224,19 +255,55 @@ export function useMarkThreadRead(rootId: string | null, newestId: string | null
     const cursor = pending.current;
     pending.current = null;
     if (!cursor) return;
-    written.current = `${cursor.rootId}:${cursor.messageId}`;
-    // Forward only on the server; a 404 from an older geo-chat is ignored.
+    sending.current = cursor.key;
     markSpaceChatThreadRead(cursor.rootId, cursor.messageId, cursor.auth)
-      .then(() => refreshUnreadAfterRead(queryClient))
-      .catch(() => undefined);
+      .then(() => {
+        written.current = cursor.key;
+        refreshUnreadAfterRead(queryClient);
+      })
+      .catch(error => {
+        if (error instanceof GeoChatRequestError && error.status === 404) {
+          missing.current.add(`${cursor.auth.accountKey}:${cursor.rootId}`);
+          return;
+        }
+        // Not after the account changed: that reset `sending`.
+        const delay = retryDelay(error, cursor.attempt);
+        if (delay !== null && live.current && !pending.current && sending.current === cursor.key) {
+          pending.current = { ...cursor, attempt: cursor.attempt + 1 };
+          timer.current ??= setTimeout(flush, delay);
+        }
+      })
+      .finally(() => {
+        if (sending.current === cursor.key) sending.current = null;
+      });
   }, [queryClient]);
+
+  // Retries only while the thread is on screen; never after it closes or unmounts.
+  React.useEffect(() => {
+    live.current = showing && visible;
+    return () => {
+      live.current = false;
+    };
+  }, [showing, visible]);
+
+  // Another account starts clean: nothing of the last one is written or skipped for it.
+  React.useEffect(() => {
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = null;
+    pending.current = null;
+    written.current = null;
+    sending.current = null;
+    missing.current = new Set();
+  }, [accountKey]);
 
   React.useEffect(() => {
     if (!auth || !rootId || !newestId || !showing || !visible) return;
     const root = dashlessId(rootId);
     const messageId = dashlessId(newestId);
-    if (written.current === `${root}:${messageId}`) return;
-    pending.current = { rootId: root, messageId, auth };
+    const key = `${auth.accountKey}:${root}:${messageId}`;
+    if (written.current === key || sending.current === key || pending.current?.key === key) return;
+    if (missing.current.has(`${auth.accountKey}:${root}`)) return;
+    pending.current = { key, rootId: root, messageId, auth, attempt: 0 };
     timer.current ??= setTimeout(flush, READ_CURSOR_DELAY_MS);
   }, [auth, flush, newestId, rootId, showing, visible]);
 
