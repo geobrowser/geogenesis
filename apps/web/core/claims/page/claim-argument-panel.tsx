@@ -7,7 +7,7 @@ import cx from 'classnames';
 import type { ClaimStanceRow, ClaimStanceSide } from '~/core/claims/stance/claim-stance-query';
 import { useClaimStanceClaims, useClaimStanceCounts } from '~/core/claims/stance/use-claim-stance-claims';
 import { useTemplateAddPublish } from '~/core/templates/adapters/use-template-add-publish';
-import type { ClaimKind, ClaimVoteTarget } from '~/core/templates/models';
+import { type ClaimKind, type ClaimVoteTarget, formatClaimKindLabel } from '~/core/templates/models';
 import { TemplateVoteRows } from '~/core/templates/primitives/template-claim-vote';
 import { PUBLISHING_LABEL, usePendingAdds } from '~/core/templates/primitives/use-pending-adds';
 import { normId } from '~/core/utils/norm-id';
@@ -19,7 +19,6 @@ import { ClaimComposer, PlusMark, ROUND_BUTTON_CLASS, useClaimComposer } from '.
 
 const SIDES: readonly ClaimStanceSide[] = ['supporting', 'opposing'];
 const TAB_LABEL: Record<ClaimStanceSide, string> = { supporting: 'Supporting claims', opposing: 'Opposing claims' };
-const KIND_LABEL: Record<ClaimKind, string> = { fact: 'Factual', judgment: 'Judgment' };
 const NOTHING_LISTED: readonly string[] = [];
 
 /** A claim the reader added from this page: publishing, then published and pinned on top of its side. */
@@ -199,7 +198,7 @@ export function ClaimArgumentPanel({
                 <PendingArgumentRow
                   key={row.id}
                   title={row.title}
-                  kindLabel={KIND_LABEL[row.kind]}
+                  kindLabel={formatClaimKindLabel(row.kind)}
                   note={row.note}
                   status={PUBLISHING_LABEL}
                 />
@@ -214,7 +213,7 @@ export function ClaimArgumentPanel({
                     target={{ claimId: row.id, spaceId: row.spaceId as string, title: row.title }}
                     side={side}
                     position={index + 1}
-                    kindLabel={KIND_LABEL[row.kind]}
+                    kindLabel={formatClaimKindLabel(row.kind)}
                     note={row.note}
                   />
                 ))}
