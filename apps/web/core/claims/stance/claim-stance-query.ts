@@ -31,7 +31,22 @@ export type ClaimStancePage = {
   endCursor: string | null;
 };
 
-export type ClaimStanceCounts = { supporting: number; opposing: number };
+/**
+ * One side's counts answer: `incoming`, the distinct claims the list pages through, and `overlap`, how
+ * many of the ids the list also shows on top (curated rows, this session's adds) that set already holds.
+ */
+export type ClaimStanceSideCounts = { incoming: number; overlap: number };
+export type ClaimStanceCounts = { supporting: ClaimStanceSideCounts; opposing: ClaimStanceSideCounts };
+
+/**
+ * What a side's tab shows: the incoming claims, plus the `knownCount` ids listed on top that the
+ * incoming set does not hold yet. Membership is decided by id in the same request as `incoming`, so
+ * a row is counted once whether or not the indexer has it. `knownCount` is the caller's current set,
+ * so a just-published add counts while its re-keyed request is in flight.
+ */
+export function stanceCount(counts: ClaimStanceSideCounts, knownCount: number): number {
+  return counts.incoming + Math.max(0, knownCount - counts.overlap);
+}
 
 /** The relation an incoming stance claim carries to the claim it argues about. */
 const INCOMING_PROPERTY: Record<ClaimStanceSide, string> = {
@@ -186,10 +201,7 @@ function decodeCount(connection: CountConnection | null | undefined): number {
   return count;
 }
 
-/**
- * Each side's count: the incoming claims the list pages through, plus the curated rows it lists on
- * top that are not already among them. Curated rows the incoming set holds are counted there once.
- */
+/** Each side's raw counts; an overlap that was not asked for (no known ids on that side) is 0. */
 export function decodeClaimStanceCounts(
   data: {
     supporting?: CountConnection | null;
@@ -197,13 +209,16 @@ export function decodeClaimStanceCounts(
     supportingCurated?: CountConnection | null;
     opposingCurated?: CountConnection | null;
   },
-  curated: { supporting: number; opposing: number }
+  known: { supporting: number; opposing: number }
 ): ClaimStanceCounts {
-  const side = (incoming: CountConnection | null | undefined, overlap: CountConnection | null | undefined, n: number) =>
-    decodeCount(incoming) + (n > 0 ? n - decodeCount(overlap) : 0);
+  const side = (
+    incoming: CountConnection | null | undefined,
+    overlap: CountConnection | null | undefined,
+    n: number
+  ): ClaimStanceSideCounts => ({ incoming: decodeCount(incoming), overlap: n > 0 ? decodeCount(overlap) : 0 });
   return {
-    supporting: side(data.supporting, data.supportingCurated, curated.supporting),
-    opposing: side(data.opposing, data.opposingCurated, curated.opposing),
+    supporting: side(data.supporting, data.supportingCurated, known.supporting),
+    opposing: side(data.opposing, data.opposingCurated, known.opposing),
   };
 }
 
@@ -239,15 +254,35 @@ export async function fetchClaimStancePage({
   );
 }
 
+/**
+ * The counts request: each side's incoming set, and the same filter narrowed to the known ids (the
+ * `fromEntityId: { in }` overlap), so both numbers come from one snapshot.
+ */
+export function claimStanceCountsVariables(
+  claimId: string,
+  spaceIds: string[],
+  knownIds: { supporting: string[]; opposing: string[] }
+) {
+  return {
+    supporting: claimStanceRelationFilter(claimId, 'supporting', spaceIds),
+    opposing: claimStanceRelationFilter(claimId, 'opposing', spaceIds),
+    supportingCurated: claimStanceRelationFilter(claimId, 'supporting', spaceIds, knownIds.supporting),
+    opposingCurated: claimStanceRelationFilter(claimId, 'opposing', spaceIds, knownIds.opposing),
+    skipSupportingCurated: knownIds.supporting.length === 0,
+    skipOpposingCurated: knownIds.opposing.length === 0,
+  };
+}
+
 export async function fetchClaimStanceCounts({
   claimId,
   spaceIds,
-  curatedIds,
+  knownIds,
   signal,
 }: {
   claimId: string;
   spaceIds: string[];
-  curatedIds: { supporting: string[]; opposing: string[] };
+  /** Ids the list shows on top of the incoming set (curated rows, this session's adds), deduped. */
+  knownIds: { supporting: string[]; opposing: string[] };
   signal?: AbortSignal;
 }): Promise<ClaimStanceCounts> {
   return Effect.runPromise(
@@ -255,17 +290,10 @@ export async function fetchClaimStanceCounts({
       query: claimStanceCountsDocument,
       decoder: (data: Parameters<typeof decodeClaimStanceCounts>[0]) =>
         decodeClaimStanceCounts(data, {
-          supporting: curatedIds.supporting.length,
-          opposing: curatedIds.opposing.length,
+          supporting: knownIds.supporting.length,
+          opposing: knownIds.opposing.length,
         }),
-      variables: {
-        supporting: claimStanceRelationFilter(claimId, 'supporting', spaceIds),
-        opposing: claimStanceRelationFilter(claimId, 'opposing', spaceIds),
-        supportingCurated: claimStanceRelationFilter(claimId, 'supporting', spaceIds, curatedIds.supporting),
-        opposingCurated: claimStanceRelationFilter(claimId, 'opposing', spaceIds, curatedIds.opposing),
-        skipSupportingCurated: curatedIds.supporting.length === 0,
-        skipOpposingCurated: curatedIds.opposing.length === 0,
-      },
+      variables: claimStanceCountsVariables(claimId, spaceIds, knownIds),
       signal,
     })
   );

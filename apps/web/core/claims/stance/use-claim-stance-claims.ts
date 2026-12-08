@@ -18,6 +18,7 @@ import {
   fetchClaimStanceCounts,
   fetchClaimStancePage,
   idsKey,
+  stanceCount,
 } from './claim-stance-query';
 
 export type { ClaimStanceRow, ClaimStanceSide } from './claim-stance-query';
@@ -26,21 +27,42 @@ const STANCE_STALE_TIME = 60_000;
 
 /** Where the scope (page + viewer space ids) sits in both query keys below. */
 const SCOPE_KEY_INDEX = 3;
+/** Where each side's known ids (curated rows + this session's adds) sit in the counts key. */
+const KNOWN_KEY_INDICES = [4, 5];
+
+/** This session's published adds per side, which the list pins on top (the claim page passes them). */
+export type ClaimStanceExtraIds = { supporting: readonly string[]; opposing: readonly string[] };
+const NO_EXTRA_IDS: ClaimStanceExtraIds = { supporting: [], opposing: [] };
 
 /**
  * Keep showing the previous answer while only the scope changed: a signed-in reader's personal
  * space arrives after the first fetch (`useViewerSpaceId` is null until it does), which re-keys the
  * query. Without this the list drops to its skeleton and the tab counts vanish for that refetch.
- * Any other key change (another claim, side, page size or curated set) never borrows it.
+ * `alsoIgnored` names further key parts that may change too (the counts' known ids, so a publish
+ * keeps its number on screen). Any other key change (another claim, side or page size) never borrows it.
  */
-export function keepWhileRescoping<T>(queryKey: readonly unknown[]) {
+export function keepWhileRescoping<T>(queryKey: readonly unknown[], alsoIgnored: readonly number[] = []) {
   return (previous: T | undefined, previousQuery: { queryKey: readonly unknown[] } | undefined): T | undefined => {
     if (previous === undefined || !previousQuery || previousQuery.queryKey.length !== queryKey.length) return undefined;
     const sameButScope = queryKey.every(
-      (part, index) => index === SCOPE_KEY_INDEX || previousQuery.queryKey[index] === part
+      (part, index) =>
+        index === SCOPE_KEY_INDEX || alsoIgnored.includes(index) || previousQuery.queryKey[index] === part
     );
     return sameButScope ? previous : undefined;
   };
+}
+
+/** `first`, then the ids of `extra` it does not already hold, each once. */
+function unionIds(first: readonly string[], extra: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const id of [...first, ...extra]) {
+    const key = normId(id);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(id);
+  }
+  return out;
 }
 
 /**
@@ -63,8 +85,10 @@ function useStanceScope(spaceId: string) {
 /**
  * How many claims each side of `claimId` lists — counted with the same scope the list pages through
  * (GEO-3963 C9): Claim entities in the page or the viewer's space whose Supports / Opposes relation
- * comes from any space, distinct, plus the curated rows the list puts on top that the incoming set
- * does not already hold. Null while loading and when the count fails (draw no number then).
+ * comes from any space, distinct, plus the rows the list puts on top that the incoming set does not
+ * already hold: the curated rows and `extraIds`, this session's published adds. Whether the incoming
+ * set holds each one is asked by id in the same request, so an add counts once before and after the
+ * indexer has it. Null while loading and when the count fails (draw no number then).
  *
  * `enabled` is the caller's gate (contract-BC 3): the Explore card's See more turns this on only
  * after a vote cast in this session or a tap on See more — never at feed load.
@@ -73,40 +97,53 @@ export function useClaimStanceCounts({
   claimId,
   spaceId,
   enabled = true,
+  extraIds = NO_EXTRA_IDS,
 }: {
   claimId: string;
   spaceId: string;
   enabled?: boolean;
+  extraIds?: ClaimStanceExtraIds;
 }): { supporting: number | null; opposing: number | null } {
   const curated = useCuratedStanceRows({ claimId, spaceId, enabled });
   const { spaceIds, spaceKey } = useStanceScope(spaceId);
-  const curatedIds = React.useMemo(
+  const knownIds = React.useMemo(
     () => ({
-      supporting: curated.supporting.map(row => row.entityId),
-      opposing: curated.opposing.map(row => row.entityId),
+      supporting: unionIds(
+        curated.supporting.map(row => row.entityId),
+        extraIds.supporting
+      ),
+      opposing: unionIds(
+        curated.opposing.map(row => row.entityId),
+        extraIds.opposing
+      ),
     }),
-    [curated.opposing, curated.supporting]
+    [curated.opposing, curated.supporting, extraIds.opposing, extraIds.supporting]
   );
 
+  // Without extra ids the known ids are the curated ones, so the key is the same as every other
+  // caller's (one request for the page's list and its tabs, and for the Explore card's See more).
   const countsKey = [
     'claim-stance',
     'counts',
     normId(claimId),
     spaceKey,
-    idsKey(curatedIds.supporting),
-    idsKey(curatedIds.opposing),
+    idsKey(knownIds.supporting),
+    idsKey(knownIds.opposing),
   ];
   const counts = useQuery<ClaimStanceCounts>({
     queryKey: countsKey,
     enabled: enabled && curated.ready,
-    queryFn: ({ signal }) => fetchClaimStanceCounts({ claimId, spaceIds, curatedIds, signal }),
-    placeholderData: keepWhileRescoping<ClaimStanceCounts>(countsKey),
+    queryFn: ({ signal }) => fetchClaimStanceCounts({ claimId, spaceIds, knownIds, signal }),
+    placeholderData: keepWhileRescoping<ClaimStanceCounts>(countsKey, KNOWN_KEY_INDICES),
     staleTime: STANCE_STALE_TIME,
   });
 
+  // Derived from the current known ids, so on the previous answer (a publish re-keys the query) the
+  // new add already counts.
+  const data = counts.data;
   return {
-    supporting: counts.data?.supporting ?? null,
-    opposing: counts.data?.opposing ?? null,
+    supporting: data ? stanceCount(data.supporting, knownIds.supporting.length) : null,
+    opposing: data ? stanceCount(data.opposing, knownIds.opposing.length) : null,
   };
 }
 
@@ -116,6 +153,9 @@ export function useClaimStanceCounts({
  *
  * Written once for the claim page's panel and for the Explore card's See more (B7), which asks for
  * `pageSize: 3` and the same `enabled` gate as {@link useClaimStanceCounts}.
+ *
+ * `extraIds` goes to the counts as in {@link useClaimStanceCounts}; pass the same ones there, so the
+ * list's `totalCount` and the tabs share one request.
  *
  * `groups` holds the rows as they arrived — the curated rows, then each fetched page, each deduped
  * against everything before it — so a list can give each group its own vote batch: loading page 3
@@ -127,16 +167,18 @@ export function useClaimStanceClaims({
   side,
   pageSize = 20,
   enabled = true,
+  extraIds,
 }: {
   claimId: string;
   spaceId: string;
   side: ClaimStanceSide;
   pageSize?: number;
   enabled?: boolean;
+  extraIds?: ClaimStanceExtraIds;
 }) {
   const curated = useCuratedStanceRows({ claimId, spaceId, enabled });
   const { spaceIds, spaceKey } = useStanceScope(spaceId);
-  const counts = useClaimStanceCounts({ claimId, spaceId, enabled });
+  const counts = useClaimStanceCounts({ claimId, spaceId, enabled, extraIds });
 
   const listKey = ['claim-stance', 'claims', normId(claimId), spaceKey, side, pageSize];
   const list = useInfiniteQuery({
