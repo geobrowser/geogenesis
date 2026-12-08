@@ -7,11 +7,8 @@ import * as React from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 
 import { featureFlagDefinitions, useFeatureFlags } from '~/core/state/feature-flags';
-import {
-  readGeoDbSpacesCookie,
-  resolveGeoDbSpacesEnabled,
-  writeGeoDbSpacesCookie,
-} from '~/core/templates/geodb-spaces-gate';
+import { writeGeoDbSpacesCookie } from '~/core/templates/geodb-spaces-gate';
+import { useGeoDbSpacesEnabled } from '~/core/templates/use-geodb-spaces-enabled';
 import { NavUtils } from '~/core/utils/utils';
 import { GLOBAL_MODAL_Z_CLASS } from '~/core/z-layers';
 
@@ -26,7 +23,7 @@ export function FeatureFlagsDialog({ defaultShortcutOpen = false }: { defaultSho
   const [shortcutOpen, setShortcutOpen] = React.useState(defaultShortcutOpen);
   const { flags, setFeatureFlag } = useFeatureFlags();
   // Cookie, not localStorage: the server routes read this one.
-  const [geoDbSpaces, setGeoDbSpaces] = React.useState(false);
+  const geoDbSpaces = useGeoDbSpacesEnabled();
   const routeOpen = pathname === '/feature-flags';
   const open = shortcutOpen || routeOpen;
 
@@ -48,15 +45,8 @@ export function FeatureFlagsDialog({ defaultShortcutOpen = false }: { defaultSho
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [close, open]);
 
-  // Read on open rather than in render, so the `/feature-flags` server render cannot disagree.
-  React.useEffect(() => {
-    if (open) setGeoDbSpaces(resolveGeoDbSpacesEnabled(readGeoDbSpacesCookie()));
-  }, [open]);
-
   const toggleGeoDbSpaces = () => {
-    const next = !geoDbSpaces;
-    writeGeoDbSpacesCookie(next);
-    setGeoDbSpaces(next);
+    writeGeoDbSpacesCookie(!geoDbSpaces);
     router.refresh();
   };
 

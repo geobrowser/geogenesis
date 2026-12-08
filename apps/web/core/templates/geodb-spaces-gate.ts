@@ -40,12 +40,25 @@ export function readGeoDbSpacesCookie(): string | null {
   return null;
 }
 
+const listeners = new Set<() => void>();
+
+/** For `useSyncExternalStore`: called after every `writeGeoDbSpacesCookie`. */
+export function subscribeGeoDbSpacesCookie(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** The gate as this browser sees it now. */
+export function readGeoDbSpacesEnabled(): boolean {
+  return resolveGeoDbSpacesEnabled(readGeoDbSpacesCookie());
+}
+
 /** `null` clears the override. */
 export function writeGeoDbSpacesCookie(enabled: boolean | null) {
   if (typeof document === 'undefined') return;
-  if (enabled === null) {
-    document.cookie = `${GEODB_SPACES_COOKIE}=; path=/; max-age=0; samesite=lax`;
-    return;
-  }
-  document.cookie = `${GEODB_SPACES_COOKIE}=${enabled ? '1' : '0'}; path=/; max-age=${ONE_YEAR_SECONDS}; samesite=lax`;
+  document.cookie =
+    enabled === null
+      ? `${GEODB_SPACES_COOKIE}=; path=/; max-age=0; samesite=lax`
+      : `${GEODB_SPACES_COOKIE}=${enabled ? '1' : '0'}; path=/; max-age=${ONE_YEAR_SECONDS}; samesite=lax`;
+  for (const listener of listeners) listener();
 }

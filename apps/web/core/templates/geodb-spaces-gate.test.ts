@@ -4,7 +4,9 @@ import {
   GEODB_SPACES_COOKIE,
   geoDbSpacesDefault,
   readGeoDbSpacesCookie,
+  readGeoDbSpacesEnabled,
   resolveGeoDbSpacesEnabled,
+  subscribeGeoDbSpacesCookie,
   writeGeoDbSpacesCookie,
 } from './geodb-spaces-gate';
 
@@ -47,5 +49,17 @@ describe('gate cookie', () => {
     expect(readGeoDbSpacesCookie()).toBe('0');
     writeGeoDbSpacesCookie(null);
     expect(readGeoDbSpacesCookie()).toBeNull();
+  });
+});
+
+describe('gate store', () => {
+  it('notifies subscribers on every write and reads the new value', () => {
+    const seen: boolean[] = [];
+    const unsubscribe = subscribeGeoDbSpacesCookie(() => seen.push(readGeoDbSpacesEnabled()));
+    writeGeoDbSpacesCookie(false);
+    writeGeoDbSpacesCookie(true);
+    unsubscribe();
+    writeGeoDbSpacesCookie(false);
+    expect(seen).toEqual([false, true]);
   });
 });

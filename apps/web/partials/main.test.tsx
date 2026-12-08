@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 
 import { Provider, createStore } from 'jotai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -49,6 +49,19 @@ describe('Main', () => {
   it('drops the chrome on a Travel route while the GeoDB gate is on', () => {
     mocks.pathname = `/space/${TRAVEL_SPACE_ID}`;
     const main = renderMain();
+    for (const className of CHROME) expect(main).not.toHaveClass(className);
+  });
+
+  // Main never remounts, so the flags-dialog toggle must reach it through the store.
+  it('follows a gate cookie written while mounted, without a remount', () => {
+    mocks.pathname = `/space/${TRAVEL_SPACE_ID}`;
+    const main = renderMain();
+    for (const className of CHROME) expect(main).not.toHaveClass(className);
+
+    act(() => writeGeoDbSpacesCookie(false));
+    expect(main).toHaveClass(...CHROME);
+
+    act(() => writeGeoDbSpacesCookie(true));
     for (const className of CHROME) expect(main).not.toHaveClass(className);
   });
 
