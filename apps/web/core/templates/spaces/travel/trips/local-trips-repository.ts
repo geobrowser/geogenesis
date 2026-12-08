@@ -28,6 +28,7 @@ export class LocalTripsRepository implements TripsRepository {
     id: string;
     name: string;
     initialItem?: TravelTripItem;
+    items?: readonly TravelTripItem[];
     owner?: string;
   }): Promise<TripsResult<TravelTrip>> {
     const name = normalizeTripName(input.name);
@@ -35,7 +36,10 @@ export class LocalTripsRepository implements TripsRepository {
     const existing = this.find(input.id);
     if (existing) return ok(existing);
     if (this.store.getSnapshot().length >= TRIPS_MAX) return fail('invalid', `You can keep up to ${TRIPS_MAX} trips.`);
-    return ok(this.store.create({ id: input.id, name, initialItem: input.initialItem, owner: input.owner }));
+    const [first, ...rest] = input.items ?? (input.initialItem ? [input.initialItem] : []);
+    this.store.create({ id: input.id, name, initialItem: first, owner: input.owner });
+    for (const item of rest.slice(0, TRIP_ITEMS_MAX - 1)) this.store.addItem(input.id, item);
+    return ok(this.find(input.id)!);
   }
 
   async rename(tripId: string, name: string): Promise<TripsResult<void>> {

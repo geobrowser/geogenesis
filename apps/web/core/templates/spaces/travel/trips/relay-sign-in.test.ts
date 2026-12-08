@@ -1,7 +1,25 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { LocalTripsRepository, createLocalTripStore } from './local-trips-repository';
 import { RELAY_SESSION_HINT, fetchRelaySession, signOutOfRelay, siweChainFor } from './relay-sign-in';
 import { RemoteTripsRepository } from './remote-trips-repository';
+import type { TravelTripItem } from './trip-model';
+
+const PLACE = {
+  spaceId: '175df800eba94814a18942ac6cfa95bb',
+  name: 'Place',
+  kind: 'attraction',
+  category: 'attraction',
+  imageUrl: null,
+  country: null,
+  cityName: null,
+  neighborhood: null,
+  coordinates: null,
+  priceTier: null,
+  michelinStars: null,
+  bestTimeToVisit: null,
+  addedAt: '2026-12-08T00:00:00.000Z',
+};
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 
@@ -29,6 +47,19 @@ describe('relay sign-in helpers', () => {
       expect.objectContaining({ method: 'POST', keepalive: true })
     );
     expect(window.localStorage.getItem(RELAY_SESSION_HINT)).toBeNull();
+  });
+});
+
+describe('LocalTripsRepository', () => {
+  it('creates a trip with a whole place list', async () => {
+    const store = createLocalTripStore();
+    store.reset();
+    const repo = new LocalTripsRepository(store);
+    const place = (id: string) => ({ ...PLACE, id }) as TravelTripItem;
+    const ids = ['a'.repeat(32), 'b'.repeat(32)];
+    const created = await repo.create({ id: 'trip_list0001', name: 'List', items: ids.map(place) });
+    expect(created.ok && created.value.items.map(i => i.id)).toEqual(ids);
+    store.reset();
   });
 });
 
