@@ -22,9 +22,8 @@ const TRANSIENT: ReadonlySet<TripsErrorCode> = new Set([
 ]);
 
 /**
- * Moves `owner`'s local trips into `target`, oldest first. Each trip is one create holding its name
- * and places, so a remote copy is always whole: when one exists it is the truth and the local copy
- * is dropped, never merged in.
+ * Moves `owner`'s local trips into `target`, one whole create per trip. An existing remote copy is
+ * the truth: the local copy is dropped, never merged in.
  */
 export async function importLocalTrips(
   source: TripsRepository,
