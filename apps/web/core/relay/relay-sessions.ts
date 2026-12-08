@@ -1,0 +1,198 @@
+import { getAddress, isAddress } from 'viem';
+
+import type { RelayConfig } from './config';
+import { RelayError, type RelayClient, type Credentials } from './relay-client';
+import { SessionCookieCodec, type RelaySessionValue } from './session-cookie';
+
+/** How long a signed-in Relay session is kept here: Tables' account lifetime. */
+export const SESSION_LIFETIME_MS = 30 * 24 * 60 * 60_000;
+/** Refresh the access token when it has less than this left. */
+const REFRESH_MARGIN_MS = 30_000;
+
+/**
+ * - `geo_sign_in_required`: no Geo account is signed in on this request.
+ * - `sign_in_required`: no Relay session, or it ended.
+ * - `account_changed`: the Relay session was opened for another Geo account; it has been cleared.
+ * - `wallet_mismatch`: the wallet asked to sign is not the Geo account's.
+ * - `invalid`: a malformed request.
+ */
+export type RelayAuthCode = 'geo_sign_in_required' | 'sign_in_required' | 'account_changed' | 'wallet_mismatch' | 'invalid';
+
+export class RelayAuthError extends Error {
+  readonly code: RelayAuthCode;
+  constructor(code: RelayAuthCode, options?: { cause?: unknown }) {
+    super(code, options);
+    this.name = 'RelayAuthError';
+    this.code = code;
+  }
+}
+
+/** The cookies of one request and its response; route handlers pass Next's `cookies()`. */
+export interface CookieJar {
+  get(name: string): { value: string } | undefined;
+  set(name: string, value: string, options: CookieOptions): void;
+  delete(name: string): void;
+}
+
+export type CookieOptions = {
+  httpOnly: true;
+  secure: boolean;
+  sameSite: 'lax';
+  path: '/';
+  maxAge: number;
+};
+
+export type SignedInSession = {
+  readonly value: RelaySessionValue;
+  readonly credentials: Credentials;
+  readonly expiresAt: number;
+};
+
+/**
+ * One browser's Relay session for the Geo account signed in on it, kept in the sealed cookie.
+ * Every read checks the Geo account (`geoWallet`, from the wallet session cookie): a session
+ * opened for another account is cleared and refused, so switching accounts never reads or
+ * writes as the previous one.
+ */
+export class RelaySessions {
+  readonly client: RelayClient;
+  readonly codec: SessionCookieCodec;
+  private readonly config: RelayConfig;
+
+  constructor(config: RelayConfig, client: RelayClient) {
+    this.config = config;
+    this.client = client;
+    this.codec = new SessionCookieCodec(config.sessionKey, config);
+  }
+
+  /** Whether this browser holds a Relay session for `geoWallet`; clears one held for another account. */
+  status(jar: CookieJar, geoWallet: string | null): { signedIn: boolean } {
+    const held = this.open(jar);
+    if (!held) return { signedIn: false };
+    if (!geoWallet || !sameWallet(held.value.geoWallet, geoWallet)) {
+      this.clear(jar);
+      return { signedIn: false };
+    }
+    return { signedIn: held.value.account !== null };
+  }
+
+  /** Starts SIWE for the Geo account's own wallet; answers Relay's message for the wallet to sign. */
+  async start(
+    jar: CookieJar,
+    geoWallet: string | null,
+    address: unknown,
+    chainId: unknown
+  ): Promise<{ message: string; expiresAt: number }> {
+    if (!geoWallet) throw new RelayAuthError('geo_sign_in_required');
+    if (typeof address !== 'string' || !isAddress(address, { strict: false })) throw new RelayAuthError('invalid');
+    if (typeof chainId !== 'number' || !this.config.siweChains.includes(chainId)) throw new RelayAuthError('invalid');
+    if (!sameWallet(address, geoWallet)) throw new RelayAuthError('wallet_mismatch');
+    const challenge = await this.client.siweChallenge(getAddress(address), chainId);
+    const value: RelaySessionValue = { v: 1, geoWallet: getAddress(geoWallet), ceremony: { challenge }, account: null };
+    this.write(jar, value, challenge.expiresAt);
+    return { message: challenge.message, expiresAt: challenge.expiresAt };
+  }
+
+  /** Relay verifies the signature over the held message; the session replaces the ceremony. */
+  async verify(jar: CookieJar, geoWallet: string | null, signature: unknown): Promise<void> {
+    if (!geoWallet) throw new RelayAuthError('geo_sign_in_required');
+    if (typeof signature !== 'string' || !/^0x[0-9a-fA-F]{2,8192}$/.test(signature)) throw new RelayAuthError('invalid');
+    const held = this.open(jar);
+    const challenge = held?.value.ceremony?.challenge;
+    if (!held || !challenge) throw new RelayAuthError('sign_in_required');
+    if (!sameWallet(held.value.geoWallet, geoWallet)) {
+      this.clear(jar);
+      throw new RelayAuthError('account_changed');
+    }
+    // The ceremony is spent whatever Relay answers.
+    this.clear(jar);
+    let credentials: Credentials;
+    try {
+      credentials = await this.client.siweVerify(challenge, signature);
+      await this.client.verify(credentials);
+    } catch (error) {
+      if (error instanceof RelayError && error.status < 500) throw new RelayAuthError('sign_in_required', { cause: error });
+      throw error;
+    }
+    const value: RelaySessionValue = {
+      v: 1,
+      geoWallet: held.value.geoWallet,
+      ceremony: null,
+      account: { credentials, workspace: null },
+    };
+    this.write(jar, value, this.client.now() + SESSION_LIFETIME_MS);
+  }
+
+  /** The live session for `geoWallet`, its access token refreshed when near its end. */
+  async session(jar: CookieJar, geoWallet: string | null): Promise<SignedInSession> {
+    if (!geoWallet) throw new RelayAuthError('geo_sign_in_required');
+    const held = this.open(jar);
+    if (!held?.value.account) throw new RelayAuthError('sign_in_required');
+    if (!sameWallet(held.value.geoWallet, geoWallet)) {
+      this.clear(jar);
+      throw new RelayAuthError('account_changed');
+    }
+    let { credentials } = held.value.account;
+    if (credentials.expiresAt - this.client.now() < REFRESH_MARGIN_MS) {
+      try {
+        credentials = await this.client.refresh(credentials);
+      } catch (error) {
+        if (error instanceof RelayError && error.status < 500) {
+          this.clear(jar);
+          throw new RelayAuthError('sign_in_required', { cause: error });
+        }
+        throw error;
+      }
+      const value: RelaySessionValue = { ...held.value, account: { ...held.value.account, credentials } };
+      this.write(jar, value, held.expiresAt);
+      return { value, credentials, expiresAt: held.expiresAt };
+    }
+    return { value: held.value, credentials, expiresAt: held.expiresAt };
+  }
+
+  /** Keeps the workspace found for this session, so later requests skip the lookup; null forgets it. */
+  rememberWorkspace(jar: CookieJar, session: SignedInSession, workspace: { id: string; branch: string } | null): void {
+    if (!session.value.account) return;
+    const value: RelaySessionValue = {
+      ...session.value,
+      account: { credentials: session.credentials, workspace },
+    };
+    this.write(jar, value, session.expiresAt);
+  }
+
+  /** Ends the session: the cookie first, then Relay's revoke. `revoked` is false when Relay could not confirm it. */
+  async signOut(jar: CookieJar): Promise<{ revoked: boolean }> {
+    const held = this.open(jar);
+    this.clear(jar);
+    if (!held?.value.account) return { revoked: true };
+    try {
+      await this.client.revoke(held.value.account.credentials);
+      return { revoked: true };
+    } catch {
+      return { revoked: false };
+    }
+  }
+
+  /** Clears the session cookie: a 401 from Relay mid-request, or a sign-out. */
+  clear(jar: CookieJar): void {
+    jar.delete(this.codec.cookieName);
+  }
+
+  private open(jar: CookieJar) {
+    return this.codec.open(jar.get(this.codec.cookieName)?.value, this.client.now());
+  }
+
+  private write(jar: CookieJar, value: RelaySessionValue, expiresAt: number): void {
+    jar.set(this.codec.cookieName, this.codec.seal(value, expiresAt), {
+      httpOnly: true,
+      secure: this.config.webOrigin.startsWith('https:'),
+      sameSite: 'lax',
+      path: '/',
+      maxAge: Math.max(0, Math.floor((expiresAt - this.client.now()) / 1000)),
+    });
+  }
+}
+
+function sameWallet(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase();
+}

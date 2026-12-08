@@ -108,6 +108,11 @@ const eslintConfig = defineConfig([
     rules: { 'no-restricted-imports': 'off' },
   },
   {
+    // The Relay session cookie (private trips); identity still comes from readWalletSessionFrom.
+    files: ['core/relay/next-cookies.ts'],
+    rules: { 'no-restricted-imports': 'off' },
+  },
+  {
     rules: {
       // Reported every `_`-prefixed discard — 21 of them — because it carried no options at all.
       // Naming a binding `_thing` is how this codebase says "I have to destructure it and I am not
