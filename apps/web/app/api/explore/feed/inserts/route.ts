@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 
+import { browseSidebarVisibleSpaces } from '~/core/browse/fetch-browse-sidebar-data';
 import { parseExplorePageSort, parseExploreTime } from '~/core/explore/explore-feed-params';
 import type { ExploreSort } from '~/core/explore/fetch-explore-feed';
 import { decodeInsertsCursor, fetchExploreInserts } from '~/core/explore/fetch-explore-inserts';
@@ -35,6 +36,9 @@ export async function GET(request: Request) {
 
   try {
     const { browse } = await resolveExploreFeedRequestContext(undefined, { anonymous: true });
+    // The Featured read failed, so there is no scope to search: an empty answer here would read as
+    // "both streams ended", which the CDN would keep and the client would never ask past.
+    if (browse.featuredError && browseSidebarVisibleSpaces(browse).length === 0) return unavailable();
     const spaceFilterIds = narrowExploreSpaceFilter(browse, searchParams.get('spaceIds'));
     const timings: string[] = [];
     const page = await fetchExploreInserts({
@@ -56,9 +60,10 @@ export async function GET(request: Request) {
   } catch (e) {
     // The debates never wait for this; the client renders them without text cards and asks again.
     console.error('explore inserts', e);
-    return NextResponse.json(
-      { error: 'inserts unavailable' },
-      { status: 503, headers: { 'cache-control': 'no-store' } }
-    );
+    return unavailable();
   }
+}
+
+function unavailable() {
+  return NextResponse.json({ error: 'inserts unavailable' }, { status: 503, headers: { 'cache-control': 'no-store' } });
 }

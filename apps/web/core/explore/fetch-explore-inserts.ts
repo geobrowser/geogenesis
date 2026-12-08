@@ -29,10 +29,11 @@ import { type ExploreSort, type ExploreTime, exploreBrowseSpaceIds, fetchExplore
 const TOPIC_SUGGESTIONS_VERSION = 'topic-suggestions.1';
 
 /**
- * Topics per request. A 22-debate page takes about nine (see `EXPLORE_MIX`), so twelve covers one
- * page with room for the ones a returning reader has already seen.
+ * Topics per request, as many as claims (one Explore page). A 22-debate page takes about nine (see
+ * `EXPLORE_MIX`), so one answer covers page 1 and the next page's need (`exploreInsertsNeededPerPage`)
+ * without a second request at load.
  */
-export const EXPLORE_INSERT_TOPICS_PER_PAGE = 12;
+export const EXPLORE_INSERT_TOPICS_PER_PAGE = 22;
 
 /**
  * The most each stream may take. A stream that runs past it answers empty for this request and keeps
@@ -47,6 +48,8 @@ export type ExploreInsertsPage = {
   topics: ExploreFeedItem[];
   /** Null once both streams have ended. */
   nextCursor: string | null;
+  /** Which streams have ended, so the client stops topping up a stream that has nothing left. */
+  ended: { claims: boolean; topics: boolean };
   /** A stream failed or ran late: this answer is short-lived, so the next one can do better. */
   partial: boolean;
 };
@@ -283,6 +286,7 @@ export async function fetchExploreInserts(args: {
     claims: claimItems,
     topics: topicItems,
     nextCursor: encodeInsertsCursor({ claims: nextClaims, topics: nextTopics }),
+    ended: { claims: nextClaims.ended, topics: nextTopics.ended },
     partial: claims?.status === 'failed' || topics?.status === 'failed',
   };
 }

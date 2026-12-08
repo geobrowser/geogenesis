@@ -85,6 +85,19 @@ describe('GET /api/explore/feed/inserts', () => {
     expect(sent()).toMatchObject({ cursor: { claims: { ended: false, cursor: null } }, topicsPerPage: undefined });
   });
 
+  it('answers 503, never cached, when the Featured read failed and left no scope', async () => {
+    mocks.context.mockResolvedValue({
+      browse: { ...browse, featured: [], featuredError: true },
+      memberOrEditorSpaceIds: [],
+      walletAddress: null,
+      personalMemberSpaceId: null,
+    });
+    const response = await get('sort=best');
+    expect(response.status).toBe(503);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(mocks.inserts).not.toHaveBeenCalled();
+  });
+
   it('answers 503, never cached, when the scope cannot be built', async () => {
     mocks.context.mockRejectedValue(new Error('graph down'));
     const response = await get('sort=best');
