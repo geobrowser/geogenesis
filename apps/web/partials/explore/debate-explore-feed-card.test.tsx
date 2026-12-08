@@ -9,6 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Debate } from '~/core/debates/api';
 import { DebateFeedAutoplay, tappedDebateAtom } from '~/core/debates/debate-playback-gate';
+import type { ExploreFormat } from '~/core/explore/explore-format';
+import { ExploreFormatContext } from '~/core/explore/explore-format-context';
 import type { ExploreFeedItem } from '~/core/explore/fetch-explore-feed';
 import { InsideMobileSheet } from '~/core/state/mobile-sheet-cover';
 import { lockMobileSheetDocumentOverscroll } from '~/core/utils/mobile-sheet-drag';
@@ -203,6 +205,13 @@ vi.mock('~/design-system/fallback-image', () => ({
 
 vi.mock('~/partials/entity-page/entity-row-actions', () => ({
   EntityRowActions: ({ children }: { children: React.ReactNode }) => <div data-testid="row-actions">{children}</div>,
+}));
+
+// Clips (GEO-3966) swap the feed's player for the moments one; its own behavior is in its suite.
+vi.mock('./explore-clip-player', () => ({
+  ExploreClipPlayer: ({ debateId, onScreen }: { debateId: string; onScreen: boolean }) => (
+    <div data-testid="clip-player" data-debate-id={debateId} data-on-screen={String(onScreen)} />
+  ),
 }));
 
 vi.mock('./explore-join-space-button', () => ({
@@ -1546,5 +1555,56 @@ describe('DebateExploreFeedCard outside a feed (GEO-3812)', () => {
     expect(mocks.playerToggle).toHaveBeenCalledOnce();
     expect(scrollIntoView).not.toHaveBeenCalled();
     expect(player()).toHaveAttribute('data-active', 'false');
+  });
+});
+
+describe('DebateExploreFeedCard under an Explore format (GEO-3966)', () => {
+  beforeEach(() => {
+    mocks.debateQuery = { data: watchableDebate(), isError: false };
+    mocks.mediaQuery = { data: { artifacts: [{ kind: 'final_video' }] }, isError: false };
+  });
+
+  function renderInFormat(
+    format: ExploreFormat,
+    props: Partial<React.ComponentProps<typeof DebateExploreFeedCard>> = {}
+  ) {
+    return render(
+      <ExploreFormatContext.Provider value={format}>
+        <CardHarness props={props} />
+      </ExploreFormatContext.Provider>
+    );
+  }
+
+  it('plays the debate as clips under Clips, in place of the feed player', () => {
+    renderInFormat('clips');
+    intersectAll(0.7);
+
+    expect(screen.getByTestId('clip-player')).toHaveAttribute('data-on-screen', 'true');
+    expect(screen.queryByTestId('player')).toBeNull();
+    // The rest of the card is the same card.
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(CLAIM_NAME);
+  });
+
+  it('tells the clip when the card leaves the screen, and drops it outside the media window', () => {
+    renderInFormat('clips');
+    intersectAll(0.7);
+    intersectOnScreen(0);
+    expect(screen.getByTestId('clip-player')).toHaveAttribute('data-on-screen', 'false');
+
+    intersectAll(0);
+    expect(screen.queryByTestId('clip-player')).toBeNull();
+  });
+
+  it('keeps the feed player under every other format, and in a gallery under Clips', () => {
+    const { unmount } = renderInFormat('debates');
+    intersectAll(0.7);
+    expect(screen.getByTestId('player')).toBeDefined();
+    expect(screen.queryByTestId('clip-player')).toBeNull();
+    unmount();
+
+    renderInFormat('clips', { compactChrome: true });
+    intersectAll(0.7);
+    expect(screen.getByTestId('player')).toBeDefined();
+    expect(screen.queryByTestId('clip-player')).toBeNull();
   });
 });
