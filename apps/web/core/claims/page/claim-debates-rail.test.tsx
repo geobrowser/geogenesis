@@ -197,4 +197,19 @@ describe('ClaimDebatesRail', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(fetchNextPage).toHaveBeenCalledTimes(1);
   });
+
+  it('offers no Retry for a failed refetch when every debate is already loaded', () => {
+    render(
+      <ClaimDebatesRail
+        claimName="C"
+        rows={[row('a'), row('b')]}
+        hasNextPage={false}
+        isFetchingNextPage={false}
+        loadError
+        fetchNextPage={vi.fn()}
+      />
+    );
+    expect(screen.queryByText("Couldn't load more debates.")).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+  });
 });

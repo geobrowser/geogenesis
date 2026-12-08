@@ -240,7 +240,8 @@ export function ClaimDebatesRail({
             />
           </div>
         ))}
-        {loadError ? (
+        {/* Only while there is more to load: `loadError` is also a failed background refetch. */}
+        {loadError && hasNextPage ? (
           <p className="m-0 flex flex-none items-center gap-2 self-center px-2 text-[14px] text-[#606060]">
             Couldn't load more debates.
             <button
