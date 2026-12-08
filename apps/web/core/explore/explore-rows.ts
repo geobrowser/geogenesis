@@ -1,0 +1,226 @@
+import { DEBATE_TYPE_ID } from '~/core/debates/ontology';
+import { normId } from '~/core/utils/norm-id';
+
+import type { ExploreFeedItem } from './explore-card-item';
+import { EXPLORE_PAGE_SIZE } from './explore-constants';
+import { EXPLORE_MIX } from './explore-diversity';
+
+/**
+ * GEO-3964. The rows Explore renders with the `exploreRedesign` flag on: the debate feed's own items,
+ * in its own order, with text cards (claims and topics from `/api/explore/feed/inserts`) placed
+ * between them.
+ *
+ * APPEND-ONLY (A/C contract item 2). A row already composed never changes or moves:
+ *
+ * - Each gap is decided once, recorded in the ledger, and rebuilt from the ledger on every later
+ *   compose. A slot is keyed by the feed index it follows, so a refetched debate page keeps every
+ *   text card where it was.
+ * - A gap is decided from the inserts that have arrived by then. Inserts that arrive later join the
+ *   queue and fill later gaps ("late inserts roll forward").
+ * - The gap after the last loaded feed row stays open until the next row is known, so a text card
+ *   never lands next to a non-debate row the next page opens with.
+ *
+ * Pure: the ledger is an input and an output, and nothing reads a clock or the DOM.
+ */
+
+export type ExploreTextKind = 'claim' | 'topic';
+
+export type ExploreRow =
+  | {
+      kind: 'item';
+      item: ExploreFeedItem;
+      /** Index in the debate feed's own list. */
+      index: number;
+      /** Decided in a batch that placed at least one text card: analytics appends `+mix.1` at emit time. */
+      mixed: boolean;
+    }
+  | { kind: 'text'; item: ExploreFeedItem; textKind: ExploreTextKind; afterIndex: number };
+
+export type ExploreRowLedger = {
+  /** What the ledger belongs to (the debate query key). A different key starts a fresh ledger. */
+  readonly key: string;
+  /** How many gaps (the gap after feed row i, for i below this) have been decided. */
+  readonly decidedThrough: number;
+  /** Rhythm credit carried to the next debate row; a slot is due at 1. */
+  readonly credit: number;
+  /** The stream the next slot prefers. */
+  readonly nextKind: ExploreTextKind;
+  /** Text card per decided gap, by the index of the feed row it follows. */
+  readonly slots: ReadonlyMap<number, { item: ExploreFeedItem; kind: ExploreTextKind }>;
+  /** Feed rows decided in a batch that placed text. */
+  readonly mixedRows: ReadonlySet<number>;
+  /** Insert ids taken or passed over (shown, a loaded debate's claim, seen). Never offered again. */
+  readonly consumed: ReadonlySet<string>;
+};
+
+export function emptyExploreRowLedger(key: string, mix: ExploreMix = EXPLORE_MIX): ExploreRowLedger {
+  return {
+    key,
+    decidedThrough: 0,
+    credit: mix.firstTextAfterLead ? 1 - mix.textPerDebate : 0,
+    nextKind: mix.cycle[0],
+    slots: new Map(),
+    mixedRows: new Set(),
+    consumed: new Set(),
+  };
+}
+
+export type ExploreMix = {
+  textPerDebate: number;
+  firstTextAfterLead: boolean;
+  cycle: readonly [ExploreTextKind, ExploreTextKind] | readonly ExploreTextKind[];
+  holdForFirstInsertsFromRow: number | null;
+};
+
+export type ExploreInsertStreams = {
+  claims: readonly ExploreFeedItem[];
+  topics: readonly ExploreFeedItem[];
+};
+
+export function isExploreDebate(item: { types: readonly { id: string }[] }): boolean {
+  return item.types.some(type => normId(type.id) === normId(DEBATE_TYPE_ID));
+}
+
+/** Text slots one debate page needs from each stream, at the mix's ratio. */
+export function exploreInsertsNeededPerPage(mix: ExploreMix = EXPLORE_MIX): number {
+  return Math.ceil((EXPLORE_PAGE_SIZE * mix.textPerDebate) / 2);
+}
+
+export type ComposeExploreRowsInput = {
+  /** The debate feed's items after hide-seen, `?entry=`, lead pinning and For you dedupe. */
+  feed: readonly ExploreFeedItem[];
+  /** Every inserts page that has arrived, flattened per stream in arrival order. */
+  inserts: ExploreInsertStreams;
+  /** The first inserts request has answered or failed. Until then, gaps past the hold row wait. */
+  insertsSettled: boolean;
+  ledger: ExploreRowLedger;
+  /** Whether a seen card is to be skipped (seen demotion on and this browser has seen it). */
+  isSeen?: (entityId: string) => boolean;
+  /**
+   * False while the old topic, type or multi-space filters are set: nothing is inserted into a
+   * narrowed feed (rows pass through, gaps stay undecided).
+   */
+  enabled?: boolean;
+  mix?: ExploreMix;
+};
+
+export type ComposeExploreRowsResult = {
+  rows: ExploreRow[];
+  ledger: ExploreRowLedger;
+  /** Unused inserts each stream still has to offer (not taken, not known, not seen). */
+  remaining: { claims: number; topics: number };
+};
+
+function isUsable(
+  item: ExploreFeedItem,
+  consumed: ReadonlySet<string>,
+  known: ReadonlySet<string>,
+  isSeen: ((entityId: string) => boolean) | undefined
+): boolean {
+  const id = normId(item.entityId);
+  return !consumed.has(id) && !known.has(id) && !(isSeen?.(item.entityId) ?? false);
+}
+
+export function composeExploreRows({
+  feed,
+  inserts,
+  insertsSettled,
+  ledger: previous,
+  isSeen,
+  enabled = true,
+  mix = EXPLORE_MIX,
+}: ComposeExploreRowsInput): ComposeExploreRowsResult {
+  // Rule (b): an insert equal to a feed row, or to the claim a loaded debate argued, never shows.
+  const known = new Set<string>();
+  for (const item of feed) {
+    known.add(normId(item.entityId));
+    if (item.debateClaim) known.add(normId(item.debateClaim.entityId));
+  }
+
+  let { decidedThrough, credit, nextKind } = previous;
+  let slots = previous.slots;
+  let mixedRows = previous.mixedRows;
+  let consumed = previous.consumed;
+
+  const decideLimit = feed.length - 1;
+  const holdFrom =
+    !insertsSettled && mix.holdForFirstInsertsFromRow !== null ? mix.holdForFirstInsertsFromRow : Infinity;
+
+  if (enabled && decidedThrough < Math.min(decideLimit, holdFrom)) {
+    const nextSlots = new Map(slots);
+    const nextConsumed = new Set(consumed);
+    const batch: number[] = [];
+
+    const take = (kind: ExploreTextKind): ExploreFeedItem | null => {
+      const stream = kind === 'claim' ? inserts.claims : inserts.topics;
+      for (const item of stream) {
+        const id = normId(item.entityId);
+        if (nextConsumed.has(id)) continue;
+        // Taken or passed over, either way never offered again: the choice is made once.
+        nextConsumed.add(id);
+        if (known.has(id) || (isSeen?.(item.entityId) ?? false)) continue;
+        return item;
+      }
+      return null;
+    };
+
+    while (decidedThrough < decideLimit && decidedThrough < holdFrom) {
+      const index = decidedThrough;
+      decidedThrough += 1;
+      batch.push(index);
+      // No slot follows a text row, and none earns credit.
+      if (!isExploreDebate(feed[index]!)) continue;
+      credit += mix.textPerDebate;
+      if (credit < 1 - 1e-9) continue;
+      // The row after the gap is text: keep the credit for the next gap that can take it.
+      if (!isExploreDebate(feed[index + 1]!)) {
+        credit = Math.min(credit, 1);
+        continue;
+      }
+      credit -= 1;
+      const order: ExploreTextKind[] = nextKind === 'claim' ? ['claim', 'topic'] : ['topic', 'claim'];
+      for (const kind of order) {
+        const item = take(kind);
+        if (item) {
+          nextSlots.set(index, { item, kind });
+          nextKind = kind === 'claim' ? 'topic' : 'claim';
+          break;
+        }
+      }
+    }
+
+    if (batch.some(index => nextSlots.has(index))) {
+      const nextMixed = new Set(mixedRows);
+      for (const index of batch) nextMixed.add(index);
+      mixedRows = nextMixed;
+    }
+    slots = nextSlots;
+    consumed = nextConsumed;
+  }
+
+  const ledger: ExploreRowLedger =
+    slots === previous.slots && decidedThrough === previous.decidedThrough
+      ? previous
+      : { key: previous.key, decidedThrough, credit, nextKind, slots, mixedRows, consumed };
+
+  const rows: ExploreRow[] = [];
+  feed.forEach((item, index) => {
+    rows.push({ kind: 'item', item, index, mixed: ledger.mixedRows.has(index) });
+    const slot = ledger.slots.get(index);
+    if (slot) rows.push({ kind: 'text', item: slot.item, textKind: slot.kind, afterIndex: index });
+  });
+
+  const remainingIn = (stream: readonly ExploreFeedItem[]) =>
+    stream.filter(item => isUsable(item, ledger.consumed, known, isSeen)).length;
+
+  return {
+    rows,
+    ledger,
+    remaining: { claims: remainingIn(inserts.claims), topics: remainingIn(inserts.topics) },
+  };
+}
+
+/** The debates in the order the reader sees them: what full screen steps through (contract item 1). */
+export function exploreDebateOrder(rows: readonly ExploreRow[]): ExploreFeedItem[] {
+  return rows.flatMap(row => (row.kind === 'item' && isExploreDebate(row.item) ? [row.item] : []));
+}

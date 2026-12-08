@@ -389,3 +389,30 @@ export function applyTargetMix<T>(
 
   return [...ordered, ...residual];
 }
+
+/**
+ * GEO-3964. How Explore mixes text cards (claims and topics) between its debates once the
+ * `exploreRedesign` flag is on. The only knob for the rhythm (decision A1, "prototype density").
+ *
+ * Debates are never replaced: text is inserted between them. Valentin's prototype shows about 12
+ * debates to 10 text cards in a 22-card window (5 claims, 5 topics, text ~45% of rows), so a text card
+ * follows 5 of every 6 debates, `textPerDebate = 10 / 12`. A 22-debate page then carries up to 18
+ * text cards (about 9 claims and 9 topics), 40 rows with ~45% text. The first text card follows the
+ * lead debate; claims and topics alternate, and a slot takes the other stream when one is empty.
+ *
+ * Two text cards are never adjacent: any non-debate row the debate feed itself serves (an `?entry=`
+ * claim, a fresh-slot claim, a For you claim) counts as text, so no slot opens next to one.
+ */
+export const EXPLORE_MIX = {
+  textPerDebate: 10 / 12,
+  /** The first slot after the lead debate is due at once (`1 - textPerDebate` of credit to start). */
+  firstTextAfterLead: true,
+  cycle: ['claim', 'topic'] as const,
+  /**
+   * Until the first inserts answer arrives (or fails, at most 2.5 s), slots after debate rows from
+   * this index on wait undecided rather than closing empty; slots above it close at once. The debate
+   * rows themselves never wait. Below the first screen, so no card a reader can see moves. `null`
+   * closes every slot at once, which on a cold load leaves page 1 with no text at all.
+   */
+  holdForFirstInsertsFromRow: 1 as number | null,
+};

@@ -5,6 +5,9 @@ import * as React from 'react';
 import { Provider, createStore } from 'jotai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { CLAIM_TYPE_ID as CLAIM_TYPE_ID_FOR_TEST } from '~/core/claims/ontology';
+import { TOPIC_TYPE_ID as TOPIC_TYPE_ID_FOR_TEST } from '~/core/constants';
+import { DEBATE_TYPE_ID as DEBATE_TYPE_ID_FOR_TEST } from '~/core/debates/ontology';
 import {
   DEFAULT_EXPLORE_TYPE_IDS,
   EXPLORE_ENTITY_TYPES,
@@ -53,6 +56,15 @@ const mocks = vi.hoisted(() => ({
     memberOf: { id: string; name: string }[];
     featuredError?: boolean;
   } | null,
+  /** GEO-3964. The inserts query: its options, the pages it has, and whether it has answered. */
+  insertsOptions: null as Record<string, unknown> | null,
+  insertsPages: null as
+    { claims: Record<string, unknown>[]; topics: Record<string, unknown>[]; nextCursor: string | null }[] | null,
+  insertsStatus: 'pending' as 'pending' | 'success' | 'error',
+  insertsHasNextPage: false,
+  insertsFetchNextPage: vi.fn(),
+  /** Props each feed position last rendered with. */
+  propsAt: {} as Record<number, Record<string, unknown>>,
   /** The smart-account address `useSmartAccount` reports; null until Privy restores the wallet. */
   accountAddress: null as string | null,
   /** The identity token Privy has restored; null until it has. */
@@ -75,6 +87,18 @@ vi.mock('@tanstack/react-query', () => ({
   keepPreviousData: Symbol('keepPreviousData'),
   skipToken: Symbol('skipToken'),
   useInfiniteQuery: (options: Record<string, unknown>) => {
+    if ((options.queryKey as unknown[])[0] === 'explore-inserts') {
+      mocks.insertsOptions = options;
+      return {
+        data: options.enabled && mocks.insertsPages ? { pages: mocks.insertsPages } : undefined,
+        status: options.enabled ? mocks.insertsStatus : 'pending',
+        isFetching: false,
+        isError: mocks.insertsStatus === 'error',
+        hasNextPage: mocks.insertsHasNextPage,
+        fetchNextPage: mocks.insertsFetchNextPage,
+        refetch: vi.fn(),
+      };
+    }
     mocks.queryOptions = options;
     mocks.queryKeys.push(options.queryKey as unknown[]);
     return {
@@ -145,6 +169,7 @@ vi.mock('~/partials/explore/explore-feed-card', async () => {
       mocks.cardInFeed = gate.useDebateFeedAutoplay();
       mocks.cardProps = props;
       mocks.itemAt[props.itemPosition as number] = props.item as Record<string, unknown>;
+      mocks.propsAt[props.itemPosition as number] = props;
       return null;
     },
   };
@@ -161,6 +186,12 @@ beforeEach(() => {
   mocks.cardProps = null;
   mocks.cardInFeed = null;
   mocks.itemAt = {};
+  mocks.propsAt = {};
+  mocks.insertsOptions = null;
+  mocks.insertsPages = null;
+  mocks.insertsStatus = 'pending';
+  mocks.insertsHasNextPage = false;
+  mocks.insertsFetchNextPage.mockReset();
   mocks.entryItem = null;
   mocks.entryPending = false;
   mocks.hasNextPage = false;
@@ -1236,5 +1267,149 @@ describe('marketing selection', () => {
     pickOption('New');
     expect(mocks.entryQueryOptions?.enabled).toBe(false);
     expect(mocks.itemAt[1]?.entityId).toBe('ranked');
+  });
+});
+
+// GEO-3964. Claims and topics between the debates, behind `exploreRedesign` (the `mix` prop).
+describe('EntityFeed mix', () => {
+  const debateItem = (id: string) => ({
+    entityId: id,
+    spaceId: 'space',
+    types: [{ id: DEBATE_TYPE_ID_FOR_TEST, name: 'Debate' }],
+    debateClaim: null,
+  });
+  const textItem = (id: string, typeId: string) => ({
+    entityId: id,
+    spaceId: 'space',
+    types: [{ id: typeId, name: null }],
+  });
+  const debatePage = (prefix: string, n = 22) => ({
+    items: Array.from({ length: n }, (_, i) => debateItem(`${prefix}${i}`)),
+    nextCursor: 'next',
+  });
+  const insertsPage = (prefix = '') => ({
+    claims: Array.from({ length: 22 }, (_, i) => textItem(`${prefix}c${i}`, CLAIM_TYPE_ID_FOR_TEST)),
+    topics: Array.from({ length: 12 }, (_, i) => textItem(`${prefix}t${i}`, TOPIC_TYPE_ID_FOR_TEST)),
+    nextCursor: 'x1.s.12',
+  });
+  const renderFeed = (props: Partial<React.ComponentProps<typeof EntityFeed>> = {}) =>
+    render(
+      <EntityFeed
+        apiEndpoint="/api/explore/feed"
+        initialSort="best"
+        showSortFilter
+        showMoreFilters
+        showTopicFilter
+        topicFacetEndpoint="/api/explore/topic-facets"
+        cdnFirstPage
+        mix
+        {...props}
+      />
+    );
+  const renderedIds = () =>
+    Object.keys(mocks.itemAt)
+      .map(Number)
+      .sort((a, b) => a - b)
+      .map(position => mocks.itemAt[position]!.entityId as string);
+
+  it('keeps the flag-off feed exactly as it was: same key, same URL, no inserts, old menus', async () => {
+    renderFeed({ mix: false });
+    expect(mocks.queryOptions?.queryKey).toEqual(['/api/explore/feed', 'best', undefined, '', null, '', '', null]);
+    expect(await requestedUrl()).toBe(PUBLIC_BEST_FEED_PATH);
+    expect(mocks.insertsOptions?.enabled).toBe(false);
+    expect(screen.getByRole('button', { name: 'More filters' })).toBeTruthy();
+  });
+
+  it('keys the debate pages apart with a mix segment before the viewer, and sends the same request', async () => {
+    renderFeed();
+    expect(mocks.queryOptions?.queryKey).toEqual([
+      '/api/explore/feed',
+      'best',
+      undefined,
+      '',
+      null,
+      '',
+      '',
+      'mix',
+      null,
+    ]);
+    expect(await requestedUrl()).toBe(PUBLIC_BEST_FEED_PATH);
+  });
+
+  it('hides the old type, space and topic menus', () => {
+    renderFeed();
+    expect(screen.queryByRole('button', { name: 'More filters' })).toBeNull();
+    expect(mocks.facetQueryOptions?.enabled).toBe(false);
+  });
+
+  it('asks for inserts on their own key and public URL, without cookies', async () => {
+    renderFeed({ walletAddress: '0xabc' });
+    expect(mocks.insertsOptions?.queryKey).toEqual(['explore-inserts', 'mix.1', 'best', null, null]);
+    expect(mocks.insertsOptions?.enabled).toBe(true);
+    mocks.fetch.mockResolvedValueOnce({ ok: true, json: async () => insertsPage() });
+    const queryFn = mocks.insertsOptions?.queryFn as (args: { pageParam?: string }) => Promise<unknown>;
+    await queryFn({ pageParam: undefined });
+    const [url, init] = mocks.fetch.mock.calls.at(-1)!;
+    expect(url).toBe('/api/explore/feed/inserts?sort=best');
+    expect((init as RequestInit).credentials).toBe('omit');
+  });
+
+  it('paints the debates without waiting for inserts that have not answered', () => {
+    mocks.pages = [debatePage('d')];
+    renderFeed();
+    expect(renderedIds()).toEqual(debatePage('d').items.map(item => item.entityId));
+  });
+
+  it('places claims and topics between the debates, never two text cards together', () => {
+    mocks.pages = [debatePage('d')];
+    mocks.insertsPages = [insertsPage()];
+    mocks.insertsStatus = 'success';
+    renderFeed();
+    const ids = renderedIds();
+    expect(ids.filter(id => id.startsWith('d'))).toEqual(debatePage('d').items.map(item => item.entityId));
+    expect(ids.slice(0, 3)).toEqual(['d0', 'c0', 'd1']);
+    ids.forEach((id, i) => {
+      if (i > 0 && !id.startsWith('d')) expect(ids[i - 1]!.startsWith('d')).toBe(true);
+    });
+    // The debates on a page that carried text report `+mix.1`; the text cards carry their own version.
+    expect(mocks.propsAt[1]!.mixed).toBe(true);
+    expect(mocks.propsAt[2]!.mixed).toBeUndefined();
+  });
+
+  it('a refetch never moves or swaps a rendered text card, and late inserts go to the next page', () => {
+    mocks.pages = [debatePage('d')];
+    const view = renderFeed();
+    const page1 = renderedIds();
+    expect(page1.every(id => id.startsWith('d'))).toBe(true);
+
+    // The first inserts answer arrives: only the gaps below the lead fill.
+    mocks.insertsPages = [insertsPage()];
+    mocks.insertsStatus = 'success';
+    view.rerender(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" showSortFilter cdnFirstPage mix />);
+    const withText = renderedIds();
+    expect(withText.slice(0, 2)).toEqual(['d0', 'd1']);
+
+    // A refetch of the debates (same ids) and a new inserts page: page 1's rows are untouched.
+    mocks.pages = [{ ...debatePage('d') }];
+    mocks.insertsPages = [insertsPage(), insertsPage('n')];
+    mocks.itemAt = {};
+    view.rerender(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" showSortFilter cdnFirstPage mix />);
+    expect(renderedIds()).toEqual(withText);
+
+    // Page 2 arrives: page 1 is a prefix of the new rows.
+    mocks.pages = [debatePage('d'), debatePage('e')];
+    mocks.itemAt = {};
+    view.rerender(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" showSortFilter cdnFirstPage mix />);
+    expect(renderedIds().slice(0, withText.length)).toEqual(withText);
+  });
+
+  it('tops the inserts up while a stream is short of what the next page needs', () => {
+    mocks.pages = [debatePage('d')];
+    mocks.insertsPages = [insertsPage()];
+    mocks.insertsStatus = 'success';
+    mocks.insertsHasNextPage = true;
+    renderFeed();
+    // Page 1 used most of the 12 topics, so the next page could not alternate: fetch more.
+    expect(mocks.insertsFetchNextPage).toHaveBeenCalledTimes(1);
   });
 });

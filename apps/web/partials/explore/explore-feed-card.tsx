@@ -34,6 +34,11 @@ type ExploreFeedCardProps = {
   itemPosition?: number;
   listId?: string;
   item: ExploreFeedItem;
+  /**
+   * GEO-3964. A debate on an Explore page that carried text cards: its analytics version reads
+   * `<version>+mix.1`. Tagged at emit time, so the item itself is never copied or changed.
+   */
+  mixed?: boolean;
   /** Hide the space thumbnail + space-name link in the meta row. Useful when the card is rendered inside the space it references (e.g. the activity tab). */
   hideSpaceLink?: boolean;
   /** Hide the Join button next to the space name. */
@@ -125,6 +130,7 @@ export function ExploreFeedCard(props: ExploreFeedCardProps) {
       itemPosition={props.itemPosition}
       listId={props.listId}
       variant={props.claimCardVariant}
+      mixed={props.mixed}
     >
       <ExploreFeedCardBody {...props} />
     </ExploreCardSurface>

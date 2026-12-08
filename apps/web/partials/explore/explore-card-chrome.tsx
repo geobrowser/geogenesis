@@ -5,6 +5,7 @@ import * as React from 'react';
 import { ActionSurface, useActionScope } from '~/core/action-context-provider';
 import { entityActionType } from '~/core/action-entity-context';
 import type { ExploreFeedItem } from '~/core/explore/explore-card-item';
+import { EXPLORE_MIX_VERSION } from '~/core/explore/explore-mix-version';
 import { NavUtils } from '~/core/utils/utils';
 
 import { FallbackImage } from '~/design-system/fallback-image';
@@ -36,12 +37,15 @@ export function ExploreCardSurface({
   itemPosition,
   listId,
   variant = 'default',
+  mixed = false,
   children,
 }: {
   item: ExploreFeedItem;
   itemPosition?: number;
   listId?: string;
   variant?: string;
+  /** GEO-3964. See `ExploreFeedCard`'s `mixed`. */
+  mixed?: boolean;
   children: React.ReactNode;
 }) {
   const parentScope = useActionScope();
@@ -57,7 +61,8 @@ export function ExploreCardSurface({
         list_id: listId ?? parentScope.list_id ?? 'entity_feed',
         variant,
         // GEO-3140 / GEO-3144: credit what happens on this card to the feed version behind it.
-        feed_version: item.ranking?.version,
+        feed_version:
+          mixed && item.ranking?.version ? `${item.ranking.version}+${EXPLORE_MIX_VERSION}` : item.ranking?.version,
         feed_arm: item.ranking?.arm,
         feed_experiment_id: item.ranking?.experimentId,
         feed_exploration: item.ranking?.exploration || undefined,

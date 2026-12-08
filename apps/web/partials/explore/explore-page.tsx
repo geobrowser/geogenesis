@@ -62,10 +62,12 @@ function ExploreForYouFeed({
   walletAddress,
   interleave,
   entryEntityId,
+  mix,
 }: {
   walletAddress: string | null;
   entryEntityId: string | null;
   interleave: React.ComponentProps<typeof EntityFeed>['interleave'];
+  mix: boolean;
 }) {
   const { topicIds, isLoading } = useFollowedTopics();
   // Before Privy restores the wallet, the account reads as signed out and the follows as empty.
@@ -93,6 +95,7 @@ function ExploreForYouFeed({
       pendingTopicFollows={heldPicks.length > 0}
       walletAddress={walletAddress}
       interleave={interleave}
+      mix={mix}
     />
   );
 }
@@ -122,6 +125,8 @@ export function ExplorePage({ sidePanel, walletAddress = null, entryEntityId = n
   const forYouEnabled = FOR_YOU_ENABLED_FOR_EVERYONE || forYouFlag;
   // GEO-3421. Published past calls between the cards; off, nothing is fetched or drawn.
   const pastCalls = usePastCallInterleave(useFeatureFlag('spaceCalls'));
+  // GEO-3964. Claims and topics between the debates, behind the Explore redesign flag.
+  const mix = useFeatureFlag('exploreRedesign');
 
   return (
     <EntityPageSidebarLayout sidebar={sidePanelEnabled ? sidePanel : null}>
@@ -144,6 +149,7 @@ export function ExplorePage({ sidePanel, walletAddress = null, entryEntityId = n
             walletAddress={walletAddress}
             interleave={pastCalls}
             entryEntityId={entryEntityId}
+            mix={mix}
           />
         ) : (
           <EntityFeed
@@ -153,6 +159,7 @@ export function ExplorePage({ sidePanel, walletAddress = null, entryEntityId = n
             entryEntityId={entryEntityId}
             walletAddress={walletAddress}
             interleave={pastCalls}
+            mix={mix}
           />
         )}
       </main>

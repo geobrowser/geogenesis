@@ -16,10 +16,24 @@ import { type HubFilterOption, HubMultiFilterMenu, pickerLabel } from '~/core/de
 import { keepSelectableTopics, orderFacetOptions, toggleId } from '~/core/debates/matchmaking/topic-facets';
 import { FEED_SESSION_GC_MS } from '~/core/explore/explore-constants';
 import { type ExplorePageSort, PUBLIC_FEED_PARAM } from '~/core/explore/explore-feed-params';
+import {
+  type FeedQueryParams,
+  buildFeedQuery,
+  exploreFeedQueryKey,
+  exploreFeedQueryOptions,
+  fetchFeedPage,
+} from '~/core/explore/explore-feed-query';
+import { exploreInsertsQueryOptions } from '~/core/explore/explore-inserts-query';
+import {
+  type ExploreRowLedger,
+  composeExploreRows,
+  emptyExploreRowLedger,
+  exploreInsertsNeededPerPage,
+} from '~/core/explore/explore-rows';
 import type { ExploreFeedResult, ExploreTime } from '~/core/explore/fetch-explore-feed';
 import { composeSeenPages } from '~/core/explore/seen-demotion/hide-seen';
 import { readSeenDemotionPageConfig } from '~/core/explore/seen-demotion/seen-demotion-config';
-import { seenStore } from '~/core/explore/seen-demotion/seen-store';
+import { isSeenWithoutEngagement, seenStore } from '~/core/explore/seen-demotion/seen-store';
 import { useFeedViewer } from '~/core/hooks/use-awaited-smart-account';
 import { exploreMoreFiltersOpenAtom } from '~/core/state/explore-more-filters';
 import { normId } from '~/core/utils/norm-id';
@@ -41,6 +55,9 @@ import { feedEditionKey } from './feed-edition-key';
  * the page's largest paint — never pass through a placeholder.
  */
 const EAGER_CARD_COUNT = 4;
+
+/** GEO-3964. Inserts requests per debate page: the one that keeps the queue a page ahead, plus 3 top-ups. */
+const MAX_INSERT_FETCHES_PER_DEBATE_PAGE = 4;
 
 // A refetch rebuilds every loaded page from a re-ranked page one, so pages never go stale by age.
 // A failed first load has no data and stays stale, so focus and reconnect still retry it.
@@ -203,6 +220,12 @@ type EntityFeedProps = {
   cdnFirstPage?: boolean;
   /** Extra cards between the feed's own (GEO-3421's past calls). Only on an unfiltered feed. */
   interleave?: FeedInterleave;
+  /**
+   * GEO-3964 (`exploreRedesign`). Place claims and topics from `/api/explore/feed/inserts` between the
+   * debates, never in their place, and hide the old topic, type and space menus (the new top bar
+   * replaces them). Off, the feed is exactly what it was.
+   */
+  mix?: boolean;
 };
 
 /**
@@ -214,77 +237,9 @@ export type FeedInterleave = (feedLength: number) => {
   replaces: ReadonlySet<string>;
 };
 
-/**
- * The query string of a feed request. `anonymous` adds the cacheable-URL marker, and only to the
- * plain first Best page: any cursor, filter or other sort stays on the uncached URL.
- */
-type FeedQueryParams = {
-  sort: ExplorePageSort;
-  time: ExploreTime | undefined;
-  spaceIds: readonly string[];
-  typeIds: readonly string[] | undefined;
-  topicIds: readonly string[];
-  followedTopicIds: readonly string[];
-  pendingTopicFollows?: boolean;
-  fixedParams: Record<string, string>;
-  cursor: string | undefined;
-  anonymous?: boolean;
-};
-
-export function buildFeedQuery(params: FeedQueryParams): string {
-  const sp = new URLSearchParams();
-  sp.set('sort', params.sort);
-  // Absent means "no time filter" — see the route's parseTime. Sending nothing is what keeps a
-  // hidden range out of the feed it isn't shown for.
-  if (params.time !== undefined) sp.set('time', params.time);
-  // Omitted rather than sent as `all` when nothing is ticked: the routes read an absent parameter
-  // as "no narrowing", which is the same answer with one fewer special string in it.
-  if (params.spaceIds.length > 0) sp.set('spaceIds', params.spaceIds.join(','));
-  if (params.typeIds !== undefined) sp.set('typeIds', params.typeIds.join(','));
-  if (params.topicIds.length > 0) sp.set('topicIds', params.topicIds.join(','));
-  if (params.followedTopicIds.length > 0) sp.set('followedTopicIds', params.followedTopicIds.join(','));
-  if (params.sort === 'for-you' && params.pendingTopicFollows) sp.set('pendingTopicFollows', '1');
-  for (const [key, value] of Object.entries(params.fixedParams)) sp.set(key, value);
-  if (params.cursor) sp.set('cursor', params.cursor);
-  if (params.anonymous && sp.toString() === 'sort=best') sp.set(PUBLIC_FEED_PARAM, '1');
-  return sp.toString();
-}
-
-/**
- * GEO-3703. The routes give up at 20s (`FEED_TIME_BUDGET_MS`) and answer 503, so a request still open
- * past this has been lost somewhere between, and nothing else would ever end it: the reader would sit
- * on skeletons. Aborting turns it into an ordinary failure, which is retried and then shown.
- */
-export const FEED_REQUEST_TIMEOUT_MS = 25_000;
-
-/**
- * React Query's own signal, bounded by the timeout. `AbortSignal.timeout` and `.any` are missing from
- * Safari before 17.4, where a feed that threw on them would never load at all, so there it falls back
- * to whichever of the two exists.
- */
-function feedRequestSignal(signal: AbortSignal | undefined): AbortSignal | undefined {
-  const timeout = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(FEED_REQUEST_TIMEOUT_MS) : undefined;
-  if (signal && timeout && typeof AbortSignal.any === 'function') return AbortSignal.any([signal, timeout]);
-  return signal ?? timeout;
-}
-
-async function fetchFeedPage(
-  apiEndpoint: string,
-  params: FeedQueryParams & {
-    identityToken?: string | null;
-    signal?: AbortSignal;
-  }
-): Promise<ExploreFeedResult> {
-  const res = await fetch(`${apiEndpoint}?${buildFeedQuery(params)}`, {
-    credentials: 'include',
-    signal: feedRequestSignal(params.signal),
-    ...(params.identityToken ? { headers: { authorization: `Bearer ${params.identityToken}` } } : {}),
-  });
-  if (!res.ok) {
-    throw new Error('Feed failed');
-  }
-  return res.json() as Promise<ExploreFeedResult>;
-}
+// Moved to `core/explore/explore-feed-query` (GEO-3964) so full screen can page the same query
+// without this component; re-exported for the callers and tests that import them from here.
+export { buildFeedQuery, FEED_REQUEST_TIMEOUT_MS } from '~/core/explore/explore-feed-query';
 
 /** GEO-3703. A feed that failed says so and can be asked again, rather than leaving the reader stuck. */
 function FeedRetry({
@@ -370,14 +325,14 @@ export function EntityFeed({
   showSortFilter = false,
   compactHeader = false,
   showTypeFilter = false,
-  showMoreFilters = false,
+  showMoreFilters: showMoreFiltersProp = false,
   initialTypeIds = [],
   typeOptions = [],
   typeCounts,
   typeCountsPending = false,
   selectTypesWithResultsByDefault = false,
-  topicFacetEndpoint,
-  showTopicFilter = false,
+  topicFacetEndpoint: topicFacetEndpointProp,
+  showTopicFilter: showTopicFilterProp = false,
   hideTopicCountsUnderTop = false,
   fixedParams = {},
   maxTopicSelections,
@@ -390,7 +345,12 @@ export function EntityFeed({
   cdnFirstPage = false,
   interleave,
   entryEntityId = null,
+  mix = false,
 }: EntityFeedProps) {
+  // With the mix on the old topic, type and space menus are hidden; the new top bar replaces them.
+  const showMoreFilters = showMoreFiltersProp && !mix;
+  const showTopicFilter = showTopicFilterProp && !mix;
+  const topicFacetEndpoint = mix ? undefined : topicFacetEndpointProp;
   const [time, setTime] = React.useState<ExploreTime>(initialTime);
   const [sort, setSort] = React.useState<ExplorePageSort>(initialSort);
   const [sortMenuOpen, setSortMenuOpen] = React.useState(false);
@@ -638,20 +598,6 @@ export function EntityFeed({
     applyFollows();
   }
   const requestedFollowedTopicIds = isForYou ? (appliedFollows.ids ?? []) : [];
-  const queryKey = [
-    apiEndpoint,
-    sort,
-    requestedTime,
-    spaceIdsKey,
-    typeIdsKey,
-    topicIdsKey,
-    fixedParamsKey,
-    // Only on For you, so every other sort's key, and so its cache, is unchanged.
-    ...(isForYou ? [requestedFollowedTopicIds.join(','), appliedFollows.pending] : []),
-    // Last, so `placeholderData` below can tell a change of account from a change of filter.
-    viewerAddress,
-  ];
-
   const wantsIdentityToken = usesIdentityToken && viewerAddress !== null;
   const feedParams = {
     sort,
@@ -662,7 +608,12 @@ export function EntityFeed({
     followedTopicIds: requestedFollowedTopicIds,
     pendingTopicFollows: isForYou && appliedFollows.pending,
     fixedParams,
-  };
+  } satisfies Omit<FeedQueryParams, 'cursor'>;
+  // For you's follows only on For you, and `mix` only with the flag on, so every other feed's key,
+  // and so its cache, is unchanged. The viewer is last, so `placeholderData` below can tell a change
+  // of account from a change of filter.
+  const feedQueryInput = { apiEndpoint, ...feedParams, mix };
+  const queryKey = exploreFeedQueryKey(feedQueryInput, viewerAddress);
 
   // A signed-in reader's plain first Best page is built for them, which takes most of a second
   // after Privy hands over a token. The CDN-cached public page is the same feed bar a few
@@ -695,15 +646,11 @@ export function EntityFeed({
     refetch,
   } = useInfiniteQuery({
     ...(preserveSession ? FEED_PAGES_SESSION_OPTIONS : {}),
-    queryKey,
-    queryFn: async ({ pageParam, signal }) =>
-      fetchFeedPage(apiEndpoint, {
-        ...feedParams,
-        signal,
-        identityToken: wantsIdentityToken ? await getCachedIdentityToken() : null,
-        anonymous: cdnFirstPage && viewerAddress === null && !wantsIdentityToken,
-        cursor: pageParam as string | undefined,
-      }),
+    ...exploreFeedQueryOptions(feedQueryInput, {
+      viewerAddress,
+      identityToken: wantsIdentityToken ? getCachedIdentityToken : null,
+      anonymousFirstPage: cdnFirstPage && viewerAddress === null && !wantsIdentityToken,
+    }),
     enabled: !awaitingIdentityToken && (!isForYou || appliedFollows.ids !== null),
     // When only the account changed (signing in on the page, or an account that arrived after the
     // wait gave up), keep the cards up while the new page loads instead of dropping to skeletons.
@@ -712,8 +659,6 @@ export function EntityFeed({
       if (previousQuery && sameFeedOtherThanAccount(previousQuery.queryKey, queryKey)) return previous;
       return publicPlaceholder ? { pages: [publicPlaceholder], pageParams: [undefined] } : undefined;
     },
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: last => last.nextCursor ?? undefined,
     retry: 2,
     retryDelay: attemptIndex => Math.min(1000 * 2 ** attemptIndex, 8000),
   });
@@ -814,6 +759,95 @@ export function EntityFeed({
 
   // Slots follow the unfiltered list, so leaving a replaced card out cannot move them.
   const interleaved = unfiltered ? interleave?.(items.length) : undefined;
+
+  // GEO-3964. Text cards between the debates, from their own query: the debate rows never wait for
+  // them, and the debate query's refetches never touch them. Nothing is inserted into a feed narrowed
+  // by the old menus (hidden while the mix is on, but a guard all the same).
+  const mixActive = mix && typeIds === undefined && selectedTopicIds.length === 0 && requestedSpaceIds.length <= 1;
+  const inserts = useInfiniteQuery({
+    ...exploreInsertsQueryOptions({ sort, time: requestedTime, spaceId: requestedSpaceIds[0] ?? null }),
+    enabled: mixActive,
+  });
+  const insertStreams = React.useMemo(
+    () => ({
+      claims: (inserts.data?.pages ?? []).flatMap(page => page.claims ?? []),
+      topics: (inserts.data?.pages ?? []).flatMap(page => page.topics ?? []),
+    }),
+    [inserts.data?.pages]
+  );
+  const insertsSettled = inserts.status !== 'pending';
+  // Rule (c): a card this browser has seen is skipped where seen demotion hides seen cards.
+  const seenDemotionConfig = readSeenDemotionPageConfig(data?.pages[0]?.seenDemotion);
+  const isSeenInsert = React.useMemo(() => {
+    const snapshot = seenDemotionConfig ? seenStore().snapshot() : null;
+    if (!seenDemotionConfig || !snapshot) return undefined;
+    return (entityId: string) => isSeenWithoutEngagement(snapshot, entityId, seenDemotionConfig, mountedAtSec);
+    // The config is rebuilt per render; what it says is keyed by its JSON.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(seenDemotionConfig), mountedAtSec]);
+  // The row ledger (A/C contract item 2): a gap decided once stays decided, so rendered rows never
+  // change or move. It belongs to one feed; another key (sort, filter, account) starts a new one.
+  const ledgerKey = JSON.stringify(queryKey);
+  const ledgerRef = React.useRef<ExploreRowLedger | null>(null);
+  const composed = React.useMemo(() => {
+    if (!mix) return null;
+    const previous = ledgerRef.current?.key === ledgerKey ? ledgerRef.current : emptyExploreRowLedger(ledgerKey);
+    const result = composeExploreRows({
+      feed: items,
+      inserts: insertStreams,
+      insertsSettled,
+      ledger: previous,
+      isSeen: isSeenInsert,
+      enabled: mixActive,
+    });
+    // Idempotent: composing the same inputs again decides nothing new, so a discarded render that
+    // wrote here leaves the next one the same rows.
+    ledgerRef.current = result.ledger;
+    return result;
+  }, [mix, ledgerKey, items, insertStreams, insertsSettled, isSeenInsert, mixActive]);
+
+  // Keep the queue one debate page ahead: once a page is composed, fetch more inserts while either
+  // stream has fewer unused cards than the next page needs. Bounded per debate page, so a stream that
+  // has run dry (or a returner who has seen it all) cannot loop.
+  const debatePageCount = data?.pages.length ?? 0;
+  const insertTopUps = React.useRef({ page: -1, count: 0 });
+  const remainingClaims = composed?.remaining.claims ?? 0;
+  const remainingTopics = composed?.remaining.topics ?? 0;
+  const {
+    isFetching: insertsFetching,
+    data: insertsData,
+    isError: insertsFailed,
+    hasNextPage: insertsHaveMore,
+    refetch: refetchInserts,
+    fetchNextPage: fetchMoreInserts,
+  } = inserts;
+  React.useEffect(() => {
+    if (!mixActive || debatePageCount === 0 || insertsFetching) return;
+    if (insertTopUps.current.page !== debatePageCount) insertTopUps.current = { page: debatePageCount, count: 0 };
+    if (insertTopUps.current.count >= MAX_INSERT_FETCHES_PER_DEBATE_PAGE) return;
+    if (!insertsData) {
+      // The first request failed: ask again once per debate page, so a later page can still mix.
+      if (!insertsFailed) return;
+      insertTopUps.current.count = MAX_INSERT_FETCHES_PER_DEBATE_PAGE;
+      void refetchInserts();
+      return;
+    }
+    const need = exploreInsertsNeededPerPage();
+    if (!insertsHaveMore || (remainingClaims >= need && remainingTopics >= need)) return;
+    insertTopUps.current.count += 1;
+    void fetchMoreInserts();
+  }, [
+    mixActive,
+    debatePageCount,
+    insertsFetching,
+    insertsData,
+    insertsFailed,
+    insertsHaveMore,
+    refetchInserts,
+    fetchMoreInserts,
+    remainingClaims,
+    remainingTopics,
+  ]);
 
   const timeLabel = TIME_OPTIONS.find(o => o.value === time)?.label ?? time;
   const sortLabel = SORT_LABELS[sort];
@@ -976,6 +1010,39 @@ export function EntityFeed({
           </div>
         ) : items.length === 0 ? (
           <p className="text-browseMenu text-grey-04">No entities match these filters yet.</p>
+        ) : composed ? (
+          composed.rows.map((row, rowIndex) =>
+            row.kind === 'text' ? (
+              <ExploreFeedCard
+                key={`text-${row.item.entityId}`}
+                itemPosition={rowIndex + 1}
+                item={row.item}
+                hideSpaceLink={lockedSpaceId != null}
+                hideJoinButton={lockedSpaceId != null}
+                titleOpensSidePanel={titleOpensSidePanel}
+                claimCardVariant={claimCardVariant}
+                deferUntilNearViewport={rowIndex >= EAGER_CARD_COUNT}
+              />
+            ) : (
+              <React.Fragment key={`${row.item.entityId}-${row.item.spaceId}`}>
+                {interleaved?.replaces.has(feedEditionKey(row.item.spaceId, row.item.entityId)) ? null : (
+                  <DebateFeedAutoplay>
+                    <ExploreFeedCard
+                      itemPosition={rowIndex + 1}
+                      item={row.item}
+                      mixed={row.mixed}
+                      hideSpaceLink={lockedSpaceId != null}
+                      hideJoinButton={lockedSpaceId != null}
+                      titleOpensSidePanel={titleOpensSidePanel}
+                      claimCardVariant={claimCardVariant}
+                      deferUntilNearViewport={rowIndex >= EAGER_CARD_COUNT}
+                    />
+                  </DebateFeedAutoplay>
+                )}
+                {interleaved?.cards.get(row.index)}
+              </React.Fragment>
+            )
+          )
         ) : (
           items.map((item, index) => (
             <React.Fragment key={`${item.entityId}-${item.spaceId}`}>
