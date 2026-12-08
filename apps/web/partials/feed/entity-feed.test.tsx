@@ -1387,6 +1387,33 @@ describe('EntityFeed mix', () => {
       expect(renderedIds().find(id => id.startsWith('t'))).toBe('t0');
     });
 
+    it('Back to Explore finds the strip where it was, with the chips it had', () => {
+      mocks.pages = [debatePage('d')];
+      mocks.insertsPages = [{ ...insertsPage(), trending }];
+      mocks.insertsStatus = 'success';
+      const first = renderFeed();
+      const chipsShown = () =>
+        [
+          ...screen.getByRole('region', { name: 'Trending topics' }).querySelectorAll('[data-trend-group="first"] a'),
+        ].map(a => a.textContent);
+      const before = { rows: renderedIds(), chips: chipsShown(), next: stripNext() };
+      first.unmount();
+      mocks.itemAt = {};
+      // A fresher trending answer on the way back doesn't change a strip already decided.
+      mocks.insertsPages = [
+        { ...insertsPage(), trending: trending.map(t => ({ ...t, id: `n${t.id}`, name: `n${t.name}` })) },
+      ];
+      renderFeed();
+      expect(renderedIds()).toEqual(before.rows);
+      expect(chipsShown()).toEqual(before.chips);
+      expect(stripNext()).toBe(before.next);
+    });
+
+    function stripNext() {
+      const strip = document.querySelector('[data-testid="explore-trending"]');
+      return strip?.nextElementSibling?.outerHTML ?? null;
+    }
+
     it('is not on New', () => {
       mocks.pages = [debatePage('d')];
       mocks.insertsPages = [{ ...insertsPage(), trending }];

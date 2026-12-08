@@ -653,6 +653,77 @@ describe('composeExploreRows trending strip (GEO-3970)', () => {
     expect(next.slice(0, at).some(row => row.kind === 'text' && row.textKind === 'topic')).toBe(false);
   });
 
+  function trendingCallSession() {
+    let ledger: ExploreRowLedger = emptyExploreRowLedger('k');
+    return (feed: ExploreFeedItem[], closedGaps?: (index: number) => boolean) => {
+      const result = composeExploreRows({
+        feed,
+        inserts: streams(10, 10),
+        insertsSettled: true,
+        ledger,
+        trending: chips('p', 'q', 'r', 's'),
+        closedGaps,
+      });
+      ledger = result.ledger;
+      return result;
+    };
+  }
+  const stripGap = (rows: ExploreRow[]) => {
+    const strip = rows.find(row => row.kind === 'trending');
+    return strip?.kind === 'trending' ? strip.afterIndex : -1;
+  };
+  const topicBelowStrip = (rows: ExploreRow[]) => {
+    const below = rows[rows.findIndex(row => row.kind === 'trending') + 1];
+    return below?.kind === 'text' && below.textKind === 'topic' ? below.item.entityId : null;
+  };
+
+  it('goes with the first topic card past a gap a call already holds', () => {
+    const open = stripGap(trendingCallSession()(debates('a', 22)).rows);
+    expect(open).toBeGreaterThan(0);
+    const rows = trendingCallSession()(debates('a', 22), index => index === open).rows;
+    expect(rows.filter(row => row.kind === 'trending')).toHaveLength(1);
+    expect(stripGap(rows)).toBeGreaterThan(open);
+    expect(topicBelowStrip(rows)).not.toBeNull();
+  });
+
+  it('a call that arrives over its topic card hides the strip with the card, and both come back after', () => {
+    const compose = trendingCallSession();
+    const page1 = debates('a', 22);
+    const first = compose(page1);
+    const gap = stripGap(first.rows);
+    const covered = compose(page1, index => index === gap);
+    expect(covered.rows.some(row => row.kind === 'trending')).toBe(false);
+    // Decided once: not moved to a later topic card while the call shows.
+    expect(covered.ledger).toBe(first.ledger);
+    expect(compose(page1).rows).toEqual(first.rows);
+  });
+
+  it('a cut-back below the strip keeps it; rule (b) on its topic card decides it again with the next topic card', () => {
+    const compose = trendingCallSession();
+    const page1 = debates('a', 22);
+    const first = compose(page1);
+    const gap = stripGap(first.rows);
+    const topicId = topicBelowStrip(first.rows)!;
+    expect(gap).toBeLessThan(19);
+
+    // A row well below the strip is replaced: the strip and its chips stay where they were.
+    const late = [...page1];
+    late[20] = debate('z20');
+    const kept = compose(late).rows;
+    expect(stripGap(kept)).toBe(gap);
+    expect(kept.find(row => row.kind === 'trending')).toEqual(first.rows.find(row => row.kind === 'trending'));
+
+    // A replaced row argues the strip's topic card: that card's gap is released, and the strip with it.
+    const argued = [...late];
+    argued[20] = debate('y20', topicId);
+    const again = compose(argued).rows;
+    expect(again.some(row => row.kind === 'text' && row.item.entityId === topicId)).toBe(false);
+    expect(again.filter(row => row.kind === 'trending')).toHaveLength(1);
+    expect(topicBelowStrip(again)).not.toBeNull();
+    const at = again.findIndex(row => row.kind === 'trending');
+    expect(again.slice(0, at).some(row => row.kind === 'text' && row.textKind === 'topic')).toBe(false);
+  });
+
   it('leaves the debate order and the text cards as they are without it', () => {
     const withStrip = trendingSession()(debates('d', 22), streams(10, 10), chips('p', 'q', 'r', 's'));
     const without = trendingSession()(debates('d', 22), streams(10, 10), undefined);
