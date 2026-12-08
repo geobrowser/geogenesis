@@ -671,6 +671,8 @@
 
   :root {
     color-scheme: light;
+    /* The head's height until useAppHeadHeight measures it: the navbar's 44px (APP_NAVBAR_HEIGHT). */
+    --app-head-height: 44px;
   }
 
   body {

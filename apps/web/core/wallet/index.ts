@@ -1,1 +1,1 @@
-export { GeoConnectButton } from './wallet';
+export { GeoConnectButton, useGeoConnectLogin } from './wallet';
