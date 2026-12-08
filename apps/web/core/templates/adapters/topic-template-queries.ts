@@ -80,12 +80,30 @@ export type TopicClaimSeed = {
 };
 
 /**
+ * Which read a claim seed came from: the feed slices (Best, Top, the best debates' claims), the
+ * linked claims, the topic's own Claims relations, an agenda row the other reads lack, or the
+ * viewer's personal space. Kept beside the seeds, not on them, so `TopicClaimSeed` stays as it is.
+ */
+export type TopicClaimSource = 'best' | 'top' | 'debate' | 'linked' | 'relation' | 'agenda' | 'viewer';
+
+/** `buildOrderedClaimSeeds`, plus the read each seed came from, by hex id. */
+export type TopicClaimSeedsWithSources = {
+  seeds: TopicClaimSeed[];
+  sourceByHex: ReadonlyMap<string, TopicClaimSource>;
+};
+
+/**
  * The Claims list is the topic's Best order (GEO-3868): Best claims first, in Best's order. Only when
  * Best has fewer than the cap do the other sources fill the rest, after it and in this order: Top,
  * the best debates' claims, linked claims, then the topic's own claim relations. Claims from a
  * recent Debate agenda go before all of it, even when Best leaves them out (GEO-3873).
  */
-export function buildOrderedClaimSeeds({
+export function buildOrderedClaimSeeds(args: Parameters<typeof buildClaimSeedsWithSources>[0]): TopicClaimSeed[] {
+  return buildClaimSeedsWithSources(args).seeds;
+}
+
+/** `buildOrderedClaimSeeds`, also naming the read each seed came from. */
+export function buildClaimSeedsWithSources({
   spaceId,
   bestClaims,
   topClaims,
@@ -103,53 +121,64 @@ export function buildOrderedClaimSeeds({
   directClaimRels: readonly Relation[];
   agendaClaims: readonly RecentAgendaClaim[];
   viewerLinkedClaims: readonly Entity[];
-}): TopicClaimSeed[] {
+}): TopicClaimSeedsWithSources {
   const seen = new Set<string>();
   const seeds: TopicClaimSeed[] = [];
+  const sourceByHex = new Map<string, TopicClaimSource>();
 
-  const add = (item: TopicClaimSeed) => {
+  const add = (item: TopicClaimSeed, source: TopicClaimSource) => {
     const hex = ID.uuidToHex(item.id);
     if (seen.has(hex) || !item.title.trim()) return;
     seen.add(hex);
     seeds.push(item);
+    sourceByHex.set(hex, source);
   };
 
   for (const item of bestClaims) {
-    add({ id: item.entityId, title: item.title, spaceId: item.spaceId || spaceId });
+    add({ id: item.entityId, title: item.title, spaceId: item.spaceId || spaceId }, 'best');
   }
   for (const item of topClaims) {
-    add({ id: item.entityId, title: item.title, spaceId: item.spaceId || spaceId });
+    add({ id: item.entityId, title: item.title, spaceId: item.spaceId || spaceId }, 'top');
   }
   for (const debateItem of bestDebates) {
     if (!debateItem.debateClaim?.entityId || !debateItem.debateClaim?.name) continue;
-    add({
-      id: debateItem.debateClaim.entityId,
-      title: debateItem.debateClaim.name,
-      spaceId: debateItem.spaceId || spaceId,
-    });
+    add(
+      {
+        id: debateItem.debateClaim.entityId,
+        title: debateItem.debateClaim.name,
+        spaceId: debateItem.spaceId || spaceId,
+      },
+      'debate'
+    );
   }
   for (const claim of linkedClaims) {
     if (!claim.name) continue;
-    add({
-      id: claim.id,
-      title: claim.name,
-      spaceId: resolveEntitySpaceId(claim, spaceId),
-      kind: readClaimKind(claim.values),
-    });
+    add(
+      {
+        id: claim.id,
+        title: claim.name,
+        spaceId: resolveEntitySpaceId(claim, spaceId),
+        kind: readClaimKind(claim.values),
+      },
+      'linked'
+    );
   }
   for (const rel of directClaimRels) {
     if (!rel.toEntity.name) continue;
-    add({ id: rel.toEntity.id, title: rel.toEntity.name, spaceId: rel.toSpaceId ?? spaceId });
+    add({ id: rel.toEntity.id, title: rel.toEntity.name, spaceId: rel.toSpaceId ?? spaceId }, 'relation');
   }
   const pinned = pinAgendaClaims<TopicClaimSeed>({
     seeds,
     agendaClaims,
     bestIds: bestClaims.map(item => item.entityId),
-    makeSeed: claim => ({
-      id: claim.id,
-      title: claim.name,
-      spaceId: claim.spaceIds.includes(ID.uuidToHex(spaceId)) ? spaceId : (claim.spaceIds[0] ?? spaceId),
-    }),
+    makeSeed: claim => {
+      sourceByHex.set(ID.uuidToHex(claim.id), 'agenda');
+      return {
+        id: claim.id,
+        title: claim.name,
+        spaceId: claim.spaceIds.includes(ID.uuidToHex(spaceId)) ? spaceId : (claim.spaceIds[0] ?? spaceId),
+      };
+    },
   });
   // Every agenda claim stays, even past the cap. After the cap, so the page's own claims never
   // crowd out the viewer's additions.
@@ -159,6 +188,7 @@ export function buildOrderedClaimSeeds({
     const hex = ID.uuidToHex(claim.id);
     if (!claim.name?.trim() || seen.has(hex)) continue;
     seen.add(hex);
+    sourceByHex.set(hex, 'viewer');
     capped.push({
       id: claim.id,
       title: claim.name,
@@ -166,7 +196,7 @@ export function buildOrderedClaimSeeds({
       kind: readClaimKind(claim.values),
     });
   }
-  return capped;
+  return { seeds: capped, sourceByHex };
 }
 
 /** Every claim the page counts votes for, topic claims and debated claims, as hex ids, for ONE read. */
