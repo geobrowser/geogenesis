@@ -53,7 +53,7 @@ vi.mock('./call-remind', () => ({
 }));
 vi.mock('./delete-call-dialog', () => ({ DeleteCallDialog: () => <div role="dialog" />, CallManageMenu: () => null }));
 
-const { CallSeriesPage } = await import('./call-series-page');
+const { CallSeriesPage, meetsWeekly } = await import('./call-series-page');
 
 afterEach(() => {
   cleanup();
@@ -97,6 +97,18 @@ const past = (call_id: string, series_id: string | null): PastCall => ({
   started_by: null,
   series: series_id ? { series_id, name: 'Weekly call' } : null,
   recording: null,
+});
+
+describe('meetsWeekly', () => {
+  const series = (rule: string) => ({ schedule: `DTSTART:20261104T170000Z\nRRULE:${rule}`, one_off: false });
+  it('holds only for one day every week', () => {
+    expect(meetsWeekly(series('FREQ=WEEKLY'))).toBe(true);
+    expect(meetsWeekly(series('FREQ=WEEKLY;BYDAY=WE'))).toBe(true);
+    expect(meetsWeekly(series('FREQ=WEEKLY;INTERVAL=2'))).toBe(false);
+    expect(meetsWeekly(series('FREQ=WEEKLY;BYDAY=SU,MO'))).toBe(false);
+    expect(meetsWeekly(series('FREQ=MONTHLY'))).toBe(false);
+    expect(meetsWeekly({ ...series('FREQ=WEEKLY'), one_off: true })).toBe(false);
+  });
 });
 
 describe('CallSeriesPage', () => {

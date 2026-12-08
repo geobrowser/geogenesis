@@ -75,7 +75,7 @@ function CallSeriesPageInner({ spaceId, seriesId }: { spaceId: string; seriesId:
   const upcomingCalls = own.filter(call => call.status === 'scheduled');
   const next = upcomingCalls[0] ?? null;
   const schedule = series ? seriesScheduleLabel(series, next) : null;
-  const weekly = series ? !series.one_off && parseSchedule(series.schedule).freq === 'WEEKLY' : false;
+  const weekly = series ? meetsWeekly(series) : false;
 
   if (callsQuery.isError && !list) {
     return (
@@ -287,4 +287,11 @@ function useSeriesPast(spaceId: string, seriesId: string) {
       void look(all => seriesPastCalls(all, seriesId).length <= found);
     },
   };
+}
+
+/** Once a week on one day: only then is a series reminder "every week" rather than "every call". */
+export function meetsWeekly(series: { schedule: string; one_off: boolean }): boolean {
+  if (series.one_off) return false;
+  const rule = parseSchedule(series.schedule);
+  return rule.freq === 'WEEKLY' && rule.interval === 1 && rule.byDay.length <= 1;
 }
