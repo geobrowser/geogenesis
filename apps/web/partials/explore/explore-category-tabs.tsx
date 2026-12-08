@@ -49,6 +49,10 @@ export function ExploreCategoryTabs({ tabs, selectedId, onSelect }: Props) {
   }, []);
 
   const tabsKey = tabs.map(tab => `${tab.id}:${tab.label}`).join('|');
+  // Roving tabindex: the selected tab, or the first while none is (a shared link's tab before the
+  // featured spaces arrive, or for good when that lookup failed), so Tab always reaches the row.
+  const selectedIndex = tabs.findIndex(tab => tab.id === selectedId);
+  const tabStop = selectedIndex === -1 ? 0 : selectedIndex;
   React.useLayoutEffect(() => {
     const animate = drawnIdRef.current !== undefined && drawnIdRef.current !== selectedId;
     drawnIdRef.current = selectedId;
@@ -102,7 +106,7 @@ export function ExploreCategoryTabs({ tabs, selectedId, onSelect }: Props) {
               type="button"
               role="tab"
               aria-selected={selected}
-              tabIndex={selected ? 0 : -1}
+              tabIndex={index === tabStop ? 0 : -1}
               onClick={() => onSelect(tab.id)}
               onKeyDown={event => onKeyDown(event, index)}
               data-geo-analytics-label={`Explore tab ${tab.label}`}

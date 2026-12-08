@@ -1364,6 +1364,33 @@ describe('EntityFeed mix', () => {
     expect((init as RequestInit).credentials).toBe('omit');
   });
 
+  describe('trending strip (GEO-3970)', () => {
+    const trending = ['x1', 'x2', 'x3', 'x4', 'x5'].map(id => ({ id, name: id, spaceId: 'space', imageUrl: null }));
+
+    it('sits right above the first topic card on Best, and the cards keep their positions', () => {
+      mocks.pages = [debatePage('d')];
+      mocks.insertsPages = [{ ...insertsPage(), trending }];
+      mocks.insertsStatus = 'success';
+      const { container } = renderFeed();
+      const strip = screen.getByRole('region', { name: 'Trending topics' });
+      expect(strip.querySelectorAll('[data-trend-group="first"] a')).toHaveLength(5);
+      expect(container.querySelectorAll('[data-testid="explore-trending"]')).toHaveLength(1);
+      // Positions run 1..n with no gap where the strip is.
+      const positions = Object.keys(mocks.itemAt).map(Number).sort((x, y) => x - y);
+      expect(positions).toEqual(positions.map((_, i) => i + 1));
+      // The card after the strip's slot is the first topic.
+      expect(renderedIds().find(id => id.startsWith('t'))).toBe('t0');
+    });
+
+    it('is not on New', () => {
+      mocks.pages = [debatePage('d')];
+      mocks.insertsPages = [{ ...insertsPage(), trending }];
+      mocks.insertsStatus = 'success';
+      renderFeed({ initialSort: 'new' });
+      expect(screen.queryByRole('region', { name: 'Trending topics' })).toBeNull();
+    });
+  });
+
   it('paints the debates without waiting for inserts that have not answered', () => {
     mocks.pages = [debatePage('d')];
     renderFeed();
@@ -1558,6 +1585,35 @@ describe('EntityFeed mix', () => {
     ids.forEach((id, i) => {
       if (i > 0 && !id.startsWith('d')) expect(ids[i - 1]!.startsWith('d')).toBe(true);
     });
+  });
+
+  it('keeps the rendered text cards when the reader’s own page lands with the same rows after signing in', () => {
+    const props = {
+      apiEndpoint: '/api/explore/feed',
+      initialSort: 'best' as const,
+      showSortFilter: true,
+      cdnFirstPage: true,
+      mix: true,
+    };
+    // Signed out, the debates beat the inserts: the gap after the lead closed empty.
+    mocks.pages = [debatePage('d')];
+    const view = render(<EntityFeed {...props} walletAddress={null} />);
+    mocks.insertsPages = [insertsPage()];
+    mocks.insertsStatus = 'success';
+    view.rerender(<EntityFeed {...props} walletAddress={null} />);
+    const signedOut = renderedIds();
+    expect(signedOut.slice(0, 2)).toEqual(['d0', 'd1']);
+    // Signed in on the page: placeholder first, then the reader's own page with the same rows.
+    mocks.isPlaceholderData = true;
+    mocks.itemAt = {};
+    view.rerender(<EntityFeed {...props} walletAddress="0xabc" />);
+    expect(renderedIds()).toEqual(signedOut);
+    mocks.pages = [debatePage('d')];
+    mocks.isPlaceholderData = false;
+    mocks.itemAt = {};
+    view.rerender(<EntityFeed {...props} walletAddress="0xabc" />);
+    // Nothing moves: no card slides in under the playing lead, none is swapped.
+    expect(renderedIds()).toEqual(signedOut);
   });
 });
 
