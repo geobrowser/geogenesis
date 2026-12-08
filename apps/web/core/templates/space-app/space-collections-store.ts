@@ -16,8 +16,6 @@ export interface SpaceCollectionItemBase {
 export interface SpaceCollection<TItem extends SpaceCollectionItemBase> {
   readonly id: string;
   readonly name: string;
-  readonly dates?: string | null;
-  readonly notes?: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly items: readonly TItem[];
@@ -26,15 +24,12 @@ export interface SpaceCollection<TItem extends SpaceCollectionItemBase> {
 export interface SpaceCollectionStore<TItem extends SpaceCollectionItemBase> {
   useCollections: () => readonly SpaceCollection<TItem>[];
   getSnapshot: () => readonly SpaceCollection<TItem>[];
-  create: (params: {
-    name: string;
-    dates?: string;
-    notes?: string;
-    initialItem?: Omit<TItem, 'addedAt'>;
-  }) => SpaceCollection<TItem>;
-  update: (id: string, patch: { name?: string; dates?: string | null; notes?: string | null }) => void;
+  /** `id` lets a caller name the collection up front (optimistic UI, imports); otherwise one is minted. */
+  create: (params: { id?: string; name: string; initialItem?: Omit<TItem, 'addedAt'> }) => SpaceCollection<TItem>;
+  rename: (id: string, name: string) => void;
   remove: (id: string) => void;
-  toggleItem: (collectionId: string, item: Omit<TItem, 'addedAt'>) => boolean;
+  /** Adds the item unless the collection already holds it. */
+  addItem: (collectionId: string, item: Omit<TItem, 'addedAt'>) => void;
   removeItem: (collectionId: string, itemId: string) => void;
   reset: () => void;
 }
@@ -80,13 +75,21 @@ export function createSpaceCollectionStore<TItem extends SpaceCollectionItemBase
       if (!raw) return EMPTY;
       const parsed = JSON.parse(raw);
       if (!Array.isArray(parsed)) return EMPTY;
-      return parsed.filter(
-        (entry): entry is SpaceCollection<TItem> =>
-          Boolean(entry) &&
-          typeof entry.id === 'string' &&
-          typeof entry.name === 'string' &&
-          Array.isArray(entry.items)
-      );
+      return parsed
+        .filter(
+          (entry): entry is SpaceCollection<TItem> =>
+            Boolean(entry) &&
+            typeof entry.id === 'string' &&
+            typeof entry.name === 'string' &&
+            Array.isArray(entry.items)
+        )
+        .map(entry => ({
+          id: entry.id,
+          name: entry.name,
+          createdAt: entry.createdAt,
+          updatedAt: entry.updatedAt,
+          items: entry.items,
+        }));
     } catch {
       return EMPTY;
     }
@@ -142,61 +145,34 @@ export function createSpaceCollectionStore<TItem extends SpaceCollectionItemBase
     create(params) {
       const trimmedName = params.name.trim();
       const now = new Date().toISOString();
-      const initialItems: TItem[] = params.initialItem
-        ? [{ ...params.initialItem, addedAt: now } as TItem]
-        : [];
+      const initialItems: TItem[] = params.initialItem ? [{ ...params.initialItem, addedAt: now } as TItem] : [];
       const created: SpaceCollection<TItem> = {
-        id: createId(config.idPrefix),
+        id: params.id ?? createId(config.idPrefix),
         name: trimmedName || 'Untitled list',
-        dates: params.dates?.trim() || null,
-        notes: params.notes?.trim() || null,
         createdAt: now,
         updatedAt: now,
         items: initialItems,
       };
-      writeToStorage([created, ...getSnapshot()]);
+      writeToStorage([created, ...getSnapshot().filter(col => col.id !== created.id)]);
       return created;
     },
-    update(id, patch) {
+    rename(id, name) {
+      const trimmed = name.trim();
+      if (!trimmed) return;
       const now = new Date().toISOString();
-      const next = getSnapshot().map(col => {
-        if (col.id !== id) return col;
-        return {
-          ...col,
-          name: patch.name !== undefined ? patch.name.trim() || col.name : col.name,
-          dates: patch.dates !== undefined ? patch.dates?.trim() || null : col.dates,
-          notes: patch.notes !== undefined ? patch.notes?.trim() || null : col.notes,
-          updatedAt: now,
-        };
-      });
-      writeToStorage(next);
+      writeToStorage(getSnapshot().map(col => (col.id === id ? { ...col, name: trimmed, updatedAt: now } : col)));
     },
     remove(id) {
       writeToStorage(getSnapshot().filter(col => col.id !== id));
     },
-    toggleItem(collectionId, item) {
-      let added = false;
+    addItem(collectionId, item) {
       const now = new Date().toISOString();
-      const next = getSnapshot().map(col => {
-        if (col.id !== collectionId) return col;
-        const exists = col.items.some(existing => existing.id === item.id);
-        if (exists) {
-          added = false;
-          return {
-            ...col,
-            updatedAt: now,
-            items: col.items.filter(existing => existing.id !== item.id),
-          };
-        }
-        added = true;
-        return {
-          ...col,
-          updatedAt: now,
-          items: [...col.items, { ...item, addedAt: now } as TItem],
-        };
-      });
-      writeToStorage(next);
-      return added;
+      writeToStorage(
+        getSnapshot().map(col => {
+          if (col.id !== collectionId || col.items.some(existing => existing.id === item.id)) return col;
+          return { ...col, updatedAt: now, items: [...col.items, { ...item, addedAt: now } as TItem] };
+        })
+      );
     },
     removeItem(collectionId, itemId) {
       const now = new Date().toISOString();

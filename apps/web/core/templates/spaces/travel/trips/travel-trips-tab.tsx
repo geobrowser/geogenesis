@@ -14,9 +14,8 @@ import { SpaceShareButton } from '~/core/templates/space-app';
 import type { TravelHomeTabId } from '../models';
 import { TRAVEL_SPACES } from '../ontology';
 import {
-  deleteTravelTrip,
-  removeItemFromTravelTrip,
-  useTravelTrips,
+  useTravelTripsQuery,
+  useTripActions,
   type TravelTrip,
   type TravelTripCategory,
   type TravelTripItem,
@@ -56,10 +55,10 @@ const KIND_BADGE: Record<TravelTripItem['kind'], string> = {
   transit: 'Transit',
 };
 
+const NO_TRIPS: readonly TravelTrip[] = [];
+
 function formatTripItineraryText(trip: TravelTrip): string {
-  const header = [trip.name, trip.dates ? `(${trip.dates})` : null].filter(Boolean).join(' ');
-  const lines = [header];
-  if (trip.notes) lines.push(trip.notes);
+  const lines = [trip.name];
   if (trip.items.length > 0) {
     lines.push('');
     for (const [idx, item] of trip.items.entries()) {
@@ -83,7 +82,9 @@ export function TravelTripsTab({
   onOpenCreateTrip,
   onNavigateTab,
 }: TravelTripsTabProps) {
-  const trips = useTravelTrips();
+  const tripsQuery = useTravelTripsQuery();
+  const trips = tripsQuery.data ?? NO_TRIPS;
+  const { deleteTrip, removeItem, error, dismissError } = useTripActions();
   const [categoryFilter, setCategoryFilter] = React.useState<'all' | TravelTripCategory>('all');
   const [showMap, setShowMap] = React.useState(true);
   const [editingTrip, setEditingTrip] = React.useState<TravelTrip | null>(null);
@@ -132,6 +133,29 @@ export function TravelTripsTab({
       }));
   }, [activeTrip]);
 
+  if (trips.length === 0 && tripsQuery.isPending) {
+    return (
+      <section className={cx(TEMPLATE_CARD_SURFACE, 'px-6 py-16 text-center text-[14px] text-grey-04')} aria-busy="true">
+        Loading your trips…
+      </section>
+    );
+  }
+
+  if (trips.length === 0 && tripsQuery.isError) {
+    return (
+      <section role="alert" className={cx(TEMPLATE_CARD_SURFACE, 'px-6 py-16 text-center')}>
+        <p className="m-0 text-[15px] font-semibold text-text">Your trips could not be loaded.</p>
+        <button
+          type="button"
+          onClick={() => void tripsQuery.refetch()}
+          className="mt-4 inline-flex h-9 cursor-pointer items-center rounded-full border border-grey-02 bg-white px-4 text-[13px] font-medium text-text hover:border-text"
+        >
+          Try again
+        </button>
+      </section>
+    );
+  }
+
   if (trips.length === 0) {
     return (
       <section className={cx(TEMPLATE_CARD_SURFACE, 'flex flex-col items-center justify-center px-6 py-16 text-center')}>
@@ -166,6 +190,18 @@ export function TravelTripsTab({
 
   return (
     <div className="grid grid-cols-12 gap-6 lg:grid-cols-1">
+      {error && (
+        <div
+          role="alert"
+          className="col-span-12 flex items-center justify-between gap-3 rounded-xl border border-red-01/30 bg-red-02 px-4 py-2.5 text-[13px] text-red-01 lg:col-span-1"
+        >
+          <span>{error.message}</span>
+          <button type="button" onClick={dismissError} className="cursor-pointer font-medium">
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* Left rail: Named trips list */}
       <aside className="col-span-4 space-y-3 lg:col-span-1">
         <div className="flex items-center justify-between gap-2">
@@ -217,12 +253,7 @@ export function TravelTripsTab({
                 <div className="min-w-0 flex-1">
                   <p className="m-0 truncate text-[14.5px] font-semibold text-text">{trip.name}</p>
                   <p className="m-0 mt-0.5 truncate text-[12px] text-grey-04">
-                    {[
-                      `${trip.items.length} ${trip.items.length === 1 ? 'place' : 'places'}`,
-                      trip.dates,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
+                    {`${trip.items.length} ${trip.items.length === 1 ? 'place' : 'places'}`}
                   </p>
                 </div>
               </button>
@@ -239,15 +270,7 @@ export function TravelTripsTab({
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="m-0 text-[24px] leading-tight font-semibold text-text">{activeTrip.name}</h2>
-                  {activeTrip.dates && (
-                    <span className="inline-flex h-6 items-center rounded-full bg-ctaTertiary px-2.5 text-[12px] font-medium text-ctaPrimary">
-                      {activeTrip.dates}
-                    </span>
-                  )}
                 </div>
-                {activeTrip.notes && (
-                  <p className="m-0 mt-1.5 text-[14px] leading-relaxed text-grey-04">{activeTrip.notes}</p>
-                )}
                 <p className="m-0 mt-2 text-[12.5px] font-medium text-grey-04">
                   {[
                     countsByCategory.destination > 0
@@ -274,10 +297,7 @@ export function TravelTripsTab({
                   variant="pill"
                   payload={{
                     title: activeTrip.name,
-                    text:
-                      activeTrip.items.length > 0
-                        ? `${activeTrip.items.length} saved places${activeTrip.dates ? ` · ${activeTrip.dates}` : ''}`
-                        : activeTrip.dates ?? 'Travel itinerary',
+                    text: activeTrip.items.length > 0 ? `${activeTrip.items.length} saved places` : 'Travel itinerary',
                     pathOrUrl: `/space/${TRAVEL_SPACES.ROOT}?tab=trips`,
                     copyText: formatTripItineraryText(activeTrip),
                     copyTextLabel: 'Copy itinerary',
@@ -307,7 +327,7 @@ export function TravelTripsTab({
                 <button
                   type="button"
                   onClick={() => {
-                    deleteTravelTrip(activeTrip.id);
+                    deleteTrip(activeTrip.id);
                     onSelectTripId(null);
                   }}
                   className="inline-flex h-8 cursor-pointer items-center rounded-full border border-grey-02 bg-white px-3 text-[12.5px] font-medium text-red-01 transition-colors hover:border-red-01 hover:bg-red-02"
@@ -455,7 +475,7 @@ export function TravelTripsTab({
                       </Link>
                       <button
                         type="button"
-                        onClick={() => removeItemFromTravelTrip(activeTrip.id, item.id)}
+                        onClick={() => removeItem(activeTrip.id, item.id)}
                         aria-label={`Remove ${item.name} from ${activeTrip.name}`}
                         className="inline-flex h-7 cursor-pointer items-center rounded-full border border-grey-02 bg-white px-2.5 text-[12px] font-medium text-grey-04 transition-colors hover:border-red-01 hover:text-red-01"
                       >

@@ -1,4 +1,5 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render as renderPlain, screen } from '@testing-library/react';
 
 import * as React from 'react';
 
@@ -14,6 +15,14 @@ import { TransitDetailView } from './transit-detail-view';
 import { TravelGuideDetailView } from './travel-guide-detail-view';
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+// Trip controls read trips through React Query.
+function render(ui: React.ReactElement) {
+  const client = new QueryClient();
+  return renderPlain(ui, {
+    wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  });
+}
+
 vi.mock('next/navigation', async importOriginal => ({
   ...(await importOriginal<typeof import('next/navigation')>()),
   useRouter: () => router,
