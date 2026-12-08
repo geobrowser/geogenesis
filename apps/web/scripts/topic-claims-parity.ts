@@ -3,8 +3,8 @@
  *
  * The browser side replays the page's own reads (A–H in the GEO-3939 plan) anonymously, with the
  * page's variables, and orders them with the page's own pure steps (`computeTopicClaimOrder`), all
- * reads landed. The topic's own Claims targets are named as the page's store names them
- * (`nameDirectClaimsLikeStore`), from the linked read's two pages. The gaia side asks
+ * reads landed. Every title (and every claim dropped for an empty name) comes from a real `GeoStore`
+ * fed the way a signed-out visit feeds it (see `browserOrder`). The gaia side asks
  * `topicClaims(topicId, spaceId, claimsLimit: 40)`. A pair matches when the first 40 ids, their order
  * and each claim's space agree. A mismatch is retried once, since both sides read live rows through
  * caches of up to 60 s.
@@ -33,16 +33,18 @@ import type { ExploreFeedItem } from '../core/explore/explore-card-item';
 import { resolveExploreFeedRequestContext } from '../core/explore/resolve-explore-feed-request-context';
 import { EntitiesOrderBy } from '../core/gql/graphql';
 import { ID } from '../core/id';
-import { getEntity } from '../core/io/queries';
+import { getEntityPage } from '../core/io/queries';
+import type { WhereCondition } from '../core/sync/experimental_query-layer';
+import { hydrateEntityBatched } from '../core/sync/hydrate-entity-batcher';
 import { E } from '../core/sync/orm';
-import { GeoStore } from '../core/sync/store';
+import { GeoStore, reactiveRelations, reactiveValues, syncedEntities } from '../core/sync/store';
 import { GeoEventStream } from '../core/sync/stream';
 import { type RecentAgendaClaim, fetchRecentAgendaClaims } from '../core/templates/adapters/recent-agenda-claims';
 import {
   type TopicClaimOrderRow,
+  buildTopicClaimSeeds,
   claimVoteTotalFor,
   computeTopicClaimOrder,
-  nameDirectClaimsLikeStore,
 } from '../core/templates/adapters/topic-claim-order';
 import { aggregateClaimVotes } from '../core/templates/adapters/topic-claim-votes';
 import {
@@ -189,8 +191,24 @@ async function spaceTopicPairs(busy: readonly Pair[], count = 2): Promise<Pair[]
     .map(pair => ({ ...pair, label: `space topic, ${pair.label}` }));
 }
 
-// ---- Browser side: the page's reads, then its pure order ----
+// ---- Browser side: the page's reads through a real GeoStore, then its pure order ----
 
+/**
+ * A signed-out, fully loaded visit to `/space/S/T`, replayed headlessly through the page's own store
+ * class and sync path, so every claim title (and every empty-name drop) is the one the store hands the
+ * hook. The store's state is module-level, as in the browser, so it is emptied for each pair.
+ *
+ * 1. Server: the Best/Top/debate slices, the tag check, the agenda read, and the topic's entity page
+ *    read (`getEntityPage(T, S)`), which `EntityStoreProvider` seeds the store with.
+ * 2. First client render: the seeds step with no linked claims (as the server prefetch builds it), with
+ *    the topic's own Claims relations read from the store (`useQueryEntity({ id: T, spaceId: S })`).
+ * 3. The hook hydrates every seed with no kind by id, with no space (`useQueryEntities({ id: { in } })`),
+ *    while `useQueryEntity` hydrates the topic itself, unscoped, through the batcher.
+ * 4. The linked read lands: `useTopicLinkedEntities` (spaces [S], first 40, last update first) plus the
+ *    next page `useQueryEntities` prefetches. Its rows are `store.getEntity(id)`, unscoped, in Best order.
+ * 5. The seeds are built again from the store; whenever the kind-less id list changes, the hook
+ *    hydrates the new list, so this repeats until it holds.
+ */
 async function browserOrder(pair: Pair, agenda: readonly RecentAgendaClaim[]) {
   const { topicId, spaceId } = pair;
   const context = await resolveExploreFeedRequestContext(spaceId, { anonymous: true });
@@ -199,19 +217,21 @@ async function browserOrder(pair: Pair, agenda: readonly RecentAgendaClaim[]) {
     // Through JSON, as `/api/topics/feed` hands the rows to the browser.
     return JSON.parse(JSON.stringify(result.items ?? [])) as ExploreFeedItem[];
   };
-  const [bestClaims, topClaims, bestDebates, topic, { linkedClaims, storeRows }] = await Promise.all([
+  const [bestClaims, topClaims, bestDebates, topicPage] = await Promise.all([
     slice(CLAIM_TYPE_ID, 'best'),
     slice(CLAIM_TYPE_ID, 'top'),
     slice(DEBATE_TYPE_ID, 'best'),
-    Effect.runPromise(getEntity(topicId, spaceId)),
-    linkedClaimsOf(topicId, spaceId),
+    Effect.runPromise(getEntityPage(topicId, spaceId)),
   ]);
-
   const taggedIds = topicTaggedInSpaceIds(topicFeedEntityIds([topClaims, bestClaims, bestDebates]));
   const taggedInSpace =
     taggedIds.length > 0 ? await fetchTopicTaggedInSpace({ topicId, spaceId, entityIds: taggedIds }) : null;
 
-  const reads = {
+  const page = freshPageStore();
+  if (topicPage?.entity) page.store.seedFromServer([topicPage.entity]);
+
+  let linked: { ids: string[]; rankByClaimId: Map<string, number> } | null = null;
+  const readsNow = () => ({
     spaceId,
     topicId,
     bestClaims,
@@ -220,15 +240,66 @@ async function browserOrder(pair: Pair, agenda: readonly RecentAgendaClaim[]) {
     debatesFromSpaceFeed: false,
     taggedInSpace,
     isTaggedLoading: false,
-    linkedClaims,
-    // The page reads the topic from its store, which renames the targets it holds (see the helper).
-    directClaimRels: nameDirectClaimsLikeStore(
-      readEntityRelations(topic, TEMPLATE_ONTOLOGY.TOPIC_CLAIMS_PROPERTY_ID),
-      storeRows
+    linkedClaims: linked
+      ? sortClaimsByBest(
+          linked.ids.map(id => page.store.getEntity(id)).filter((e): e is Entity => e != null),
+          linked.rankByClaimId
+        )
+      : [],
+    directClaimRels: readEntityRelations(
+      page.store.getEntity(topicId, { spaceId }) ?? null,
+      TEMPLATE_ONTOLOGY.TOPIC_CLAIMS_PROPERTY_ID
     ),
     recentAgendaClaims: agenda,
     viewerLinkedClaims: [],
+  });
+  const kindlessIds = () =>
+    buildTopicClaimSeeds(readsNow())
+      .seeds.filter(seed => seed.kind === undefined)
+      .map(seed => seed.id);
+
+  const hydrated = new Set<string>();
+  const hydrateSeeds = async (ids: string[]) => {
+    const key = ids.join(',');
+    if (ids.length === 0 || hydrated.has(key)) return false;
+    hydrated.add(key);
+    await page.sync({ id: { in: ids } }, Math.max(ids.length, 1));
+    return true;
   };
+
+  // 2–3: the first render's seed hydrate, beside the topic's own hydrate.
+  await Promise.all([
+    hydrateSeeds(kindlessIds()),
+    hydrateEntityBatched({ id: topicId, store: page.store, cache: page.cache, stream: page.stream }),
+  ]);
+  await settle();
+
+  // 4: the linked read and its prefetched next page.
+  const spaceIds = [spaceId];
+  const where: WhereCondition = {
+    types: [{ id: { equals: CLAIM_TYPE_ID } }],
+    spaces: spaceIds.map(id => ({ equals: id })),
+    relations: [
+      {
+        typeOf: { id: { equals: TOPICS_PROPERTY_ID } },
+        toEntity: { id: { equals: topicId } },
+        space: { in: spaceIds },
+      },
+    ],
+  };
+  const orderBy = [EntitiesOrderBy.UpdatedAtDesc];
+  const first = await page.sync(where, LIVE_CLAIMS_LIMIT, { orderBy });
+  if (first.hasNextPage && first.endCursor) {
+    await page.sync(where, LIVE_CLAIMS_LIMIT, { orderBy, after: first.endCursor, offset: 0 });
+  }
+  const linkedIds = first.merged.map(entity => entity.id);
+  const rankedIds = await fetchClaimsBestOrder(linkedIds.map(hex).sort(), spaceId);
+  linked = { ids: linkedIds, rankByClaimId: new Map(rankedIds.map((id, index) => [hex(id), index])) };
+
+  // 5: hydrate each new kind-less list until the seeds hold still.
+  for (let round = 0; round < 5 && (await hydrateSeeds(kindlessIds())); round++);
+
+  const reads = readsNow();
   // The votes are read for the seeds the first step picks, as on the page.
   const seedsOnly = computeTopicClaimOrder({ ...reads, voteTotalFor: () => 0 });
   const voteIds = topicVoteClaimIds(seedsOnly.seeds, seedsOnly.bestDebates);
@@ -240,43 +311,34 @@ async function browserOrder(pair: Pair, agenda: readonly RecentAgendaClaim[]) {
   return ordered.slice(0, LIVE_CLAIMS_LIMIT);
 }
 
-/**
- * `useTopicLinkedEntities` for the Claims section: 40 by last update, then Best order within. Also the
- * raw rows the page's store holds from this read: the 40 and the next 40 it prefetches.
- */
-async function linkedClaimsOf(
-  topicId: string,
-  spaceId: string
-): Promise<{ linkedClaims: Entity[]; storeRows: Entity[] }> {
-  const spaceIds = [spaceId];
-  const read = (after?: string) =>
-    E.syncMany({
-      store: new GeoStore(new GeoEventStream()),
-      cache: new QueryClient({ defaultOptions: { queries: { retry: false } } }),
-      where: {
-        types: [{ id: { equals: CLAIM_TYPE_ID } }],
-        spaces: spaceIds.map(id => ({ equals: id })),
-        relations: [
-          {
-            typeOf: { id: { equals: TOPICS_PROPERTY_ID } },
-            toEntity: { id: { equals: topicId } },
-            space: { in: spaceIds },
-          },
-        ],
-      },
-      first: LIVE_CLAIMS_LIMIT,
-      after,
-      orderBy: [EntitiesOrderBy.UpdatedAtDesc],
+/** Lets the store's microtask flush (and the batcher's zero-delay timer) run. */
+const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+
+/** An empty page store: the module-level state the browser starts a visit with, and one store over it. */
+function freshPageStore() {
+  syncedEntities.clear();
+  reactiveValues.set([]);
+  reactiveRelations.set([]);
+  const stream = new GeoEventStream();
+  const store = new GeoStore(stream);
+  const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  /** `useQueryEntities`' query: sync, then emit the rows for the store to take in. */
+  const sync = async (
+    where: WhereCondition,
+    first: number,
+    options: { after?: string; offset?: number; orderBy?: EntitiesOrderBy[] } = {}
+  ) => {
+    const result = await E.syncMany({ store, cache, where, first, ...options });
+    stream.emit({
+      type: GeoEventStream.ENTITIES_SYNCED,
+      entities: result.merged,
+      remoteEntities: result.remote,
+      ...(result.confirmedAbsentEntityIds?.length ? { confirmedAbsentEntityIds: result.confirmedAbsentEntityIds } : {}),
     });
-  const first = await read();
-  // `useQueryEntities` prefetches the next page by the same cursor whenever there is one.
-  const next = first.hasNextPage && first.endCursor ? await read(first.endCursor) : null;
-  const rankedIds = await fetchClaimsBestOrder(first.merged.map(entity => hex(entity.id)).sort(), spaceId);
-  const rankByClaimId = new Map(rankedIds.map((id, index) => [hex(id), index]));
-  return {
-    linkedClaims: sortClaimsByBest(first.merged, rankByClaimId),
-    storeRows: [...first.remote, ...(next?.remote ?? [])],
+    await settle();
+    return result;
   };
+  return { store, stream, cache, sync };
 }
 
 // ---- Gaia side ----

@@ -18,9 +18,8 @@ import { createValueId } from '../id/create-id';
 import { getStrictRenderableType } from '../io/dto/properties';
 import { DataType, Entity, Property, Relation, Value } from '../types';
 import { Entities } from '../utils/entity';
-import { scopeBySpacePrecedence } from '../utils/space/space-ranking';
+import { getSpaceRank, scopeBySpacePrecedence } from '../utils/space/space-ranking';
 import { WhereCondition } from './experimental_query-layer';
-import { nameFromStoredValues } from './stored-name';
 import { GeoEventStream } from './stream';
 
 type ReadOptions = { includeDeleted?: boolean; spaceId?: string };
@@ -218,7 +217,20 @@ export function resolveRelationNames(r: Relation): Relation {
 }
 
 function resolveEntityName(entityId: string): string | null {
-  return nameFromStoredValues(getValueIndex().get(entityId) ?? [], syncedEntities.get(entityId)?.name ?? null);
+  const entityValues = getValueIndex().get(entityId) ?? [];
+  const nameValues = entityValues.filter(v => v.property.id === SystemIds.NAME_PROPERTY && !v.isDeleted);
+
+  if (nameValues.length === 0) {
+    const synced = syncedEntities.get(entityId);
+    return synced?.name ?? null;
+  }
+
+  if (nameValues.length === 1) return nameValues[0].value ?? null;
+
+  // Skip empty names, then pick from the highest-ranked space
+  const nonEmpty = nameValues.filter(v => v.value);
+  const candidates = nonEmpty.length > 0 ? nonEmpty : nameValues;
+  return candidates.reduce((a, b) => (getSpaceRank(a.spaceId) <= getSpaceRank(b.spaceId) ? a : b)).value ?? null;
 }
 
 /**

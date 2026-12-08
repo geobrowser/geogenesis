@@ -1,13 +1,11 @@
 import type { ExploreFeedItem } from '~/core/explore/explore-card-item';
 import { ID } from '~/core/id';
-import { nameFromStoredValues } from '~/core/sync/stored-name';
 import type { Entity, Relation } from '~/core/types';
 
 import { orderClaimsByVotes } from './claim-vote-order';
 import { type RecentAgendaClaim, agendaClaimsForTopic } from './recent-agenda-claims';
 import type { ClaimMultiSpaceVotes } from './topic-claim-votes';
 import {
-  LIVE_CLAIMS_LIMIT,
   type TopicClaimSeed,
   type TopicClaimSource,
   buildClaimSeedsWithSources,
@@ -147,32 +145,4 @@ export function computeTopicClaimOrder(
     };
   });
   return { ...built, ordered };
-}
-
-/**
- * How many rows of the linked-claims read the page's store holds: `useTopicLinkedEntities` reads 40
- * and prefetches the next 40 into the store (`prefetchNextPage` is on), both with values in the space.
- */
-export const LINKED_CLAIMS_STORE_WINDOW = LIVE_CLAIMS_LIMIT * 2;
-
-/**
- * The topic's own Claims relations as the page reads them (GEO-3939). The page reads the topic from its
- * store, and `resolveRelationNames` renames a target the store holds. Those are the linked read's first
- * 80 rows, whose values are in the space only: a target among them takes its Name in the space, else
- * the API `name`, and a blank Name in the space blanks it (the seed step then drops it). Other targets
- * keep the name the topic read gave them. For readers without the page's store (the parity script).
- *
- * `linkedRows` are the linked read's raw rows in server order (last update first), before Best order.
- */
-export function nameDirectClaimsLikeStore(
-  directClaimRels: readonly Relation[],
-  linkedRows: readonly Pick<Entity, 'id' | 'name' | 'values'>[]
-): Relation[] {
-  const held = new Map(linkedRows.slice(0, LINKED_CLAIMS_STORE_WINDOW).map(row => [ID.uuidToHex(row.id), row]));
-  return directClaimRels.map(rel => {
-    const row = held.get(ID.uuidToHex(rel.toEntity.id));
-    if (!row) return rel;
-    const name = nameFromStoredValues(row.values, row.name) ?? rel.toEntity.name;
-    return name === rel.toEntity.name ? rel : { ...rel, toEntity: { ...rel.toEntity, name } };
-  });
 }
