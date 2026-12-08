@@ -1165,6 +1165,15 @@ describe('DebateExploreFeedCard', () => {
       expect(container.querySelector('article')).not.toHaveClass('border-b');
     });
 
+    it('leaves the gap to the column under the explore look, as the cards around it do (GEO-3963)', () => {
+      const { container } = renderCard({ look: 'explore' });
+
+      expect(surface(container)).toHaveAttribute('data-debate-card-surface', 'explore');
+      // `ExploreCardColumn` spaces every card 24px apart (18px on phones); padding here would put
+      // 40px between two debates and 32px between a debate and a claim.
+      expect(container.querySelector('article')).not.toHaveClass('py-2');
+    });
+
     it('paints the stills with the Agree speaker on top once the debate says which slot that is', () => {
       const posters = { slot1: 'https://chat.test/still-1', slot2: 'https://chat.test/still-2' };
       mocks.debateQuery = {
