@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
+import 'server-only';
 
 import type { Credentials, SiweChallenge } from './relay-client';
 
@@ -39,6 +40,16 @@ export class SessionCookieCodec {
     this.key = new Uint8Array(hkdfSync('sha256', sessionKey, new Uint8Array(0), 'geo.travel.relay-session.v1', 32));
     this.cookieName = sessionCookieName(context.webOrigin);
     this.aadPrefix = `${context.webOrigin}|${context.communityId}|${context.appId}|${this.cookieName}`;
+  }
+
+  /** Whether `value` seals within a browser cookie. */
+  fits(value: RelaySessionValue, expiresAt: number): boolean {
+    try {
+      this.seal(value, expiresAt);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /** The cookie value; throws when it would not fit a browser cookie. */

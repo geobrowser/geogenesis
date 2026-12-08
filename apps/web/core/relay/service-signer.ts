@@ -1,3 +1,5 @@
+import 'server-only';
+
 import type { RelayConfig } from './config';
 import { RelayError, type ServiceSigner } from './relay-client';
 import { RelayRefusal } from '~/vendor/relay-service/client';

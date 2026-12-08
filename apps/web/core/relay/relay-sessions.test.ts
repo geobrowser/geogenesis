@@ -86,25 +86,66 @@ describe('RelaySessions', () => {
     const [name] = [...jar.values.keys()];
     expect(name).toBe('__Host-geo_relay');
     expect(jar.options.get(name!)).toMatchObject({ httpOnly: true, secure: true, sameSite: 'lax', path: '/' });
-    expect(relay.calls.map(c => c.path)).toEqual(['/v1/auth/siwe/challenge', '/v1/auth/siwe/verify', '/v1/auth/session']);
+    expect(relay.calls.map(c => c.path)).toEqual([
+      '/v1/auth/siwe/challenge',
+      '/v1/auth/siwe/verify',
+      '/v1/auth/session',
+    ]);
     const session = await runtime.sessions.session(jar, alice.address);
     expect(session.credentials.subjectId).toMatch(/^[0-9a-f]{32}$/);
+  });
+
+  it('refuses a SIWE message that is not for this app before the wallet signs it', async () => {
+    const { runtime, relay } = fakeRelayRuntime();
+    relay.inject('/v1/auth/siwe/challenge', 200, {
+      ceremonyId: 'c1',
+      expiresAt: Date.now() + 60_000,
+      message: 'evil.test wants you to sign in with your Ethereum account:\n' + alice.address,
+    });
+    await expect(runtime.sessions.start(memoryJar(), alice.address, alice.address, 8453)).rejects.toMatchObject({
+      code: 'message_refused',
+    });
+  });
+
+  it('revokes a live session at Relay before starting another', async () => {
+    const { runtime, jar, relay } = await signIn();
+    const old = (await runtime.sessions.session(jar, alice.address)).credentials;
+    await runtime.sessions.start(jar, alice.address, alice.address, 8453);
+    expect(relay.calls.some(c => c.path === '/v1/auth/sessions/revoke')).toBe(true);
+    await expect(runtime.client.verify(old)).rejects.toMatchObject({ status: 401 });
+  });
+
+  it('ends a session too large for the cookie with a clear refusal, not a crash', async () => {
+    const setup = fakeRelayRuntime();
+    setup.relay.tokenPadding = 6_000;
+    await expect(signIn(setup)).rejects.toMatchObject({ code: 'session_too_large' });
+    expect(setup.relay.calls.at(-1)?.path).toBe('/v1/auth/sessions/revoke');
   });
 
   it('refuses to sign in as another wallet than the Geo account’s, or on a chain Relay does not admit', async () => {
     const { runtime } = fakeRelayRuntime();
     const jar = memoryJar();
-    await expect(runtime.sessions.start(jar, alice.address, bob.address, 8453)).rejects.toMatchObject({ code: 'wallet_mismatch' });
-    await expect(runtime.sessions.start(jar, alice.address, alice.address, 55516)).rejects.toMatchObject({ code: 'invalid' });
-    await expect(runtime.sessions.start(jar, null, alice.address, 8453)).rejects.toMatchObject({ code: 'geo_sign_in_required' });
+    await expect(runtime.sessions.start(jar, alice.address, bob.address, 8453)).rejects.toMatchObject({
+      code: 'wallet_mismatch',
+    });
+    await expect(runtime.sessions.start(jar, alice.address, alice.address, 55516)).rejects.toMatchObject({
+      code: 'invalid',
+    });
+    await expect(runtime.sessions.start(jar, null, alice.address, 8453)).rejects.toMatchObject({
+      code: 'geo_sign_in_required',
+    });
   });
 
   it('refuses a signature from another key, and spends the ceremony', async () => {
     const { runtime } = fakeRelayRuntime();
     const jar = memoryJar();
     const { message } = await runtime.sessions.start(jar, alice.address, alice.address, 1);
-    await expect(runtime.sessions.verify(jar, alice.address, await bob.signMessage({ message }))).rejects.toBeInstanceOf(RelayAuthError);
-    await expect(runtime.sessions.verify(jar, alice.address, await alice.signMessage({ message }))).rejects.toMatchObject({
+    await expect(
+      runtime.sessions.verify(jar, alice.address, await bob.signMessage({ message }))
+    ).rejects.toBeInstanceOf(RelayAuthError);
+    await expect(
+      runtime.sessions.verify(jar, alice.address, await alice.signMessage({ message }))
+    ).rejects.toMatchObject({
       code: 'sign_in_required',
     });
   });
@@ -122,7 +163,7 @@ describe('RelaySessions', () => {
     expect(jar.values.size).toBe(0);
   });
 
-  it('refreshes an access token near its end, and signs out when Relay refuses the refresh', async () => {
+  it('refreshes an access token near its end; a lost rotation keeps the cookie, a refusal signs out', async () => {
     let now = Date.now();
     const setup = fakeRelayRuntime();
     const { buildRuntime } = await import('./runtime');
@@ -134,7 +175,12 @@ describe('RelaySessions', () => {
     expect(after.accessToken).not.toBe(before.accessToken);
     expect(after.familyId).toBe(before.familyId);
     now = after.expiresAt - 10_000;
+    // A 401 may be a concurrent request's rotation winning: keep the cookie and ask for a retry.
     setup.relay.inject('/v1/auth/sessions/refresh', 401, { error: 'invalid_credential' });
+    await expect(runtime.sessions.session(jar, alice.address)).rejects.toMatchObject({ code: 'session_stale' });
+    expect(jar.values.size).toBe(1);
+    // Other refusals end it.
+    setup.relay.inject('/v1/auth/sessions/refresh', 403, { error: 'forbidden_action' });
     await expect(runtime.sessions.session(jar, alice.address)).rejects.toMatchObject({ code: 'sign_in_required' });
     expect(jar.values.size).toBe(0);
   });
@@ -145,7 +191,13 @@ describe('RelaySessions', () => {
     expect(await runtime.sessions.signOut(jar)).toEqual({ revoked: true });
     expect(jar.values.size).toBe(0);
     // A `__Host-` cookie only clears with the attributes it was set with.
-    expect(jar.options.get('__Host-geo_relay')).toEqual({ httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 0 });
+    expect(jar.options.get('__Host-geo_relay')).toEqual({
+      httpOnly: true,
+      secure: true,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 0,
+    });
     await expect(runtime.client.verify(credentials)).rejects.toMatchObject({ status: 401 });
 
     const again = await signIn(fakeRelayRuntime());

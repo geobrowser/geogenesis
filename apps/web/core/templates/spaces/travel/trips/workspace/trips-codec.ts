@@ -1,7 +1,9 @@
-import type { Codec } from '~/vendor/geodb-host/codec';
-import type { EditRequest } from '~/vendor/geodb-host/edit';
+import 'server-only';
 
 import { geodbCodec } from '~/core/relay/geodb';
+
+import type { Codec } from '~/vendor/geodb-host/codec';
+import type { EditRequest } from '~/vendor/geodb-host/edit';
 
 /** The GeoDB encoding a trip write needs, behind an interface so tests can use a readable one. */
 export interface TripsCodec {

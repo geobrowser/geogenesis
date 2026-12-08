@@ -1,3 +1,5 @@
+import 'server-only';
+
 import { RelayNotConfigured } from './config';
 import { RelayError } from './relay-client';
 import { type RelayAuthCode, RelayAuthError } from './relay-sessions';
@@ -20,6 +22,9 @@ const AUTH_STATUS: Record<RelayAuthCode, number> = {
   account_changed: 409,
   wallet_mismatch: 403,
   invalid: 400,
+  session_stale: 409,
+  message_refused: 502,
+  session_too_large: 502,
 };
 
 /**

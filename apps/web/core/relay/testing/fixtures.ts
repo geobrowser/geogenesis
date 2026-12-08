@@ -1,9 +1,8 @@
-import { keyFromSeed } from '~/vendor/relay-service/keys';
-
 import type { RelayConfig } from '../config';
-import { buildRuntime } from '../runtime';
 import type { CookieJar, CookieOptions } from '../relay-sessions';
+import { buildRuntime } from '../runtime';
 import { FakeRelay } from './fake-relay';
+import { keyFromSeed } from '~/vendor/relay-service/keys';
 
 export const SIGNER_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
 export const SIGNER_SUBJECT = '0f3c1b2a9d8e4c7ba6f5e4d3c2b1a090';
@@ -34,7 +33,12 @@ export function fakeRelayRuntime(overrides: Partial<RelayConfig> = {}) {
     appId: config.appId,
     communityId: config.communityId,
     chains: [...config.siweChains],
-    signer: { subject: config.signer.subject, kid: config.signer.kid, publicKey: keyFromSeed(config.signer.seed).publicKey },
+    actions: [...config.actions],
+    signer: {
+      subject: config.signer.subject,
+      kid: config.signer.kid,
+      publicKey: keyFromSeed(config.signer.seed).publicKey,
+    },
   });
   return { config, relay, runtime: buildRuntime(config, relay.fetch) };
 }

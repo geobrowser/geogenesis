@@ -1,3 +1,5 @@
+import 'server-only';
+
 import { subjectHex } from '~/vendor/relay-service/assertion';
 
 /**

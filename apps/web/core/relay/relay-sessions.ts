@@ -1,8 +1,10 @@
+import 'server-only';
 import { getAddress, isAddress } from 'viem';
 
 import type { RelayConfig } from './config';
 import { type Credentials, type RelayClient, RelayError } from './relay-client';
 import { type RelaySessionValue, SessionCookieCodec } from './session-cookie';
+import { SiweMessageRefused, checkSiweMessage } from './siwe-message';
 
 /** How long a signed-in Relay session is kept here: Tables' account lifetime. */
 export const SESSION_LIFETIME_MS = 30 * 24 * 60 * 60_000;
@@ -12,9 +14,18 @@ const REFRESH_MARGIN_MS = 30_000;
 /**
  * geo_sign_in_required: no Geo account; sign_in_required: no Relay session; account_changed: session
  * was another account's (cleared); wallet_mismatch: not the Geo wallet; invalid: malformed.
+ * session_stale: a refresh lost to a concurrent one (cookie kept; retry once); message_refused:
+ * Relay's SIWE message failed our check; session_too_large: the session does not fit the cookie.
  */
 export type RelayAuthCode =
-  'geo_sign_in_required' | 'sign_in_required' | 'account_changed' | 'wallet_mismatch' | 'invalid';
+  | 'geo_sign_in_required'
+  | 'sign_in_required'
+  | 'account_changed'
+  | 'wallet_mismatch'
+  | 'invalid'
+  | 'session_stale'
+  | 'message_refused'
+  | 'session_too_large';
 
 export class RelayAuthError extends Error {
   readonly code: RelayAuthCode;
@@ -83,6 +94,15 @@ export class RelaySessions {
     if (typeof chainId !== 'number' || !this.config.siweChains.includes(chainId)) throw new RelayAuthError('invalid');
     if (!sameWallet(address, geoWallet)) throw new RelayAuthError('wallet_mismatch');
     const challenge = await this.client.siweChallenge(getAddress(address), chainId);
+    try {
+      checkSiweMessage(challenge.message, { config: this.config, address, chainId, now: this.client.now() });
+    } catch (error) {
+      if (error instanceof SiweMessageRefused) throw new RelayAuthError('message_refused', { cause: error });
+      throw error;
+    }
+    // A live session here is replaced: end it at Relay first, best effort.
+    const live = this.open(jar)?.value.account?.credentials;
+    if (live) await this.client.revoke(live).catch(() => {});
     const value: RelaySessionValue = { v: 1, geoWallet: getAddress(geoWallet), ceremony: { challenge }, account: null };
     this.write(jar, value, challenge.expiresAt);
     return { message: challenge.message, expiresAt: challenge.expiresAt };
@@ -117,7 +137,17 @@ export class RelaySessions {
       ceremony: null,
       account: { credentials, workspace: null },
     };
-    this.write(jar, value, this.client.now() + SESSION_LIFETIME_MS);
+    const expiresAt = this.client.now() + SESSION_LIFETIME_MS;
+    // The cookie must also fit the workspace remembered later; else end the session rather than 500.
+    const withWorkspace = {
+      ...value,
+      account: { credentials, workspace: { id: 'f'.repeat(32), branch: 'f'.repeat(32) } },
+    };
+    if (!this.codec.fits(withWorkspace, expiresAt)) {
+      await this.client.revoke(credentials).catch(() => {});
+      throw new RelayAuthError('session_too_large');
+    }
+    this.write(jar, value, expiresAt);
   }
 
   /** The live session for `geoWallet`, its access token refreshed when near its end. */
@@ -134,6 +164,10 @@ export class RelaySessions {
       try {
         credentials = await this.client.refresh(credentials);
       } catch (error) {
+        // A 401 can be a concurrent request's rotation winning: keep the cookie, the browser may
+        // already hold the rotated one. Other refusals end the session.
+        if (error instanceof RelayError && error.status === 401)
+          throw new RelayAuthError('session_stale', { cause: error });
         if (error instanceof RelayError && error.status < 500) {
           this.clear(jar);
           throw new RelayAuthError('sign_in_required', { cause: error });

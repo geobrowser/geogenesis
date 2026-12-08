@@ -1,6 +1,7 @@
 import { SystemIds } from '@geoprotocol/geo-sdk/lite';
 
 import { createHash } from 'node:crypto';
+import 'server-only';
 
 import {
   TRIP_ITEMS_MAX,

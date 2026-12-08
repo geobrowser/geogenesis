@@ -1,3 +1,5 @@
+import 'server-only';
+
 import { type RelayConfig, relayConfig } from './config';
 import { RelayClient } from './relay-client';
 import { RelaySessions } from './relay-sessions';

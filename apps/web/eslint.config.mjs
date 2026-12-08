@@ -70,7 +70,10 @@ const eslintConfig = defineConfig([
       // component (`<Textarea>`, `<Checkbox>`) the rule cannot see through to the input inside.
       // Naming them turns six false positives into zero and leaves the eight real ones, which are
       // fixed in this change.
-      'jsx-a11y/label-has-associated-control': ['error', { controlComponents: ['Textarea', 'Checkbox', 'Input', 'Select'] }],
+      'jsx-a11y/label-has-associated-control': [
+        'error',
+        { controlComponents: ['Textarea', 'Checkbox', 'Input', 'Select'] },
+      ],
     },
   },
   {
@@ -86,14 +89,21 @@ const eslintConfig = defineConfig([
   },
   {
     // Space template `*.server` modules import `server-only`; only server entries may import them.
+    // So do the Relay modules and the trips workspace code, which only API routes use.
     files: ['core/templates/spaces/**/*.ts', 'core/templates/spaces/**/*.tsx'],
-    ignores: ['**/*-entry.tsx', '**/*.server.ts'],
+    ignores: ['**/*-entry.tsx', '**/*.server.ts', 'core/templates/spaces/travel/trips/workspace/**'],
     rules: {
       'no-restricted-imports': [
         'error',
         {
           paths: [COOKIES_IMPORT],
-          patterns: [{ group: ['*.server'], message: 'Server-only module: import it from a *-entry.tsx server entry.' }],
+          patterns: [
+            { group: ['*.server'], message: 'Server-only module: import it from a *-entry.tsx server entry.' },
+            {
+              group: ['~/core/relay/*', '**/trips/workspace/*', './workspace/*'],
+              message: 'Server-only Relay code: reach it through /api/travel/trips or /api/geodb-auth.',
+            },
+          ],
         },
       ],
     },

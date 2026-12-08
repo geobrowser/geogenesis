@@ -1,3 +1,5 @@
+import 'server-only';
+
 /**
  * Relay's envelope for a GeoDB write (as Tables' `relay/workspace.ts`): a kind byte (0 ApplyEdit,
  * 1 SaveBranch, 2 ApplyAndSeal + 16-byte seal key), then request and values, each u32-LE prefixed.

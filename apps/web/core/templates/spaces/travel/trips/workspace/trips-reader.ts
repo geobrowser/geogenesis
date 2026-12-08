@@ -1,3 +1,5 @@
+import 'server-only';
+
 import { geodbCodec, geodbWasm } from '~/core/relay/geodb';
 
 import { TRIP_ITEMS_MAX } from '../trip-model';

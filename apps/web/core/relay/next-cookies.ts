@@ -1,4 +1,5 @@
 import { cookies } from 'next/headers';
+import 'server-only';
 
 import { readWalletSessionFrom } from '~/core/auth/server/wallet-session';
 

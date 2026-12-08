@@ -1,4 +1,4 @@
-import { createPublicKey, randomUUID, verify as verifySignature } from 'node:crypto';
+import { createPublicKey, randomBytes, randomUUID, verify as verifySignature } from 'node:crypto';
 import { recoverMessageAddress } from 'viem';
 
 import { readGraphEnvelope } from '../graph-envelope';
@@ -21,6 +21,7 @@ export type FakeRelayOptions = {
   appId?: string;
   communityId?: string;
   chains?: number[];
+  actions?: string[];
   /** The registered signer service: its subject, kid and Ed25519 public key (32 bytes). */
   signer: { subject: string; kid: string; publicKey: Uint8Array };
   now?: () => number;
@@ -36,11 +37,14 @@ export class FakeRelay {
   readonly appId: string;
   readonly communityId: string;
   readonly chains: number[];
+  readonly actions: string[];
   readonly calls: { method: string; path: string }[] = [];
   /** Every edit applied, by branch, in order. */
   readonly edits: { branch: string; edit: EditRequest; kind: number }[] = [];
   /** Answers the next call to `path` (no query) with this status and body, once. */
   private readonly injected = new Map<string, { status: number; body: unknown }[]>();
+  /** Extra characters on each access token, to test the session cookie's size limit. */
+  tokenPadding = 0;
   /** When true, every call fails as a network error. */
   down = false;
   /** When true, `ApplyAndSeal` (kind 2) is refused as an older Relay would. */
@@ -66,6 +70,7 @@ export class FakeRelay {
     this.appId = options.appId ?? 'geo.travel';
     this.communityId = options.communityId ?? 'geo';
     this.chains = options.chains ?? [1, 8453];
+    this.actions = options.actions ?? ['knowledge.read', 'knowledge.write'];
     this.signer = options.signer;
     this.now = options.now ?? Date.now;
   }
@@ -191,18 +196,28 @@ export class FakeRelay {
       throw new Refusal(400, 'malformed', 'chainId');
     const ceremonyId = hex32();
     const address = String(input.address);
+    const issued = new Date(this.now());
+    const expires = new Date(this.now() + 5 * 60_000);
+    const iso = (date: Date) => date.toISOString().replace(/\.\d{3}Z$/, 'Z');
+    // Relay's format: its own host and URI, a five-minute expiry, the app's resources.
     const message = [
-      `${new URL(this.webOrigin).host} wants you to sign in with your Ethereum account:`,
-      address,
+      `${new URL(this.issuer).host} wants you to sign in with your Ethereum account:`,
+      address.toLowerCase(),
       '',
-      'Sign in to Geo.',
+      `Authenticate to ${this.appId} for ${this.communityId}.`,
       '',
-      `URI: ${this.webOrigin}`,
+      `URI: ${this.issuer}/`,
       'Version: 1',
       `Chain ID: ${input.chainId}`,
-      `Nonce: ${ceremonyId.slice(0, 16)}`,
+      `Nonce: ${ceremonyId}`,
+      `Issued At: ${iso(issued)}`,
+      `Expiration Time: ${iso(expires)}`,
+      'Resources:',
+      `- urn:geo:app:${this.appId}`,
+      `- urn:geo:community:${this.communityId}`,
+      ...this.actions.map(action => `- urn:geo:action:${action}`),
     ].join('\n');
-    const expiresAt = this.now() + 600_000;
+    const expiresAt = expires.getTime();
     this.ceremonies.set(ceremonyId, { message, address, chainId: input.chainId, expiresAt, used: false });
     return { ceremonyId, expiresAt, message };
   }
@@ -237,7 +252,7 @@ export class FakeRelay {
   }
 
   private issue(subjectId: string, familyId: string) {
-    const accessToken = `acc_${hex32()}`;
+    const accessToken = `acc_${hex32()}${randomBytes(Math.ceil(this.tokenPadding / 2)).toString('hex')}`;
     const refresh = `ref_${hex32()}`;
     const expiresAt = this.now() + 15 * 60_000;
     this.people.set(accessToken, { subjectId, familyId, expiresAt, revoked: false });

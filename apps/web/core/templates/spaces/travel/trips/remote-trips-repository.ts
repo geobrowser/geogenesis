@@ -68,7 +68,18 @@ export class RemoteTripsRepository implements TripsRepository {
     return result.ok ? okVoid : result;
   }
 
+  /** One call; a `session_stale` (a refresh lost to a concurrent one) is retried once with the newer cookie. */
   private async call(method: 'GET' | 'POST', body?: Record<string, unknown>): Promise<TripsResult<unknown>> {
+    const first = await this.attempt(method, body);
+    if (first !== 'session_stale') return first;
+    const second = await this.attempt(method, body);
+    return second === 'session_stale' ? fail('sign_in_required') : second;
+  }
+
+  private async attempt(
+    method: 'GET' | 'POST',
+    body?: Record<string, unknown>
+  ): Promise<TripsResult<unknown> | 'session_stale'> {
     let response: Response;
     try {
       response = await this.send(TRIPS_ROUTE, {
@@ -83,6 +94,7 @@ export class RemoteTripsRepository implements TripsRepository {
     const value: unknown = await response.json().catch(() => null);
     if (response.ok) return ok(value ?? {});
     const code = (value as { error?: unknown } | null)?.error;
+    if (code === 'session_stale') return 'session_stale';
     if (isTripsErrorCode(code)) return { ok: false, error: new TripsError(code) };
     if (response.status === 401) return fail('sign_in_required');
     if (response.status === 409 && code === 'account_changed') return fail('account_changed');

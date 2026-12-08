@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import 'server-only';
 
 import { Codec } from '~/vendor/geodb-host/codec';
 

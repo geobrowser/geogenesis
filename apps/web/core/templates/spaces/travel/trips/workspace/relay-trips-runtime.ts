@@ -1,3 +1,5 @@
+import 'server-only';
+
 import type { CookieJar } from '~/core/relay/relay-sessions';
 import type { RelayRuntime } from '~/core/relay/runtime';
 

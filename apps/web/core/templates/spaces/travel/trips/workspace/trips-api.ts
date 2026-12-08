@@ -1,3 +1,5 @@
+import 'server-only';
+
 import { parseTripItem } from '../trip-model';
 import type { TripsErrorCode, TripsRepository, TripsResult } from '../trips-repository';
 

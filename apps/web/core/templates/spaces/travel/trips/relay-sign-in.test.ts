@@ -24,7 +24,10 @@ describe('relay sign-in helpers', () => {
     expect(send).not.toHaveBeenCalled();
     window.localStorage.setItem(RELAY_SESSION_HINT, '1');
     await signOutOfRelay(send);
-    expect(send).toHaveBeenCalledWith('/api/geodb-auth/sign-out', expect.objectContaining({ method: 'POST', keepalive: true }));
+    expect(send).toHaveBeenCalledWith(
+      '/api/geodb-auth/sign-out',
+      expect.objectContaining({ method: 'POST', keepalive: true })
+    );
     expect(window.localStorage.getItem(RELAY_SESSION_HINT)).toBeNull();
   });
 });
@@ -40,6 +43,22 @@ describe('RemoteTripsRepository', () => {
   ])('maps the route’s answer to a typed error', async (response, code) => {
     const repo = new RemoteTripsRepository(async () => response);
     expect(await repo.rename('9a8b7c6d5e4f4a3b8c2d1e0f9a8b7c6d', 'x')).toMatchObject({ ok: false, error: { code } });
+  });
+
+  it('retries once when a concurrent request rotated the session, then asks for sign-in', async () => {
+    const stale = () => json(409, { error: 'session_stale' });
+    const once = vi
+      .fn()
+      .mockImplementationOnce(async () => stale())
+      .mockImplementation(async () => json(200, { trips: [] }));
+    expect(await new RemoteTripsRepository(once).list()).toEqual({ ok: true, value: [] });
+    expect(once).toHaveBeenCalledTimes(2);
+    const always = vi.fn(async () => stale());
+    expect(await new RemoteTripsRepository(always).list()).toMatchObject({
+      ok: false,
+      error: { code: 'sign_in_required' },
+    });
+    expect(always).toHaveBeenCalledTimes(2);
   });
 
   it('answers unavailable when the network fails', async () => {
