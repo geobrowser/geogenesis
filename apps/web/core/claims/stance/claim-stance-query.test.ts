@@ -5,12 +5,14 @@ import { TEMPLATE_ONTOLOGY } from '~/core/templates/ontology';
 import type { Entity, Relation } from '~/core/types';
 
 import {
+  claimStanceCountsVariables,
   claimStanceEntityFilter,
   claimStanceRelationFilter,
   claimStanceSpaceIds,
   curatedStanceRows,
   decodeClaimStanceCounts,
   decodeClaimStancePage,
+  stanceCount,
 } from './claim-stance-query';
 
 const CLAIM = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -89,13 +91,13 @@ describe('decodeClaimStancePage', () => {
 });
 
 describe('decodeClaimStanceCounts', () => {
-  it('adds the curated rows the incoming set does not already hold', () => {
+  it('returns the incoming count and how many known ids it holds, 0 where none were asked about', () => {
     expect(
       decodeClaimStanceCounts(
         { supporting: count(140), opposing: count(132), supportingCurated: count(1), opposingCurated: null },
         { supporting: 3, opposing: 0 }
       )
-    ).toEqual({ supporting: 142, opposing: 132 });
+    ).toEqual({ supporting: { incoming: 140, overlap: 1 }, opposing: { incoming: 132, overlap: 0 } });
   });
 
   it('reads string aggregates and rejects a malformed answer', () => {
@@ -107,10 +109,32 @@ describe('decodeClaimStanceCounts', () => {
         },
         { supporting: 0, opposing: 0 }
       )
-    ).toEqual({ supporting: 7, opposing: 0 });
+    ).toEqual({ supporting: { incoming: 7, overlap: 0 }, opposing: { incoming: 0, overlap: 0 } });
     expect(() =>
       decodeClaimStanceCounts({ supporting: null, opposing: count(0) }, { supporting: 0, opposing: 0 })
     ).toThrow();
+  });
+});
+
+describe('claimStanceCountsVariables', () => {
+  it('asks about every known id (curated rows and session adds) in the overlap, with the incoming filter', () => {
+    const variables = claimStanceCountsVariables(CLAIM, [PAGE], { supporting: [OTHER, VIEWER], opposing: [] });
+    expect(variables.supportingCurated).toEqual({
+      ...claimStanceRelationFilter(CLAIM, 'supporting', [PAGE]),
+      fromEntityId: { in: [OTHER, VIEWER] },
+    });
+    expect(variables.supporting).toEqual(claimStanceRelationFilter(CLAIM, 'supporting', [PAGE]));
+    expect(variables.skipSupportingCurated).toBe(false);
+    expect(variables.skipOpposingCurated).toBe(true);
+  });
+});
+
+describe('stanceCount', () => {
+  it('adds the known ids the incoming set does not hold yet', () => {
+    expect(stanceCount({ incoming: 140, overlap: 1 }, 3)).toBe(142);
+    expect(stanceCount({ incoming: 140, overlap: 0 }, 0)).toBe(140);
+    // An answer measured against a larger known set (one was dropped since) never goes below incoming.
+    expect(stanceCount({ incoming: 140, overlap: 2 }, 1)).toBe(140);
   });
 });
 

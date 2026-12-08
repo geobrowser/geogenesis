@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TEMPLATE_ONTOLOGY } from '~/core/templates/ontology';
 
-import type { ClaimStancePage } from './claim-stance-query';
+import { type ClaimStancePage, type ClaimStanceSide, idsKey } from './claim-stance-query';
 import { keepWhileRescoping, useClaimStanceClaims, useClaimStanceCounts } from './use-claim-stance-claims';
 
 const CLAIM = 'cccccccccccccccccccccccccccccccc';
@@ -19,7 +19,18 @@ const mocks = vi.hoisted(() => ({
   pages: [] as ClaimStancePage[],
   fetchPage: vi.fn(),
   fetchCounts: vi.fn(),
+  /** What the indexer holds on each side: the counts answer is read from it by id. */
+  indexed: { supporting: new Set<string>(), opposing: new Set<string>() },
 }));
+
+/** The counts request as the server answers it: incoming size, and how many known ids it holds. */
+function answerFromIndex({ knownIds }: { knownIds: Record<ClaimStanceSide, string[]> }) {
+  const side = (s: ClaimStanceSide) => ({
+    incoming: mocks.indexed[s].size,
+    overlap: knownIds[s].filter(id => mocks.indexed[s].has(id)).length,
+  });
+  return Promise.resolve({ supporting: side('supporting'), opposing: side('opposing') });
+}
 
 vi.mock('~/core/sync/use-store', () => ({
   useQueryEntity: ({ enabled }: { enabled?: boolean }) => ({
@@ -67,7 +78,8 @@ beforeEach(() => {
   mocks.fetchPage.mockReset();
   mocks.fetchPage.mockImplementation(async ({ after }: { after: string | null }) => mocks.pages[after ? 1 : 0]);
   mocks.fetchCounts.mockReset();
-  mocks.fetchCounts.mockResolvedValue({ supporting: 4, opposing: 0 });
+  mocks.indexed = { supporting: new Set(['a', 'cur', 'b', 'c']), opposing: new Set() };
+  mocks.fetchCounts.mockImplementation(answerFromIndex);
 });
 
 describe('useClaimStanceClaims', () => {
@@ -110,7 +122,7 @@ describe('useClaimStanceClaims', () => {
     expect(mocks.fetchCounts).toHaveBeenCalledWith(
       expect.objectContaining({
         spaceIds: [PAGE, '22222222222222222222222222222222'],
-        curatedIds: { supporting: ['cur'], opposing: [] },
+        knownIds: { supporting: ['cur'], opposing: [] },
       })
     );
   });
@@ -149,7 +161,7 @@ describe('when the viewer space arrives after the first fetch', () => {
     await waitFor(() => expect(result.current.rows.map(r => r.entityId)).toEqual(['cur', 'v']));
   });
 
-  it('never shows another claim\'s rows while a new claim loads', () => {
+  it("never shows another claim's rows while a new claim loads", () => {
     expect(
       keepWhileRescoping(['claim-stance', 'claims', 'other', 'x', 'supporting', 20])('prev', {
         queryKey: ['claim-stance', 'claims', 'mine', 'y', 'supporting', 20],
@@ -165,5 +177,164 @@ describe('when the viewer space arrives after the first fetch', () => {
         queryKey: ['claim-stance', 'claims', 'mine', 'y', 'supporting', 20],
       })
     ).toBe('prev');
+  });
+});
+
+describe("counting this session's adds (extraIds)", () => {
+  const NONE = { supporting: [] as string[], opposing: [] as string[] };
+  const withAdds = (...ids: string[]) => ({ supporting: ids, opposing: [] as string[] });
+
+  function renderCounts(extraIds = NONE) {
+    return renderHook(
+      (props: { extraIds: { supporting: string[]; opposing: string[] } }) =>
+        useClaimStanceCounts({ claimId: CLAIM, spaceId: PAGE, extraIds: props.extraIds }),
+      { wrapper, initialProps: { extraIds } }
+    );
+  }
+
+  /** The page re-reads the counts (refetchPageLists after a publish). */
+  async function refetch() {
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ['claim-stance'] });
+      // TanStack notifies observers on a timer: let the new answer render before asserting on it.
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+  }
+
+  beforeEach(() => {
+    // 5 incoming claims, the curated row among them.
+    mocks.indexed.supporting = new Set(['a', 'cur', 'b', 'c', 'd']);
+  });
+
+  it('counts a published add before the indexer has it, and once after', async () => {
+    const { result, rerender } = renderCounts();
+    await waitFor(() => expect(result.current.supporting).toBe(5));
+
+    rerender({ extraIds: withAdds('new') });
+    await waitFor(() => expect(mocks.fetchCounts).toHaveBeenCalledTimes(2));
+    expect(result.current.supporting).toBe(6);
+
+    mocks.indexed.supporting.add('new');
+    await refetch();
+    expect(result.current.supporting).toBe(6);
+  });
+
+  it('keeps counting a second add while the indexer has only the first', async () => {
+    const { result } = renderCounts(withAdds('a1', 'a2'));
+    await waitFor(() => expect(result.current.supporting).toBe(7));
+
+    mocks.indexed.supporting.add('a1');
+    await refetch();
+    expect(result.current.supporting).toBe(7);
+
+    mocks.indexed.supporting.add('a2');
+    await refetch();
+    expect(result.current.supporting).toBe(7);
+  });
+
+  it('counts an add made before the counts first loaded once, before and after indexing', async () => {
+    let release = () => {};
+    mocks.fetchCounts.mockImplementationOnce(
+      (args: Parameters<typeof answerFromIndex>[0]) =>
+        new Promise(resolve => (release = () => resolve(answerFromIndex(args))))
+    );
+    const { result, rerender } = renderCounts();
+    expect(result.current.supporting).toBeNull();
+
+    rerender({ extraIds: withAdds('new') });
+    await waitFor(() => expect(result.current.supporting).toBe(6));
+    await act(async () => release());
+
+    mocks.indexed.supporting.add('new');
+    await refetch();
+    expect(result.current.supporting).toBe(6);
+  });
+
+  it("counts someone else's claim that is indexed before ours as well as ours", async () => {
+    const { result } = renderCounts(withAdds('new'));
+    await waitFor(() => expect(result.current.supporting).toBe(6));
+
+    mocks.indexed.supporting.add('someone-elses');
+    await refetch();
+    expect(result.current.supporting).toBe(7);
+
+    mocks.indexed.supporting.add('new');
+    await refetch();
+    expect(result.current.supporting).toBe(7);
+  });
+
+  it('counts an add once when another claim leaves the side after the add was indexed', async () => {
+    mocks.indexed.supporting.add('new');
+    const { result } = renderCounts(withAdds('new'));
+    await waitFor(() => expect(result.current.supporting).toBe(6));
+
+    mocks.indexed.supporting.delete('a');
+    await refetch();
+    expect(result.current.supporting).toBe(5);
+  });
+
+  it('shows the add on the previous answer while the re-keyed request is in flight', async () => {
+    const { result, rerender } = renderCounts();
+    await waitFor(() => expect(result.current.supporting).toBe(5));
+
+    mocks.fetchCounts.mockImplementation(() => new Promise(() => {}));
+    rerender({ extraIds: withAdds('new') });
+    await waitFor(() => expect(mocks.fetchCounts).toHaveBeenCalledTimes(2));
+    expect(result.current.supporting).toBe(6);
+    expect(result.current.opposing).toBe(0);
+  });
+
+  it('borrows a previous answer across a known-ids change, never across another claim', () => {
+    const prior = { queryKey: ['claim-stance', 'counts', 'mine', 'x', 'cur', ''] };
+    expect(keepWhileRescoping(['claim-stance', 'counts', 'mine', 'x', 'cur,new', ''], [4, 5])('prev', prior)).toBe(
+      'prev'
+    );
+    expect(
+      keepWhileRescoping(['claim-stance', 'counts', 'other', 'x', 'cur,new', ''], [4, 5])('prev', prior)
+    ).toBeUndefined();
+    // The list key keeps side and page size at those places: by default they never borrow.
+    expect(
+      keepWhileRescoping(['claim-stance', 'claims', 'mine', 'x', 'opposing', 20])('prev', {
+        queryKey: ['claim-stance', 'claims', 'mine', 'x', 'supporting', 20],
+      })
+    ).toBeUndefined();
+  });
+
+  it('counts a curated row that is also a session add once', async () => {
+    mocks.indexed.supporting.delete('cur');
+    const { result } = renderCounts(withAdds('cur', 'new'));
+    // 4 incoming + curated 'cur' + the add 'new', each once.
+    await waitFor(() => expect(result.current.supporting).toBe(6));
+    expect(mocks.fetchCounts).toHaveBeenLastCalledWith(
+      expect.objectContaining({ knownIds: { supporting: ['cur', 'new'], opposing: [] } })
+    );
+  });
+
+  it("keeps today's key and request for a call without extra ids (the Explore card)", async () => {
+    const { result } = renderHook(() => useClaimStanceCounts({ claimId: CLAIM, spaceId: PAGE }), { wrapper });
+    await waitFor(() => expect(result.current.supporting).toBe(5));
+    expect(
+      client
+        .getQueryCache()
+        .getAll()
+        .map(query => query.queryKey)
+    ).toEqual([['claim-stance', 'counts', CLAIM, idsKey([PAGE]), idsKey(['cur']), '']]);
+    expect(mocks.fetchCounts).toHaveBeenCalledWith(
+      expect.objectContaining({ knownIds: { supporting: ['cur'], opposing: [] } })
+    );
+  });
+
+  it('makes one counts request for the list and the tabs when both get the same extra ids', async () => {
+    const extraIds = withAdds('new');
+    const { result } = renderHook(
+      () => ({
+        list: useClaimStanceClaims({ claimId: CLAIM, spaceId: PAGE, side: 'supporting', extraIds }),
+        counts: useClaimStanceCounts({ claimId: CLAIM, spaceId: PAGE, extraIds }),
+      }),
+      { wrapper }
+    );
+    await waitFor(() => expect(result.current.counts.supporting).toBe(6));
+    expect(result.current.list.totalCount).toBe(6);
+    expect(mocks.fetchCounts).toHaveBeenCalledTimes(1);
   });
 });

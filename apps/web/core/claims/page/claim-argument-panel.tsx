@@ -42,8 +42,6 @@ type AddedRow = {
   note?: string;
   /** Set once published: where the row votes. */
   spaceId?: string;
-  /** The count this add should raise (null: unknown): once the fetched count grows past it, it holds the add. */
-  countAtAdd: number | null;
 };
 
 /**
@@ -65,8 +63,6 @@ export function ClaimArgumentPanel({
 }) {
   const [side, setSide] = React.useState<ClaimStanceSide>('supporting');
   const listRef = React.useRef<HTMLDivElement>(null);
-  const list = useClaimStanceClaims({ claimId, spaceId, side });
-  const counts = useClaimStanceCounts({ claimId, spaceId });
 
   const owner = React.useMemo(
     () => ({ entityId: claimId, entityName: claimName, ownerKind: 'claim' as const, spaceId }),
@@ -76,36 +72,23 @@ export function ClaimArgumentPanel({
   // Added rows stay pinned for the session, so they are never handed back to the list (see below).
   const added = usePendingAdds<AddedRow>(NOTHING_LISTED);
 
-  // A count, plus this session's published adds it does not hold yet (C9: only what the list shows).
-  // An add is in the count once the list's pages carry it, or once the count has grown past the one
-  // it was expected to raise (the page re-reads it as the indexer catches up; the other tab's list
-  // is not loaded to check against). An add made while the count was unknown is never put on top:
-  // it shows once the count holds it. Null draws no number.
-  const listedIds = React.useMemo(() => new Set(list.rows.map(row => normId(row.entityId))), [list.rows]);
-  const countFor = (tab: ClaimStanceSide) => {
-    const base = tab === 'supporting' ? counts.supporting : counts.opposing;
-    if (base === null) return null;
-    const extra = added.rows.filter(
-      row =>
-        row.side === tab &&
-        row.spaceId &&
-        !(tab === side && listedIds.has(normId(row.id))) &&
-        row.countAtAdd !== null &&
-        base <= row.countAtAdd
-    ).length;
-    return base + extra;
-  };
+  // Published adds are pinned on top of their side, so each tab counts them with the rest of what
+  // the list shows (C9); the counts ask by id whether the indexer has them yet. One set for both
+  // hooks, so the list and the tabs share one counts request.
+  const extraIds = React.useMemo(() => {
+    const published = (tab: ClaimStanceSide) =>
+      added.rows.flatMap(row => (row.side === tab && row.spaceId ? [row.id] : []));
+    return { supporting: published('supporting'), opposing: published('opposing') };
+  }, [added.rows]);
+  const list = useClaimStanceClaims({ claimId, spaceId, side, extraIds });
+  const counts = useClaimStanceCounts({ claimId, spaceId, extraIds });
+  const countFor = (tab: ClaimStanceSide) => (tab === 'supporting' ? counts.supporting : counts.opposing);
 
   const composer = useClaimComposer({
     side,
     holdDraft: holdAddDraft,
     onSubmit: draft => {
       const stance = side === 'supporting' ? 'supports' : 'opposes';
-      // The count this add should raise: what the tab shows plus this side's adds still publishing
-      // (each will raise it first), so a second add isn't dropped once the first one is counted.
-      const shown = countFor(side);
-      const publishing = added.rows.filter(row => row.side === side && !row.spaceId).length;
-      const countAtAdd = shown === null ? null : shown + publishing;
       added.add(
         state => ({
           side,
@@ -113,7 +96,6 @@ export function ClaimArgumentPanel({
           kind: draft.kind,
           note: draft.note,
           spaceId: state.status === 'published' ? state.spaceId : undefined,
-          countAtAdd,
         }),
         add({ kind: 'claim', draft: { ...draft, stance } })
       );
