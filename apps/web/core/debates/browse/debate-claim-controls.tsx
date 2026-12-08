@@ -14,6 +14,7 @@ import { normId } from '~/core/utils/norm-id';
 import { Text } from '~/design-system/text';
 
 import { ClaimResultsReveal } from '~/partials/explore/explore-card/claim-results-reveal';
+import { ExploreArguments, useExploreArguments } from '~/partials/explore/explore-card/explore-arguments';
 
 import type { useDebateClaimResponse } from './use-debate-claim-response';
 
@@ -124,6 +125,7 @@ export function DebateClaimControls({
       {reveal ? (
         <ExploreResultsReveal
           claimId={claimId}
+          spaceId={spaceId}
           response={response}
           resultsPending={resultsPending}
           animate={votedHere}
@@ -166,15 +168,19 @@ export function DebateClaimControls({
  * queued vote for this claim is waiting to run. Then it shows whatever is true: the saved side, the
  * restored device vote with its note (a declined or failed save), or — only if the vote is gone
  * everywhere — it closes.
+ *
+ * Under the results, once open: "See arguments" (GEO-3975). `animate` doubles as its "voted here".
  */
 function ExploreResultsReveal({
   claimId,
+  spaceId,
   response: { summary, control, isViewerResponseResolved = true },
   resultsPending,
   animate,
   note,
 }: {
   claimId: string;
+  spaceId: string;
   response: React.ComponentProps<typeof DebateClaimControls>['response'];
   resultsPending: boolean;
   animate: boolean;
@@ -190,8 +196,9 @@ function ExploreResultsReveal({
   if (side === null && shownSide !== null && settled) setShownSide(null);
 
   const open = shownSide !== null;
+  const argumentsRow = useExploreArguments({ claimId, spaceId, open, votedHere: animate });
   return (
-    <ClaimResultsReveal open={open} animate={animate}>
+    <ClaimResultsReveal open={open} animate={animate} flushBottom={argumentsRow.shown}>
       <ClaimResultsRow
         summary={resultsPending ? { ...summary, isLoading: true } : summary}
         look="explore"
@@ -199,6 +206,7 @@ function ExploreResultsReveal({
         open={open}
       />
       {note ? <div className="px-[var(--card-pad,20px)]">{note}</div> : null}
+      <ExploreArguments claimId={claimId} spaceId={spaceId} state={argumentsRow} />
     </ClaimResultsReveal>
   );
 }

@@ -10,6 +10,7 @@ import { DEBATE_TIME_PARAM, parseDebateTimeParam } from '~/core/debates/debate-t
 
 import { Skeleton } from '~/design-system/skeleton';
 
+import { HideExploreArguments } from '~/partials/explore/explore-card/explore-arguments';
 import { ExploreFeedCard } from '~/partials/explore/explore-feed-card';
 
 import { ClaimArgumentPanel } from './claim-argument-panel';
@@ -51,70 +52,73 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
   const claimName = data.title ?? '';
   const startAtSec = arrivalStartAt(data.left, requestedDebateId, arrival.startAtSec);
 
+  // The panel lists every argument, so the cards here leave out "See arguments" (GEO-3975).
   return (
-    <section
-      aria-label={claimName || 'Claim'}
-      className="@container/claimpage w-full [--claim-back-height:54px] @max-[840px]/claimpage:[--claim-back-height:46px]"
-    >
-      <header className="sticky top-0 z-[5] flex h-[var(--claim-back-height)] items-center border-b border-[#ececec] bg-white px-6 @max-[840px]/claimpage:px-4">
-        <button
-          type="button"
-          onClick={() => goBackToExplorer(router)}
-          aria-label="Back to Explorer"
-          data-geo-analytics-label="Back to Explorer"
-          data-geo-analytics-intent="back_to_explore"
-          className="group/back inline-flex min-h-11 items-center gap-1 text-[16px] font-[450] tracking-[-0.35px] text-[#565656] hover:text-[#151515]"
-        >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 20 20"
-            className="size-[19px] transition-transform duration-[160ms] group-hover/back:-translate-x-0.5 motion-reduce:transition-none"
-          >
-            <path
-              d="m12 4-6 6 6 6"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          Explorer
-        </button>
-      </header>
-
-      <div
-        className={cx(
-          'relative mx-auto mt-[var(--gutter)] mb-12 grid w-[calc(100%-2*var(--gutter))] max-w-[1124px] grid-cols-2 gap-[calc(2*var(--gutter))] border-b border-[#ececec] pb-[var(--gutter)] [--gutter:clamp(18px,3.35cqw,40px)]',
-          "before:absolute before:top-0 before:bottom-[var(--gutter)] before:left-1/2 before:w-px before:bg-[#ececec] before:content-['']",
-          '@max-[840px]/claimpage:max-w-[520px] @max-[840px]/claimpage:grid-cols-1 @max-[840px]/claimpage:gap-[22px] @max-[840px]/claimpage:[--gutter:16px] @max-[840px]/claimpage:before:hidden',
-          '@max-[380px]/claimpage:[--gutter:9px]'
-        )}
+    <HideExploreArguments>
+      <section
+        aria-label={claimName || 'Claim'}
+        className="@container/claimpage w-full [--claim-back-height:54px] @max-[840px]/claimpage:[--claim-back-height:46px]"
       >
-        <div className="min-w-0">
-          {data.left ? (
-            <ExploreFeedCard
-              item={data.left.item}
-              listId="claim_page"
-              itemPosition={1}
-              look="explore"
-              titleAs="h1"
-              titleLinked={false}
-              hideJoinButton
-              debateStartAtSec={startAtSec}
-              debatePlayOnMount={startAtSec !== null}
-            />
-          ) : data.isLeftMissing ? (
-            <h1 className="m-0 text-[22px] leading-[1.25] font-semibold tracking-[-0.5px] text-[#151515]">
-              {claimName}
-            </h1>
-          ) : (
-            <LeftSkeleton />
+        <header className="sticky top-0 z-[5] flex h-[var(--claim-back-height)] items-center border-b border-[#ececec] bg-white px-6 @max-[840px]/claimpage:px-4">
+          <button
+            type="button"
+            onClick={() => goBackToExplorer(router)}
+            aria-label="Back to Explorer"
+            data-geo-analytics-label="Back to Explorer"
+            data-geo-analytics-intent="back_to_explore"
+            className="group/back inline-flex min-h-11 items-center gap-1 text-[16px] font-[450] tracking-[-0.35px] text-[#565656] hover:text-[#151515]"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 20 20"
+              className="size-[19px] transition-transform duration-[160ms] group-hover/back:-translate-x-0.5 motion-reduce:transition-none"
+            >
+              <path
+                d="m12 4-6 6 6 6"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            Explorer
+          </button>
+        </header>
+
+        <div
+          className={cx(
+            'relative mx-auto mt-[var(--gutter)] mb-12 grid w-[calc(100%-2*var(--gutter))] max-w-[1124px] grid-cols-2 gap-[calc(2*var(--gutter))] border-b border-[#ececec] pb-[var(--gutter)] [--gutter:clamp(18px,3.35cqw,40px)]',
+            "before:absolute before:top-0 before:bottom-[var(--gutter)] before:left-1/2 before:w-px before:bg-[#ececec] before:content-['']",
+            '@max-[840px]/claimpage:max-w-[520px] @max-[840px]/claimpage:grid-cols-1 @max-[840px]/claimpage:gap-[22px] @max-[840px]/claimpage:[--gutter:16px] @max-[840px]/claimpage:before:hidden',
+            '@max-[380px]/claimpage:[--gutter:9px]'
           )}
+        >
+          <div className="min-w-0">
+            {data.left ? (
+              <ExploreFeedCard
+                item={data.left.item}
+                listId="claim_page"
+                itemPosition={1}
+                look="explore"
+                titleAs="h1"
+                titleLinked={false}
+                hideJoinButton
+                debateStartAtSec={startAtSec}
+                debatePlayOnMount={startAtSec !== null}
+              />
+            ) : data.isLeftMissing ? (
+              <h1 className="m-0 text-[22px] leading-[1.25] font-semibold tracking-[-0.5px] text-[#151515]">
+                {claimName}
+              </h1>
+            ) : (
+              <LeftSkeleton />
+            )}
+          </div>
+          <ClaimArgumentPanel claimId={claimId} claimName={claimName} spaceId={spaceId} />
         </div>
-        <ClaimArgumentPanel claimId={claimId} claimName={claimName} spaceId={spaceId} />
-      </div>
-    </section>
+      </section>
+    </HideExploreArguments>
   );
 }
 

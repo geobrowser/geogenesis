@@ -14,15 +14,20 @@ import cx from 'classnames';
  * vote made on this card in this visit animates. A card that arrives holding a side — a returning
  * voter, or a response that resolved after the first paint — opens in place, with no motion and no
  * card growing under the reader. Reduced motion never animates.
+ *
+ * `flushBottom` runs the open band to the card's bottom edge too (it cancels the bottom padding), for
+ * a band that ends in a full-width row of its own — "See arguments" (GEO-3975).
  */
 export function ClaimResultsReveal({
   open,
   animate,
+  flushBottom = false,
   children,
   className,
 }: {
   open: boolean;
   animate: boolean;
+  flushBottom?: boolean;
   children: React.ReactNode;
   className?: string;
 }) {
@@ -36,8 +41,9 @@ export function ClaimResultsReveal({
       className={cx(
         'group/reveal -mx-[var(--card-pad,20px)] grid',
         open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
+        open && flushBottom && '-mb-[var(--card-pad,20px)]',
         animate &&
-          'transition-[grid-template-rows] duration-300 ease-[cubic-bezier(.22,.83,.23,1)] motion-reduce:transition-none',
+          'transition-[grid-template-rows,margin-bottom] duration-300 ease-[cubic-bezier(.22,.83,.23,1)] motion-reduce:transition-none',
         className
       )}
     >
