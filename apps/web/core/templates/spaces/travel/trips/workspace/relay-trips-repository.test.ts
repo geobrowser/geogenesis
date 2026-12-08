@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { buildRuntime } from '~/core/relay/runtime';
 import { fakeRelayRuntime, memoryJar } from '~/core/relay/testing/fixtures';
 
-import { importLocalTrips, importedTripId } from '../import-local-trips';
+import { browserImportSkips, importLocalTrips, remoteIdFor } from '../import-local-trips';
 import { LocalTripsRepository, createLocalTripStore } from '../local-trips-repository';
 import type { TravelTripItem } from '../trip-model';
 import { RelayTripsRepository } from './relay-trips-repository';
@@ -271,60 +271,121 @@ describe('RelayTripsRepository', () => {
 });
 
 describe('importLocalTrips into the workspace', () => {
-  it('moves local trips and places in, then clears the local store; a rerun adds nothing', async () => {
-    const { request, relay } = await setup();
+  const bob = '0x000000000000000000000000000000000000b0b0';
+
+  async function importSetup() {
+    const fixture = await setup();
     const store = createLocalTripStore();
     store.reset();
     const local = new LocalTripsRepository(store);
+    const skips = browserImportSkips(null);
+    const run = async (now = Date.now()) =>
+      importLocalTrips(local, await fixture.request(), { owner: alice.address, skips, now });
+    return { ...fixture, store, local, skips, run: async (now?: number) => run(now) };
+  }
+
+  async function later() {
+    await new Promise(resolve => setTimeout(resolve, 2));
+  }
+
+  it('moves each trip whole in one write, then drops the local copy; a rerun adds nothing', async () => {
+    const { store, run, relay, request } = await importSetup();
     store.create({ id: 'trip_legacy01', name: 'Old Rome', initialItem: COLOSSEUM });
+    store.addItem('trip_legacy01', PANTHEON);
+    await later();
     store.create({ id: TRIP, name: 'New trip' });
 
-    const report = await importLocalTrips(local, await request(), { owner: alice.address });
-    expect(report.error).toBeNull();
+    const report = await run();
+    expect(report).toMatchObject({ error: null, skipped: [] });
     expect(report.imported.get(TRIP)).toBe(TRIP);
-    expect(report.imported.get('trip_legacy01')).toMatch(/^[0-9a-f]{32}$/);
+    expect(report.imported.get('trip_legacy01')).toBe(await remoteIdFor('trip_legacy01'));
     expect(store.getSnapshot()).toEqual([]);
+    expect(relay.edits).toHaveLength(2);
+    expect(relay.edits.every(e => e.edit.intents[0]?.op === 'createEntity')).toBe(true);
 
     const listed = await (await request()).list();
-    expect(listed.ok && listed.value.map(t => t.name).sort()).toEqual(['New trip', 'Old Rome']);
-    const editsAfterFirst = relay.edits.length;
+    const old = listed.ok ? listed.value.find(t => t.name === 'Old Rome') : null;
+    expect(old?.items.map(i => i.name)).toEqual(['Colosseum', 'Pantheon']);
 
     store.create({ id: 'trip_legacy01', name: 'Old Rome', initialItem: COLOSSEUM });
-    expect((await importLocalTrips(local, await request(), { owner: alice.address })).error).toBeNull();
-    expect(relay.edits.length).toBe(editsAfterFirst);
+    expect((await run()).error).toBeNull();
+    expect(relay.edits).toHaveLength(2);
   });
 
-  it('drops each local trip once it is in, so a stopped import leaves only the rest', async () => {
-    const { request } = await setup();
-    const store = createLocalTripStore();
-    store.reset();
-    const local = new LocalTripsRepository(store);
-    store.create({ id: 'trip_first0001', name: 'First', initialItem: COLOSSEUM });
-    await new Promise(resolve => setTimeout(resolve, 2));
-    store.create({ id: 'trip_second002', name: 'Second' });
-    await (await request()).list();
-    // The first trip goes in; the second is refused before anything is sent.
-    const report = await importLocalTrips(local, await request(), {
-      owner: alice.address,
-      idFor: async id => (id === 'trip_second002' ? 'not-a-uuid' : importedTripId(id)),
-    });
-    expect(report.error?.code).toBe('invalid');
-    expect(report.imported.has('trip_first0001')).toBe(true);
-    expect(store.getSnapshot().map(t => t.id)).toEqual(['trip_second002']);
+  it('treats an existing workspace copy as the truth: drops the local copy, never re-adds its places', async () => {
+    const { store, run, relay, request } = await importSetup();
+    const id = await remoteIdFor('trip_partial1');
+    // What an earlier build could leave: the trip made remotely, its places not all added.
+    await (await request()).create({ id, name: 'Partial', initialItem: COLOSSEUM });
+    await (await request()).removeItem(id, COLOSSEUM.id);
+    const edits = relay.edits.length;
+    store.create({ id: 'trip_partial1', name: 'Partial', initialItem: COLOSSEUM });
+    store.addItem('trip_partial1', PANTHEON);
+
+    expect((await run()).error).toBeNull();
+    expect(store.getSnapshot()).toEqual([]);
+    expect(relay.edits).toHaveLength(edits);
+    const listed = await (await request()).list();
+    expect(listed.ok && listed.value[0]?.items).toEqual([]);
+  });
+
+  it('leaves out places that fail validation and imports the rest', async () => {
+    const { store, run, request } = await importSetup();
+    store.create({ id: 'trip_mixed001', name: 'Mixed', initialItem: COLOSSEUM });
+    store.addItem('trip_mixed001', { ...PANTHEON, id: 'amalfi-1' });
+    store.addItem('trip_mixed001', { ...PANTHEON, kind: 'spaceship' as never, id: 'c6361ccc5b1f4f75bed079b82c30ac44' });
+    store.addItem('trip_mixed001', PANTHEON);
+    await later();
+    store.create({ id: 'trip_other001', name: 'Other' });
+
+    expect((await run()).error).toBeNull();
+    const listed = await (await request()).list();
+    const mixed = listed.ok ? listed.value.find(t => t.name === 'Mixed') : null;
+    expect(mixed?.items.map(i => i.id)).toEqual([COLOSSEUM.id, PANTHEON.id]);
+    expect(listed.ok && listed.value).toHaveLength(2);
+  });
+
+  it('skips a trip refused for good, imports the rest, and waits out a backoff before retrying it', async () => {
+    const { store, run, relay } = await importSetup();
+    store.create({ id: 'trip_first001', name: 'First' });
+    await later();
+    store.create({ id: 'trip_second02', name: 'Second' });
+    await later();
+    store.create({ id: 'trip_third003', name: 'Third' });
+    // The second trip's write is refused; the first and third go in.
+    relay.inject('/v1/knowledge/write', 403, { error: 'forbidden_action' }, 1);
+    const now = Date.now();
+    const report = await run(now);
+    expect(report.error).toBeNull();
+    expect(report.skipped).toEqual(['trip_second02']);
+    expect([...report.imported.keys()]).toEqual(['trip_first001', 'trip_third003']);
+    expect(store.getSnapshot().map(t => t.id)).toEqual(['trip_second02']);
+
+    const writes = () => relay.calls.filter(c => c.path === '/v1/knowledge/write').length;
+    const before = writes();
+    expect((await run(now + 60_000)).imported.size).toBe(0);
+    expect(writes()).toBe(before);
+    expect((await run(now + 2 * 60 * 60_000)).imported.get('trip_second02')).toBeDefined();
+    expect(store.getSnapshot()).toEqual([]);
+  });
+
+  it('stops on a transient failure and keeps what is left for the next try', async () => {
+    const { store, run, relay } = await importSetup();
+    store.create({ id: TRIP, name: 'Rome', initialItem: COLOSSEUM });
+    relay.inject('/v1/knowledge/write', 503, { error: 'relay_unavailable' });
+    relay.inject('/v1/knowledge/receipt', 503, { error: 'relay_unavailable' });
+    const report = await run();
+    expect(report.error?.code).toMatch(/unavailable|conflict/);
+    expect(report.skipped).toEqual([]);
+    expect(store.getSnapshot()).toHaveLength(1);
   });
 
   it('moves only the signed-in account’s trips, and untagged ones only when no other account tagged any', async () => {
-    const { request } = await setup();
-    const store = createLocalTripStore();
-    store.reset();
-    const local = new LocalTripsRepository(store);
-    const bob = '0x000000000000000000000000000000000000b0b0';
+    const { store, run, request } = await importSetup();
     store.create({ id: 'trip_alice001', name: 'Alice trip', owner: alice.address });
     store.create({ id: 'trip_bob00001', name: 'Bob trip', owner: bob });
     store.create({ id: 'trip_legacy01', name: 'Legacy trip' });
-
-    const report = await importLocalTrips(local, await request(), { owner: alice.address });
-    expect(report.error).toBeNull();
+    const report = await run();
     expect([...report.imported.keys()]).toEqual(['trip_alice001']);
     expect(
       store
@@ -337,26 +398,10 @@ describe('importLocalTrips into the workspace', () => {
   });
 
   it('moves untagged trips when this account is the only one that tagged any', async () => {
-    const { request } = await setup();
-    const store = createLocalTripStore();
-    store.reset();
-    const local = new LocalTripsRepository(store);
+    const { store, run } = await importSetup();
     store.create({ id: 'trip_alice001', name: 'Alice trip', owner: alice.address.toUpperCase().replace('0X', '0x') });
     store.create({ id: 'trip_legacy01', name: 'Legacy trip' });
-    expect((await importLocalTrips(local, await request(), { owner: alice.address })).error).toBeNull();
+    expect((await run()).error).toBeNull();
     expect(store.getSnapshot()).toEqual([]);
-  });
-
-  it('keeps the local trips when the import stops part way', async () => {
-    const { request, relay } = await setup();
-    const store = createLocalTripStore();
-    store.reset();
-    const local = new LocalTripsRepository(store);
-    store.create({ id: TRIP, name: 'Rome', initialItem: COLOSSEUM });
-    await (await request()).list();
-    relay.inject('/v1/knowledge/write', 403, { error: 'forbidden_action' });
-    const report = await importLocalTrips(local, await request(), { owner: alice.address });
-    expect(report.error?.code).toBe('refused');
-    expect(store.getSnapshot()).toHaveLength(1);
   });
 });

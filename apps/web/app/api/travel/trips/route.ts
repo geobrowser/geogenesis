@@ -1,7 +1,11 @@
 import { requestCookies } from '~/core/relay/next-cookies';
 import { relayRoute, reply } from '~/core/relay/route-kit';
-import { TRIPS_BODY_KEYS, listTrips, runTripsOperation } from '~/core/templates/spaces/travel/trips/workspace/trips-api';
 import { relayTripsFor } from '~/core/templates/spaces/travel/trips/workspace/relay-trips-runtime';
+import {
+  TRIPS_BODY_KEYS,
+  listTrips,
+  runTripsOperation,
+} from '~/core/templates/spaces/travel/trips/workspace/trips-api';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -20,7 +24,8 @@ export const GET = relayRoute({
 export const POST = relayRoute({
   method: 'POST',
   keys: TRIPS_BODY_KEYS,
-  maxBody: 8192,
+  // An import carries a trip's whole place list.
+  maxBody: 128 * 1024,
   handler: async ({ runtime, body }) => {
     const { jar, geoWallet } = await requestCookies();
     const { status, body: answer } = await runTripsOperation(await relayTripsFor(runtime, jar, geoWallet), body);

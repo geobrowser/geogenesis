@@ -14,10 +14,11 @@ import {
 } from '../trips-store';
 import { AddToTripControl } from './add-to-trip-control';
 import { CreateTripDialog } from './create-trip-dialog';
-import { importedTripId } from './import-local-trips';
+import { importedTripId, remoteIdFor } from './import-local-trips';
 import { LOCAL_TRIPS_STORAGE_KEY, createLocalTripStore } from './local-trips-repository';
 import { RELAY_SESSION_HINT } from './relay-sign-in';
 import { TravelTripsTab } from './travel-trips-tab';
+import { newTripId } from './trip-model';
 
 const auth = vi.hoisted(() => ({
   privy: { ready: true, authenticated: false, user: null as unknown },
@@ -78,16 +79,22 @@ function renderWithQuery(ui: React.ReactElement) {
   return render(ui, { wrapper });
 }
 
-function seedLocalTrip(name: string, items: TravelTripItem[] = [], owner?: string): TravelTrip {
+function seedLocalTrip(name: string, items: TravelTripItem[] = [], owner?: string, id?: string): TravelTrip {
   const store = createLocalTripStore();
-  const trip = store.create({ name, initialItem: items[0], owner })!;
+  const trip = store.create({ id, name, initialItem: items[0], owner })!;
   for (const item of items.slice(1)) store.addItem(trip.id, item);
   return store.getSnapshot().find(t => t.id === trip.id)!;
 }
 
 /** The trips routes over an in-memory list, as the signed-in server would answer. */
 function fakeServer(
-  options: { refuseWrites?: boolean; hold?: Promise<void>; refuseCreate?: (name: string) => boolean } = {}
+  options: {
+    refuseWrites?: boolean;
+    hold?: Promise<void>;
+    refuseCreate?: (name: string) => boolean;
+    holdFor?: (body: Record<string, unknown>) => Promise<void> | undefined;
+    refuseFor?: (body: Record<string, unknown>) => boolean;
+  } = {}
 ) {
   const remote = new Map<string, TravelTrip>();
   const state = { signedIn: false, listExpiredOnce: false };
@@ -113,12 +120,13 @@ function fakeServer(
     }
     if (url === '/api/travel/trips') {
       await options.hold;
-      if (options.refuseWrites) return json(422, { error: 'refused' });
+      await options.holdFor?.(body);
+      if (options.refuseWrites || options.refuseFor?.(body)) return json(422, { error: 'refused' });
       const id = String(body.tripId);
       const now = '2026-12-08T00:00:00.000Z';
       if (body.op === 'create') {
         if (options.refuseCreate?.(String(body.name))) return json(503, { error: 'unavailable' });
-        const items = body.item ? [body.item as TravelTripItem] : [];
+        const items = (body.items as TravelTripItem[] | undefined) ?? (body.item ? [body.item as TravelTripItem] : []);
         const trip = remote.get(id) ?? { id, name: String(body.name), createdAt: now, updatedAt: now, rev: 0, items };
         remote.set(id, trip);
         return json(200, { trip });
@@ -386,7 +394,8 @@ describe('Travel Trips workflow', () => {
     act(() => hooks.actions!.deleteTrip(stuck.id));
     await waitFor(() => expect(createLocalTripStore().getSnapshot()).toEqual([]));
     await waitFor(() => expect(hooks.trips).toEqual([]));
-    expect(server.calls).toContain('POST /api/travel/trips delete');
+    // It had no workspace copy, so nothing is sent there.
+    expect(server.calls).not.toContain('POST /api/travel/trips delete');
   });
 
   it('signs in again quietly when the workspace list finds the Relay session ended', async () => {
@@ -508,5 +517,84 @@ describe('Travel Trips workflow', () => {
         .map(t => t.name)
         .sort()
     ).toEqual(['Bob trip', 'Legacy trip']);
+  });
+
+  it('changes a leftover with a workspace-style id where it lives: rename, remove and delete stay local', async () => {
+    const id = newTripId();
+    seedLocalTrip('Stuck', [SAMPLE_DESTINATION, SAMPLE_RESTAURANT], undefined, id);
+    const server = fakeServer({ refuseCreate: () => true });
+    server.state.signedIn = true;
+    signInToGeo();
+    const hooks: Parameters<typeof Harness>[0]['into'] = {};
+    renderWithQuery(<Harness into={hooks} />);
+    await waitFor(() => expect(hooks.trips?.map(t => t.id)).toEqual([id]));
+
+    act(() => hooks.actions!.renameTrip(id, 'Still here'));
+    await waitFor(() => expect(createLocalTripStore().getSnapshot()[0]?.name).toBe('Still here'));
+    act(() => hooks.actions!.removeItem(id, SAMPLE_RESTAURANT.id));
+    await waitFor(() => expect(createLocalTripStore().getSnapshot()[0]?.items).toHaveLength(1));
+    expect(hooks.actions!.error).toBeNull();
+    act(() => hooks.actions!.deleteTrip(id));
+    await waitFor(() => expect(createLocalTripStore().getSnapshot()).toEqual([]));
+    await waitFor(() => expect(hooks.trips).toEqual([]));
+    expect(server.calls.filter(c => /rename|removeItem|delete$/.test(c))).toEqual([]);
+  });
+
+  it('shows a half-imported trip once, as its workspace copy, and changes go there', async () => {
+    const local = seedLocalTrip('Partial', [SAMPLE_DESTINATION, SAMPLE_RESTAURANT], undefined, 'trip_partial1');
+    const remoteId = await remoteIdFor(local.id);
+    const server = fakeServer();
+    server.state.signedIn = true;
+    // An earlier build made the trip remotely but stopped before adding every place.
+    server.remote.set(remoteId, {
+      id: remoteId,
+      name: 'Partial',
+      createdAt: 'a',
+      updatedAt: 'a',
+      rev: 0,
+      items: [SAMPLE_DESTINATION],
+    });
+    signInToGeo();
+    const hooks: Parameters<typeof Harness>[0]['into'] = {};
+    renderWithQuery(<Harness into={hooks} />);
+    await waitFor(() => expect(hooks.trips?.map(t => t.id)).toEqual([remoteId]));
+    expect(hooks.trips?.[0]?.items.map(i => i.id)).toEqual([SAMPLE_DESTINATION.id]);
+    expect(createLocalTripStore().getSnapshot()).toEqual([]);
+    expect(server.calls.some(c => c.endsWith(' addItem'))).toBe(false);
+
+    act(() => hooks.actions!.removeItem(remoteId, SAMPLE_DESTINATION.id));
+    await waitFor(() => expect(server.remote.get(remoteId)?.items).toEqual([]));
+  });
+
+  it('undoes only the failed change when another is queued behind it', async () => {
+    let releaseSecond!: () => void;
+    const second = new Promise<void>(resolve => (releaseSecond = resolve));
+    const server = fakeServer({
+      refuseFor: body => body.op === 'rename',
+      holdFor: body => (body.op === 'addItem' ? second : undefined),
+    });
+    server.state.signedIn = true;
+    server.remote.set(WORKSPACE_TRIP, {
+      id: WORKSPACE_TRIP,
+      name: 'Rome',
+      createdAt: 'a',
+      updatedAt: 'a',
+      rev: 0,
+      items: [],
+    });
+    signInToGeo();
+    const hooks: Parameters<typeof Harness>[0]['into'] = {};
+    renderWithQuery(<Harness into={hooks} />);
+    await waitFor(() => expect(hooks.trips?.map(t => t.name)).toEqual(['Rome']));
+    act(() => {
+      hooks.actions!.renameTrip(WORKSPACE_TRIP, 'Roma');
+      hooks.actions!.addItem(WORKSPACE_TRIP, SAMPLE_DESTINATION);
+    });
+    // The rename is refused; the queued place stays on screen while its save is still running.
+    await waitFor(() => expect(hooks.actions!.error?.code).toBe('refused'));
+    await waitFor(() => expect(hooks.trips?.[0]?.name).toBe('Rome'));
+    expect(hooks.trips?.[0]?.items.map(i => i.id)).toEqual([SAMPLE_DESTINATION.id]);
+    releaseSecond();
+    await waitFor(() => expect(server.remote.get(WORKSPACE_TRIP)?.items).toHaveLength(1));
   });
 });

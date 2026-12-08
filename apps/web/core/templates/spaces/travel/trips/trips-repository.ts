@@ -7,12 +7,15 @@ export type ItemChange = { readonly rev: number | null };
 export interface TripsRepository {
   readonly kind: 'local' | 'relay';
   list(): Promise<TripsResult<readonly TravelTrip[]>>;
-  /** `id` comes from the caller (`newTripId`), so a retried create names the same trip. */
-  /** `owner`: the signed-in wallet, kept on local trips so an import moves only that account's. */
+  /**
+   * `id` comes from the caller, so a retried create names the same trip; one that exists is answered
+   * as is. `items` (an import) is the whole place list; `owner` tags local trips with the wallet.
+   */
   create(input: {
     id: string;
     name: string;
     initialItem?: TravelTripItem;
+    items?: readonly TravelTripItem[];
     owner?: string;
   }): Promise<TripsResult<TravelTrip>>;
   rename(tripId: string, name: string): Promise<TripsResult<void>>;

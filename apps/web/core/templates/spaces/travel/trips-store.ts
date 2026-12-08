@@ -8,11 +8,11 @@ import { usePrivy, useWallets } from '~/core/wallet/auth-hooks';
 import type { WalletsValue } from '~/core/wallet/auth-store';
 import { embeddedWalletAddress, findEmbeddedWallet } from '~/core/wallet/embedded-wallet';
 
-import { type ImportReport, importLocalTrips, importableTrips, importedTripId } from './trips/import-local-trips';
+import { type ImportReport, importLocalTrips, importableTrips, remoteIdFor } from './trips/import-local-trips';
 import { LOCAL_TRIPS_STORAGE_KEY, LocalTripsRepository } from './trips/local-trips-repository';
 import { type RelaySessionStatus, fetchRelaySession, providerSigner, signInToRelay } from './trips/relay-sign-in';
 import { RemoteTripsRepository } from './trips/remote-trips-repository';
-import { type TravelTrip, type TravelTripItem, isWorkspaceTripId, newTripId } from './trips/trip-model';
+import { type TravelTrip, type TravelTripItem, newTripId } from './trips/trip-model';
 import { type ItemChange, TripsError, type TripsRepository, unwrap } from './trips/trips-repository';
 import { trackTravelPlaceAddedToTrip, trackTravelTripCreated } from './travel-analytics';
 
@@ -106,8 +106,6 @@ let signInFailedAt = 0;
 /** One sign-in and one import at a time, shared by every caller on the page. */
 let pendingSignIn: Promise<boolean> | null = null;
 let pendingImport: Promise<ImportReport> | null = null;
-/** Local trip id → its workspace id, from imports on this page. */
-const importedIds = new Map<string, string>();
 
 type RelayContext = {
   readonly geoWallet: string;
@@ -149,7 +147,6 @@ function markSignedOut(ctx: RelayContext): void {
 function importLeftovers(owner: string): Promise<ImportReport> {
   pendingImport ??= importLocalTrips(localRepository, remoteRepository, { owner })
     .then(report => {
-      for (const [local, remote] of report.imported) importedIds.set(local, remote);
       if (report.error)
         console.warn('[trips] Import of local trips stopped; they stay on this device', report.error.code);
       return report;
@@ -165,8 +162,37 @@ async function localTripsOf(owner: string): Promise<TravelTrip[]> {
   return importableTrips(unwrap(await localRepository.list()), owner);
 }
 
-async function workspaceTripId(id: string): Promise<string> {
-  return importedIds.get(id) ?? (isWorkspaceTripId(id) ? id : importedTripId(id));
+/**
+ * Where a change to `tripId` goes. The workspace copy is the truth when it exists (a local copy is
+ * then dropped); a local trip with no workspace copy yet is changed where it lives.
+ */
+async function routeChange(ctx: RelayContext, tripId: string): Promise<{ local: true } | { local: false; id: string }> {
+  const id = await remoteIdFor(tripId);
+  const held = (await localTripsOf(ctx.geoWallet)).some(trip => trip.id === tripId);
+  if (!held) return { local: false, id };
+  const remote = await withRelaySession(ctx, async () => unwrap(await remoteRepository.list()));
+  if (!remote.some(trip => trip.id === id)) return { local: true };
+  unwrap(await localRepository.delete(tripId));
+  return { local: false, id };
+}
+
+/** `remote` plus this account's local trips that have no workspace copy. */
+async function withLeftovers(remote: readonly TravelTrip[], owner: string): Promise<readonly TravelTrip[]> {
+  const remoteIds = new Set(remote.map(trip => trip.id));
+  const leftovers: TravelTrip[] = [];
+  for (const trip of await localTripsOf(owner)) {
+    if (!remoteIds.has(await remoteIdFor(trip.id))) leftovers.push(trip);
+  }
+  return leftovers.length ? [...remote, ...leftovers] : remote;
+}
+
+/** Queued changes not yet settled, oldest first, as the screen shows them. */
+function pendingChanges(queryClient: QueryClient): TripChange[] {
+  return queryClient
+    .getMutationCache()
+    .findAll({ mutationKey: MUTATION_KEY, status: 'pending' })
+    .map(mutation => mutation.state.variables as TripChange | undefined)
+    .filter((change): change is TripChange => change !== undefined);
 }
 
 /** Runs `work` against the workspace, signing in again quietly once if the Relay session ended. */
@@ -189,10 +215,7 @@ async function listRelayTrips(ctx: RelayContext): Promise<readonly TravelTrip[]>
   if ((await localTripsOf(ctx.geoWallet)).length === 0) return remote;
   const report = await importLeftovers(ctx.geoWallet);
   if (report.imported.size > 0) remote = unwrap(await remoteRepository.list());
-  if (!report.error) return remote;
-  const leftovers = await localTripsOf(ctx.geoWallet);
-  const shown = new Set(remote.map(trip => trip.id));
-  return [...remote, ...leftovers.filter(trip => !shown.has(importedIds.get(trip.id) ?? trip.id))];
+  return withLeftovers(remote, ctx.geoWallet);
 }
 
 function useTripsSource() {
@@ -276,16 +299,12 @@ export function useTripActions() {
   const saveToWorkspace = React.useCallback(
     async (ctx: RelayContext, change: TripChange) => {
       const key = listKey('relay', ctx.geoWallet);
-      const localId = change.type === 'create' ? null : change.tripId;
-      // A trip the import has not moved yet changes where it lives; the next import carries it.
-      if (localId && !isWorkspaceTripId(localId)) {
-        const held = unwrap(await localRepository.list()).some(trip => trip.id === localId);
-        if (held && change.type !== 'delete') return applyToRepository(localRepository, change);
-        // Delete both copies: the local one and any the workspace holds under the mapped id.
-        if (held) unwrap(await localRepository.delete(localId));
+      let mapped: TripChange = change;
+      if (change.type !== 'create') {
+        const route = await routeChange(ctx, change.tripId);
+        if (route.local) return applyToRepository(localRepository, change);
+        mapped = { ...change, tripId: route.id };
       }
-      const mapped: TripChange =
-        change.type === 'create' ? change : { ...change, tripId: await workspaceTripId(change.tripId) };
       const revOf = (trips: readonly TravelTrip[] | undefined) =>
         mapped.type === 'create' ? undefined : trips?.find(trip => trip.id === mapped.tripId)?.rev;
       const run = (rev: number | undefined) =>
@@ -297,9 +316,11 @@ export function useTripActions() {
         result = await run(revOf(queryClient.getQueryData<readonly TravelTrip[]>(key)));
       } catch (error) {
         if (!(error instanceof TripsError && error.code === 'conflict' && REV_CHANGES.has(mapped.type))) throw error;
-        // Another change got there first: re-read, show this change on top, and apply it once more.
+        // Another change got there first: re-read, keep this and the queued changes on screen, retry once.
         const fresh = unwrap(await remoteRepository.list());
-        queryClient.setQueryData<readonly TravelTrip[]>(key, applyTripChange(fresh, mapped));
+        const later = pendingChanges(queryClient).filter(pending => pending !== change);
+        const shown = later.reduce(applyTripChange, applyTripChange(await withLeftovers(fresh, ctx.geoWallet), mapped));
+        queryClient.setQueryData<readonly TravelTrip[]>(key, shown);
         result = await run(revOf(fresh));
       }
       if (result?.rev != null && mapped.type !== 'create') {
@@ -312,6 +333,10 @@ export function useTripActions() {
     },
     [queryClient]
   );
+
+  // Kept apart from the mutation's own error, which follows only the latest call: an earlier queued
+  // change can fail after a later one started.
+  const [error, setError] = React.useState<TripsError | null>(null);
 
   const mutation = useMutation({
     mutationKey: MUTATION_KEY,
@@ -328,8 +353,17 @@ export function useTripActions() {
       queryClient.setQueryData<readonly TravelTrip[]>(key, applyTripChange(previous ?? EMPTY, change));
       return { key, previous };
     },
-    onError: (_error, _change, context) => {
-      if (context) queryClient.setQueryData(context.key, context.previous);
+    // Undo only the failed change: with others queued, rebuild from fresh data plus theirs.
+    onError: async (failure, change, context) => {
+      setError(failure instanceof TripsError ? failure : new TripsError('unavailable'));
+      if (!context) return;
+      const others = pendingChanges(queryClient).filter(pending => pending !== change);
+      if (others.length === 0) return void queryClient.setQueryData(context.key, context.previous);
+      const ctx = ctxRef.current;
+      const base = await (
+        context.key[2] === 'relay' && ctx ? listRelayTrips(ctx) : localRepository.list().then(unwrap)
+      ).catch(() => context.previous ?? EMPTY);
+      queryClient.setQueryData<readonly TravelTrip[]>(context.key, others.reduce(applyTripChange, base));
     },
     // Refetch once the last queued change settles, so a refetch never drops a pending change.
     onSettled: () =>
@@ -338,12 +372,17 @@ export function useTripActions() {
         : undefined,
   });
 
-  const { mutate, reset, error: mutationError } = mutation;
-  const { geoWallet } = source;
-  const error = React.useMemo(
-    () => (mutationError instanceof TripsError ? mutationError : mutationError ? new TripsError('unavailable') : null),
-    [mutationError]
+  const { mutate: run } = mutation;
+  // A new change clears the last error; a queued change that fails later sets it again.
+  const mutate = React.useCallback(
+    (change: TripChange) => {
+      setError(null);
+      run(change);
+    },
+    [run]
   );
+  const { geoWallet } = source;
+  const dismissError = React.useCallback(() => setError(null), []);
 
   return React.useMemo(
     () => ({
@@ -379,10 +418,10 @@ export function useTripActions() {
         }
       },
       error,
-      dismissError: reset,
+      dismissError,
       pending: mutation.isPending,
     }),
-    [mutate, reset, error, mutation.isPending, geoWallet]
+    [mutate, dismissError, error, mutation.isPending, geoWallet]
   );
 }
 
@@ -392,6 +431,5 @@ export function resetTravelTripsForTests(queryClient?: QueryClient): void {
   signInFailedAt = 0;
   pendingSignIn = null;
   pendingImport = null;
-  importedIds.clear();
   queryClient?.clear();
 }

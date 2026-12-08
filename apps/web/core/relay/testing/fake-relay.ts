@@ -42,7 +42,7 @@ export class FakeRelay {
   /** Every edit applied, by branch, in order. */
   readonly edits: { branch: string; edit: EditRequest; kind: number }[] = [];
   /** Answers the next call to `path` (no query) with this status and body, once. */
-  private readonly injected = new Map<string, { status: number; body: unknown }[]>();
+  private readonly injected = new Map<string, ({ status: number; body: unknown } | null)[]>();
   /** Extra characters on each access token, to test the session cookie's size limit. */
   tokenPadding = 0;
   /** When true, every call fails as a network error. */
@@ -75,8 +75,10 @@ export class FakeRelay {
     this.now = options.now ?? Date.now;
   }
 
-  inject(path: string, status: number, body: unknown = { error: 'injected' }): void {
+  /** `after`: let that many calls to `path` through first. */
+  inject(path: string, status: number, body: unknown = { error: 'injected' }, after = 0): void {
     const queue = this.injected.get(path) ?? [];
+    for (let i = 0; i < after; i++) queue.push(null);
     queue.push({ status, body });
     this.injected.set(path, queue);
   }

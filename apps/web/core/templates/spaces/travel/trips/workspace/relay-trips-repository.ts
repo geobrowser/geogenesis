@@ -73,7 +73,12 @@ export class RelayTripsRepository implements TripsRepository {
     });
   }
 
-  create(input: { id: string; name: string; initialItem?: TravelTripItem }): Promise<TripsResult<TravelTrip>> {
+  create(input: {
+    id: string;
+    name: string;
+    initialItem?: TravelTripItem;
+    items?: readonly TravelTripItem[];
+  }): Promise<TripsResult<TravelTrip>> {
     return this.run(async () => {
       const name = normalizeTripName(input.name);
       if (!name) throw new TripsError('invalid');
@@ -82,8 +87,8 @@ export class RelayTripsRepository implements TripsRepository {
       if (held) return toTravelTrip(held);
       if (trips.length >= TRIPS_MAX) throw new TripsError('invalid', `You can keep up to ${TRIPS_MAX} trips.`);
       const now = this.now();
-      const items = input.initialItem ? [{ ...input.initialItem, addedAt: now }] : [];
-      // The key is the trip's, so a retried create is the same transaction.
+      const items = input.items ? [...input.items] : input.initialItem ? [{ ...input.initialItem, addedAt: now }] : [];
+      // One sealed edit holds the name, places and details; the key is the trip's, so a retry is the same edit.
       await this.write(
         ctx => createTripEdit(ctx, { tripId: input.id, name, items, now }),
         derivedKey(`create:${input.id}`)

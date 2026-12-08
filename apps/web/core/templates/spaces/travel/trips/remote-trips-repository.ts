@@ -28,12 +28,18 @@ export class RemoteTripsRepository implements TripsRepository {
     return Array.isArray(trips) ? ok(trips as TravelTrip[]) : fail('unavailable');
   }
 
-  async create(input: { id: string; name: string; initialItem?: TravelTripItem }): Promise<TripsResult<TravelTrip>> {
+  async create(input: {
+    id: string;
+    name: string;
+    initialItem?: TravelTripItem;
+    items?: readonly TravelTripItem[];
+  }): Promise<TripsResult<TravelTrip>> {
     const result = await this.call('POST', {
       op: 'create',
       tripId: input.id,
       name: input.name,
       item: input.initialItem,
+      items: input.items,
     });
     if (!result.ok) return result;
     const trip = (result.value as { trip?: TravelTrip }).trip;
