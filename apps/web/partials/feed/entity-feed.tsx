@@ -29,6 +29,7 @@ import { Menu, MenuItem } from '~/design-system/menu';
 import { Skeleton } from '~/design-system/skeleton';
 
 import type { ClaimCardVariant } from '~/partials/explore/claim-explore-feed-card';
+import type { ExploreCardLook } from '~/partials/explore/explore-card/explore-card-shell';
 import { ExploreFeedCard } from '~/partials/explore/explore-feed-card';
 
 import { ExploreTypeFilterMenu } from './explore-type-filter-menu';
@@ -177,6 +178,12 @@ type EntityFeedProps = {
   dividerBeforeFeed?: boolean;
   /** Presentation used for Claim rows; the main Explore route uses the mobile panel variant. */
   claimCardVariant?: ClaimCardVariant;
+  /**
+   * Which rendition of the cards to draw (see `ExploreCardLook`). Explore passes `'explore'` while
+   * `exploreRedesign` is on (GEO-3963); the cards are then separate framed boxes in a column with a
+   * gap between them, rather than rows with a rule under each. Every other feed keeps `'default'`.
+   */
+  cardLook?: ExploreCardLook;
   /**
    * Whether a card's entity name opens the side panel instead of navigating (GEO-2757). Explore
    * turns this on. Off for the space activity tab, which is a feed inside a space rather than the
@@ -385,6 +392,7 @@ export function EntityFeed({
   dividerBeforeFeed = false,
   titleOpensSidePanel = false,
   claimCardVariant = 'feed',
+  cardLook = 'default',
   sendIdentityToken = false,
   walletAddress = null,
   cdnFirstPage = false,
@@ -977,26 +985,29 @@ export function EntityFeed({
         ) : items.length === 0 ? (
           <p className="text-browseMenu text-grey-04">No entities match these filters yet.</p>
         ) : (
-          items.map((item, index) => (
-            <React.Fragment key={`${item.entityId}-${item.spaceId}`}>
-              {/* A feed, so its debates play as they come into view; nowhere else does (GEO-3812).
+          <ExploreCardColumn look={cardLook}>
+            {items.map((item, index) => (
+              <React.Fragment key={`${item.entityId}-${item.spaceId}`}>
+                {/* A feed, so its debates play as they come into view; nowhere else does (GEO-3812).
                   Around the card only, not what is interleaved between them. */}
-              {interleaved?.replaces.has(feedEditionKey(item.spaceId, item.entityId)) ? null : (
-                <DebateFeedAutoplay>
-                  <ExploreFeedCard
-                    itemPosition={index + 1}
-                    item={item}
-                    hideSpaceLink={lockedSpaceId != null}
-                    hideJoinButton={lockedSpaceId != null}
-                    titleOpensSidePanel={titleOpensSidePanel}
-                    claimCardVariant={claimCardVariant}
-                    deferUntilNearViewport={index >= EAGER_CARD_COUNT}
-                  />
-                </DebateFeedAutoplay>
-              )}
-              {interleaved?.cards.get(index)}
-            </React.Fragment>
-          ))
+                {interleaved?.replaces.has(feedEditionKey(item.spaceId, item.entityId)) ? null : (
+                  <DebateFeedAutoplay>
+                    <ExploreFeedCard
+                      itemPosition={index + 1}
+                      item={item}
+                      hideSpaceLink={lockedSpaceId != null}
+                      hideJoinButton={lockedSpaceId != null}
+                      titleOpensSidePanel={titleOpensSidePanel}
+                      claimCardVariant={claimCardVariant}
+                      deferUntilNearViewport={index >= EAGER_CARD_COUNT}
+                      look={cardLook}
+                    />
+                  </DebateFeedAutoplay>
+                )}
+                {interleaved?.cards.get(index)}
+              </React.Fragment>
+            ))}
+          </ExploreCardColumn>
         )}
         <div ref={sentinelRef} className="h-4 w-full" aria-hidden />
         {isFetchNextPageError && !isFetchingNextPage && items.length > 0 ? (
@@ -1012,6 +1023,20 @@ export function EntityFeed({
           </div>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+/**
+ * The explore look's cards are framed boxes, so they stand in a column with the prototype's gap
+ * between them (24px, 18px on phones). Today's cards are rows divided by their own rules and get no
+ * wrapper at all, so nothing about their DOM changes.
+ */
+function ExploreCardColumn({ look, children }: { look: ExploreCardLook; children: React.ReactNode }) {
+  if (look !== 'explore') return <>{children}</>;
+  return (
+    <div data-explore-card-column="" className="flex flex-col gap-6 md:gap-[18px]">
+      {children}
     </div>
   );
 }

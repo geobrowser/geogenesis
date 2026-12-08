@@ -10,7 +10,8 @@ import { Comment, Share } from './icons';
 import { PILL_ACTION_CLASS } from './pill-action';
 
 type InteractionBarProps = {
-  commentCount: number;
+  /** Null where the count is not known; only the `'explore'` variant draws that (no number). */
+  commentCount: number | null;
   onComment: () => void;
   /**
    * Open state of the comments surface when comments open somewhere this bar doesn't own — the
@@ -35,15 +36,31 @@ type InteractionBarProps = {
   /**
    * `'circles'` is the debates app's (GEO-3833): two 44px icon-only circles, the comment count said
    * in the accessible name instead of shown.
+   *
+   * `'explore'` is the Explore redesign's (GEO-3963): a 50px share circle, then a comments pill with
+   * its count, both #efefef, after the card's Agree/Disagree pill.
    */
-  variant?: 'pills' | 'circles';
+  variant?: 'pills' | 'circles' | 'explore';
+  /**
+   * What the card is, for the `'explore'` variant's names: "Share claim", "Topic comments". The
+   * Explore cards for claims and topics carry the same two actions as a debate's. Defaults to a
+   * debate, which is what every other variant is for.
+   */
+  entityKind?: InteractionEntityKind;
 };
 
 type DebateActionKind = 'comments' | 'share';
+export type InteractionEntityKind = 'debate' | 'claim' | 'topic';
 
-function debateActionAnalyticsProps(actionKind: DebateActionKind) {
+const ENTITY_KIND_LABEL: Record<InteractionEntityKind, string> = {
+  debate: 'Debate',
+  claim: 'Claim',
+  topic: 'Topic',
+};
+
+function debateActionAnalyticsProps(actionKind: DebateActionKind, entityKind: InteractionEntityKind = 'debate') {
   return {
-    'data-geo-analytics-label': `Debate ${actionKind}`,
+    'data-geo-analytics-label': `${ENTITY_KIND_LABEL[entityKind]} ${actionKind}`,
     'data-geo-analytics-intent': 'debate_action',
   } as const;
 }
@@ -64,7 +81,57 @@ export function DebateInteractionBar({
   overflow,
   className,
   variant = 'pills',
+  entityKind = 'debate',
 }: InteractionBarProps) {
+  if (variant === 'explore') {
+    const iconClass = '[&_svg]:size-5 md:[&_svg]:size-[18px] @max-[330px]/reactions:[&_svg]:size-[17px]';
+    const surfaceClass =
+      'h-[50px] rounded-[32px] bg-[#efefef] text-[#151515] transition-colors hover:bg-[#e3e3e3] md:h-11';
+    return (
+      <div className={cx('flex items-center gap-2 md:gap-1.5', className)}>
+        <button
+          type="button"
+          {...debateActionAnalyticsProps('share', entityKind)}
+          aria-label={`Share ${entityKind}`}
+          aria-haspopup={shareOpen === undefined ? undefined : 'dialog'}
+          aria-expanded={onShare ? shareOpen : undefined}
+          disabled={!onShare}
+          onClick={onShare}
+          className={cx(
+            surfaceClass,
+            iconClass,
+            'flex w-[50px] shrink-0 items-center justify-center disabled:opacity-50 @max-[330px]/reactions:w-11 md:w-11'
+          )}
+        >
+          <Share />
+        </button>
+        <button
+          type="button"
+          {...debateActionAnalyticsProps('comments', entityKind)}
+          aria-label={
+            commentCount === null ? 'Comments' : `${commentCount} ${commentCount === 1 ? 'comment' : 'comments'}`
+          }
+          aria-expanded={commentsPanelOpen}
+          data-entity-comments-opener={commentsPanelOpen !== undefined ? '' : undefined}
+          onClick={onComment}
+          className={cx(
+            surfaceClass,
+            iconClass,
+            'flex min-w-[72px] shrink-0 items-center justify-center gap-[5px] px-[11px] text-[15px] font-medium tracking-[-0.35px] whitespace-nowrap tabular-nums',
+            'md:min-w-[54px] md:gap-[3px] md:px-[7px]',
+            '@max-[330px]/reactions:min-w-[46px] @max-[330px]/reactions:px-[5px] @max-[330px]/reactions:text-[14px]'
+          )}
+        >
+          <Comment />
+          {commentCount === null ? null : <span aria-hidden="true">{commentCount}</span>}
+        </button>
+        {overflow}
+      </div>
+    );
+  }
+
+  const count = commentCount ?? 0;
+
   if (variant === 'circles') {
     const circleClass = cx(
       'flex size-11 shrink-0 items-center justify-center rounded-full transition-colors [&_svg]:size-5',
@@ -75,7 +142,7 @@ export function DebateInteractionBar({
         <button
           type="button"
           {...debateActionAnalyticsProps('comments')}
-          aria-label={`Open comments, ${commentCount} ${commentCount === 1 ? 'comment' : 'comments'}`}
+          aria-label={`Open comments, ${count} ${count === 1 ? 'comment' : 'comments'}`}
           aria-expanded={commentsPanelOpen}
           data-entity-comments-opener={commentsPanelOpen !== undefined ? '' : undefined}
           onClick={onComment}
@@ -105,14 +172,14 @@ export function DebateInteractionBar({
   // The count is said, not just shown. `aria-label` replaces a control's visible text for a screen
   // reader, and the visible text here is the number — so labelling it "Comments" is the one reading
   // that drops the thing it is there to report. Counted the way `EntityCommentsButton` counts.
-  const commentsLabel = `Comments (${commentCount})`;
+  const commentsLabel = `Comments (${count})`;
 
   return (
     <div className={cx('flex items-center gap-2 md:gap-1', className)}>
       <PillAction
         onClick={onComment}
         icon={<Comment />}
-        label={String(commentCount)}
+        label={String(count)}
         ariaLabel={commentsLabel}
         actionKind="comments"
         open={commentsPanelOpen}

@@ -25,7 +25,7 @@ import { TickSmall } from '~/design-system/icons/tick-small';
  */
 export type FollowTarget = { kind: 'topic' | 'person'; id: string; name?: string | null };
 
-export type FollowButtonVariant = 'compact' | 'page' | 'secondary' | 'avatar';
+export type FollowButtonVariant = 'compact' | 'page' | 'secondary' | 'avatar' | 'pill';
 
 const NO_PERSONAL_SPACE_HINT = 'You need a personal space to follow';
 const UNREGISTERED_SPACE_HINT = 'Your personal space needs to finish setting up before you can follow';
@@ -76,6 +76,17 @@ const VARIANT_CLASS: Record<
     idle: 'border-transparent bg-[#151515] text-white hover:bg-grey-05',
     following: 'min-w-[116px] border-grey-02 bg-white text-[#151515] hover:border-text',
     plus: 11,
+    tick: 12,
+  },
+  // The Explore redesign's "+ Follow" at the end of a card's header (GEO-3963): the prototype's
+  // `.join-space`, the same pill as `ExploreJoinSpaceButton`'s `'explore-pill'`.
+  pill: {
+    shape:
+      'h-[30px] min-w-[88px] gap-2 px-[15px] text-[15px] leading-none font-medium tracking-[-0.35px] text-[#151515]',
+    innerGap: 'gap-2',
+    idle: 'border-[#555] bg-white hover:bg-[#f5f5f5]',
+    following: 'border-[#555] bg-[#efefef] hover:bg-[#e3e3e3]',
+    plus: 12,
     tick: 12,
   },
   secondary: {

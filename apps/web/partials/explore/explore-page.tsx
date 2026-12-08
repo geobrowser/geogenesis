@@ -17,6 +17,7 @@ import { EntityPageSidebarLayout } from '~/partials/entity-page/entity-page-side
 import { EntityFeed } from '~/partials/feed/entity-feed';
 
 import { ExploreEmailCapturePopup } from './email-capture-popup';
+import type { ExploreCardLook } from './explore-card/explore-card-shell';
 import { ExploreLiveLobbiesBanner } from './explore-live-lobbies-banner';
 import { ExploreWelcomeBanner } from './explore-welcome-banner';
 import { feedTopicsAtom, heldTopicsFor } from '~/atoms/onboarding-feed-topics';
@@ -62,7 +63,9 @@ function ExploreForYouFeed({
   walletAddress,
   interleave,
   entryEntityId,
+  cardLook,
 }: {
+  cardLook: ExploreCardLook;
   walletAddress: string | null;
   entryEntityId: string | null;
   interleave: React.ComponentProps<typeof EntityFeed>['interleave'];
@@ -93,6 +96,7 @@ function ExploreForYouFeed({
       pendingTopicFollows={heldPicks.length > 0}
       walletAddress={walletAddress}
       interleave={interleave}
+      cardLook={cardLook}
     />
   );
 }
@@ -120,8 +124,10 @@ export function ExplorePage({ sidePanel, walletAddress = null, entryEntityId = n
   // GEO-3083. Off, Explore is unchanged: Best, New, Top, opening on Best.
   const forYouFlag = useFeatureFlag('forYouFeed');
   const forYouEnabled = FOR_YOU_ENABLED_FOR_EVERYONE || forYouFlag;
+  // GEO-3963. Off, every card is today's; on, Explore draws the redesigned cards.
+  const cardLook: ExploreCardLook = useFeatureFlag('exploreRedesign') ? 'explore' : 'default';
   // GEO-3421. Published past calls between the cards; off, nothing is fetched or drawn.
-  const pastCalls = usePastCallInterleave(useFeatureFlag('spaceCalls'));
+  const pastCalls = usePastCallInterleave(useFeatureFlag('spaceCalls'), { look: cardLook });
 
   return (
     <EntityPageSidebarLayout sidebar={sidePanelEnabled ? sidePanel : null}>
@@ -144,6 +150,7 @@ export function ExplorePage({ sidePanel, walletAddress = null, entryEntityId = n
             walletAddress={walletAddress}
             interleave={pastCalls}
             entryEntityId={entryEntityId}
+            cardLook={cardLook}
           />
         ) : (
           <EntityFeed
@@ -153,6 +160,7 @@ export function ExplorePage({ sidePanel, walletAddress = null, entryEntityId = n
             entryEntityId={entryEntityId}
             walletAddress={walletAddress}
             interleave={pastCalls}
+            cardLook={cardLook}
           />
         )}
       </main>

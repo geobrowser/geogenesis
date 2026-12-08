@@ -32,6 +32,7 @@ import { FullscreenLink } from '~/design-system/fullscreen-link';
 
 import { DebateExploreMetaRow } from './debate-explore-meta-row';
 import { ExploreCardTitle } from './explore-card-title';
+import { EXPLORE_CARD_SHELL_CLASS, type ExploreCardLook } from './explore-card/explore-card-shell';
 import { openExploreDebateClaimsPanelAtom } from '~/atoms';
 
 /** Visibility thresholds, relative to the viewport height when the card is taller than it.
@@ -102,6 +103,18 @@ type DebateExploreFeedCardProps = {
    * Mirrors the fallback pattern of DebateEntityView so a Debate entity is never hidden outright.
    */
   fallback: React.ReactNode;
+  /**
+   * `'explore'` is the Explore redesign's card (GEO-3963): `ExploreCardShell`'s frame, the explore
+   * footer (the claim, the split Agree/Disagree pill with share and comments beside it, the results
+   * band) and no 480px cap. With `compactChrome` it drops the meta row and keeps that footer — the
+   * claim page's rail tiles pass both. The media, the video tools and the meta row's removal follow in
+   * GEO-3967.
+   */
+  look?: ExploreCardLook;
+  /** See `ExploreCardTitle`'s `as`: `'h1'` where this card heads its page. */
+  titleAs?: 'h2' | 'h1';
+  /** See `ExploreCardTitle`'s `linked`. */
+  titleLinked?: boolean;
 };
 
 /**
@@ -125,7 +138,11 @@ export function DebateExploreFeedCard({
   fullWidth = false,
   endSlot,
   fallback,
+  look = 'default',
+  titleAs,
+  titleLinked,
 }: DebateExploreFeedCardProps) {
+  const exploreLook = look === 'explore';
   // A Debate entity's id is its geo-chat debate id (see useDebateVotes), modulo hyphenation.
   const debateId = ID.hexToUuid(item.entityId);
 
@@ -374,34 +391,41 @@ export function DebateExploreFeedCard({
    *    no debate, share does — so the row is present from the first paint and doesn't shift the
    *    card under the reader when the geo-chat lookups land.
    */
-  const actions = compactChrome ? null : (
-    <DebateInteractionBar
-      commentCount={commentCount}
-      commentsPanelOpen={commentsTarget?.entityId === item.entityId}
-      onComment={() => openComments(item.entityId, item.spaceId, 'debate')}
-      onShare={mediaMounted ? share.onOpen : undefined}
-      shareOpen={share.open}
-      variant="circles"
-    />
-  );
+  const actions =
+    compactChrome && !exploreLook ? null : (
+      <DebateInteractionBar
+        commentCount={commentCount}
+        commentsPanelOpen={commentsTarget?.entityId === item.entityId}
+        onComment={() => openComments(item.entityId, item.spaceId, 'debate')}
+        onShare={mediaMounted ? share.onOpen : undefined}
+        shareOpen={share.open}
+        variant={exploreLook ? 'explore' : 'circles'}
+        entityKind="debate"
+      />
+    );
+  // The explore card's surface replaces both of today's: `compactChrome` keeps only its meaning of
+  // "no meta row" there (see `look`).
+  const surface = exploreLook ? 'explore' : compactChrome ? 'compact' : 'app';
 
   return (
     <ActionSurfaceArticle ref={setContainer} className={cx('flex flex-col', !compactChrome && 'py-2')}>
       {/* The debates app's card surface, or — in a gallery, which draws the tile's frame itself —
           today's compact frame. See {@link DEBATE_CARD_MEDIA_WIDTH} for how the media is sized. */}
       <div
-        data-debate-card-surface={compactChrome ? 'compact' : 'app'}
+        data-debate-card-surface={surface}
         className={cx(
           'flex w-full min-w-0 flex-col bg-white',
-          compactChrome
-            ? 'max-w-full overflow-hidden rounded-lg border border-grey-02'
-            : cx(
-                'rounded-[26px] border border-[#e5e5e5] p-4 shadow-[0_8px_14px_rgba(0,0,0,0.075)]',
-                '[--debate-card-chrome:240px] md:[--debate-card-chrome:212px]',
-                fullWidth ? 'max-w-full' : 'max-w-[480px]'
-              )
+          surface === 'explore'
+            ? cx(EXPLORE_CARD_SHELL_CLASS, 'max-w-full [--debate-card-chrome:240px] md:[--debate-card-chrome:212px]')
+            : surface === 'compact'
+              ? 'max-w-full overflow-hidden rounded-lg border border-grey-02'
+              : cx(
+                  'rounded-[26px] border border-[#e5e5e5] p-4 shadow-[0_8px_14px_rgba(0,0,0,0.075)]',
+                  '[--debate-card-chrome:240px] md:[--debate-card-chrome:212px]',
+                  fullWidth ? 'max-w-full' : 'max-w-[480px]'
+                )
         )}
-        style={compactChrome ? undefined : DEBATE_CARD_STYLE}
+        style={surface === 'compact' ? undefined : DEBATE_CARD_STYLE}
       >
         {/* The videos first, then the claim they argue and the reader's side on it — the same card
             the full-screen feed draws (GEO-3454). The player draws no corners of its own: the frame
@@ -409,7 +433,7 @@ export function DebateExploreFeedCard({
         <div
           data-debate-card-media=""
           className={
-            compactChrome
+            surface === 'compact'
               ? undefined
               : 'mx-auto w-[var(--debate-card-media-width)] max-w-full overflow-hidden rounded-[20px] bg-[#151515]'
           }
@@ -445,25 +469,27 @@ export function DebateExploreFeedCard({
           // row. The shared metadata keeps fallback cards' space and offer identical; the type tag
           // is left to them, since the card's own shape says what it is.
           meta={
-            <DebateExploreMetaRow
-              item={item}
-              hideSpaceLink={hideSpaceLink}
-              hideJoinButton={hideJoinButton}
-              hideTypeTag
-              compact={compactChrome}
-              endSlot={
-                <div className="ml-auto flex shrink-0 items-center gap-1">
-                  {endSlot}
-                  <FullscreenLink
-                    requiresFullPage
-                    href={NavUtils.toEntity(item.spaceId, item.entityId)}
-                    entityId={item.entityId}
-                    spaceId={item.spaceId}
-                    ariaLabel="Watch this debate full screen"
-                  />
-                </div>
-              }
-            />
+            exploreLook && compactChrome ? null : (
+              <DebateExploreMetaRow
+                item={item}
+                hideSpaceLink={hideSpaceLink}
+                hideJoinButton={hideJoinButton}
+                hideTypeTag
+                compact={compactChrome}
+                endSlot={
+                  <div className="ml-auto flex shrink-0 items-center gap-1">
+                    {endSlot}
+                    <FullscreenLink
+                      requiresFullPage
+                      href={NavUtils.toEntity(item.spaceId, item.entityId)}
+                      entityId={item.entityId}
+                      spaceId={item.spaceId}
+                      ariaLabel="Watch this debate full screen"
+                    />
+                  </div>
+                }
+              />
+            )
           }
           // Two lines, as the full-screen title clamps the same claim to, and what this card's
           // height budget is calculated against — a third line is 23px the viewport was not
@@ -475,10 +501,12 @@ export function DebateExploreFeedCard({
               clamped
               showFullTextOnHover={compactChrome}
               debateClaimTitle
+              as={titleAs}
+              linked={titleLinked}
             />
           }
           actions={actions}
-          look={compactChrome ? 'default' : 'app'}
+          look={exploreLook ? 'explore' : compactChrome ? 'default' : 'app'}
         />
       </div>
 
@@ -488,7 +516,7 @@ export function DebateExploreFeedCard({
           gating them on the window meant scrolling past the card they came from tore the panel
           away mid-read — and, because the open flags live on the card now rather than in a subtree
           that unmounted with them, left them set, so scrolling back reopened it unasked. */}
-      {readyDebate && !compactChrome ? (
+      {readyDebate && (!compactChrome || exploreLook) ? (
         <DebateShareDialog
           open={share.open}
           onOpenChange={share.onOpenChange}

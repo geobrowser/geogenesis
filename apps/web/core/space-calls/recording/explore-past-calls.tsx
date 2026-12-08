@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 
+import type { ExploreCardLook } from '~/partials/explore/explore-card/explore-card-shell';
 import type { FeedInterleave } from '~/partials/feed/entity-feed';
 import { feedEditionKey } from '~/partials/feed/feed-edition-key';
 
@@ -15,7 +16,7 @@ import { pastCallSlots } from './past-calls-interleave';
  * Once the feed reaches the last loaded call, the next page loads; a call's slot depends only on
  * its index, so a new page only adds cards further down.
  */
-export function usePastCallInterleave(enabled: boolean) {
+export function usePastCallInterleave(enabled: boolean, { look = 'default' }: { look?: ExploreCardLook } = {}) {
   const { data: calls, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = usePastCalls(enabled);
   // A failed page stops paging; the calls already drawn stay.
   const canLoadMore = hasNextPage && !isFetchingNextPage && !isFetchNextPageError;
@@ -31,7 +32,7 @@ export function usePastCallInterleave(enabled: boolean) {
         cards.set(
           afterIndex,
           <React.Fragment key={`past-call-${call.call_id}`}>
-            <PastCallCard call={call} />
+            <PastCallCard call={call} look={look} />
             {last && canLoadMore ? <LoadMorePastCalls load={fetchNextPage} /> : null}
           </React.Fragment>
         );
@@ -40,7 +41,7 @@ export function usePastCallInterleave(enabled: boolean) {
       }
       return { cards, replaces };
     };
-  }, [calls, canLoadMore, enabled, fetchNextPage]);
+  }, [calls, canLoadMore, enabled, fetchNextPage, look]);
 }
 
 function LoadMorePastCalls({ load }: { load: () => unknown }) {

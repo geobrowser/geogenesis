@@ -94,6 +94,8 @@ export function ExploreCardDefaultBody({
   titleOpensSidePanel,
   compactTitle = false,
   meta,
+  titleAs,
+  titleLinked,
 }: {
   item: ExploreFeedItem;
   /** The vote / comment row, owned by the card so bodies render it identically. */
@@ -109,6 +111,10 @@ export function ExploreCardDefaultBody({
    * rather than a second copy of this body: the copy is what drifts.
    */
   meta?: React.ReactNode;
+  /** See `ExploreCardTitle`'s `as`. */
+  titleAs?: 'h2' | 'h1';
+  /** See `ExploreCardTitle`'s `linked`. */
+  titleLinked?: boolean;
 }) {
   return (
     <div className="flex items-start gap-4">
@@ -127,6 +133,8 @@ export function ExploreCardDefaultBody({
             opensSidePanel={titleOpensSidePanel}
             clamped={compactTitle}
             showFullTextOnHover={compactTitle}
+            as={titleAs}
+            linked={titleLinked}
           />
           {item.description ? (
             <p className="mt-1 line-clamp-2 text-[16px]! leading-[20px]! font-normal! tracking-[-0.03em] text-grey-04">
