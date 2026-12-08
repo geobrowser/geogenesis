@@ -12,8 +12,6 @@ import { resolveExploreFeedRequestContext } from '~/core/explore/resolve-explore
  * Vercel keys on the URL alone, which here is the whole of what the answer depends on.
  */
 const INSERTS_CACHE_CONTROL = 'public, s-maxage=60, stale-while-revalidate=600';
-/** The Topics format's page: one debate page's worth of cards. */
-const EXPLORE_TOPICS_FORMAT_PAGE_SIZE = 22;
 /** A stream failed or ran late: keep it briefly, so a slow moment is not served for a minute. */
 const PARTIAL_INSERTS_CACHE_CONTROL = 'public, s-maxage=5';
 
@@ -22,7 +20,7 @@ const PARTIAL_INSERTS_CACHE_CONTROL = 'public, s-maxage=5';
  * (decision A2): the featured spaces, or the one space a tab names. See `fetch-explore-inserts`.
  *
  * `GET /api/explore/feed/inserts?sort=&time=&spaceIds=&cursor=` → `{claims, topics, nextCursor, partial}`.
- * `only=topics` (GEO-3966, the Topics format) answers the topic stream alone, a full feed page at a time.
+ * `only=topics` (GEO-3966, the Topics format) answers the topic stream alone (claims read as ended).
  */
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -47,7 +45,6 @@ export async function GET(request: Request) {
       time,
       spaceFilterIds,
       cursor: onlyTopics ? { ...cursor, claims: { ended: true } } : cursor,
-      topicsPerPage: onlyTopics ? EXPLORE_TOPICS_FORMAT_PAGE_SIZE : undefined,
       onTiming: (stream, ms, outcome) => timings.push(`${stream}=${ms}ms:${outcome}`),
     });
     if (page.partial) console.warn(`explore inserts partial ${timings.join(' ')}`);

@@ -63,7 +63,7 @@ const useIsomorphicLayoutEffect = typeof window === 'undefined' ? React.useEffec
  *
  * The URL wins over the server's props. Back to Explore after a replaceState restores the route's
  * original props under the rewritten URL (memory: replaceState pathname + Back), so the view is read
- * again from `window.location.search` on mount, before paint, and on every `popstate`.
+ * from `window.location.search` on the client's first render, again before paint, and on every `popstate`.
  *
  * `featuredTabIds` checks the tab once the browse sidebar's data is known (null until then): a tab that
  * is not a featured space reads as Featured, and the URL is corrected.
@@ -80,8 +80,15 @@ export function useExploreFeedView({
   sortOptions: readonly ExplorePageSort[];
   featuredTabIds: readonly string[] | null;
 }): [ExploreFeedView, (view: ExploreFeedView) => void] {
+  // On the client the URL from the start: Back after a replaceState hands this the route's old props,
+  // and a first render on them would mount the feed on the old view (and fetch it) before the
+  // effect below corrects it. During hydration the two are the same request's search.
   const [view, setViewState] = React.useState<ExploreFeedView>(() =>
-    readExploreFeedView(initialSearch, fallbackSort, sortOptions)
+    readExploreFeedView(
+      typeof window === 'undefined' ? initialSearch : window.location.search,
+      fallbackSort,
+      sortOptions
+    )
   );
 
   const syncFromUrl = React.useEffectEvent(() => {

@@ -25,14 +25,18 @@ export type ExploreInsertsParams = {
   only?: 'topics';
 };
 
-/** For you readers get Best's inserts (they are the same for everyone), so the two share one cache. */
-function insertsSort(sort: ExplorePageSort): ExplorePageSort {
-  return sort === 'for-you' ? 'best' : sort;
+/**
+ * For you readers get Best's inserts (they are the same for everyone), so the two share one cache.
+ * The topic stream ranks by links and reads no sort or range, so the Topics format sends Best
+ * whatever the menu says: a sort change there is a cache hit, not the same topics fetched again.
+ */
+function insertsSort(params: ExploreInsertsParams): ExplorePageSort {
+  return params.sort === 'for-you' || params.only === 'topics' ? 'best' : params.sort;
 }
 
 export function buildInsertsQuery(params: ExploreInsertsParams, cursor: string | undefined): string {
   const sp = new URLSearchParams();
-  const sort = insertsSort(params.sort);
+  const sort = insertsSort(params);
   sp.set('sort', sort);
   if (sort === 'top' && params.time !== undefined) sp.set('time', params.time);
   if (params.spaceId) sp.set('spaceIds', params.spaceId);
@@ -61,7 +65,7 @@ export async function fetchExploreInsertsPage(
  * a failed request keeps whatever pages already arrived.
  */
 export function exploreInsertsQueryKey(params: ExploreInsertsParams): unknown[] {
-  const sort = insertsSort(params.sort);
+  const sort = insertsSort(params);
   return [
     'explore-inserts',
     'mix.1',

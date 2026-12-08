@@ -67,6 +67,23 @@ describe('useExploreFeedView', () => {
     expect(result.current[0]).toMatchObject({ tab: TAB, sort: 'new' });
   });
 
+  it('renders the URL’s view from the first render, so the feed never mounts on the old props', () => {
+    window.history.replaceState(null, '', `/explore?tab=${TAB}&sort=new`);
+    const seen: (string | null)[] = [];
+    renderHook(() => {
+      const [view] = useExploreFeedView({
+        initialSearch: 'sort=top',
+        fallbackSort: 'best',
+        sortOptions: SORTS,
+        featuredTabIds: null,
+      });
+      seen.push(`${view.tab}:${view.sort}`);
+      return view;
+    });
+    expect(seen[0]).toBe(`${TAB}:new`);
+    expect(new Set(seen).size).toBe(1);
+  });
+
   it('writes a change with replaceState, adding no history entry', () => {
     const push = vi.spyOn(window.history, 'pushState');
     const { result } = render('');

@@ -11,4 +11,18 @@ describe('the Topics format’s inserts request', () => {
     expect(exploreInsertsQueryKey(mixed)).toEqual(['explore-inserts', 'mix.1', 'best', null, null]);
     expect(exploreInsertsQueryKey(topics)).toEqual(['explore-inserts', 'mix.1', 'best', null, null, 'topics']);
   });
+
+  it('sends and keys the Topics format on one sort, since the topic stream reads none', () => {
+    const topics = (sort: 'new' | 'top' | 'best', time?: 'week') => ({
+      sort,
+      time,
+      spaceId: 'a'.repeat(32),
+      only: 'topics' as const,
+    });
+    expect(buildInsertsQuery(topics('top', 'week'), undefined)).toBe(buildInsertsQuery(topics('best'), undefined));
+    expect(exploreInsertsQueryKey(topics('new'))).toEqual(exploreInsertsQueryKey(topics('best')));
+    expect(exploreInsertsQueryKey(topics('top', 'week'))).toEqual(exploreInsertsQueryKey(topics('best')));
+    // The mixed feed's claims still follow the sort.
+    expect(buildInsertsQuery({ sort: 'new', time: undefined, spaceId: null }, undefined)).toBe('sort=new');
+  });
 });
