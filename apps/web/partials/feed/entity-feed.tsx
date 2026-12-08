@@ -844,7 +844,10 @@ export function EntityFeed({
     const result = composeExploreRows({
       feed: items,
       inserts: insertStreams,
-      insertsSettled,
+      // A placeholder (the public page, or another account's pages) is replaced by the reader's own
+      // rows, which can put a non-debate row or a debate's claim where the placeholder had neither:
+      // only the gap after the pinned lead is decided on it, the rest wait like the inserts hold.
+      insertsSettled: insertsSettled && !isPlaceholderData,
       ledger: previous,
       isSeen: isSeenInsert,
       // Nothing is decided on rows the reader can't see yet: an `?entry=` card still loading would
@@ -855,7 +858,7 @@ export function EntityFeed({
     // wrote here leaves the next one the same rows.
     ledgerRef.current = result.ledger;
     return result;
-  }, [mix, ledgerKey, items, insertStreams, insertsSettled, isSeenInsert, mixActive, awaitingEntry]);
+  }, [mix, ledgerKey, items, insertStreams, insertsSettled, isPlaceholderData, isSeenInsert, mixActive, awaitingEntry]);
 
   // Keep the queue one debate page ahead: once a page is composed, fetch more inserts while either
   // stream has fewer unused cards than the next page needs. Bounded per debate page, so a stream that

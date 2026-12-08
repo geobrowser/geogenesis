@@ -1472,6 +1472,35 @@ describe('EntityFeed mix', () => {
     }
   });
 
+  it('decides no gap below the lead on placeholder rows, which the reader’s own page replaces', () => {
+    mocks.pages = [debatePage('d')];
+    mocks.isPlaceholderData = true;
+    mocks.insertsPages = [insertsPage()];
+    mocks.insertsStatus = 'success';
+    const view = renderFeed({ walletAddress: '0xabc' });
+    // The reader's own page opens with a non-debate row where the placeholder had a debate.
+    const own = debatePage('d');
+    own.items.splice(3, 0, textItem('fresh', CLAIM_TYPE_ID_FOR_TEST) as never);
+    mocks.pages = [own];
+    mocks.isPlaceholderData = false;
+    mocks.itemAt = {};
+    view.rerender(
+      <EntityFeed
+        apiEndpoint="/api/explore/feed"
+        initialSort="best"
+        showSortFilter
+        cdnFirstPage
+        mix
+        walletAddress="0xabc"
+      />
+    );
+    const ids = renderedIds();
+    expect(ids).toContain('fresh');
+    ids.forEach((id, i) => {
+      if (i > 0 && !id.startsWith('d')) expect(ids[i - 1]!.startsWith('d')).toBe(true);
+    });
+  });
+
   it('decides no gap while the entry card loads, so no text card lands beside it', () => {
     mocks.pages = [debatePage('d')];
     mocks.insertsPages = [insertsPage()];
