@@ -132,6 +132,7 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
           rows={railRows}
           hasNextPage={data.debatesHasNextPage}
           isFetchingNextPage={data.debatesFetchingNextPage}
+          loadError={data.debatesError}
           fetchNextPage={data.fetchNextDebatesPage}
         />
       ) : null}

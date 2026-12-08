@@ -111,7 +111,9 @@ describe('ClaimDebatesRail', () => {
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Debates “AI will make people lonelier”');
     expect(screen.getAllByTestId('tile').map(tile => tile.textContent)).toEqual(['a', 'b']);
     expect(cardProps).toHaveBeenCalledWith(
-      expect.objectContaining({ look: 'explore', compactDebateChrome: true, hideDebateTitle: true })
+      // `titleLinked: false`: an unwatchable debate's fallback card keeps a heading, which must not
+      // link back to this same claim page.
+      expect.objectContaining({ look: 'explore', compactDebateChrome: true, hideDebateTitle: true, titleLinked: false })
     );
     // jsdom lays nothing out, so nothing overflows: no arrows.
     expect(screen.queryByRole('button', { name: 'Next debates' })).toBeNull();
@@ -171,5 +173,28 @@ describe('ClaimDebatesRail', () => {
       fireEvent.scroll(rail());
     });
     expect(fetchNextPage).not.toHaveBeenCalled();
+  });
+
+  it('stops loading on scroll after a failed page and offers Retry instead', () => {
+    geometry = { scrollWidth: 1200, clientWidth: 800 };
+    const fetchNextPage = vi.fn();
+    render(
+      <ClaimDebatesRail
+        claimName="C"
+        rows={[row('a'), row('b')]}
+        hasNextPage
+        isFetchingNextPage={false}
+        loadError
+        fetchNextPage={fetchNextPage}
+      />
+    );
+    act(() => {
+      fireEvent.scroll(rail());
+      fireEvent.scroll(rail());
+    });
+    expect(fetchNextPage).not.toHaveBeenCalled();
+    expect(screen.getByText("Couldn't load more debates.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(fetchNextPage).toHaveBeenCalledTimes(1);
   });
 });

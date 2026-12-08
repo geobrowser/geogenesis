@@ -68,6 +68,7 @@ export function ClaimDebatesRail({
   rows,
   hasNextPage,
   isFetchingNextPage,
+  loadError = false,
   fetchNextPage,
 }: {
   claimName: string;
@@ -75,6 +76,11 @@ export function ClaimDebatesRail({
   rows: readonly ExploreFeedRow[];
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
+  /**
+   * A page failed. Scrolling no longer loads — every scroll frame near the end would start the
+   * query's refetch again, cancelling the last — and the row ends with a Retry instead.
+   */
+  loadError?: boolean;
   fetchNextPage: () => void;
 }) {
   const headingId = React.useId();
@@ -90,9 +96,9 @@ export function ClaimDebatesRail({
   );
 
   // Read in the scroll handler, which is attached once.
-  const loadMoreRef = React.useRef({ hasNextPage, isFetchingNextPage, fetchNextPage });
+  const loadMoreRef = React.useRef({ hasNextPage, isFetchingNextPage, loadError, fetchNextPage });
   React.useEffect(() => {
-    loadMoreRef.current = { hasNextPage, isFetchingNextPage, fetchNextPage };
+    loadMoreRef.current = { hasNextPage, isFetchingNextPage, loadError, fetchNextPage };
   });
 
   const hasRows = rows.length > 0;
@@ -115,7 +121,9 @@ export function ClaimDebatesRail({
           : next
       );
       const more = loadMoreRef.current;
-      if (more.hasNextPage && !more.isFetchingNextPage && railNearEnd(geometry)) more.fetchNextPage();
+      if (more.hasNextPage && !more.isFetchingNextPage && !more.loadError && railNearEnd(geometry)) {
+        more.fetchNextPage();
+      }
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(measure);
@@ -131,7 +139,7 @@ export function ClaimDebatesRail({
       observer?.disconnect();
     };
     // Re-measure when tiles are added: a new page changes the scroll width without a resize.
-  }, [hasRows, rows.length, hasNextPage, isFetchingNextPage]);
+  }, [hasRows, rows.length, hasNextPage, isFetchingNextPage, loadError]);
 
   const step = React.useCallback((direction: -1 | 1) => {
     const scroller = scrollerRef.current;
@@ -225,10 +233,25 @@ export function ClaimDebatesRail({
               look="explore"
               compactDebateChrome
               hideDebateTitle
+              // An unwatchable debate falls back to the generic card, still headed: it must not
+              // link to this same claim page (and write Explore's return marker from here).
+              titleLinked={false}
               hideJoinButton
             />
           </div>
         ))}
+        {loadError ? (
+          <p className="m-0 flex flex-none items-center gap-2 self-center px-2 text-[14px] text-[#606060]">
+            Couldn't load more debates.
+            <button
+              type="button"
+              onClick={fetchNextPage}
+              className="font-medium text-[#151515] underline underline-offset-2"
+            >
+              Retry
+            </button>
+          </p>
+        ) : null}
       </div>
     </section>
   );

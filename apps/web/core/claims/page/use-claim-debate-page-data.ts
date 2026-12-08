@@ -153,6 +153,8 @@ export function useClaimDebatePageData({
     leftDebateId: pick.status === 'debate' ? pick.row.entityId : null,
     debatesHasNextPage: record.debatesHasNextPage,
     debatesFetchingNextPage: record.debatesFetchingNextPage,
+    /** A debates page failed: the rail stops loading on scroll and offers Retry. */
+    debatesError: record.debatesError,
     fetchNextDebatesPage: record.fetchNextDebatesPage,
   };
 }
