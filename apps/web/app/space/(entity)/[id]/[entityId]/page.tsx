@@ -17,6 +17,7 @@ import { debatePageStillPreloads } from '~/core/debates/speaker-still';
 import { originOfHost, topicCardMetadata } from '~/core/graph-explorer/topic-card-metadata';
 import { isHiddenEntity } from '~/core/moderation/hidden';
 import { firstLine } from '~/core/opengraph';
+import { TrackedErrorBoundary } from '~/core/telemetry/tracked-error-boundary';
 import {
   isGatedCustomGeoDbEntitySpace,
   resolveGatedSpaceEntityTemplate,
@@ -24,6 +25,8 @@ import {
 import { Entities } from '~/core/utils/entity';
 import { entityBrowseViewFromTypes } from '~/core/utils/entity-browse-view';
 import { entityHasOnlyPostType } from '~/core/utils/entity/entities';
+
+import { EmptyErrorComponent } from '~/design-system/empty-error-component';
 
 import { BountyDetailHeader } from '~/partials/bounties/bounty-detail-header';
 import { BountyDetailSections } from '~/partials/bounties/bounty-detail-sections';
@@ -109,8 +112,13 @@ export default async function EntityTemplateStrategy(props: Props) {
   // non-matching entity pages never import Travel detail views, queries, or WebGPU maps.
   const customSpace = await resolveGatedSpaceEntityTemplate(params.id);
   if (customSpace) {
+    // No hidden-entity moderation here on purpose: public GeoDB spaces are team-controlled for now.
     const mod = await customSpace.loadEntityModule();
-    return mod.renderSpaceEntity({ spaceId: params.id, entityId: params.entityId });
+    return (
+      <TrackedErrorBoundary fallback={<EmptyErrorComponent />}>
+        {await mod.renderSpaceEntity({ spaceId: params.id, entityId: params.entityId })}
+      </TrackedErrorBoundary>
+    );
   }
 
   const result = await cachedFetchEntityPage(params.entityId, params.id);
