@@ -1,10 +1,12 @@
 'use client';
 
-import cx from 'classnames';
 import * as React from 'react';
+
+import cx from 'classnames';
 
 import type { GeoMapBounds, GeoMapHandle, GeoMapPin, GeoMapsWebModule, MapViewMode } from './geo-maps-types';
 
+// Mutable cross-origin code run in our origin; due to be pinned (hash) or self-hosted.
 const DEFAULT_GEO_MAPS_WEB_URL = 'https://tiles.geobrowser.io/web/v2/maps-web.js?v=2';
 
 export interface GeoMapCanvasPin extends GeoMapPin {
@@ -33,6 +35,8 @@ export interface GeoMapCanvasProps {
   /** Optional ref for parent components to imperatively flyTo or fitPins. */
   mapRef?: React.Ref<GeoMapCanvasHandle>;
   className?: string;
+  /** Load the map engine on mount; otherwise only once the map scrolls near the viewport. */
+  loadOnMount?: boolean;
 }
 
 let mapsWebModulePromise: Promise<GeoMapsWebModule> | null = null;
@@ -80,8 +84,8 @@ function projectEquirectangular(lon: number, lat: number): { x: number; y: numbe
  * Reusable interactive map powered by `@geo/maps-web` (Geo's WebGPU 2D/3D tile engine streaming
  * from `tiles.geobrowser.io`).
  *
- * Strictly lazy-loads `@geo/maps-web` on mount so routes that never render a map pay zero bundle
- * cost, and gracefully degrades to an interactive plotted world pin view when WebGPU is unavailable.
+ * Loads `@geo/maps-web` only once the map nears the viewport (or on mount with `loadOnMount`), and
+ * degrades to a plotted pin view when WebGPU is unavailable.
  */
 export function GeoMapCanvas({
   pins,
@@ -95,8 +99,11 @@ export function GeoMapCanvas({
   showControls = true,
   mapRef,
   className,
+  loadOnMount = false,
 }: GeoMapCanvasProps) {
+  const frameRef = React.useRef<HTMLDivElement>(null);
   const containerRef = React.useRef<HTMLDivElement>(null);
+  const [active, setActive] = React.useState(loadOnMount);
   const handleRef = React.useRef<GeoMapHandle | null>(null);
   const lastSigRef = React.useRef<string>('');
   const latestPinsRef = React.useRef(pins);
@@ -135,6 +142,27 @@ export function GeoMapCanvas({
   initialBoundsRef.current = initialBounds;
 
   React.useEffect(() => {
+    if (active) return;
+    const frame = frameRef.current;
+    if (!frame || typeof IntersectionObserver === 'undefined') {
+      setActive(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      entries => {
+        if (entries.some(entry => entry.isIntersecting)) {
+          observer.disconnect();
+          setActive(true);
+        }
+      },
+      { rootMargin: '200px' }
+    );
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, [active]);
+
+  React.useEffect(() => {
+    if (!active) return;
     let disposed = false;
     const host = containerRef.current;
     if (!host) return;
@@ -192,7 +220,7 @@ export function GeoMapCanvas({
       handleRef.current = null;
       mountSlot.remove();
     };
-  }, []);
+  }, [active]);
 
   React.useEffect(() => {
     handleRef.current?.setViewMode(viewMode);
@@ -209,6 +237,7 @@ export function GeoMapCanvas({
 
   return (
     <div
+      ref={frameRef}
       className={cx(
         'relative w-full overflow-hidden rounded-xl border border-black/[0.06] bg-[#eef3fb] [&_.geo-elev-ctrl]:!hidden',
         heightClassName,
@@ -223,8 +252,14 @@ export function GeoMapCanvas({
         className={cx('h-full w-full', status === 'fallback' && 'hidden')}
       />
 
+      {!active && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-gradient-to-br from-[#f3f6fc] via-[#eef3fb] to-[#e7eef9]">
+          <span className="text-[13px] font-medium text-grey-04">Map</span>
+        </div>
+      )}
+
       {/* Initial loading shimmer */}
-      {status === 'loading' && (
+      {active && status === 'loading' && (
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#f3f6fc] via-[#eef3fb] to-[#e7eef9]">
           <div className="h-6 w-6 animate-spin rounded-full border-2 border-ctaPrimary/25 border-t-ctaPrimary" />
           <span className="text-[13px] font-medium text-grey-04">Loading 3D Map…</span>
@@ -332,7 +367,7 @@ export function GeoMapCanvas({
             </div>
           )}
 
-          <div className="pointer-events-none absolute top-3 left-3 rounded-full border border-black/[0.06] bg-white/90 px-3 py-1 text-[12px] font-medium text-grey-04 shadow-sm backdrop-blur-sm">
+          <div className="shadow-sm pointer-events-none absolute top-3 left-3 rounded-full border border-black/[0.06] bg-white/90 px-3 py-1 text-[12px] font-medium text-grey-04 backdrop-blur-sm">
             {pins.length.toLocaleString()} plotted {pins.length === 1 ? 'place' : 'places'} · 2D pin view
           </div>
         </div>
