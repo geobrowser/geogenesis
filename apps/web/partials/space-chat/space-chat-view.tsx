@@ -704,7 +704,7 @@ function ReactionPicker({
             aria-pressed={reacted}
             onClick={() => onPick(value, !reacted)}
             className={cx(
-              'flex size-8 items-center justify-center rounded-md text-[18px]',
+              'flex size-8 items-center justify-center rounded-md text-listItem',
               reacted ? 'bg-ctaTertiary' : 'hover:bg-grey-01'
             )}
           >

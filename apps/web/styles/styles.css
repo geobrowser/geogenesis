@@ -26,7 +26,7 @@
   --color-orange: #ffa134;
   --color-green: #2ace9d;
   --color-successTertiary: #d4f5eb;
-  /* A live call's card: its fill, border and text. */
+  /* A live call's card: a lighter fill than successTertiary, a border between it and green, dark green text. */
   --color-live-bg: #f2fbf7;
   --color-live-line: #bdeedb;
   --color-green-ink: #127a5b;
