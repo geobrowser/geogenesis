@@ -36,6 +36,9 @@ import {
   getVenueTypeIdForCity,
 } from './ontology';
 
+/** Curated data that changes rarely; matches the home shelves. */
+const REVALIDATE_S = 300;
+
 const PRIMARY_PROPERTY_IDS = new Set<string>([
   TRAVEL_PROPERTIES.TYPES,
   TRAVEL_PROPERTIES.NAME,
@@ -256,7 +259,7 @@ async function loadTravelEntityDetailUncached(spaceId: string, entityId: string)
       detail: true,
       subspaces: isTravelRoot,
       spaces: citySpec ? [citySpec.spaceId, TRAVEL_SPACES.OPENSTREETMAP] : undefined,
-      revalidate: 120,
+      revalidate: REVALIDATE_S,
     });
   } catch (error) {
     // A GeoDB outage is not a missing place: only a 404 from GeoDB means not found.
@@ -308,13 +311,13 @@ async function loadTravelEntityDetailUncached(spaceId: string, entityId: string)
         typeId: getVenueTypeIdForCity(citySpec, primaryKind),
         properties: RELATED_PLACE_PROPS,
         pageSize: 10,
-        revalidate: 120,
+        revalidate: REVALIDATE_S,
       }),
       fetchGeoDbRows(citySpec.spaceId, {
         typeId: getVenueTypeIdForCity(citySpec, secondaryKind),
         properties: RELATED_PLACE_PROPS,
         pageSize: 8,
-        revalidate: 120,
+        revalidate: REVALIDATE_S,
       }),
     ]);
 
@@ -342,13 +345,13 @@ async function loadTravelEntityDetailUncached(spaceId: string, entityId: string)
         typeId: getVenueTypeIdForCity(citySpec, 'restaurant'),
         properties: RELATED_PLACE_PROPS,
         pageSize: 8,
-        revalidate: 120,
+        revalidate: REVALIDATE_S,
       }),
       fetchGeoDbRows(citySpec.spaceId, {
         typeId: getVenueTypeIdForCity(citySpec, 'hotel'),
         properties: RELATED_PLACE_PROPS,
         pageSize: 8,
-        revalidate: 120,
+        revalidate: REVALIDATE_S,
       }),
     ]);
     relatedPrimaryFailed = pRes.status === 'rejected';
@@ -375,14 +378,14 @@ async function loadTravelEntityDetailUncached(spaceId: string, entityId: string)
         typeId: TRAVEL_TYPES.ATTRACTION,
         properties: RELATED_PLACE_PROPS,
         pageSize: 10,
-        revalidate: 120,
+        revalidate: REVALIDATE_S,
       }),
       fetchGeoDbRows(TRAVEL_SPACES.ROOT, {
         subspaces: true,
         typeId: TRAVEL_TYPES.DESTINATION,
         properties: RELATED_PLACE_PROPS,
         pageSize: 10,
-        revalidate: 120,
+        revalidate: REVALIDATE_S,
       }),
     ]);
     relatedPrimaryFailed = attrRes.status === 'rejected';
