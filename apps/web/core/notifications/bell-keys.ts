@@ -29,9 +29,8 @@ function cachedUnread(queryClient: QueryClient): number {
 }
 
 /**
- * Reads the badge again shortly after a chat cursor write, rather than at the next poll: only while the
- * badge shows something, at most once per `UNREAD_AFTER_READ_MIN_GAP_MS`. Only a mounted, enabled count
- * refetches, so with the bell off (flag, registration, or a 404 or 503) this makes no request.
+ * Reads the badge again soon after a chat cursor write, only while it shows a count and at most once
+ * per gap. Only an enabled, mounted count refetches, so a bell that is off makes no request.
  */
 export function refreshUnreadAfterRead(queryClient: QueryClient, now = Date.now()) {
   if (cachedUnread(queryClient) === 0) return;
