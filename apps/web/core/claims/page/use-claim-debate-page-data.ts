@@ -135,5 +135,10 @@ export function useClaimDebatePageData({
     /** The claim has no row to draw: missing from the graph, or its lookup failed. */
     isLeftMissing: left === null && pick.status === 'none' && (claimRow.isError || claimRow.data === null),
     debateRows: record.debateRows,
+    /** The left debate's id, which the rail of the claim's other debates leaves out. */
+    leftDebateId: pick.status === 'debate' ? pick.row.entityId : null,
+    debatesHasNextPage: record.debatesHasNextPage,
+    debatesFetchingNextPage: record.debatesFetchingNextPage,
+    fetchNextDebatesPage: record.fetchNextDebatesPage,
   };
 }

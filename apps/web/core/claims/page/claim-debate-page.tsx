@@ -7,12 +7,14 @@ import { useRouter, useSearchParams } from 'next/navigation';
 
 import { DEBATE_FEED_PARAM } from '~/core/debates/browse/debate-feed-url';
 import { DEBATE_TIME_PARAM, parseDebateTimeParam } from '~/core/debates/debate-timecode';
+import { normId } from '~/core/utils/norm-id';
 
 import { Skeleton } from '~/design-system/skeleton';
 
 import { ExploreFeedCard } from '~/partials/explore/explore-feed-card';
 
 import { ClaimArgumentPanel } from './claim-argument-panel';
+import { ClaimDebatesRail } from './claim-debates-rail';
 import { RETURN_NONCE_PARAM, goBackToExplorer, tagReturnEntry } from './claim-page-return';
 import { useClaimDebatePageData } from './use-claim-debate-page-data';
 
@@ -49,6 +51,14 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
 
   const data = useClaimDebatePageData({ claimId, spaceId, requestedDebateId });
   const claimName = data.title ?? '';
+  const leftDebateId = data.leftDebateId;
+  const railRows = React.useMemo(
+    () =>
+      leftDebateId ? data.debateRows.filter(row => normId(row.entityId) !== normId(leftDebateId)) : data.debateRows,
+    [data.debateRows, leftDebateId]
+  );
+  // The rail only once the left side is settled, so the debate it leads with is never a tile too.
+  const showRail = data.left !== null && railRows.length > 0;
 
   return (
     <section
@@ -84,10 +94,11 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
 
       <div
         className={cx(
-          'relative mx-auto mt-[var(--gutter)] mb-12 grid w-[calc(100%-2*var(--gutter))] max-w-[1124px] grid-cols-2 gap-[calc(2*var(--gutter))] border-b border-[#ececec] pb-[var(--gutter)] [--gutter:clamp(18px,3.35cqw,40px)]',
+          'relative mx-auto mt-[var(--gutter)] grid w-[calc(100%-2*var(--gutter))] max-w-[1124px] grid-cols-2 gap-[calc(2*var(--gutter))] border-b border-[#ececec] pb-[var(--gutter)] [--gutter:clamp(18px,3.35cqw,40px)]',
           "before:absolute before:top-0 before:bottom-[var(--gutter)] before:left-1/2 before:w-px before:bg-[#ececec] before:content-['']",
           '@max-[840px]/claimpage:max-w-[520px] @max-[840px]/claimpage:grid-cols-1 @max-[840px]/claimpage:gap-[22px] @max-[840px]/claimpage:[--gutter:16px] @max-[840px]/claimpage:before:hidden',
-          '@max-[380px]/claimpage:[--gutter:9px]'
+          '@max-[380px]/claimpage:[--gutter:9px]',
+          !showRail && 'mb-12'
         )}
       >
         <div className="min-w-0">
@@ -113,6 +124,16 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
         </div>
         <ClaimArgumentPanel claimId={claimId} claimName={claimName} spaceId={spaceId} />
       </div>
+
+      {showRail ? (
+        <ClaimDebatesRail
+          claimName={claimName}
+          rows={railRows}
+          hasNextPage={data.debatesHasNextPage}
+          isFetchingNextPage={data.debatesFetchingNextPage}
+          fetchNextPage={data.fetchNextDebatesPage}
+        />
+      ) : null}
     </section>
   );
 }

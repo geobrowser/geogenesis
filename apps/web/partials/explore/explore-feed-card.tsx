@@ -72,6 +72,8 @@ type ExploreFeedCardProps = {
   /** A debate's opening second and arrival playback; see `DebateExploreFeedCard`. The claim page only. */
   debateStartAtSec?: number | null;
   debatePlayOnMount?: boolean;
+  /** A debate card with no claim heading: the claim page's rail (GEO-3974). See `DebateExploreFeedCard`. */
+  hideDebateTitle?: boolean;
 };
 
 /** The analytics surface's `variant` for the redesigned cards, so the two looks can be told apart. */
@@ -221,6 +223,7 @@ function ExploreFeedCardBody(props: ExploreFeedCardProps) {
         titleLinked={props.titleLinked}
         startAtSec={props.debateStartAtSec}
         playOnMount={props.debatePlayOnMount}
+        hideTitle={props.hideDebateTitle}
       />
     );
   }
@@ -322,6 +325,18 @@ function BaseExploreFeedCard({
           compactTitle={compactDebateChrome}
           titleAs={titleAs}
           titleLinked={titleLinked}
+          // An unwatchable debate is still headed by its claim, which opens the claim page as the
+          // watchable card's does (GEO-3963 C1); there is nothing playing to carry a second over.
+          claimPage={
+            look === 'explore' && item.debateClaim && isDebateEntity(item.types)
+              ? {
+                  claimId: item.debateClaim.entityId,
+                  spaceId: item.spaceId,
+                  debateId: item.entityId,
+                  sourceEntityId: item.entityId,
+                }
+              : undefined
+          }
         />
       )}
     </ActionSurfaceArticle>

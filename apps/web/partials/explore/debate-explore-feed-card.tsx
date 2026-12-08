@@ -8,13 +8,14 @@ import { useSetAtom } from 'jotai';
 import { ActionSurfaceArticle, useActionScope } from '~/core/action-context-provider';
 import type { Debate } from '~/core/debates/api';
 import { DebateClaimFooter } from '~/core/debates/browse/debate-claim-footer';
-import { DebateFeedPlayer } from '~/core/debates/browse/debate-feed-player';
+import { DebateFeedPlayer, type DebateFeedPlayerHandle } from '~/core/debates/browse/debate-feed-player';
 import { DebateInteractionBar } from '~/core/debates/browse/debate-interaction-bar';
 import { DEBATE_FEED_HOLDS_FULL_PLAYBACK } from '~/core/debates/browse/feed-full-playback';
 import { useInlinePlaybackUnavailable } from '~/core/debates/browse/inline-playback';
 import { DebateShareDialog } from '~/core/debates/browse/lazy-share-dialog';
 import { useDebateShareAction } from '~/core/debates/browse/use-debate-share-action';
 import { compositeTopSlot } from '~/core/debates/composite-top-slot';
+import type { DebatePagePlayerState } from '~/core/debates/debate-page-outcome';
 import { clickAsksToPlay, useDebateCardPlayback } from '~/core/debates/debate-playback-gate';
 import { useDebate, useDebateMedia } from '~/core/debates/hooks';
 import { hasProcessedVideo, isWatchableDebate } from '~/core/debates/playback-utils';
@@ -33,6 +34,7 @@ import { FullscreenLink } from '~/design-system/fullscreen-link';
 import { DebateExploreMetaRow } from './debate-explore-meta-row';
 import { ExploreCardTitle } from './explore-card-title';
 import { EXPLORE_CARD_SHELL_CLASS, type ExploreCardLook } from './explore-card/explore-card-shell';
+import { type ExploreClaimPageTarget, claimPageStartSecond } from './explore-claim-page-link';
 import { openExploreDebateClaimsPanelAtom } from '~/atoms';
 
 /** Visibility thresholds, relative to the viewport height when the card is taller than it.
@@ -127,6 +129,11 @@ type DebateExploreFeedCardProps = {
    * browser refuses sound without a gesture the player starts muted with its unmute control.
    */
   playOnMount?: boolean;
+  /**
+   * Draw no claim heading: the claim page's rail of other debates on its claim (GEO-3974), every one
+   * of which would repeat the claim its section is already headed with.
+   */
+  hideTitle?: boolean;
 };
 
 /**
@@ -155,6 +162,7 @@ export function DebateExploreFeedCard({
   titleLinked,
   startAtSec = null,
   playOnMount = false,
+  hideTitle = false,
 }: DebateExploreFeedCardProps) {
   const exploreLook = look === 'explore';
   // A Debate entity's id is its geo-chat debate id (see useDebateVotes), modulo hyphenation.
@@ -367,6 +375,32 @@ export function DebateExploreFeedCard({
     if (!active) container?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
   }, [active, container, tap]);
 
+  // Where the reader is in this debate, for the claim title's link to the claim page (GEO-3963 C1):
+  // the page opens the debate at that second when the card was playing. Refs, read at the click.
+  const playerRef = React.useRef<DebateFeedPlayerHandle | null>(null);
+  const playingRef = React.useRef(false);
+  const onPlaybackState = React.useCallback((state: DebatePagePlayerState) => {
+    playingRef.current = state.playing;
+  }, []);
+  const claimPageStartSec = React.useCallback(
+    () => claimPageStartSecond(playingRef.current, playerRef.current?.livePositionMs()),
+    []
+  );
+  const debateClaim = item.debateClaim;
+  const claimPage = React.useMemo<ExploreClaimPageTarget | undefined>(
+    () =>
+      exploreLook && debateClaim
+        ? {
+            claimId: debateClaim.entityId,
+            spaceId: item.spaceId,
+            debateId: item.entityId,
+            sourceEntityId: item.entityId,
+            startSec: claimPageStartSec,
+          }
+        : undefined,
+    [claimPageStartSec, debateClaim, exploreLook, item.entityId, item.spaceId]
+  );
+
   // Arrival playback: one tap of this card's own, the first time its media is mounted.
   const playedOnMountRef = React.useRef(false);
   React.useEffect(() => {
@@ -475,6 +509,8 @@ export function DebateExploreFeedCard({
               tapToPlay={tapToPlay}
               onPlaybackRequest={tapToPlay ? tapToPlayNow : undefined}
               initialSeekSeconds={startAtSec}
+              playerRef={playerRef}
+              onPlaybackState={onPlaybackState}
             />
           ) : item.debatePosters ? (
             <DebatePosterSkeleton debateId={debateId} posters={item.debatePosters} topSlot={topSlot} />
@@ -518,15 +554,18 @@ export function DebateExploreFeedCard({
           // height budget is calculated against — a third line is 23px the viewport was not
           // promised.
           title={
-            <ExploreCardTitle
-              item={item}
-              opensSidePanel={titleOpensSidePanel}
-              clamped
-              showFullTextOnHover={compactChrome}
-              debateClaimTitle
-              as={titleAs}
-              linked={titleLinked}
-            />
+            hideTitle ? null : (
+              <ExploreCardTitle
+                item={item}
+                opensSidePanel={titleOpensSidePanel}
+                clamped
+                showFullTextOnHover={compactChrome}
+                debateClaimTitle
+                as={titleAs}
+                linked={titleLinked}
+                claimPage={claimPage}
+              />
+            )
           }
           actions={actions}
           look={exploreLook ? 'explore' : compactChrome ? 'default' : 'app'}
@@ -569,6 +608,8 @@ const DebateCardVideos = React.memo(function DebateCardVideos({
   tapToPlay,
   onPlaybackRequest,
   initialSeekSeconds,
+  playerRef,
+  onPlaybackState,
 }: {
   debate: Debate;
   stills: ExploreFeedItem['debatePosters'];
@@ -580,6 +621,9 @@ const DebateCardVideos = React.memo(function DebateCardVideos({
   tapToPlay: boolean;
   onPlaybackRequest?: () => void;
   initialSeekSeconds: number | null;
+  /** The player's handle and state, for where the card had got to (`claimPageStartSec`). */
+  playerRef: React.Ref<DebateFeedPlayerHandle>;
+  onPlaybackState: (state: DebatePagePlayerState) => void;
 }) {
   return (
     <DebateFeedPlayer
@@ -596,6 +640,8 @@ const DebateCardVideos = React.memo(function DebateCardVideos({
       tapToPlay={tapToPlay}
       onPlaybackRequest={onPlaybackRequest}
       initialSeekSeconds={initialSeekSeconds}
+      ref={playerRef}
+      onPlaybackState={onPlaybackState}
     />
   );
 });

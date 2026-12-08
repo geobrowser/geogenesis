@@ -30,6 +30,7 @@ import { ENTITY_COMMENTS_ANCHOR_ID } from '~/partials/comments/entity-comments-a
 import { ExploreCardEntityLink } from './explore-card-entity-link';
 import { EXPLORE_CARD_TITLE_CLASS_NAME } from './explore-card-title';
 import { EXPLORE_CARD_SHELL_CLASS, type ExploreCardLook } from './explore-card/explore-card-shell';
+import { ExploreClaimPageLink } from './explore-claim-page-link';
 import { ExploreCommentsIcon } from './explore-comments-icon';
 import { ExploreMetaRow } from './explore-meta-row';
 
@@ -223,6 +224,17 @@ export function ClaimExploreFeedCard({
   const verdictPending = !nearViewport || !isResponseKindResolved || summary.isLoading;
   const reservesVerdict = hasVerdict || verdictPending;
   const matchesDebatePanelOnMobile = variant === 'debate-panel-mobile';
+  const linkedTitle = (
+    <TitleTag
+      className={cx(
+        EXPLORE_CARD_TITLE_CLASS_NAME,
+        'text-pretty group-hover/title:underline',
+        matchesDebatePanelOnMobile && 'md:claim-card-panel-title!'
+      )}
+    >
+      {item.title}
+    </TitleTag>
+  );
 
   return (
     // The `<ActionSurfaceArticle>` is the root and stays the root. Two things depend on that and neither is
@@ -312,21 +324,21 @@ export function ClaimExploreFeedCard({
         {/* No thumbnail: claims carry no image, so the generic card's 60px well is either an empty
             gutter or a placeholder that says nothing. The sentence gets the column instead — it
             runs to a median of 108 characters and needs it. */}
-        {titleLinked ? (
+        {titleLinked && look === 'explore' ? (
+          // The redesign's claim titles open the claim page, never the side panel (GEO-3963 C1).
+          <ExploreClaimPageLink
+            claimPage={{ claimId: item.entityId, spaceId: item.spaceId, debateId: null, sourceEntityId: item.entityId }}
+            className="group/title col-start-1 row-start-2 min-w-0"
+          >
+            {linkedTitle}
+          </ExploreClaimPageLink>
+        ) : titleLinked ? (
           <ExploreCardEntityLink
             item={item}
             opensSidePanel={titleOpensSidePanel}
             className="group/title col-start-1 row-start-2 min-w-0"
           >
-            <TitleTag
-              className={cx(
-                EXPLORE_CARD_TITLE_CLASS_NAME,
-                'text-pretty group-hover/title:underline',
-                matchesDebatePanelOnMobile && 'md:claim-card-panel-title!'
-              )}
-            >
-              {item.title}
-            </TitleTag>
+            {linkedTitle}
           </ExploreCardEntityLink>
         ) : (
           <TitleTag
