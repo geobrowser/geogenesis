@@ -8,14 +8,7 @@ import { useQueryEntities } from '~/core/sync/use-store';
 
 import { type RankingEntryDisplay, toRankingEntryDisplay } from './ranking-entry-display';
 
-export {
-  type RankingEntryDisplay,
-  pickImage,
-  pickRelationBySpace,
-  pickValueBySpace,
-  pickValueEntryBySpace,
-  toRankingEntryDisplay,
-} from './ranking-entry-display';
+export { type RankingEntryDisplay, toRankingEntryDisplay } from './ranking-entry-display';
 
 export function useRankingEntryEntities(spaceId: string, entityIds: string[]) {
   const entityIdsKey = entityIds.filter(Boolean).join('|');
