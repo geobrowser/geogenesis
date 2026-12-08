@@ -23,6 +23,10 @@ export type ClaimPageLeft = { kind: 'debate' | 'claim'; item: ExploreFeedItem };
  * Pure so the rule can be tested without the queries around it. `requestedRow` is the requested
  * debate looked up by id — `undefined` while that lookup has not answered, `null` when it found no
  * debate of this claim.
+ *
+ * `heldId` is the debate already on the left in this page view. A fallback keeps it while it is
+ * still among the claim's debates, so a refetch (window focus, the rail's Retry) that reorders Best
+ * does not swap the debate out from under the reader.
  */
 export function pickClaimPageDebate({
   claimId,
@@ -30,12 +34,14 @@ export function pickClaimPageDebate({
   debateRows,
   debatesSettled,
   requestedRow,
+  heldId = null,
 }: {
   claimId: string;
   requestedId: string | null;
   debateRows: readonly ExploreFeedRow[];
   debatesSettled: boolean;
   requestedRow: ExploreFeedRow | null | undefined;
+  heldId?: string | null;
 }): { status: 'pending' } | { status: 'debate'; row: ExploreFeedRow } | { status: 'none' } {
   if (requestedId) {
     const listed = debateRows.find(row => normId(row.entityId) === normId(requestedId));
@@ -44,7 +50,8 @@ export function pickClaimPageDebate({
     if (requestedRow && isClaimDebate(requestedRow, claimId)) return { status: 'debate', row: requestedRow };
   }
   if (!debatesSettled) return { status: 'pending' };
-  const best = debateRows[0];
+  const held = heldId ? debateRows.find(row => normId(row.entityId) === normId(heldId)) : undefined;
+  const best = held ?? debateRows[0];
   return best ? { status: 'debate', row: best } : { status: 'none' };
 }
 
@@ -108,6 +115,10 @@ export function useClaimDebatePageData({
     staleTime: 60_000,
   });
 
+  // The debate on the left so far in this view of this claim (see `heldId` on the picker).
+  const [held, setHeld] = React.useState<{ claimId: string; debateId: string } | null>(null);
+  const heldId = held && normId(held.claimId) === normId(claimId) ? held.debateId : null;
+
   const pick = pickClaimPageDebate({
     claimId,
     requestedId: requestedDebateId,
@@ -115,7 +126,13 @@ export function useClaimDebatePageData({
     debatesSettled,
     // A failed lookup falls back like an unrelated id.
     requestedRow: requested.isError ? null : requested.data,
+    heldId,
   });
+
+  const pickedId = pick.status === 'debate' ? normId(pick.row.entityId) : null;
+  React.useEffect(() => {
+    if (pickedId && pickedId !== heldId) setHeld({ claimId, debateId: pickedId });
+  }, [claimId, heldId, pickedId]);
 
   const claimRow = useQuery({
     queryKey: ['claim-page', 'claim-row', normId(claimId), normId(spaceId)],
