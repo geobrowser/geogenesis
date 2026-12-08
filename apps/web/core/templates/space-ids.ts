@@ -1,4 +1,5 @@
 import { ID } from '~/core/id';
+import { isValidId } from '~/core/utils/space-url';
 
 /**
  * Manifest of the GeoDB-backed spaces, the one list of their ids. Client-safe and dependency-free, so
@@ -106,4 +107,16 @@ export function isCustomGeoDbSpace(spaceId: string, gate: GeoDbSpaceGate): boole
 /** Returns true when a Space's entity detail routes use custom templates. */
 export function isCustomGeoDbEntitySpace(spaceId: string, gate: GeoDbSpaceGate): boolean {
   return findGeoDbEntitySpace(spaceId, gate) !== null;
+}
+
+/**
+ * True for a `/space/...` path under a gated GeoDB space that no GeoDB template renders. The
+ * bypassed layouts would run its legacy page without chrome, so `proxy.ts` 404s it. Served: a home
+ * (`/space/:home`) and an entity (`/space/:space/:entity`); not sub-routes of either.
+ */
+export function isUnservedGeoDbSpacePath(pathname: string, gate: GeoDbSpaceGate): boolean {
+  const [root, spaceId, second, third] = pathname.split('/').filter(Boolean);
+  if (root !== 'space' || !spaceId || second === undefined) return false;
+  if (findGeoDbHomeSpace(spaceId, gate) && !isValidId(second)) return true;
+  return third !== undefined && isValidId(second) && findGeoDbEntitySpace(spaceId, gate) !== null;
 }
