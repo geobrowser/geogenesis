@@ -71,18 +71,38 @@ export function trackTravelSearchUsed(resultCount: number) {
 }
 
 const PLACE_PATH = /^\/space\/[^/?#]+\/[^/?#]+(?:[?#]|$)/;
-let pendingFrom: TravelPlaceFrom | null = null;
+// Long enough for a slow place page to load, short enough that a stale click can't be credited.
+export const PLACE_CLICK_TTL_MS = 5_000;
+let pendingClick: { from: TravelPlaceFrom; path: string; at: number } | null = null;
+
+type PlaceLinkClick = Pick<MouseEvent, 'target' | 'button' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>;
 
 /**
  * Click-capture handler for a Travel surface: remembers where a place link was clicked from, for
- * the place page to report. A `data-space-surface` ancestor (search, map) overrides `from`.
+ * the place page to report. A `data-space-surface` ancestor (search, map) overrides `from`. Clicks
+ * that open another tab or window are skipped: this page won't be the one that loads.
  */
-export function rememberPlaceLinkClick(event: { target: EventTarget | null }, from: TravelPlaceFrom) {
+export function rememberPlaceLinkClick(event: PlaceLinkClick, from: TravelPlaceFrom, now = Date.now()) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   const target = event.target instanceof Element ? event.target : null;
-  const href = target?.closest('a[href]')?.getAttribute('href');
-  if (!href || !PLACE_PATH.test(href)) return;
+  const anchor = target?.closest('a[href]');
+  const href = anchor?.getAttribute('href');
+  if (!anchor || !href || !PLACE_PATH.test(href)) return;
+  const linkTarget = anchor.getAttribute('target');
+  if (linkTarget && linkTarget !== '_self') return;
   const surface = target?.closest<HTMLElement>('[data-space-surface]')?.dataset.spaceSurface;
-  pendingFrom = surface === 'search' || surface === 'map' ? surface : from;
+  pendingClick = {
+    from: surface === 'search' || surface === 'map' ? surface : from,
+    path: new URL(href, window.location.href).pathname,
+    at: now,
+  };
+}
+
+/** The remembered click's surface if it led to `path` within the TTL; consumed either way. */
+function takePlaceClickFrom(path: string, now: number): TravelPlaceFrom | null {
+  const click = pendingClick;
+  pendingClick = null;
+  return click && click.path === path && now - click.at <= PLACE_CLICK_TTL_MS ? click.from : null;
 }
 
 export function travelPlaceKind(model: TravelEntityDetailModel): TravelPlaceKindForAnalytics {
@@ -104,8 +124,7 @@ export function travelPlaceKind(model: TravelEntityDetailModel): TravelPlaceKind
 export function useTravelPlaceOpened(model: TravelEntityDetailModel) {
   const kind = travelPlaceKind(model);
   React.useEffect(() => {
-    const from = pendingFrom ?? 'link';
-    pendingFrom = null;
+    const from = takePlaceClickFrom(window.location.pathname, Date.now()) ?? 'link';
     track('place_opened', { place_kind: kind, from });
     const onClick = (event: MouseEvent) => rememberPlaceLinkClick(event, 'place_page');
     document.addEventListener('click', onClick, true);

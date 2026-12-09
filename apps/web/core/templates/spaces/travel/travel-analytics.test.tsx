@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { TravelEntityDetailModel } from './entity-models';
 import {
+  PLACE_CLICK_TTL_MS,
+  type TravelPlaceFrom,
   rememberPlaceLinkClick,
   trackTravelSearchUsed,
   trackTravelShare,
@@ -51,20 +53,36 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const PLAIN_CLICK = { button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false };
+
+function clickOn(id: string, from: TravelPlaceFrom, extra: Partial<typeof PLAIN_CLICK> = {}, at?: number) {
+  rememberPlaceLinkClick({ ...PLAIN_CLICK, ...extra, target: document.getElementById(id) }, from, at);
+}
+
+/** Renders the place page as if the browser were at `path`. */
+function openPlace(path: string, place: TravelEntityDetailModel) {
+  window.history.replaceState(null, '', path);
+  return render(<PlacePage place={place} />);
+}
+
+function lastFrom() {
+  return captureExperimental.mock.lastCall?.[1].from;
+}
+
 describe('travel analytics', () => {
   it('reports a place opened from the surface its link was clicked in', () => {
     document.body.innerHTML =
-      '<div data-space-surface="search"><a id="hit" href="/space/aaaa/bbbb">Hit</a></div><a id="card" href="/space/cccc/dddd">Card</a>';
-    rememberPlaceLinkClick({ target: document.getElementById('hit') }, 'discover');
-    const { unmount } = render(<PlacePage place={model({ archetype: 'venue', venueKind: 'hotel' })} />);
+      '<div data-space-surface="search"><a id="hit" href="/space/aaaa/bbbb">Hit</a></div><a id="card" href="/space/cccc/dddd?tab=x">Card</a>';
+    clickOn('hit', 'discover');
+    const { unmount } = openPlace('/space/aaaa/bbbb', model({ archetype: 'venue', venueKind: 'hotel' }));
     expect(captureExperimental).toHaveBeenLastCalledWith('experimental.travel_place_opened', {
       place_kind: 'hotel',
       from: 'search',
     });
     unmount();
 
-    rememberPlaceLinkClick({ target: document.getElementById('card') }, 'eat-and-stay');
-    render(<PlacePage place={model({ id: 'p2' })} />);
+    clickOn('card', 'eat-and-stay');
+    openPlace('/space/cccc/dddd', model({ id: 'p2' }));
     expect(captureExperimental).toHaveBeenLastCalledWith('experimental.travel_place_opened', {
       place_kind: 'destination',
       from: 'eat-and-stay',
@@ -72,28 +90,48 @@ describe('travel analytics', () => {
   });
 
   it('reports a direct visit as from a link, and links clicked on a place page as from it', () => {
-    const { getByText } = render(<PlacePage place={model({ archetype: 'attraction' })} />);
+    const { getByText } = openPlace('/space/eeee/ffff', model({ archetype: 'attraction' }));
     expect(captureExperimental).toHaveBeenLastCalledWith('experimental.travel_place_opened', {
       place_kind: 'attraction',
       from: 'link',
     });
     fireEvent.click(getByText('Related place'));
     cleanup();
-    render(<PlacePage place={model({ id: 'p3' })} />);
-    expect(captureExperimental).toHaveBeenLastCalledWith('experimental.travel_place_opened', {
-      place_kind: 'destination',
-      from: 'place_page',
-    });
+    openPlace('/space/aaaa/bbbb', model({ id: 'p3' }));
+    expect(lastFrom()).toBe('place_page');
   });
 
   it('ignores clicks that are not on a place link', () => {
     document.body.innerHTML = '<a id="tab" href="/space/aaaa?tab=map">Map</a>';
-    rememberPlaceLinkClick({ target: document.getElementById('tab') }, 'discover');
-    render(<PlacePage place={model({})} />);
-    expect(captureExperimental).toHaveBeenLastCalledWith('experimental.travel_place_opened', {
-      place_kind: 'destination',
-      from: 'link',
-    });
+    clickOn('tab', 'discover');
+    openPlace('/space/aaaa/bbbb', model({}));
+    expect(lastFrom()).toBe('link');
+  });
+
+  it('ignores clicks that open another tab, so they cannot credit a later visit', () => {
+    document.body.innerHTML =
+      '<a id="card" href="/space/aaaa/bbbb">Card</a><a id="blank" target="_blank" href="/space/aaaa/bbbb">New tab</a>';
+    for (const extra of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { button: 1 }]) {
+      clickOn('card', 'discover', extra);
+      openPlace('/space/aaaa/bbbb', model({}));
+      expect(lastFrom()).toBe('link');
+      cleanup();
+    }
+    clickOn('blank', 'discover');
+    openPlace('/space/aaaa/bbbb', model({}));
+    expect(lastFrom()).toBe('link');
+  });
+
+  it('credits a click only to the page it led to, within a few seconds', () => {
+    document.body.innerHTML = '<a id="card" href="/space/aaaa/bbbb">Card</a>';
+    clickOn('card', 'discover');
+    openPlace('/space/cccc/dddd', model({}));
+    expect(lastFrom()).toBe('link');
+    cleanup();
+
+    clickOn('card', 'discover', {}, Date.now() - PLACE_CLICK_TTL_MS - 1);
+    openPlace('/space/aaaa/bbbb', model({}));
+    expect(lastFrom()).toBe('link');
   });
 
   it('maps place kinds without names or ids', () => {
