@@ -34,7 +34,7 @@ export function strippedArrivalHref(href: string): string | null {
  * Opposing claims panel on the right. One column on phones, the panel under the debate.
  *
  * `t=` and `rt=` are read once on arrival and stripped: `t` opens the debate at that second and
- * plays it (the Explore card it came from was playing), `rt` tags this entry so "← Explorer" can go
+ * plays it (the Explore card it came from was playing), `rt` tags this entry so "← Explore" can go
  * back to the feed (see `claim-page-return.ts`).
  */
 export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId: string }) {
@@ -50,7 +50,7 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
     tagReturnEntry(arrival.nonce, strippedArrivalHref(window.location.href));
   }, [arrival.nonce]);
 
-  // The page's "← Explorer" head replaces the app's navbar, as the prototype's detail view has one
+  // The page's "← Explore" head replaces the app's navbar, as the prototype's detail view has one
   // head and no space breadcrumb. A layout effect, so the navbar is never painted above it.
   const setOwnsHead = useSetAtom(claimPageOwnsHeadAtom);
   React.useLayoutEffect(() => {
@@ -94,8 +94,8 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
           <button
             type="button"
             onClick={() => goBackToExplorer(router)}
-            aria-label="Back to Explorer"
-            data-geo-analytics-label="Back to Explorer"
+            aria-label="Back to Explore"
+            data-geo-analytics-label="Back to Explore"
             data-geo-analytics-intent="back_to_explore"
             className="group/back inline-flex min-h-11 items-center gap-1 text-[16px] font-[450] tracking-[-0.35px] text-[#565656] hover:text-[#151515]"
           >
@@ -113,7 +113,7 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
                 strokeLinejoin="round"
               />
             </svg>
-            Explorer
+            Explore
           </button>
         </header>
 

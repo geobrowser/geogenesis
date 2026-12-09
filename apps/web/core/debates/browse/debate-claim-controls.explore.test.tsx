@@ -96,9 +96,10 @@ describe('DebateClaimControls explore results band', () => {
     expect(reveal(container)).toHaveAttribute('aria-hidden', 'true');
   });
 
-  // A signed-out vote on a claim 40 people have answered: the counts, and the note that this one isn't
-  // among them yet — at any total, not only at zero.
-  it('shows the counts and "Not counted yet" for a device vote on a counted claim', () => {
+  // A signed-out vote on a claim 40 people have answered: the counts, and nothing more. The default
+  // and app looks add "Not counted yet · Save"; the explore look leaves the ask to the save-your-votes
+  // toast the device vote raises on its own (round 8).
+  it('shows the counts for a device vote on a counted claim, with no "Not counted yet · Save" line', () => {
     const { container } = render(
       <Controls response={makeResponse({ control: { localVoteSide: true } })} jotai={store()} />
     );
@@ -106,7 +107,9 @@ describe('DebateClaimControls explore results band', () => {
     expect(reveal(container)).toHaveAttribute('data-claim-results-reveal', 'open');
     expect(screen.getByText('62% Agree')).toBeInTheDocument();
     expect(screen.getByText('40 Votes')).toBeInTheDocument();
-    expect(screen.getByText(/^Not counted yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/Not counted yet/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(container.querySelector('[data-geo-analytics-label="save_votes_inline"]')).toBeNull();
   });
 
   it('reads "Your vote" with the side where nothing is counted yet', () => {
@@ -119,7 +122,7 @@ describe('DebateClaimControls explore results band', () => {
 
     expect(screen.getByText('Your vote')).toBeInTheDocument();
     expect(screen.getByText('Disagree', { selector: 'span.text-\\[\\#595959\\]' })).toBeInTheDocument();
-    expect(screen.getByText(/^Not counted yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/^Not counted yet/)).toBeNull();
   });
 
   it('says so while the counts load, and when they fail', () => {
@@ -197,7 +200,8 @@ describe('DebateClaimControls explore results band', () => {
       rerender(<Controls response={makeResponse({ control: { localVoteSide: true } })} jotai={jotai} />);
 
       expect(reveal(container)).toHaveAttribute('data-claim-results-reveal', 'open');
-      expect(screen.getByText(/^Not counted yet/)).toBeInTheDocument();
+      expect(screen.getByText('62% Agree')).toBeInTheDocument();
+      expect(screen.queryByText(/^Not counted yet/)).toBeNull();
     });
 
     it('stays open, with the error, when the save fails', () => {

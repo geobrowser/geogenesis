@@ -1,12 +1,12 @@
 /**
- * How the claim page's "← Explorer" knows where the reader came from (GEO-3974).
+ * How the claim page's "← Explore" knows where the reader came from (GEO-3974).
  *
  * A link that opens the claim page from Explore (GEO-3963 C2) writes a marker on an unmodified
  * primary click — a middle or cmd click opens a tab and writes nothing — and puts the marker's
  * nonce in the href as `rt`. The page matches the nonce (not the href: the source may have rewritten
  * the URL since), tags its own history entry `geoFrom`, clears the marker and strips `rt`.
  *
- * "← Explorer" then goes `back()` when the entry it is on is tagged — the reader arrived from
+ * "← Explore" then goes `back()` when the entry it is on is tagged — the reader arrived from
  * Explore in this tab, so Back restores the feed where they left it — and otherwise opens the
  * marker's `returnHref`, or `/explore` when there is none.
  */
@@ -143,7 +143,7 @@ export function readHistoryReturn(): HistoryReturn {
 export const EXPLORE_HREF = '/explore';
 
 /**
- * "← Explorer": Back when this entry was opened from Explore in this tab (it restores the feed and
+ * "← Explore": Back when this entry was opened from Explore in this tab (it restores the feed and
  * its scroll), else the tagged return href, else Explore itself.
  */
 export function goBackToExplorer(router: { back: () => void; push: (href: string) => void }) {
