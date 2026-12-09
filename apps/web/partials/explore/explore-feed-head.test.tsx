@@ -38,6 +38,23 @@ describe('ExploreFeedHead', () => {
     expect(setOpen).toHaveBeenCalledWith(true);
   });
 
+  // `md:` rules come after `mobile:` ones in the stylesheet, so on a phone a plain `md:` utility silently
+  // beats a `mobile:` one for the same property (it once pinned the phone row's right padding to 94px,
+  // under the signed-in cluster, and dropped the icons 4px below the ☰).
+  it('never sets one property under both mobile: and a plain md:, which md: would win on phones', () => {
+    const { container } = render(<ExploreFeedHead tabs={<div>tabs</div>} options={<div>options</div>} />);
+    const property = (utility: string) => utility.replace(/!$/, '').replace(/^-/, '').split('-')[0];
+    for (const element of [container, ...Array.from(container.querySelectorAll('*'))]) {
+      const classes = (element as Element).className?.toString().split(' ') ?? [];
+      const phone = new Set(classes.filter(c => c.startsWith('mobile:')).map(c => property(c.slice(7))));
+      const md = classes.filter(c => c.startsWith('md:') && !c.startsWith('md:min-')).map(c => property(c.slice(3)));
+      expect(md.filter(p => phone.has(p))).toEqual([]);
+    }
+    // The sort and filter box centers in the 60px row at md: and below, whatever size the icons are.
+    const options = container.querySelector('[data-explore-feed-options] > div')!;
+    expect(options.className.split(' ')).toEqual(expect.arrayContaining(['md:top-0', 'md:h-15', 'md:items-center']));
+  });
+
   it('has no ☰ outside the redesign chrome', () => {
     render(<ExploreFeedHead tabs={null} options={null} />);
     expect(screen.queryByRole('button', { name: 'Open browse menu' })).toBeNull();

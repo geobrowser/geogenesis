@@ -15,6 +15,7 @@ import {
   emptyExploreRowLedger,
   exploreDebateOrder,
   exploreGapChance,
+  isExploreDebate,
 } from './explore-rows';
 
 function item(id: string, typeId: string, extra: Partial<ExploreFeedItem> = {}): ExploreFeedItem {
@@ -244,6 +245,36 @@ describe('composeExploreRows spacing (seeded, not patterned)', () => {
       )
     );
     expect(patterns.size).toBe(KEYS.length);
+  });
+
+  it('a cut-back replays the run and kind state: a debate swapped and restored gives the same rows, feed claims and calls included', () => {
+    const feed = Array.from({ length: 80 }, (_, i) => (i % 19 === 7 ? claim(`f${i}`) : debate(`d${i}`)));
+    const closedGaps = (index: number) => index % 13 === 4;
+    const inserts = streams(200, 200);
+    for (const key of KEYS.slice(0, 3)) {
+      const first = composeExploreRows({
+        feed,
+        inserts,
+        insertsSettled: true,
+        ledger: emptyExploreRowLedger(key),
+        closedGaps,
+      });
+      for (let at = 2; at < feed.length - 1; at += 1) {
+        if (!isExploreDebate(feed[at]!)) continue;
+        const swapped = feed.map((row, i) => (i === at ? debate(`x${i}`) : row));
+        const cut = composeExploreRows({
+          feed: swapped,
+          inserts,
+          insertsSettled: true,
+          ledger: first.ledger,
+          closedGaps,
+        });
+        // Gaps are seeded by position and released cards come back in order: only the swapped row changes.
+        expect(ids(cut.rows), `${key} at ${at}`).toEqual(ids(first.rows).map(id => (id === `d${at}` ? `x${at}` : id)));
+        const restored = composeExploreRows({ feed, inserts, insertsSettled: true, ledger: cut.ledger, closedGaps });
+        expect(ids(restored.rows), `${key} at ${at}`).toEqual(ids(first.rows));
+      }
+    }
   });
 });
 

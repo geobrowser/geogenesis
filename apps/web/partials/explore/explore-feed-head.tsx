@@ -34,17 +34,21 @@ export const EXPLORE_HEAD_SCOPE_CLASS =
 export function ExploreFeedHead({ tabs, options }: { tabs: React.ReactNode; options: React.ReactNode }) {
   const drawer = useLeftNavDrawer();
 
+  // `md:` rules are emitted after `mobile:` ones, so on a phone an `md:` utility beats a `mobile:` one
+  // for the same property. Nothing here sets one property under both: the options box centers itself in
+  // the 60px row at every `md:` size (44px icons on phones and touch, 36px otherwise), and the head's
+  // 94px right padding is scoped to 640px and up, so on a phone the signed-in cluster's width counts.
   return (
     <>
       <div
         data-explore-feed-options
         className="pointer-events-none sticky top-[var(--app-frame-top,0px)] z-[61] h-0 w-full"
       >
-        <div className="absolute top-[19px] right-[19px] flex mobile:top-2 mobile:right-[calc(var(--account-cluster-width,0px)+4px)] md:top-3 lg:min-[640px]:right-3">
+        <div className="absolute top-[19px] right-[19px] flex mobile:right-[calc(var(--account-cluster-width,0px)+4px)] md:top-0 md:h-15 md:items-center lg:min-[640px]:right-3">
           {options}
         </div>
       </div>
-      <header className="pointer-events-none relative flex h-[74px] w-full items-center justify-center bg-white mobile:pr-[calc(var(--account-cluster-width,0px)+94px)] mobile:pl-[50px] md:sticky md:top-[var(--app-frame-top,0px)] md:z-60 md:h-15 md:pr-[94px]">
+      <header className="pointer-events-none relative flex h-[74px] w-full items-center justify-center bg-white mobile:pr-[calc(var(--account-cluster-width,0px)+94px)] mobile:pl-[50px] md:sticky md:top-[var(--app-frame-top,0px)] md:z-60 md:h-15 md:min-[640px]:pr-[94px]">
         <div className="pointer-events-auto absolute left-3 z-1 flex items-center mobile:left-1">
           {drawer ? (
             <button
