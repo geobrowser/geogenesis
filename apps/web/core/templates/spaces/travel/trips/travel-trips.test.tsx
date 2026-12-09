@@ -617,21 +617,22 @@ describe('Travel Trips workflow', () => {
     ).toEqual(['Bob trip', 'Legacy']);
   });
 
-  it('shows this device’s trips when the wallets are not ready in time, and tries the workspace again later', async () => {
+  it('shows this device’s trips when the wallets are not ready in time, and signs in as soon as they are', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     seedLocalTrip('Mine', [], WALLET);
     seedLocalTrip('Bob trip', [], BOB);
     const { calls } = browser();
     signInToGeo();
     auth.walletsReady = false;
+    const wallets = auth.wallets;
     auth.wallets = [];
     const hooks: Parameters<typeof Harness>[0]['into'] = {};
-    const { unmount } = renderWithQuery(<Harness into={hooks} />);
+    const { rerender } = renderWithQuery(<Harness into={hooks} />);
     await act(() => vi.advanceTimersByTimeAsync(5_000));
     await waitFor(() => expect(hooks.trips?.map(t => t.name)).toEqual(['Mine']));
     expect(calls).not.toContain('POST /api/geodb-auth/siwe/start');
 
-    // A save meanwhile stays on this device.
+    // A save after the wait gave up stays on this device.
     act(() => void hooks.actions!.createTrip({ name: 'Offline' }));
     await waitFor(() =>
       expect(
@@ -640,13 +641,11 @@ describe('Travel Trips workflow', () => {
           .map(t => t.name)
       ).toContain('Offline')
     );
-    unmount();
 
-    // Past the throttle, the next mount signs in and imports.
-    await act(() => vi.advanceTimersByTimeAsync(61_000));
-    signInToGeo();
+    // Late wallets are not a failure: no 60 s wait before signing in and importing.
     auth.walletsReady = true;
-    renderWithQuery(<Harness into={hooks} />);
+    auth.wallets = wallets;
+    rerender(<Harness into={hooks} />);
     await waitFor(async () => expect((await remoteTrips()).map(t => t.name).sort()).toEqual(['Mine', 'Offline']));
     await waitFor(() => expect(hooks.trips?.map(t => t.name).sort()).toEqual(['Mine', 'Offline']));
     expect(
@@ -654,5 +653,25 @@ describe('Travel Trips workflow', () => {
         .getSnapshot()
         .map(t => t.name)
     ).toEqual(['Bob trip']);
+  });
+
+  it('a save in the first seconds waits for the wallets and goes to the workspace', async () => {
+    const { calls } = browser();
+    signInToGeo();
+    auth.walletsReady = false;
+    const wallets = auth.wallets;
+    auth.wallets = [];
+    const hooks: Parameters<typeof Harness>[0]['into'] = {};
+    const { rerender } = renderWithQuery(<Harness into={hooks} />);
+    await waitFor(() => expect(hooks.actions).toBeDefined());
+    act(() => void hooks.actions!.createTrip({ name: 'Early' }));
+    await new Promise(resolve => setTimeout(resolve, 200));
+    auth.walletsReady = true;
+    auth.wallets = wallets;
+    rerender(<Harness into={hooks} />);
+    await waitFor(async () => expect((await remoteTrips()).map(t => t.name)).toEqual(['Early']));
+    expect(createLocalTripStore().getSnapshot()).toEqual([]);
+    expect(calls.filter(c => c === 'POST /api/geodb-auth/siwe/start')).toHaveLength(1);
+    expect(hooks.actions!.error).toBeNull();
   });
 });

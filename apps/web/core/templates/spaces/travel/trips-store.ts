@@ -102,19 +102,28 @@ const listKey = (source: Source, geoWallet: string | null): QueryKey =>
 
 /** After a failed Relay sign-in, the workspace is not tried again for this long. */
 const SIGN_IN_RETRY_MS = 60_000;
-/** How long the list waits for the wallets before showing this device's trips. */
+/** How long a workspace attempt waits for Privy's wallets before using this device. */
 const WALLETS_WAIT_MS = 5_000;
 
 type RelayContext = {
   readonly geoWallet: string;
   readonly relay: RelaySessionStatus;
-  readonly wallets: WalletsValue['wallets'];
+  /** Privy's wallets as of the latest render. */
+  readonly wallets: () => { readonly ready: boolean; readonly wallets: WalletsValue['wallets'] };
   readonly queryClient: QueryClient;
 };
 
-type Attempt = { readonly wallet: string; ready: Promise<boolean>; settled: boolean; failedAt: number | null };
+type Attempt = {
+  readonly wallet: string;
+  ready: Promise<boolean>;
+  settled: boolean;
+  failedAt: number | null;
+  walletsLate: boolean;
+};
 /** The page's one attempt at the workspace, shared by the list and every change. */
 let attempt: Attempt | null = null;
+/** Attempts waiting for Privy's wallets to be ready. */
+const walletWaiters = new Set<() => void>();
 
 function signedIn(ctx: RelayContext): boolean {
   return ctx.queryClient.getQueryData<RelaySessionStatus>(relaySessionKey(ctx.geoWallet))?.signedIn === true;
@@ -128,23 +137,36 @@ function ensureWorkspace(ctx: RelayContext, renew = false): Promise<boolean> {
   const current = attempt?.wallet === ctx.geoWallet ? attempt : null;
   if (current && !current.settled) return current.ready;
   if (current?.failedAt != null && Date.now() - current.failedAt < SIGN_IN_RETRY_MS) return current.ready;
+  // Gave up waiting for the wallets: wait again only once they are ready.
+  if (current?.walletsLate && !ctx.wallets().ready) return current.ready;
   if (current && current.failedAt === null && !renew && signedIn(ctx)) return current.ready;
 
-  const next: Attempt = { wallet: ctx.geoWallet, ready: Promise.resolve(false), settled: false, failedAt: null };
-  next.ready = (async () => {
-    if ((renew || !signedIn(ctx)) && !(await signIn(ctx))) return false;
+  const next: Attempt = {
+    wallet: ctx.geoWallet,
+    ready: Promise.resolve(false),
+    settled: false,
+    failedAt: null,
+    walletsLate: false,
+  };
+  const run = async (): Promise<'ready' | 'failed' | 'wallets_late'> => {
+    if (renew || !signedIn(ctx)) {
+      const signed = await signIn(ctx);
+      if (signed !== 'ok') return signed;
+    }
     const report = await importLocalTrips(localRepository, remoteRepository, { owner: ctx.geoWallet });
     if (report.error)
       console.warn('[trips] Import of local trips stopped; they stay on this device', report.error.code);
-    return true;
-  })()
-    .catch(() => false)
-    .then(ready => {
+    return 'ready';
+  };
+  next.ready = run()
+    .catch(() => 'failed' as const)
+    .then(outcome => {
       next.settled = true;
-      if (!ready) {
-        next.failedAt = Date.now();
-        ctx.queryClient.setQueryData(relaySessionKey(ctx.geoWallet), { ...ctx.relay, signedIn: false });
-      }
+      // Wallets that were not ready yet are not a failure: the next mount or save tries at once.
+      if (outcome === 'failed') next.failedAt = Date.now();
+      next.walletsLate = outcome === 'wallets_late';
+      const ready = outcome === 'ready';
+      if (!ready) ctx.queryClient.setQueryData(relaySessionKey(ctx.geoWallet), { ...ctx.relay, signedIn: false });
       ctx.queryClient.setQueryData(workspaceKey(ctx.geoWallet), ready);
       return ready;
     });
@@ -152,17 +174,34 @@ function ensureWorkspace(ctx: RelayContext, renew = false): Promise<boolean> {
   return next.ready;
 }
 
-async function signIn(ctx: RelayContext): Promise<boolean> {
-  const wallet = findEmbeddedWallet(ctx.wallets);
-  if (!wallet) return false;
+async function signIn(ctx: RelayContext): Promise<'ok' | 'failed' | 'wallets_late'> {
+  const wallets = await readyWallets(ctx);
+  if (!wallets) return 'wallets_late';
+  const wallet = findEmbeddedWallet(wallets);
+  if (!wallet) return 'failed';
   try {
     await signInToRelay(providerSigner(wallet.address, await wallet.getEthereumProvider()), ctx.relay.chains);
   } catch (error) {
     console.warn('[trips] Relay sign-in failed; keeping trips on this device', error);
-    return false;
+    return 'failed';
   }
   ctx.queryClient.setQueryData(relaySessionKey(ctx.geoWallet), { ...ctx.relay, signedIn: true });
-  return true;
+  return 'ok';
+}
+
+/** Privy's wallets once ready, waiting up to WALLETS_WAIT_MS; null if they are still not ready. */
+function readyWallets(ctx: RelayContext): Promise<WalletsValue['wallets'] | null> {
+  if (ctx.wallets().ready) return Promise.resolve(ctx.wallets().wallets);
+  return new Promise(resolve => {
+    const done = () => {
+      clearTimeout(timer);
+      walletWaiters.delete(done);
+      const latest = ctx.wallets();
+      resolve(latest.ready ? latest.wallets : null);
+    };
+    const timer = setTimeout(done, WALLETS_WAIT_MS);
+    walletWaiters.add(done);
+  });
 }
 
 /** Runs `work` against the workspace, signing in again quietly once if the Relay session ended. */
@@ -205,36 +244,39 @@ function useTripsSource() {
     staleTime: 5 * 60_000,
     retry: false,
   });
+  const walletsRef = React.useRef({ ready: walletsReady, wallets });
+  walletsRef.current = { ready: walletsReady, wallets };
   const ctx: RelayContext | null =
-    geoWallet && relay.data?.enabled ? { geoWallet, relay: relay.data, wallets, queryClient } : null;
+    geoWallet && relay.data?.enabled
+      ? { geoWallet, relay: relay.data, wallets: () => walletsRef.current, queryClient }
+      : null;
   const ctxRef = React.useRef(ctx);
   ctxRef.current = ctx;
-  const waitForWallets = Boolean(ctx) && !relay.data?.signedIn && !walletsReady;
-  const [walletsLate, setWalletsLate] = React.useState(false);
-  React.useEffect(() => {
-    setWalletsLate(false);
-    if (!waitForWallets) return;
-    const timer = setTimeout(() => setWalletsLate(true), WALLETS_WAIT_MS);
-    return () => clearTimeout(timer);
-  }, [waitForWallets]);
   // Signs in on mount (no prompt with the embedded wallet), so the workspace trips show on any device.
   // A failure is tried again on the next mount or save, under the throttle.
   const workspace = useQuery({
     queryKey: workspaceKey(geoWallet),
     queryFn: () => (ctxRef.current ? ensureWorkspace(ctxRef.current) : false),
-    enabled: Boolean(ctx) && !waitForWallets,
+    enabled: Boolean(ctx),
     staleTime: query => (query.state.data === true ? Infinity : 0),
     refetchOnWindowFocus: false,
     retry: false,
   });
+  const { refetch } = workspace;
+  const usedDevice = workspace.data === false;
+  React.useEffect(() => {
+    if (!walletsReady) return;
+    for (const waiter of [...walletWaiters]) waiter();
+    // Wallets that came after the attempt gave up: try again now (a real failure stays throttled).
+    if (usedDevice) void refetch();
+  }, [walletsReady, usedDevice, refetch]);
   const source: Source = ctx && workspace.data === true ? 'relay' : 'local';
   return {
     geoWallet,
     ctxRef,
     source,
-    // A signed-in person's list waits for the workspace rather than flash this device's trips, unless
-    // the wallets are late; then this device's trips show.
-    settled: !geoWallet || (relay.isFetched && (!relay.data?.enabled || workspace.isFetched || walletsLate)),
+    // A signed-in person's list waits for the workspace attempt rather than flash this device's trips.
+    settled: !geoWallet || (relay.isFetched && (!relay.data?.enabled || workspace.isFetched)),
     key: listKey(source, geoWallet),
   };
 }
@@ -388,6 +430,7 @@ export function useTripActions() {
 export function resetTravelTripsForTests(queryClient?: QueryClient): void {
   localRepository.clear();
   attempt = null;
+  walletWaiters.clear();
   resetImportSkipsForTests();
   queryClient?.clear();
 }
