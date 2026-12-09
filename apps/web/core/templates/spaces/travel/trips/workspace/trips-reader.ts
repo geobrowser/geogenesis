@@ -7,10 +7,10 @@ import { TRIP_GRAPH } from './trip-graph';
 import { GeodbHost, type Proof, encoders, pagesOf } from '~/vendor/geodb-host/host';
 import { SPEAKS_READS_AND_SEARCH } from '~/vendor/geodb-host/module';
 import { createNodeWebSocket } from '~/vendor/geodb-host/node-socket';
-import { entityIdOf, textOf } from '~/vendor/geoql-state/cell';
-import { scalar, scalarList } from '~/vendor/geoql-state/fragment';
+import { textOf } from '~/vendor/geoql-state/cell';
+import { list, scalar } from '~/vendor/geoql-state/fragment';
 import { prepare } from '~/vendor/geoql-state/prepare';
-import { type Stored, readPage } from '~/vendor/geoql-state/reader';
+import { type Delta, type Stored, readPage } from '~/vendor/geoql-state/reader';
 import { writeDocument } from '~/vendor/geoql-state/writer';
 
 /** One trip as the workspace holds it: its name, its places' ids in order, and the details JSON. */
@@ -32,7 +32,12 @@ export interface TripsWorkspaceReader {
   readTrips(access: WorkspaceReadAccess): Promise<readonly WorkspaceTrip[]>;
 }
 
-export const TRIPS_READ_FIRST = 200;
+/**
+ * Trips a page. GeoDB bounds a document's windows along a path to 4,096, and each trip's places are
+ * a window of `TRIP_ITEMS_MAX` (128), so 32 trips a page; `TRIPS_READ_PAGES` pages cover `TRIPS_MAX`.
+ */
+export const TRIPS_READ_FIRST = 32;
+const TRIPS_READ_PAGES = 4;
 
 const tripsScreen = prepare({
   name: 'TravelTrips',
@@ -42,7 +47,12 @@ const tripsScreen = prepare({
     args: { type: TRIP_GRAPH.collectionClass, first: TRIPS_READ_FIRST },
     select: {
       name: scalar(TRIP_GRAPH.name),
-      items: scalarList(TRIP_GRAPH.collectionItem, TRIP_ITEMS_MAX),
+      // A relation list in position order: `scalarList` reads literals only, never references.
+      items: list(
+        TRIP_GRAPH.collectionItem,
+        { first: TRIP_ITEMS_MAX, position: true },
+        { name: scalar(TRIP_GRAPH.name) }
+      ),
       details: scalar(TRIP_GRAPH.tripDetails),
     },
   },
@@ -80,12 +90,25 @@ export class GeodbTripsReader implements TripsWorkspaceReader {
       reconnect: { attempts: 0, minDelayMs: 1, maxDelayMs: 1 },
     });
     try {
-      const frames = await session.submit(encoders(codec).query, {
-        space: access.branch,
-        document: tripsDocument,
-        first: TRIPS_READ_FIRST,
-      });
-      return tripsFromPage(pagesOf(codec, frames));
+      const trips: WorkspaceTrip[] = [];
+      let after: string | null = null;
+      let reading: string | null = null;
+      for (let page = 0; page < TRIPS_READ_PAGES; page++) {
+        const frames = await session.submit(encoders(codec).query, {
+          space: access.branch,
+          document: tripsDocument,
+          first: TRIPS_READ_FIRST,
+          after,
+          reading,
+        });
+        const delta = readPage(tripsScreen, pagesOf(codec, frames));
+        trips.push(...tripsOf(delta));
+        if (delta.cursor === null) break;
+        // Later pages read at the first page's reading, so the list is one consistent cut.
+        after = delta.cursor;
+        reading = delta.reading;
+      }
+      return trips;
     } finally {
       await session.close().catch(() => {});
     }
@@ -116,13 +139,15 @@ export class GeodbTripsReader implements TripsWorkspaceReader {
 
 /** The trips a page answer holds, in the page's order. Exported for tests. */
 export function tripsFromPage(response: unknown): WorkspaceTrip[] {
-  const delta = readPage(tripsScreen, response);
+  return tripsOf(readPage(tripsScreen, response));
+}
+
+function tripsOf(delta: Delta): WorkspaceTrip[] {
   return delta.rootIds.map(id => {
     const record = delta.entities.get(id);
     const name = scalarText(record?.get(signatures.name));
     const items = record?.get(signatures.items);
-    const itemIds =
-      items?.kind === 'scalarList' ? items.items.map(entityIdOf).filter((ref): ref is string => ref !== null) : [];
+    const itemIds = items?.kind === 'list' ? [...items.ids] : [];
     return { id, name: name ?? '', itemIds, details: scalarText(record?.get(signatures.details)) };
   });
 }
