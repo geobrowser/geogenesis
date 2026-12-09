@@ -225,6 +225,23 @@ describe('space app chat history', () => {
     expect(here()).toBe(`${APP}?tab=chat`);
   });
 
+  it('opens once on a double click, so one Back closes the chat', async () => {
+    window.history.pushState(null, '', `${APP}?tab=map`);
+    const length = window.history.length;
+    controls.openChat();
+    controls.openChat();
+    expect(window.history.length).toBe(length + 1);
+    await traverse(-1);
+    expect(here()).toBe(`${APP}?tab=map`);
+  });
+
+  it('pushes no second entry for a chat opened from a link', () => {
+    window.history.pushState(null, '', `${APP}?tab=chat`);
+    const length = window.history.length;
+    controls.openChat();
+    expect(window.history.length).toBe(length);
+  });
+
   it('drops a close whose traversal lands on another chat entry, rewriting nothing', async () => {
     window.history.pushState(null, '', `${APP}?tab=map`);
     controls.openChat();

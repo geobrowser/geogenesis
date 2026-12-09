@@ -59,7 +59,9 @@ export function createSpaceAppChatControls() {
 
   return {
     openChat() {
-      if (pending) return;
+      // Read the live URL, not `open`: a fast second click lands before the router catches up.
+      if (pending || embeddedChatDepth() > 0) return;
+      if (new URL(window.location.href).searchParams.get('tab') === SPACE_APP_CHAT_TAB) return;
       pushEmbeddedChat(spaceAppChatHref(window.location.href, true));
     },
     /** Ignored while a close is under way, so a double tap can't step back twice. */
