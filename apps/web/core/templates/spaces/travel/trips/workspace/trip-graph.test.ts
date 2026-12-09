@@ -148,10 +148,12 @@ describe('trip edit encoding', () => {
     expect(worst.name.startsWith(JSON.parse(json).name)).toBe(true);
   });
 
-  it('refuses a place whose name has control characters or whose spaceId is not 32 hex; drops such other texts', () => {
+  it('shows control characters in a place as spaces; refuses only a bad id, spaceId or kind', () => {
     expect(parseTripItem(JIRO)).not.toBeNull();
-    expect(parseTripItem({ ...JIRO, name: 'Jiro\u0000' })).toBeNull();
-    expect(parseTripItem({ ...JIRO, cityName: 'Tokyo\n' })).toMatchObject({ name: JIRO.name, cityName: null });
+    expect(parseTripItem({ ...JIRO, name: 'Jiro\u0000San' })).toMatchObject({ name: 'Jiro San' });
+    expect(parseTripItem({ ...JIRO, cityName: 'Tokyo\n' })).toMatchObject({ cityName: 'Tokyo ' });
+    expect(parseTripItem({ ...JIRO, id: 'b5250bbb\n' })).toBeNull();
+    expect(parseTripItem({ ...JIRO, kind: 'castle' })).toBeNull();
     expect(parseTripItem({ ...JIRO, spaceId: 'z'.repeat(32) })).toBeNull();
     expect(parseTripItem({ ...JIRO, spaceId: JIRO.spaceId.toUpperCase() })).toBeNull();
   });

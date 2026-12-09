@@ -193,6 +193,17 @@ export function TravelTripsTab({
 
   return (
     <div className="grid grid-cols-12 gap-6 lg:grid-cols-1">
+      {tripsQuery.isError && (
+        <div
+          role="alert"
+          className="col-span-12 flex items-center justify-between gap-3 rounded-xl border border-grey-02 bg-white px-4 py-2.5 text-[13px] text-text lg:col-span-1"
+        >
+          <span>Your trips could not be refreshed, so this list may be out of date.</span>
+          <button type="button" onClick={() => void tripsQuery.refetch()} className="cursor-pointer font-medium">
+            Try again
+          </button>
+        </div>
+      )}
       {error && (
         <div
           role="alert"

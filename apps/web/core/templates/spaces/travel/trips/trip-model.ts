@@ -65,18 +65,19 @@ export function normalizeTripName(name: string): string | null {
   return trimmed;
 }
 
-/** A text within `max` characters and free of control characters; else null. */
+/** A display text within `max` characters, control characters shown as spaces; else null. */
 const text = (value: unknown, max: number): string | null =>
-  typeof value === 'string' && value.length <= max && !/\p{Cc}/u.test(value) ? value : null;
+  typeof value === 'string' && value.length <= max ? value.replace(/\p{Cc}/gu, ' ') : null;
 
 /** A stored or received trip item, or null when it lacks the shape. Display fields are a save-time snapshot. */
 export function parseTripItem(value: unknown): TravelTripItem | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const v = value as Record<string, unknown>;
-  const id = text(v.id, 64);
+  // Identity fields are refused when malformed; display fields are cleaned.
+  const id = typeof v.id === 'string' && /^[\x21-\x7e]{1,64}$/.test(v.id) ? v.id : null;
   const spaceId = typeof v.spaceId === 'string' && /^[0-9a-f]{32}$/.test(v.spaceId) ? v.spaceId : null;
   const name = text(v.name, 300);
-  const kind = text(v.kind, 32);
+  const kind = typeof v.kind === 'string' ? v.kind : null;
   if (!id || !spaceId || !name || !kind || !ITEM_KINDS.has(kind)) return null;
   const itemKind = kind as TravelTripItem['kind'];
   const coords = v.coordinates as Record<string, unknown> | null | undefined;

@@ -28,13 +28,23 @@ import { TRIPS_MAX, TRIP_ITEMS_MAX } from './trip-model';
 import { RelayTripsRepository } from './workspace/relay-trips-repository';
 import { fakeCodec, fakeReader } from './workspace/testing/fake-trips';
 
-const auth = vi.hoisted(() => ({
-  privy: { ready: true, authenticated: false, user: null as unknown },
-  wallets: [] as unknown[],
-  walletsReady: true,
-  /** The wallet the server's wallet session holds (WalletSessionSync's answer). */
-  sessionWallet: null as string | null,
-}));
+/** Privy's store and the wallet-session sync state, as the store reads them; `emit` signals a change. */
+const auth = vi.hoisted(() => {
+  const listeners = new Set<() => void>();
+  return {
+    privy: { ready: true, authenticated: false, user: null as unknown },
+    wallets: [] as unknown[],
+    walletsReady: true,
+    /** The wallet the server's wallet session holds (WalletSessionSync's answer). */
+    sessionWallet: null as string | null,
+    listeners,
+    emit: () => listeners.forEach(listener => listener()),
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+  };
+});
 
 /** The server side: the real routes, over a fake Relay, with this browser's cookie jar. */
 const server = vi.hoisted(() => ({
@@ -47,13 +57,13 @@ const server = vi.hoisted(() => ({
 
 vi.mock('~/core/wallet/auth-hooks', () => ({
   usePrivy: () => auth.privy,
-  useWallets: () => ({ ready: auth.walletsReady, wallets: auth.wallets }),
+  readPrivy: () => auth.privy,
+  readWallets: () => ({ ready: auth.walletsReady, wallets: auth.wallets }),
+  subscribeAuth: auth.subscribe,
 }));
-vi.mock('~/core/auth/wallet-session-sync', () => ({
-  useWalletSessionSync: (address: string | null | undefined) => {
-    const synced = Boolean(address) && auth.sessionWallet === address;
-    return { synced, settled: synced };
-  },
+vi.mock('~/core/auth/wallet-session-client', () => ({
+  walletSessionSyncState: () => ({ wallet: auth.sessionWallet?.toLowerCase() ?? null, gaveUp: false }),
+  subscribeWalletSessionSync: auth.subscribe,
 }));
 vi.mock('~/core/relay/runtime', async importOriginal => ({
   ...(await importOriginal<typeof import('~/core/relay/runtime')>()),
@@ -224,6 +234,7 @@ function signInToGeo() {
   };
   server.geoWallet = WALLET;
   auth.sessionWallet = WALLET;
+  auth.emit();
   const request = vi.fn(async ({ params }: { method: string; params?: unknown[] }) =>
     alice.signMessage({ message: { raw: params![0] as `0x${string}` } })
   );
@@ -236,6 +247,7 @@ function signOutOfGeo() {
   auth.wallets = [];
   server.geoWallet = null;
   auth.sessionWallet = null;
+  auth.emit();
 }
 
 const tripsTab = (selectedTripId: string | null = null) => (
@@ -451,7 +463,7 @@ describe('Travel Trips workflow', () => {
     signOutOfGeo();
     rerender(<Harness into={hooks} />);
     await act(async () => release());
-    await waitFor(() => expect(hooks.actions!.error?.code).toBe('account_changed'));
+    await waitFor(() => expect(hooks.actions!.error?.code).toBe('sign_in_required'));
     expect((await remoteTrips()).map(t => [t.name, t.items.length])).toEqual([['Rome', 0]]);
     expect(createLocalTripStore().getSnapshot()).toEqual([]);
   });
@@ -580,6 +592,7 @@ describe('Travel Trips workflow', () => {
 
     auth.walletsReady = true;
     auth.wallets = wallets;
+    auth.emit();
     rerender(
       <>
         <Harness into={hooks} />
@@ -604,7 +617,7 @@ describe('Travel Trips workflow', () => {
     ).toEqual(['On this browser']);
   });
 
-  it('asks the server nothing until its wallet session holds the Geo wallet, then signs in once', async () => {
+  it("signs in only once the server's wallet session holds the Geo wallet, then once", async () => {
     await seedRemoteTrip(WORKSPACE_TRIP, 'Rome');
     const { calls } = browser();
     const sign = signInToGeo();
@@ -618,9 +631,11 @@ describe('Travel Trips workflow', () => {
     );
     expect(await screen.findByText(/Loading your trips/i)).toBeTruthy();
     await act(() => new Promise(resolve => setTimeout(resolve, 50)));
-    expect(calls).toEqual([]);
+    // Relay's status, to learn Relay is on; nothing keyed on the wallet yet.
+    expect(calls).toEqual(['GET /api/geodb-auth/session']);
 
     auth.sessionWallet = WALLET;
+    act(() => auth.emit());
     rerender(
       <>
         <Harness into={hooks} />
@@ -704,6 +719,100 @@ describe('Travel Trips workflow', () => {
     // Never rolled back to the old name on the way.
     expect(listed.flat()).not.toContain('Rome');
     expect((await remoteTrips()).map(t => t.name)).toEqual(['Roma']);
+  });
+
+  it('a place added while the source settles is saved even after its component unmounts', async () => {
+    await seedRemoteTrip(WORKSPACE_TRIP, 'Rome');
+    browser();
+    signInToGeo();
+    auth.walletsReady = false;
+    const hooks: Parameters<typeof Harness>[0]['into'] = {};
+    const { unmount } = renderWithQuery(<Harness into={hooks} />);
+    await waitFor(() => expect(queryClient.getQueryData([...TRIPS_QUERY_ROOT, 'relay-session', WALLET])).toBeTruthy());
+    act(() => hooks.actions!.addItem(WORKSPACE_TRIP, SAMPLE_DESTINATION));
+    unmount();
+    // The sign-in was waiting for the wallets; nothing mounted is left to wake the change.
+    auth.walletsReady = true;
+    auth.emit();
+    await waitFor(async () => expect((await remoteTrips())[0]?.items.map(i => i.id)).toEqual([SAMPLE_DESTINATION.id]));
+  });
+
+  it('a change made before Privy knows the wallet is saved to the account it resolves to', async () => {
+    await seedRemoteTrip(WORKSPACE_TRIP, 'Rome');
+    browser();
+    const sign = signInToGeo();
+    const privy = auth.privy;
+    auth.privy = { ready: false, authenticated: false, user: null };
+    const hooks: Parameters<typeof Harness>[0]['into'] = {};
+    renderWithQuery(<Harness into={hooks} />);
+    act(() => hooks.actions!.renameTrip(WORKSPACE_TRIP, 'Roma'));
+    expect(hooks.actions!.error).toBeNull();
+    auth.privy = privy;
+    act(() => auth.emit());
+    await waitFor(async () => expect((await remoteTrips()).map(t => t.name)).toEqual(['Roma']));
+    expect(sign).toHaveBeenCalledTimes(1);
+  });
+
+  it('with Relay off, local trips show without waiting for the wallet session', async () => {
+    server.relayOff = true;
+    seedLocalTrip('On this browser');
+    browser();
+    signInToGeo();
+    auth.sessionWallet = null;
+    const hooks: Parameters<typeof Harness>[0]['into'] = {};
+    renderWithQuery(<Harness into={hooks} />);
+    await waitFor(() => expect(hooks.trips?.map(t => t.name)).toEqual(['On this browser']));
+  });
+
+  it('with Relay on and a wallet session that never settles, shows the error with a retry', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    browser();
+    signInToGeo();
+    auth.sessionWallet = null;
+    renderWithQuery(tripsTab());
+    expect(await screen.findByText(/Loading your trips/i)).toBeTruthy();
+    await act(() => vi.advanceTimersByTimeAsync(16_000));
+    // `retry: 1` on the status: one more wait.
+    await act(() => vi.advanceTimersByTimeAsync(16_000));
+    expect(await screen.findByText(/could not be loaded/i)).toBeTruthy();
+    auth.sessionWallet = WALLET;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(/Plan your first trip/i)).toBeTruthy();
+  });
+
+  it('reads the list again 3 s and 10 s after a save whose outcome is unknown', async () => {
+    await seedRemoteTrip(WORKSPACE_TRIP, 'Rome');
+    const { calls } = browser();
+    signInToGeo();
+    const hooks: Parameters<typeof Harness>[0]['into'] = {};
+    renderWithQuery(<Harness into={hooks} />);
+    await waitFor(() => expect(hooks.trips?.map(t => t.name)).toEqual(['Rome']));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    relay().loseReply(WRITE);
+    relay().inject('/v1/knowledge/receipt', 503, { error: 'unavailable' });
+    act(() => hooks.actions!.renameTrip(WORKSPACE_TRIP, 'Roma'));
+    await waitFor(() => expect(hooks.actions!.error?.code).toBe('outcome_unknown'));
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    const lists = () => calls.filter(c => c === 'GET /api/travel/trips').length;
+    const before = lists();
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    await waitFor(() => expect(lists()).toBe(before + 1));
+    await act(() => vi.advanceTimersByTimeAsync(7_000));
+    await waitFor(() => expect(lists()).toBe(before + 2));
+  });
+
+  it('says the list may be out of date when a refresh fails with trips showing', async () => {
+    await seedRemoteTrip(WORKSPACE_TRIP, 'Rome');
+    browser();
+    signInToGeo();
+    renderWithQuery(tripsTab());
+    expect((await screen.findAllByText('Rome')).length).toBeGreaterThan(0);
+    relay().inject('/v1/knowledge/read-grant', 503, { error: 'unavailable' });
+    relay().inject('/v1/knowledge/read-grant', 503, { error: 'unavailable' });
+    relay().inject('/v1/knowledge/read-grant', 503, { error: 'unavailable' });
+    await act(() => queryClient.invalidateQueries({ queryKey: [...TRIPS_QUERY_ROOT, 'list'] }));
+    expect(await screen.findByText(/could not be refreshed/i)).toBeTruthy();
+    expect(screen.getAllByText('Rome').length).toBeGreaterThan(0);
   });
 
   it('signs in again quietly when Relay ended the session', async () => {

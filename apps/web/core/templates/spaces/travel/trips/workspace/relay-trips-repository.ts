@@ -307,8 +307,10 @@ export function derivedKey(label: string): string {
   return bytes.toString('hex');
 }
 
-/** A trip as the UI takes it: places in position order, each shown by the snapshot on its relation. */
-/** Places in add order: the snapshot's `addedAt`, then its id, the key their relation positions encode. */
+/**
+ * A trip as the UI takes it: each place shown by the snapshot on its relation, in add order (the
+ * snapshot's `addedAt`, then its id: the key the relation positions encode).
+ */
 export function toTravelTrip(trip: WorkspaceTrip): TravelTrip {
   const items = trip.places
     .map(place => parsePlaceSnapshot(place.snapshot) ?? placeholderItem(place.id))
