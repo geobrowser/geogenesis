@@ -11,9 +11,11 @@ import { isGestureVideoUnlocked, resetGestureVideoPoolForTests } from '~/core/ut
 
 import type { Debate } from '../api';
 import type { DebateMoment } from './debate-moments';
-import { MomentsCardPlayer, type MomentsCardPlayerProps } from './moments-card-player';
+import { MomentsCardPlayer, type MomentsCardPlayerHandle, type MomentsCardPlayerProps } from './moments-card-player';
 
 const mocks = vi.hoisted(() => ({
+  /** Every speaker's byline, where a test wants one drawn. */
+  byline: null as string | null,
   capture: vi.fn(),
   push: vi.fn(),
   markDebateWatched: vi.fn(),
@@ -40,7 +42,9 @@ vi.mock('../watched-debates', () => ({ markDebateWatched: mocks.markDebateWatche
 vi.mock('../use-debate-playback', () => ({
   useFeedSoundPreference: () => ({ ...mocks.sound, setMuted: mocks.setMuted }),
 }));
-vi.mock('../participant-bylines', () => ({ useParticipantBylines: () => new Map() }));
+vi.mock('../participant-bylines', () => ({
+  useParticipantBylines: () => ({ get: () => mocks.byline ?? undefined }),
+}));
 vi.mock('../browse/use-open-debater-profile', () => ({ useOpenDebaterProfile: () => () => {} }));
 vi.mock('~/core/follows/follow-button', () => ({ FollowButton: () => null }));
 vi.mock('~/design-system/avatar', () => ({ Avatar: () => null }));
@@ -122,6 +126,7 @@ const events = (name: string) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.byline = null;
   mocks.sound = { muted: true, muteChosen: false };
   mocks.pooled = false;
   mocks.refuse = false;
@@ -272,6 +277,40 @@ describe('MomentsCardPlayer', () => {
     expect(screen.getAllByTestId('moment-swap-canvas')).toHaveLength(2);
     const [top] = screen.getAllByTestId('reel-speaker');
     expect(top).toHaveTextContent('Blaise');
+  });
+
+  it("in the full-screen viewer: names alone on halves the viewer can lift, and its transport's pause and skip (GEO-3973)", () => {
+    const ref = React.createRef<MomentsCardPlayerHandle>();
+    const onPausedChange = vi.fn();
+    mocks.byline = 'Head of Product at Geo';
+    const space = (n: number) => String(n).repeat(32);
+    const debate = {
+      ...DEBATE,
+      participants: DEBATE.participants!.map((p, i) => ({ ...p, profile_space_id: space(i + 1) })),
+    } as Debate;
+    renderPlayer({ ref, debate, viewer: { header: null, onPausedChange } });
+    expect(screen.queryByText('Head of Product at Geo')).toBeNull();
+    const speakers = screen.getAllByTestId('reel-speaker');
+    expect(speakers.map(speaker => speaker.closest('[data-viewer-half]')?.getAttribute('data-viewer-half'))).toEqual([
+      'top',
+      'bottom',
+    ]);
+    expect(speakers[0]).toHaveAttribute('data-viewer-identity');
+    expect(speakers[0]).not.toHaveTextContent('Disagree');
+    expect(speakers[1]).not.toHaveTextContent('Agree');
+
+    act(() => playing(videoIn(0), 4));
+    act(() => ref.current!.skip(10));
+    expect(videoIn(0).currentTime).toBeCloseTo(9.9);
+    act(() => ref.current!.skip(-10));
+    expect(videoIn(0).currentTime).toBe(0);
+
+    expect(onPausedChange).toHaveBeenLastCalledWith(false);
+    act(() => ref.current!.togglePause());
+    expect(videoIn(0).paused).toBe(true);
+    expect(onPausedChange).toHaveBeenLastCalledWith(true);
+    // The viewer's transport says Play; the clip draws no second one.
+    expect(screen.queryByTestId('play-indicator')).toBeNull();
   });
 
   it('draws no canvas when slot 1 is already on top', () => {

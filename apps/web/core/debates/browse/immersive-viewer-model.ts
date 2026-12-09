@@ -74,3 +74,20 @@ export function sameClaimText(a: string | null | undefined, b: string | null | u
   const norm = (text: string) => text.trim().replace(/\s+/g, ' ').toLowerCase();
   return norm(a) === norm(b);
 }
+
+/**
+ * The tab's title for a debate the viewer steps to: the Debate entity's Name as the publisher writes
+ * it (`debatePublishName`, "<claim> | <A> vs. <B>"), which is what the page's own metadata puts there
+ * for the debate it opened on. The URL follows each step with `replaceState`, which leaves the title
+ * alone, so the viewer sets it.
+ */
+export function viewerDocumentTitle(debate: {
+  claim: { claim: string };
+  participants?: readonly { participant_slot: number; display_name: string | null }[] | null;
+}): string {
+  const names = [...(debate.participants ?? [])]
+    .sort((a, b) => a.participant_slot - b.participant_slot)
+    .map(participant => participant.display_name?.trim() || 'Anonymous');
+  const claim = debate.claim.claim.trim();
+  return names.length > 0 ? `${claim} | ${names.join(' vs. ')}` : claim;
+}

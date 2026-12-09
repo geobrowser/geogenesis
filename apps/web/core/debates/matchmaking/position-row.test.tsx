@@ -352,4 +352,35 @@ describe('PositionRow app look', () => {
 
     expect(screen.getByRole('button', { name: 'Agree' })).toHaveClass('border-dashed');
   });
+
+  // GEO-3973: the full-screen viewer's overlay, the prototype's `.overlay-vote .decision`.
+  it("joins Agree and Disagree into one pill in the viewer look, with the host's actions on the same row", () => {
+    const onRespond = (position: boolean) => calls.push(position);
+    const calls: boolean[] = [];
+    render(
+      <PositionRow
+        positions={[]}
+        responseKind="stance"
+        viewerPosition={false}
+        onRespond={onRespond}
+        look="viewer"
+        endSlot={<button type="button">Share claim</button>}
+      />
+    );
+    const group = screen.getByRole('group', { name: 'Your position' });
+    expect(group).toHaveClass('rounded-[32px]', 'grid-cols-[1fr_1.12fr]');
+    const agree = screen.getByRole('button', { name: /^Agree/ });
+    const disagree = screen.getByRole('button', { name: /^Disagree/ });
+    expect(group).toContainElement(agree);
+    expect(group).toContainElement(disagree);
+    expect(agree).toHaveClass('rounded-l-[32px]');
+    expect(disagree).toHaveClass('rounded-r-[32px]', 'font-bold');
+    // One row: the pill and then the actions, never a second line.
+    const row = group.parentElement!;
+    expect(row).toHaveClass('flex');
+    expect(row).not.toHaveClass('flex-wrap');
+    expect(row).toContainElement(screen.getByRole('button', { name: 'Share claim' }));
+    agree.click();
+    expect(calls).toEqual([true]);
+  });
 });

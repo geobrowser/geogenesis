@@ -106,6 +106,8 @@ export type MomentsViewerChrome = {
   onMomentChange?: (index: number) => void;
   /** The last moment has ended (true), or the reel was started again (false). */
   onFinishedChange?: (finished: boolean) => void;
+  /** The viewer paused the reel (true) or played it again (false), for the viewer's transport. */
+  onPausedChange?: (paused: boolean) => void;
 };
 
 export type MomentsCardPlayerHandle = {
@@ -113,6 +115,10 @@ export type MomentsCardPlayerHandle = {
   showFullDebate: () => void;
   /** The end screen's Replay: the reel from its first moment. */
   replay: () => void;
+  /** The viewer's transport: its middle button, as a tap on the clip's middle third. */
+  togglePause: () => void;
+  /** The viewer's transport: 10s back or on, inside the moment on screen as the prototype's `skipTime`. */
+  skip: (seconds: number) => void;
 };
 
 type SlotIndex = 0 | 1;
@@ -650,16 +656,28 @@ function MomentsCardReel({
   };
 
   // The viewer's header button and end screen drive the reel from outside it.
-  const controlsRef = React.useRef({ showFullDebate, replay: restart });
-  controlsRef.current = { showFullDebate, replay: restart };
+  const skip = (seconds: number) => {
+    const video = refs[currentSlot].current;
+    if (!video || !Number.isFinite(video.duration)) return;
+    video.currentTime = Math.min(Math.max(0, video.currentTime + seconds), Math.max(0, video.duration - 0.1));
+    analytics.control('seek', 'manual', { seek_kind: seconds < 0 ? 'skip_back' : 'skip_forward' });
+  };
+  const controlsRef = React.useRef({ showFullDebate, replay: restart, togglePause, skip });
+  controlsRef.current = { showFullDebate, replay: restart, togglePause, skip };
   React.useImperativeHandle(
     ref,
     (): MomentsCardPlayerHandle => ({
       showFullDebate: () => controlsRef.current.showFullDebate(),
       replay: () => controlsRef.current.replay(),
+      togglePause: () => controlsRef.current.togglePause(),
+      skip: seconds => controlsRef.current.skip(seconds),
     }),
     []
   );
+  const onPausedChange = viewer?.onPausedChange;
+  React.useEffect(() => {
+    onPausedChange?.(userPaused);
+  }, [onPausedChange, userPaused]);
   const onMomentChange = viewer?.onMomentChange;
   React.useEffect(() => {
     onMomentChange?.(index);
@@ -677,9 +695,10 @@ function MomentsCardReel({
   const caption = !blocked && !failed ? momentCaptionAt(moment.captions, clipMs) : null;
   const coverClip = viewer != null && viewer.fit !== 'contain';
   const waitingForTap = !active && tapToPlay;
-  // In the viewer a finished reel is under its end screen, which has its own Replay.
+  // In the viewer a finished reel is under its end screen, which has its own Replay, and a paused one
+  // under the viewer's transport, which has its own Play.
   const showPlayIndicator =
-    !waitingForTap && !blocked && !failed && ((story.finished && !viewer) || (userPaused && active));
+    !waitingForTap && !blocked && !failed && !viewer && (story.finished || (userPaused && active));
   const starting = wantPlay && !playing && !failed;
 
   const participants = debate.participants ?? [];
@@ -829,8 +848,18 @@ function MomentsCardReel({
           </div>
         ) : null}
 
-        <ReelSpeaker participant={top} byline={bylineOf(top)} className="top-0" />
-        <ReelSpeaker participant={bottom} byline={bylineOf(bottom)} className="bottom-0" />
+        <ReelSpeaker
+          participant={top}
+          byline={bylineOf(top)}
+          className="top-0"
+          viewerHalf={viewer ? 'top' : undefined}
+        />
+        <ReelSpeaker
+          participant={bottom}
+          byline={bylineOf(bottom)}
+          className="bottom-0"
+          viewerHalf={viewer ? 'bottom' : undefined}
+        />
 
         {caption ? (
           <p className="pointer-events-none absolute inset-x-4 top-1/2 z-[6] m-0 flex -translate-y-1/2 justify-center">
@@ -932,11 +961,11 @@ function MomentsCardReel({
             'absolute z-[10] grid size-9 place-items-center rounded-full text-white',
             viewer
               ? // The prototype's viewer: sound alone, 36px at the top right of the stage.
-                'top-[22px] right-4 bg-[#101010]/[0.38] md:top-2.5 md:right-2.5'
+                `top-[22px] right-4 bg-[#101010]/[0.38] backdrop-blur-[8px] md:top-2.5 md:right-2.5 [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:top-2 [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:right-2`
               : cx('left-3 bg-[#151515]/60 backdrop-blur-sm', barOverClip ? 'top-6' : 'top-3 md:top-6')
           )}
         >
-          {muted ? <SpeakerMuted size={18} /> : <Speaker size={18} />}
+          {muted ? <SpeakerMuted size={viewer ? 20 : 18} /> : <Speaker size={viewer ? 20 : 18} />}
         </button>
 
         {/* Moments or the full debate, top-right: the same button the full player draws there. The
@@ -981,24 +1010,31 @@ function SwappedFrame({
   );
 }
 
-/** One speaker on the clip, as the app labels a half: face with Follow, name, side and byline. */
+/**
+ * One speaker on the clip, as the app labels a half: face with Follow, name, side and byline. In the
+ * full-screen viewer (`viewerHalf`) the name alone, as the prototype's `.identity`, on a half the
+ * viewer can lift above its vote overlay.
+ */
 function ReelSpeaker({
   participant,
   byline,
   className,
+  viewerHalf,
 }: {
   participant: DebateParticipant | null;
   byline: string | null;
   className: string;
+  viewerHalf?: 'top' | 'bottom';
 }) {
   const openProfile = useOpenDebaterProfile(participant);
   if (!participant) return null;
   const name = speakerShortLabel(participant);
   return (
-    <div className={cx('pointer-events-none absolute inset-x-0 z-[6] h-1/2', className)}>
+    <div className={cx('pointer-events-none absolute inset-x-0 z-[6] h-1/2', className)} data-viewer-half={viewerHalf}>
       <div
         className="absolute bottom-3 left-3 flex w-[calc(100%-1.5rem)] min-w-0 items-center gap-2"
         data-testid="reel-speaker"
+        data-viewer-identity={viewerHalf ? '' : undefined}
       >
         <span className="pointer-events-auto relative shrink-0">
           <span
@@ -1023,11 +1059,15 @@ function ReelSpeaker({
         >
           <span className="flex min-w-0 items-center gap-2">
             <span className="truncate text-[14px] leading-[18px] font-semibold text-white">{name}</span>
-            <span className="shrink-0 text-[11px] leading-4 font-medium text-white">
-              {responsePositionLabel(participant.position)}
-            </span>
+            {viewerHalf ? null : (
+              <span className="shrink-0 text-[11px] leading-4 font-medium text-white">
+                {responsePositionLabel(participant.position)}
+              </span>
+            )}
           </span>
-          {byline ? <span className="mt-0.5 truncate text-[11px] leading-[15px] text-white">{byline}</span> : null}
+          {byline && !viewerHalf ? (
+            <span className="mt-0.5 truncate text-[11px] leading-[15px] text-white">{byline}</span>
+          ) : null}
         </button>
       </div>
     </div>

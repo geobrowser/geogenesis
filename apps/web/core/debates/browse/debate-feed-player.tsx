@@ -1416,12 +1416,13 @@ function PairedDebateFeedPlayer({
   const topSlot = compositeTopSlot(debate.participants);
   const tilePositionProps = (slot: 1 | 2) =>
     slot === topSlot
-      ? { className: topSlot === 2 ? 'order-1' : undefined }
+      ? { className: topSlot === 2 ? 'order-1' : undefined, viewerHalf: viewerChrome ? ('top' as const) : undefined }
       : {
           className: topSlot === 2 ? 'order-2' : undefined,
+          viewerHalf: viewerChrome ? ('bottom' as const) : undefined,
           // This is the half the scrubber sits in, so its claim corner is the one that has to lift
-          // clear of the bar.
-          clearScrubber: scrubberShown ? ('always' as const) : ('on-hover' as const),
+          // clear of the bar. The viewer draws no scrubber: its timeline is in its header.
+          clearScrubber: viewerChrome ? undefined : scrubberShown ? ('always' as const) : ('on-hover' as const),
           // Taller than the top tile's, per the frame.
           scrimClassName: 'h-[4.625rem]',
         };
@@ -1463,9 +1464,9 @@ function PairedDebateFeedPlayer({
             event.stopPropagation();
             toggleSound();
           }}
-          className="grid size-9 place-items-center rounded-full bg-[#101010]/[0.38] text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          className="grid size-9 place-items-center rounded-full bg-[#101010]/[0.38] text-white backdrop-blur-[8px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         >
-          {mutedByUser ? <SpeakerMuted /> : <Speaker />}
+          {mutedByUser ? <SpeakerMuted size={20} /> : <Speaker size={20} />}
         </button>
       </div>
     ) : null;
@@ -1654,7 +1655,7 @@ function PairedDebateFeedPlayer({
           // A card waiting for a tap shows its stills over its paused elements, whatever frame they hold.
           concealed={!pair.mayShow || tapHeld}
           audible={playing && turnState?.slot === 1 && !betweenTurns}
-          countdown={playing && !announcementShown && displayedTurn?.slot === 1 ? displayedTurn : null}
+          countdown={playing && !viewerChrome && !announcementShown && displayedTurn?.slot === 1 ? displayedTurn : null}
           roundBadge={displayedTurn?.slot === 1 ? displayedRoundBadge : null}
           // Fixed formats retain the top row's crossfade. Open rounds hides both identity rows
           // and claim corners together, including lists that reach into the announcement's space.
@@ -1700,7 +1701,7 @@ function PairedDebateFeedPlayer({
           held={held}
           concealed={!pair.mayShow || tapHeld}
           audible={playing && turnState?.slot === 2 && !betweenTurns}
-          countdown={playing && !announcementShown && displayedTurn?.slot === 2 ? displayedTurn : null}
+          countdown={playing && !viewerChrome && !announcementShown && displayedTurn?.slot === 2 ? displayedTurn : null}
           roundBadge={displayedTurn?.slot === 2 ? displayedRoundBadge : null}
           hideForAnnouncement={announcementShown}
           cardYield={stamped || topSlot !== 2 ? 0 : (roundCard?.opacity ?? 0)}
@@ -1953,6 +1954,7 @@ function DebaterVideo({
   toggleHidden = false,
   stamped = false,
   hideForAnnouncement = false,
+  viewerHalf,
   className,
 }: {
   participant: DebateParticipant | null;
@@ -2012,6 +2014,12 @@ function DebaterVideo({
   stamped?: boolean;
   /** Hide identity and claims in the same frame as the other announcement furniture. */
   hideForAnnouncement?: boolean;
+  /**
+   * The full-screen viewer's tile (GEO-3973): which half of its stage this is, for the viewer to lift
+   * the speaking half's name above its vote overlay. The name is drawn alone there, without the side
+   * or the byline, as the prototype's `.identity` is.
+   */
+  viewerHalf?: 'top' | 'bottom';
   /** On the tile's root: its flex `order`, which puts the Agree speaker on top (GEO-3833). */
   className?: string;
   /**
@@ -2315,6 +2323,7 @@ function DebaterVideo({
       // above it. The turn overlays move between the tiles as the turn does, and "on the right
       // tile" is otherwise only checkable by counting DOM order.
       data-debate-slot={participant?.participant_slot}
+      data-viewer-half={viewerHalf}
       inert={inert}
       className={cx('relative aspect-480/289 w-full overflow-hidden bg-grey-01', className)}
     >
@@ -2466,7 +2475,19 @@ function DebaterVideo({
         </div>
       )}
 
-      {topRight && <div className="absolute top-3 right-3 z-[12]">{topRight}</div>}
+      {topRight && (
+        <div
+          className={cx(
+            'absolute z-[12]',
+            // The viewer's sound sits where the prototype's `.stage.expanded .tools` does.
+            viewerHalf
+              ? `top-[22px] right-4 md:top-2.5 md:right-2.5 [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:top-2 [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:right-2`
+              : 'top-3 right-3'
+          )}
+        >
+          {topRight}
+        </div>
+      )}
 
       {countdown && (
         <CountdownBadge
@@ -2634,6 +2655,7 @@ function DebaterVideo({
           not touch focusability, which is what makes those two separable. */}
       <div
         data-debater-row
+        data-viewer-identity={viewerHalf ? '' : undefined}
         inert={hideForAnnouncement}
         onFocus={() => setNameFocused(true)}
         onBlur={event => {
@@ -2695,13 +2717,13 @@ function DebaterVideo({
                   "Dispute", which is a word this app no longer has a way to publish. `position`
                   is a non-null boolean, so the label is always a real one and the participant is
                   the only thing left to guard. */}
-              {participant && (
+              {participant && !viewerHalf && (
                 <span data-debate-position-chip className="shrink-0 text-[11px] leading-4 font-medium text-white">
                   {responsePositionLabel(participant.position)}
                 </span>
               )}
             </span>
-            {byline && (
+            {byline && !viewerHalf && (
               <span data-debate-byline title={byline} className="mt-0.5 truncate text-[11px] leading-[15px] text-white">
                 {byline}
               </span>

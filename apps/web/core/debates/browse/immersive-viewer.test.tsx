@@ -20,8 +20,14 @@ const mocks = vi.hoisted(() => ({
   showMoments: vi.fn(),
   playerProps: null as Record<string, unknown> | null,
   reelProps: null as Record<string, unknown> | null,
-  player: { replay: vi.fn(), scrub: vi.fn(), endMs: () => 600_000 as number | null },
-  reelHandle: { replay: vi.fn(), showFullDebate: vi.fn() },
+  player: {
+    replay: vi.fn(),
+    scrub: vi.fn(),
+    play: vi.fn(),
+    pause: vi.fn(),
+    endMs: () => 600_000 as number | null,
+  },
+  reelHandle: { replay: vi.fn(), showFullDebate: vi.fn(), togglePause: vi.fn(), skip: vi.fn() },
   transcriptClaims: [] as Array<{ id: string; text: string; spaceId: string | null }>,
   landscape: false,
   holdsSide: false,
@@ -426,6 +432,123 @@ describe('ImmersiveViewerItem (GEO-3973)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Replay' }));
     expect(mocks.reelHandle.replay).toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Watch full debate' })).toBeDisabled();
+  });
+
+  it('draws Replay as one centred 46px pill, not a full-width bar', () => {
+    renderItem();
+    act(() => (mocks.playerProps!.onEndedChange as (e: boolean) => void)(true));
+    const replay = screen.getByRole('button', { name: 'Replay' });
+    expect(replay.parentElement).toHaveAttribute('data-viewer-end-screen');
+    expect(replay.className).toContain('h-[46px]');
+    expect(replay.className).toContain('rounded-[24px]');
+    expect(replay.className).not.toContain('flex-1');
+    // The app's theme has no `rounded-3xl`: a class it does not define draws square corners.
+    expect(replay.className).not.toContain('rounded-3xl');
+  });
+
+  it("docks the overlay at the foot of the speaking half and lifts that half's name above it", () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      }
+    );
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ height: 132 } as DOMRect);
+    // The Agree speaker (slot 1) is drawn on top: a moment of theirs docks in the top half.
+    mocks.reel = [moment(0, 'Cars kill', 0, 1)];
+    renderItem();
+    const dock = document.querySelector('[data-viewer-overlay-dock]')!;
+    expect(dock.className).toContain('top-0');
+    expect(dock.className).toContain('h-1/2');
+    const stage = dock.parentElement!;
+    expect(stage).toHaveAttribute('data-speaking-half', 'top');
+    expect(stage.style.getPropertyValue('--viewer-overlay-h')).toBe('132px');
+    expect(stage.className).toContain('[&_[data-viewer-half=top]_[data-viewer-identity]]:bottom-');
+    cleanup();
+
+    mocks.reel = [moment(0, 'Cars kill', 0, 2)];
+    renderItem();
+    expect(document.querySelector('[data-viewer-overlay-dock]')!.className).toContain('bottom-0');
+    expect(document.querySelector('[data-speaking-half]')).toHaveAttribute('data-speaking-half', 'bottom');
+    vi.restoreAllMocks();
+  });
+
+  it('lets the name back down when the overlay fades', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      }
+    );
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ height: 132 } as DOMRect);
+    renderItem();
+    act(() => (mocks.playerProps!.onPlaybackState as (s: unknown) => void)({ ready: true, playing: true }));
+    const stage = () => document.querySelector<HTMLElement>('[data-speaking-half]')!;
+    expect(stage().style.getPropertyValue('--viewer-overlay-h')).toBe('132px');
+    act(() => vi.advanceTimersByTime(OVERLAY_VISIBLE_MS + 400));
+    expect(overlay()).toHaveAttribute('data-away', 'true');
+    expect(stage().style.getPropertyValue('--viewer-overlay-h')).toBe('');
+    expect(stage().className).not.toContain('[data-viewer-identity]]:bottom-');
+    vi.restoreAllMocks();
+  });
+
+  it('keeps the transport down while the debate plays, up for 3 s after a tap, and up while paused', () => {
+    vi.useFakeTimers();
+    renderItem();
+    const transport = () => document.querySelector('[data-viewer-transport]')!;
+    act(() => (mocks.playerProps!.onPlaybackState as (s: unknown) => void)({ ready: true, playing: true }));
+    expect(transport()).not.toHaveAttribute('data-shown');
+    expect(transport()).toHaveAttribute('inert');
+
+    fireEvent.pointerDown(screen.getByTestId('full-player'));
+    expect(transport()).toHaveAttribute('data-shown', 'true');
+    act(() => vi.advanceTimersByTime(3100));
+    expect(transport()).not.toHaveAttribute('data-shown');
+
+    act(() => (mocks.playerProps!.onPlaybackState as (s: unknown) => void)({ ready: true, playing: false }));
+    expect(transport()).toHaveAttribute('data-shown', 'true');
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(transport()).toHaveAttribute('data-shown', 'true');
+  });
+
+  it("drives the full debate from the transport: play, pause and 10 s either way on the player's clock", () => {
+    renderItem();
+    act(() => (mocks.playerProps!.onPlaybackState as (s: unknown) => void)({ ready: true, playing: false }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play debate' }));
+    expect(mocks.player.play).toHaveBeenCalledTimes(1);
+
+    act(() => (mocks.playerProps!.onPlaybackState as (s: unknown) => void)({ ready: true, playing: true }));
+    act(() => (mocks.playerProps!.onPlayheadChange as (s: number) => void)(42));
+    fireEvent.pointerDown(screen.getByTestId('full-player'));
+    fireEvent.click(screen.getByRole('button', { name: 'Pause debate' }));
+    expect(mocks.player.pause).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Forward 10 seconds' }));
+    expect(mocks.player.scrub).toHaveBeenLastCalledWith(52);
+    fireEvent.click(screen.getByRole('button', { name: 'Rewind 10 seconds' }));
+    expect(mocks.player.scrub).toHaveBeenLastCalledWith(32);
+  });
+
+  it('drives the reel from the transport in Moments mode, up while it is paused', () => {
+    mocks.reel = [moment(0, 'First', 0)];
+    mocks.mode = 'moments';
+    renderItem({ mode: 'moments' });
+    const transport = () => document.querySelector('[data-viewer-transport]')!;
+    expect(transport()).not.toHaveAttribute('data-shown');
+    act(() => (mocks.reelProps!.viewer as { onPausedChange: (p: boolean) => void }).onPausedChange(true));
+    expect(transport()).toHaveAttribute('data-shown', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Play debate' }));
+    expect(mocks.reelHandle.togglePause).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Rewind 10 seconds' }));
+    expect(mocks.reelHandle.skip).toHaveBeenCalledWith(-10);
+  });
+
+  it('has no transport on the end screen', () => {
+    renderItem();
+    act(() => (mocks.playerProps!.onEndedChange as (e: boolean) => void)(true));
+    expect(document.querySelector('[data-viewer-transport]')).toBeNull();
   });
 
   it('is inert off screen, so only the debate shown is in the dialog', () => {

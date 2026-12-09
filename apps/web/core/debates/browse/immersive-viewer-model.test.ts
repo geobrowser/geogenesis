@@ -6,6 +6,7 @@ import {
   revealOverlay,
   sameClaimText,
   tickOverlay,
+  viewerDocumentTitle,
   viewerTimecode,
 } from './immersive-viewer-model';
 
@@ -77,5 +78,32 @@ describe('sameClaimText', () => {
     expect(sameClaimText(' AI  should be  paused ', 'ai should be paused')).toBe(true);
     expect(sameClaimText('AI should be paused', 'AI should not be paused')).toBe(false);
     expect(sameClaimText(null, '')).toBe(false);
+  });
+});
+
+describe('viewerDocumentTitle (GEO-3973)', () => {
+  it('names the debate as its entity does: the claim, then the debaters by slot', () => {
+    expect(
+      viewerDocumentTitle({
+        claim: { claim: ' Cities should ban cars ' },
+        participants: [
+          { participant_slot: 2, display_name: 'Ben' },
+          { participant_slot: 1, display_name: 'Ana' },
+        ],
+      })
+    ).toBe('Cities should ban cars | Ana vs. Ben');
+  });
+
+  it('says Anonymous for a debater with no name, and the claim alone with no debaters', () => {
+    expect(
+      viewerDocumentTitle({
+        claim: { claim: 'X' },
+        participants: [
+          { participant_slot: 1, display_name: ' ' },
+          { participant_slot: 2, display_name: null },
+        ],
+      })
+    ).toBe('X | Anonymous vs. Anonymous');
+    expect(viewerDocumentTitle({ claim: { claim: 'X' }, participants: [] })).toBe('X');
   });
 });

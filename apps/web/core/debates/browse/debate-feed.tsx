@@ -50,11 +50,12 @@ import { DebateOverflowMenu, useCanRemoveDebate } from './debate-overflow-menu';
 import { DebateScrollHint, scrollHintBounceProps, useDebateScrollHint } from './debate-scroll-hint';
 import { DEBATE_FEED_HOLDS_FULL_PLAYBACK } from './feed-full-playback';
 import { type FullscreenQueueEntry, ownHistoryState } from './fullscreen-queue';
+import { ImmersiveViewerItem, ImmersiveViewerShell, viewerTitleId } from './immersive-viewer';
+import { viewerDocumentTitle } from './immersive-viewer-model';
 import { DebateShareDialog } from './lazy-share-dialog';
 import { useLineClampOverflow } from './line-clamp-overflow';
 import { useStillFrameShown } from './still-frame-timing';
 import { useDebateShareAction } from './use-debate-share-action';
-import { ImmersiveViewerItem, ImmersiveViewerShell, viewerTitleId } from './immersive-viewer';
 import { useDebatesBestOrder } from './use-debates-best-order';
 import type { FullscreenQueue } from './use-fullscreen-queue';
 import { useQueuedDebates } from './use-queued-debates';
@@ -527,6 +528,13 @@ export function DebatesBrowseFeed({
     window.history.replaceState({ ...ownHistoryState(), ...queueHistoryMarker }, '', href);
   }, [activeId, rendersFeed, activeSpaceId, surface, onQueueActiveChange, queueHistoryMarker]);
 
+  // The full-screen viewer's tab title follows the debate on screen with the URL (GEO-3973): the page's
+  // metadata named only the one it opened on.
+  const activeTitle = queue && activeIndex >= 0 ? viewerDocumentTitle(visibleDebates[activeIndex]!) : null;
+  React.useEffect(() => {
+    if (activeTitle && rendersFeed) document.title = activeTitle;
+  }, [activeTitle, rendersFeed]);
+
   // A queue asks Explore's feed for its next page as the viewer nears the last debate it holds, so
   // Next keeps going rather than stopping where the reader's Explore page happened to end.
   const nearQueueEnd =
@@ -617,7 +625,9 @@ export function DebatesBrowseFeed({
                 onModeChange={setViewerMode}
                 initialSeekSeconds={linkedHere ? initialSeekSeconds : null}
                 onPlaybackState={linkedHere && (pageOutcome || holdsForLinkedStart) ? onLinkedPlaybackState : undefined}
-                preload={preloadsAhead && activeIndex >= 0 && index > activeIndex && index <= activeIndex + PRELOAD_AHEAD}
+                preload={
+                  preloadsAhead && activeIndex >= 0 && index > activeIndex && index <= activeIndex + PRELOAD_AHEAD
+                }
                 buffer={preloadsAhead && activeIndex >= 0 && index === activeIndex + 1}
                 releaseMedia={activeIndex < 0 || index < activeIndex - 1 || index > activeIndex + PRELOAD_AHEAD}
                 root={scrollEl}
@@ -631,73 +641,73 @@ export function DebatesBrowseFeed({
             );
           })
         : visibleDebates.map((debate, index) => (
-        <DebateFeedItem
-          key={debate.id}
-          debate={debate}
-          spaceId={spaceOf(debate)}
-          // The debate's own page is already in its space, so the line naming it says nothing there.
-          // A queue crosses spaces, so it keeps the line.
-          showSpace={surface !== 'debate-page' || queue != null}
-          active={activeId === debate.id && (!linkedOnly || linkedInView)}
-          linked={initialDebateId != null && ID.equals(debate.id, initialDebateId)}
-          initialSeekSeconds={
-            initialDebateId != null && ID.equals(debate.id, initialDebateId) ? initialSeekSeconds : null
-          }
-          // Only the linked debate's card reports: the visit's outcome is about that debate.
-          onPlaybackState={
-            initialDebateId != null && ID.equals(debate.id, initialDebateId) && (pageOutcome || holdsForLinkedStart)
-              ? onLinkedPlaybackState
-              : undefined
-          }
-          onStillShown={
-            initialDebateId != null && ID.equals(debate.id, initialDebateId) ? pageOutcome?.stillShown : undefined
-          }
-          // Resolve the next debates' recordings while the viewer is still on this one. Each
-          // debate needs two signed URLs, and until they land the player shows "Loading…"
-          // instead of a video, which is what makes arriving at a card feel glitchy
-          // (GEO-2895).
-          //
-          // Two ahead for the URLs and headers, one ahead for the data (GEO-2965). The active
-          // card now waits until both of its recordings can play, so a card reached cold is a
-          // card that waits — and a quick double swipe used to land exactly there, on a card
-          // nothing had opened. Headers are cheap; buffering is not, so only the very next card
-          // buffers, and nothing further than two ahead is touched at all.
-          preload={preloadsAhead && activeIndex >= 0 && index > activeIndex && index <= activeIndex + PRELOAD_AHEAD}
-          buffer={preloadsAhead && activeIndex >= 0 && index === activeIndex + 1}
-          // The debate a link opened is the one the viewer asked for, so it plays as before; the
-          // rest of the feed holds its full recordings until the viewer starts one.
-          holdFullPlayback={
-            DEBATE_FEED_HOLDS_FULL_PLAYBACK &&
-            !(surface === 'debate-page' && initialDebateId != null && ID.equals(debate.id, initialDebateId))
-          }
-          // Cards stay mounted as the feed grows, so everything outside one behind to the preload
-          // window ahead releases its <video> elements (GEO-3067).
-          // With no active card (a refetch dropped it), everything stays released until one is chosen.
-          releaseMedia={activeIndex < 0 || index < activeIndex - 1 || index > activeIndex + PRELOAD_AHEAD}
-          root={scrollEl}
-          // Only the debate the viewer is looking at carries the nudge and lifts with it.
-          scrollHint={index === 0 ? scrollHint : null}
-          onActivate={() => {
-            if (linkedOnly) setLinkedInView(true);
-            activateVisibleDebate(debate.id);
-          }}
-          onScrolledAway={linkedOnly ? () => setLinkedInView(false) : undefined}
-          firstScreen={linkedOnly}
-          // Pressing a debate's own control makes it the active one rather than
-          // waiting for the scroll observer: its bar is reachable from 0%
-          // visibility but activation needs 60%, so mid-scroll the panel would
-          // otherwise open on the debate being scrolled away from.
-          onOpenClaims={() => {
-            setActiveId(debate.id);
-            setFeedPanel('claims');
-          }}
-          onOpenComments={() => {
-            setActiveId(debate.id);
-            setFeedPanel('comments');
-          }}
-          onPlaybackRequest={() => setActiveId(debate.id)}
-        />
-      ))}
+            <DebateFeedItem
+              key={debate.id}
+              debate={debate}
+              spaceId={spaceOf(debate)}
+              // The debate's own page is already in its space, so the line naming it says nothing there.
+              // A queue crosses spaces, so it keeps the line.
+              showSpace={surface !== 'debate-page' || queue != null}
+              active={activeId === debate.id && (!linkedOnly || linkedInView)}
+              linked={initialDebateId != null && ID.equals(debate.id, initialDebateId)}
+              initialSeekSeconds={
+                initialDebateId != null && ID.equals(debate.id, initialDebateId) ? initialSeekSeconds : null
+              }
+              // Only the linked debate's card reports: the visit's outcome is about that debate.
+              onPlaybackState={
+                initialDebateId != null && ID.equals(debate.id, initialDebateId) && (pageOutcome || holdsForLinkedStart)
+                  ? onLinkedPlaybackState
+                  : undefined
+              }
+              onStillShown={
+                initialDebateId != null && ID.equals(debate.id, initialDebateId) ? pageOutcome?.stillShown : undefined
+              }
+              // Resolve the next debates' recordings while the viewer is still on this one. Each
+              // debate needs two signed URLs, and until they land the player shows "Loading…"
+              // instead of a video, which is what makes arriving at a card feel glitchy
+              // (GEO-2895).
+              //
+              // Two ahead for the URLs and headers, one ahead for the data (GEO-2965). The active
+              // card now waits until both of its recordings can play, so a card reached cold is a
+              // card that waits — and a quick double swipe used to land exactly there, on a card
+              // nothing had opened. Headers are cheap; buffering is not, so only the very next card
+              // buffers, and nothing further than two ahead is touched at all.
+              preload={preloadsAhead && activeIndex >= 0 && index > activeIndex && index <= activeIndex + PRELOAD_AHEAD}
+              buffer={preloadsAhead && activeIndex >= 0 && index === activeIndex + 1}
+              // The debate a link opened is the one the viewer asked for, so it plays as before; the
+              // rest of the feed holds its full recordings until the viewer starts one.
+              holdFullPlayback={
+                DEBATE_FEED_HOLDS_FULL_PLAYBACK &&
+                !(surface === 'debate-page' && initialDebateId != null && ID.equals(debate.id, initialDebateId))
+              }
+              // Cards stay mounted as the feed grows, so everything outside one behind to the preload
+              // window ahead releases its <video> elements (GEO-3067).
+              // With no active card (a refetch dropped it), everything stays released until one is chosen.
+              releaseMedia={activeIndex < 0 || index < activeIndex - 1 || index > activeIndex + PRELOAD_AHEAD}
+              root={scrollEl}
+              // Only the debate the viewer is looking at carries the nudge and lifts with it.
+              scrollHint={index === 0 ? scrollHint : null}
+              onActivate={() => {
+                if (linkedOnly) setLinkedInView(true);
+                activateVisibleDebate(debate.id);
+              }}
+              onScrolledAway={linkedOnly ? () => setLinkedInView(false) : undefined}
+              firstScreen={linkedOnly}
+              // Pressing a debate's own control makes it the active one rather than
+              // waiting for the scroll observer: its bar is reachable from 0%
+              // visibility but activation needs 60%, so mid-scroll the panel would
+              // otherwise open on the debate being scrolled away from.
+              onOpenClaims={() => {
+                setActiveId(debate.id);
+                setFeedPanel('claims');
+              }}
+              onOpenComments={() => {
+                setActiveId(debate.id);
+                setFeedPanel('comments');
+              }}
+              onPlaybackRequest={() => setActiveId(debate.id)}
+            />
+          ))}
       {!anchorPending && !orderPending && visibleCount < debates.length && (
         <LoadMoreSentinel root={scrollEl} onLoadMore={() => setVisibleCount(count => count + PAGE_SIZE)} />
       )}

@@ -514,6 +514,21 @@ describe('player layout', () => {
     expect(getByTitle(description)).not.toBeNull();
   });
 
+  it('names each speaker alone in the full-screen viewer, without the side or byline (GEO-3973)', () => {
+    mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1 });
+    mocks.bylines = new Map([[SPACE_1, 'Head of Product at Geo']]);
+
+    const { container, queryByText } = render(<DebateFeedPlayer debate={debate} active chrome="viewer" />);
+
+    expect(queryByText('Head of Product at Geo')).toBeNull();
+    expect(container.querySelector('[data-debate-position-chip]')).toBeNull();
+    const halves = [...container.querySelectorAll('[data-viewer-half]')].map(tile =>
+      tile.getAttribute('data-viewer-half')
+    );
+    expect(halves.sort()).toEqual(['bottom', 'top']);
+    expect(container.querySelectorAll('[data-viewer-identity]')).toHaveLength(2);
+  });
+
   it('leaves no byline row when a participant has no affiliation or description', () => {
     mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1 });
 
@@ -1798,6 +1813,15 @@ describe('the round it is playing', () => {
     const { container } = render(<DebateFeedPlayer debate={debate} active />);
     expect(container.querySelector('[data-round-card]')).not.toBeNull();
     expect(container.textContent).not.toContain(subtitle);
+  });
+
+  it('draws no round chip or turn timer in the full-screen viewer (GEO-3973)', () => {
+    mocks.controller = at(12);
+    mocks.ticker = emptyTicker();
+
+    const { container } = render(<DebateFeedPlayer debate={debate} active chrome="viewer" />);
+    expect(container.querySelector('[data-round-badge]')).toBeNull();
+    expect(container.querySelector('[data-turn-timer]')).toBeNull();
   });
 
   it('parks it beside the timer for the rest of the turn', () => {

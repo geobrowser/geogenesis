@@ -381,6 +381,9 @@ export function ImmersiveViewerItem({
   const [reelStart, setReelStart] = React.useState(0);
   const [ended, setEnded] = React.useState(false);
   const [playing, setPlaying] = React.useState(false);
+  /** The full player holds its recordings but is not playing them: paused, or stalled. */
+  const [fullPaused, setFullPaused] = React.useState(false);
+  const [reelPaused, setReelPaused] = React.useState(false);
   /** Bumped by a seek and by focus moving inside the panel: the claim over the video comes back. */
   const [revealCount, bumpReveal] = React.useReducer((count: number) => count + 1, 0);
   // A landscape phone's stage is wide and short: the stacked moments clip fits it instead of covering
@@ -443,6 +446,7 @@ export function ImmersiveViewerItem({
   const onPlayerState = React.useCallback(
     (state: DebatePagePlayerState) => {
       setPlaying(state.playing);
+      setFullPaused(state.ready && !state.playing && !state.autoplayBlocked && !state.pairHeld && !state.error);
       onPlaybackState?.(state);
     },
     [onPlaybackState]
@@ -455,6 +459,24 @@ export function ImmersiveViewerItem({
   const replay = () => {
     if (fullMode) playerRef.current?.replay();
     else reelRef.current?.replay();
+  };
+  const transport: ViewerTransport = {
+    paused: fullMode ? fullPaused : reelPaused,
+    toggle: () => {
+      if (!fullMode) reelRef.current?.togglePause();
+      else if (fullPaused) playerRef.current?.play();
+      else playerRef.current?.pause();
+    },
+    skip: seconds => {
+      if (!fullMode) {
+        reelRef.current?.skip(seconds);
+        return;
+      }
+      const end = playerRef.current?.endMs();
+      const target = Math.max(0, playhead.get() + seconds);
+      playerRef.current?.scrub(end != null && end > 0 ? Math.min(target, end / 1000 - 0.1) : target);
+      bumpReveal();
+    },
   };
 
   const moment = reel?.[Math.min(momentIndex, reel.length - 1)] ?? null;
@@ -538,6 +560,7 @@ export function ImmersiveViewerItem({
           speakingHalf={speakingHalf}
           onReplay={replay}
           onOpenComments={onOpenComments}
+          transport={transport}
         >
           {!fullMode && reel ? (
             <MomentsCardPlayer
@@ -560,6 +583,7 @@ export function ImmersiveViewerItem({
                 initialIndex: reelStart,
                 onMomentChange: setMomentIndex,
                 onFinishedChange: setEnded,
+                onPausedChange: setReelPaused,
               }}
             />
           ) : (
@@ -689,12 +713,34 @@ function ViewerSeekBar({
   );
 }
 
+/** The viewer's transport (the prototype's `.transport`): back 10s, pause or play, on 10s. */
+type ViewerTransport = {
+  paused: boolean;
+  toggle: () => void;
+  skip: (seconds: number) => void;
+};
+
+/** How long a tap keeps the transport up while the debate plays, as the prototype's `transport()`. */
+const TRANSPORT_SHOW_MS = 3000;
+
+/**
+ * The speaking half's name, lifted above the vote overlay docked at the bottom of that half: the
+ * prototype's pane is a column of identity, 8px (6px on a phone), then the overlay, inside a 16px
+ * (10px) inset. Written out whole for each half so Tailwind builds them.
+ */
+const LIFTED_IDENTITY_CLASS = {
+  top: '[&_[data-viewer-half=top]_[data-viewer-identity]]:bottom-[calc(var(--viewer-overlay-h)+24px)] md:[&_[data-viewer-half=top]_[data-viewer-identity]]:bottom-[calc(var(--viewer-overlay-h)+16px)]',
+  bottom:
+    '[&_[data-viewer-half=bottom]_[data-viewer-identity]]:bottom-[calc(var(--viewer-overlay-h)+24px)] md:[&_[data-viewer-half=bottom]_[data-viewer-identity]]:bottom-[calc(var(--viewer-overlay-h)+16px)]',
+} as const;
+
 /**
  * The video, the vote overlay on the speaking half and the end screen: the prototype's `#full-media`
  * stage. The overlay shows the current moment's claim with Agree / Disagree on it, comments and
- * share; in Full debate mode it fades after 7 s of playing unless the viewer voted, paused or is in
- * it (`tickOverlay`), and a new moment, a tap on the video, a seek or focus moving in the panel
- * brings it back.
+ * share, docked at the bottom of the speaking half with that speaker's name lifted above it; in Full
+ * debate mode it fades after 7 s of playing unless the viewer voted, paused or is in it
+ * (`tickOverlay`), and a new moment, a tap on the video, a seek or focus moving in the panel brings
+ * it back. A tap also brings up the transport for 3 s, and it stays up while the debate is paused.
  */
 function ViewerStage({
   debate,
@@ -708,6 +754,7 @@ function ViewerStage({
   speakingHalf,
   onReplay,
   onOpenComments,
+  transport,
   children,
 }: {
   debate: Debate;
@@ -722,6 +769,7 @@ function ViewerStage({
   speakingHalf: 'top' | 'bottom';
   onReplay: () => void;
   onOpenComments: () => void;
+  transport: ViewerTransport;
   children: React.ReactNode;
 }) {
   const docked = useMediaQuery(LANDSCAPE_QUERY);
@@ -755,6 +803,24 @@ function ViewerStage({
   }, [active, fullMode]);
   const hidden = fullMode && away && !voted && !focused && playing && !docked;
 
+  // The transport: up for 3 s after a tap, and while the debate is paused or it has focus.
+  const [tapCount, bumpTap] = React.useReducer((count: number) => count + 1, 0);
+  const [tapped, setTapped] = React.useState(false);
+  const [transportFocused, setTransportFocused] = React.useState(false);
+  React.useEffect(() => {
+    if (tapCount === 0) return;
+    setTapped(true);
+    const timer = window.setTimeout(() => setTapped(false), TRANSPORT_SHOW_MS);
+    return () => window.clearTimeout(timer);
+  }, [tapCount]);
+  const transportShown = active && !ended && (transport.paused || tapped || transportFocused);
+  const onStagePress = (event: React.PointerEvent) => {
+    reveal();
+    // A press on the overlay is a vote or an action, not a tap on the video.
+    if (event.target instanceof Element && event.target.closest('[data-viewer-overlay]')) return;
+    bumpTap();
+  };
+
   const claim = useMomentClaim(debate, moment, active);
   const share = useDebateShareAction();
   const { totalCount: commentCount } = useComments({ entityId: debate.id, spaceId });
@@ -763,6 +829,24 @@ function ViewerStage({
   React.useEffect(() => {
     if (!hasTarget) setVoted(false);
   }, [hasTarget]);
+
+  // The overlay's height, for the speaking half's name to sit above it.
+  const [overlay, setOverlay] = React.useState<HTMLDivElement | null>(null);
+  const [overlayHeight, setOverlayHeight] = React.useState(0);
+  React.useEffect(() => {
+    if (!overlay) {
+      setOverlayHeight(0);
+      return;
+    }
+    const measure = () => setOverlayHeight(Math.round(overlay.getBoundingClientRect().height));
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(overlay);
+    return () => observer.disconnect();
+  }, [overlay]);
+  const lifted = claim.text != null && !hidden && !docked && overlayHeight > 0;
+
   const actions = (
     <DebateInteractionBar
       commentCount={commentCount}
@@ -776,12 +860,16 @@ function ViewerStage({
 
   return (
     <div
+      data-speaking-half={speakingHalf}
+      style={lifted ? ({ '--viewer-overlay-h': `${overlayHeight}px` } as React.CSSProperties) : undefined}
       className={cx(
         'relative min-h-0 flex-1',
+        lifted && LIFTED_IDENTITY_CLASS[speakingHalf],
         `[@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:grid [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:grid-rows-[minmax(0,1fr)_auto]`
       )}
-      // Any press on the video brings the claim back, as the prototype's tap on the stage does.
-      onPointerDownCapture={reveal}
+      // Any press on the video brings the claim and the transport back, as the prototype's tap on the
+      // stage does.
+      onPointerDownCapture={onStagePress}
     >
       <div
         className={cx(
@@ -796,63 +884,108 @@ function ViewerStage({
         {children}
       </div>
 
-      {claim.text ? (
+      {active && !ended ? (
         <div
-          data-viewer-overlay=""
-          data-away={hidden ? 'true' : undefined}
-          aria-hidden={hidden || undefined}
-          inert={hidden}
-          onFocus={() => setFocused(true)}
+          data-viewer-transport=""
+          data-shown={transportShown ? 'true' : undefined}
+          inert={!transportShown}
+          aria-hidden={!transportShown || undefined}
+          onFocus={() => setTransportFocused(true)}
           onBlur={event => {
-            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setTransportFocused(false);
           }}
           className={cx(
-            'absolute inset-x-4 z-[20] max-h-[calc(50%-52px)] overflow-auto overscroll-contain rounded-[19px] border border-white/25 bg-[rgb(20_17_19/0.58)] p-3 text-white',
-            'transition-[opacity,translate] duration-[220ms,280ms] motion-reduce:transition-none',
-            // Above the speaker's name and face at the bottom of their half.
-            speakingHalf === 'top' ? 'bottom-[calc(50%+52px)]' : 'bottom-[52px]',
-            hidden ? 'invisible translate-y-full opacity-0' : 'opacity-100',
-            'md:rounded-2xl md:inset-x-2.5 md:p-2.5',
-            `[@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:relative [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:inset-auto [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:row-start-2 [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:grid [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:max-h-[38dvh] [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:grid-cols-[minmax(0,1fr)_minmax(245px,48%)] [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:items-center [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:gap-3.5 [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:rounded-none [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:border-0 [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:bg-[#222] [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:px-3.5 [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:py-2`
+            'absolute left-1/2 z-[15] flex -translate-x-1/2 -translate-y-1/2 items-center gap-6',
+            'transition-[opacity,scale] duration-150 motion-reduce:transition-none',
+            // A third of the way into the speaking half, as the prototype's `top: min(23%, 100px)`.
+            speakingHalf === 'top' ? 'top-[min(23%,100px)]' : 'top-[calc(50%+min(23%,100px))]',
+            `[@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:top-[45%]`,
+            transportShown ? 'opacity-100' : 'pointer-events-none scale-[0.94] opacity-0'
           )}
         >
-          <p className="m-0 w-full text-[16px] leading-5 font-[450] tracking-[-0.3px]">{claim.text}</p>
+          <TransportButton label="Rewind 10 seconds" onClick={() => transport.skip(-10)}>
+            <SkipGlyph back />
+          </TransportButton>
+          <TransportButton label={transport.paused ? 'Play debate' : 'Pause debate'} onClick={transport.toggle}>
+            {transport.paused ? <TransportPlayGlyph /> : <TransportPauseGlyph />}
+          </TransportButton>
+          <TransportButton label="Forward 10 seconds" onClick={() => transport.skip(10)}>
+            <SkipGlyph />
+          </TransportButton>
+        </div>
+      ) : null}
+
+      {claim.text ? (
+        <div
+          data-viewer-overlay-dock=""
+          className={cx(
+            // The speaking half, inset as the prototype's pane, the overlay at its foot.
+            'pointer-events-none absolute inset-x-0 z-[20] flex h-1/2 flex-col justify-end p-4 md:p-2.5',
+            speakingHalf === 'top' ? 'top-0' : 'bottom-0',
+            `[@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:relative [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:inset-auto [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:row-start-2 [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:block [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:h-auto [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:p-0`
+          )}
+        >
           <div
-            className={cx('mt-4', `[@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:mt-0`)}
-          >
-            {claim.target ? (
-              <ClaimPositions
-                key={`${claim.target.space_id}:${claim.target.claim_entity_id}`}
-                claim={claim.target}
-                enabled={active}
-                look="viewer"
-                onHoldsSideChange={setVoted}
-                wideActions={false}
-                actions={actions}
-              />
-            ) : (
-              // A moment whose claim the graph does not list: nothing to vote on, but the debate's
-              // comments and share stay.
-              <div className="flex justify-end">{actions}</div>
+            ref={setOverlay}
+            data-viewer-overlay=""
+            data-away={hidden ? 'true' : undefined}
+            aria-hidden={hidden || undefined}
+            inert={hidden}
+            onFocus={() => setFocused(true)}
+            onBlur={event => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
+            }}
+            className={cx(
+              // At most the half less the name's 52px above it, scrolling inside past that.
+              'pointer-events-auto max-h-[calc(100%-52px)] min-h-0 shrink overflow-auto overscroll-contain rounded-[19px] border border-white/25 bg-[rgb(20_17_19/0.58)] p-3 text-white',
+              'transition-[opacity,translate] duration-[220ms,280ms] motion-reduce:transition-none',
+              hidden ? 'invisible translate-y-full opacity-0' : 'opacity-100',
+              'md:rounded-2xl md:p-2.5',
+              `[@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:grid [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:max-h-[38dvh] [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:grid-cols-[minmax(0,1fr)_minmax(245px,48%)] [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:items-center [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:gap-3.5 [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:rounded-none [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:border-0 [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:bg-[#222] [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:px-3.5 [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:py-2`
             )}
+          >
+            <p className="m-0 w-full text-[16px] leading-5 font-[450] tracking-[-0.3px]">{claim.text}</p>
+            <div
+              className={cx(
+                'mt-4',
+                `[@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:mt-0`
+              )}
+            >
+              {claim.target ? (
+                <ClaimPositions
+                  key={`${claim.target.space_id}:${claim.target.claim_entity_id}`}
+                  claim={claim.target}
+                  enabled={active}
+                  look="viewer"
+                  onHoldsSideChange={setVoted}
+                  wideActions={false}
+                  actions={actions}
+                />
+              ) : (
+                // A moment whose claim the graph does not list: nothing to vote on, but the debate's
+                // comments and share stay.
+                <div className="flex justify-end">{actions}</div>
+              )}
+            </div>
           </div>
         </div>
       ) : null}
 
       {ended ? (
-        // The prototype's `.end-screen`: the stage blurred under one Replay.
-        <div className="absolute inset-0 z-[40] grid place-items-center rounded-[19px] bg-[#100e10]/30 p-[22px] backdrop-blur-[20px]">
-          <div className="flex w-full max-w-[395px] justify-center gap-2">
-            <button
-              type="button"
-              onClick={onReplay}
-              data-geo-analytics-label="Replay"
-              data-geo-analytics-intent="debate_viewer_replay"
-              className="rounded-3xl h-[46px] flex-1 bg-white text-[15px] text-[#151515] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-            >
-              Replay
-            </button>
-          </div>
+        // The prototype's `.end-screen`: the stage blurred under one centred Replay, a 46px white pill.
+        <div
+          data-viewer-end-screen=""
+          className="absolute inset-0 z-[40] grid place-items-center rounded-[19px] bg-[#100e10]/30 p-[22px] backdrop-blur-[20px]"
+        >
+          <button
+            type="button"
+            onClick={onReplay}
+            data-geo-analytics-label="Replay"
+            data-geo-analytics-intent="debate_viewer_replay"
+            className="grid h-[46px] place-items-center rounded-[24px] bg-white px-0 text-center text-[16px] leading-none text-[#151515] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
+            Replay
+          </button>
         </div>
       ) : null}
 
@@ -864,6 +997,68 @@ function ViewerStage({
         openerRef={share.openerRef}
       />
     </div>
+  );
+}
+
+/** One of the transport's circles: 36px (38px on a phone) on #16161650 over an 8px blur. */
+function TransportButton({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={event => {
+        event.stopPropagation();
+        onClick();
+      }}
+      className="grid size-9 place-items-center rounded-full bg-[rgb(22_22_22/0.314)] text-white backdrop-blur-[8px] hover:bg-[#1119] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white md:size-[38px]"
+    >
+      {children}
+    </button>
+  );
+}
+
+/** The prototype's `skipIcon`: a circular arrow with "10" in it, mirrored for back. */
+function SkipGlyph({ back = false }: { back?: boolean }) {
+  return (
+    <svg viewBox="0 0 28 28" aria-hidden="true" className="size-6">
+      <path
+        d="M20 6A10 10 0 1 0 24 14M20 2V7H15"
+        transform={back ? 'translate(28 0) scale(-1 1)' : undefined}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <text x="14" y="18" fill="currentColor" fontSize="10" fontWeight="600" textAnchor="middle">
+        10
+      </text>
+    </svg>
+  );
+}
+
+function TransportPlayGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="size-6">
+      <path d="M8 5.5v13l10.5-6.5L8 5.5Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+function TransportPauseGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="size-6">
+      <rect x="6.5" y="5" width="3.5" height="14" rx="1" fill="currentColor" />
+      <rect x="14" y="5" width="3.5" height="14" rx="1" fill="currentColor" />
+    </svg>
   );
 }
 
