@@ -2,7 +2,12 @@
 
 import * as React from 'react';
 
+import { useMediaQuery } from '~/core/hooks/use-media-query';
+
 import { APP_NAVBAR_HEIGHT } from '~/partials/entity-page/entity-sticky-header-host';
+
+/** Touch screens: where a swipe that stops short of the next card should spring back to this one. */
+export const FEED_SNAP_POINTER_QUERY = '(pointer: coarse)';
 
 /**
  * Explore scrolls a card at a time (GEO-3867), as the debates app's feed does
@@ -14,10 +19,18 @@ import { APP_NAVBAR_HEIGHT } from '~/partials/entity-page/entity-sticky-header-h
  * taken off when it leaves. The body snaps by its top so the header and filters above the first
  * card stay reachable, and the end of the list (`FEED_SNAP_END_CLASS_NAME`) by its bottom so the
  * loader and "Could not load more" are.
+ *
+ * Only on a touch screen (`FEED_SNAP_POINTER_QUERY`). With a mouse wheel or a trackpad, cards almost
+ * a viewport tall put the next stop ~750px away, so a mandatory snap undoes every gesture shorter
+ * than half of that and the page feels stuck. There the page scrolls freely, and the feed's player
+ * (`elect()` in `feed-playing-card.ts`) still plays only the card nearest the middle. The cards'
+ * `snap-*` classes do nothing on a page with no snap type.
  */
 export function useFeedSnap(enabled: boolean) {
+  const coarsePointer = useMediaQuery(FEED_SNAP_POINTER_QUERY);
+  const snap = enabled && coarsePointer;
   React.useEffect(() => {
-    if (!enabled) return;
+    if (!snap) return;
     const root = document.documentElement;
     const body = document.body;
     const previous = {
@@ -37,7 +50,7 @@ export function useFeedSnap(enabled: boolean) {
       root.style.scrollPaddingBottom = previous.paddingBottom;
       body.style.scrollSnapAlign = previous.bodyAlign;
     };
-  }, [enabled]);
+  }, [snap]);
 }
 
 /** On each card's slot: rest in the middle, and never be scrolled past in one gesture. */
