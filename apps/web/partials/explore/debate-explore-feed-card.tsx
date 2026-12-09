@@ -50,9 +50,10 @@ const DEACTIVATE_RATIO = 0.4;
  *
  *   `(100svh − head − 32px feed gap − chrome) × 480/578`
  *
- * where the head is `--app-head-height`, the sticky head the card sits under: `:root`'s 44px navbar
- * (and, portaled to `<body>`, the entity side panel's own 44px header), or under `exploreRedesign`
- * Explore's feed head (74px; 5.875rem, two rows, on phones), which `EXPLORE_HEAD_SCOPE_CLASS` declares;
+ * where the head is `--app-head-height`, what covers the top of the window over the card: `:root`'s
+ * 44px navbar (and, portaled to `<body>`, the entity side panel's own 44px header), or under
+ * `exploreRedesign` what `EXPLORE_HEAD_SCOPE_CLASS` declares: the panel's 16px top gutter on desktop,
+ * where the feed head scrolls away, and the gutter plus the sticky 60px head on phones;
  * the chrome is everything in the card that is not the media:
  *   34 (16px padding top and bottom and the 1px outline) + 28 (the moments row the moments card
  *   draws above the clip on desktop, held now so that card does not move this one; 0 on phones,
