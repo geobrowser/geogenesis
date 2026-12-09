@@ -411,12 +411,11 @@ export function DebateExploreFeedCard({
 
   const readyDebate = debate != null && watchable && processed ? debate : null;
 
-  // The explore card reads its moments further ahead than its media window, so the claims its heading
-  // reserves room for are in before the card is anywhere near the screen. Read at the media window's
-  // edge, they landed a few hundred pixels below the fold and the card grew 46-69px there, moving the
-  // phone's next snap stop mid-fling. It is the same cached read the reel uses: a card the
-  // viewer reaches would have read it anyway, so the only extra reads are the cards inside this lead
-  // where the viewer stops.
+  // The explore card reads its moments further ahead than its media window, so its reel is known by
+  // the time the card reaches that window and its player mounts at once rather than waiting on the
+  // read (`useDebateMediaMode` holds the media until it settles). It is the same cached read the reel
+  // uses: a card the viewer reaches would have read it anyway, so the only extra reads are the cards
+  // inside this lead where the viewer stops.
   const momentsReadAhead = useReadAhead(container, exploreLook && !inlineUnavailable);
   useDebateMoments(debateId, { enabled: momentsReadAhead });
 
@@ -443,16 +442,6 @@ export function DebateExploreFeedCard({
   const mediaMounted = readyDebate != null && nearViewport && !notWatchable;
 
   const showReel = mediaMounted && reelMoments !== null && media.mode === 'moments';
-  // Every claim the explore card's heading can switch to while its moments play. Read off the reel
-  // itself, which stays known once read (not off `showReel`, which drops as the card leaves the media
-  // window), so the reserved heading height does not change as the card scrolls past.
-  const momentClaims = React.useMemo(
-    () =>
-      exploreLook && reelMoments
-        ? reelMoments.flatMap(moment => (moment.claimText ? [moment.claimText] : []))
-        : undefined,
-    [exploreLook, reelMoments]
-  );
   // A reel that comes back starts on its first moment: forget the claim the last one ended on, so the
   // heading does not show it until the new reel reports its own.
   if (!showReel && momentClaim !== null) setMomentClaim(null);
@@ -775,10 +764,13 @@ export function DebateExploreFeedCard({
               linked={titleLinked}
               // While its moments play, the explore card is headed by the claim of the one on screen,
               // still linked to the debate's claim (GEO-3963, Preston's round 5).
-              text={exploreLook && showReel ? (momentClaim ?? undefined) : undefined}
-              // It holds the height of the tallest of them from the start, so the card's height never
-              // changes as the moments play or the card leaves the window (CLS, scroll-diagnosis).
-              reserveTexts={momentClaims}
+              // It keeps the debate claim's own height, the moment's claim clamped to those lines, so
+              // the card's height never changes as the moments play (CLS, scroll-diagnosis) and holds
+              // no room for a longer claim (Preston's round 8).
+              // Not where the card heads its page (the claim page's h1): the reel reports its first
+              // moment on mount, so the page heading, and what a screen reader announces as the page,
+              // would be some moment's claim cut to fit. The h1 is always the page's own claim, whole.
+              text={exploreLook && showReel && titleAs !== 'h1' ? (momentClaim ?? undefined) : undefined}
               claimPage={claimPage}
             />
           }

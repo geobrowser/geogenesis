@@ -11,6 +11,11 @@
  * `fit` matches the element's `object-fit`: `contain` letterboxes, `cover` fills the canvas and
  * crops the overflow evenly, as the Explore card's media box does (GEO-3963).
  *
+ * A paused element is painted once its frame is on screen, not at `loadeddata`: Chrome reports a
+ * paused clip's first frame there (readyState 2+) before it can be drawn, so a draw then is empty and
+ * a card at rest stayed black under its swapped canvas until it played (round 8). The one frame
+ * callback a paused element still gets, for the frame it presents, paints it.
+ *
  * Returns a cleanup that stops painting and frees the backing stores.
  */
 export function renderSwappedVideo(
@@ -71,9 +76,28 @@ export function renderSwappedVideo(
       });
     }
   };
+  // Paused: no stream of frames, just the one it presents (the first, or the one a seek lands on).
+  const paintPresented = () => {
+    if (disposed || !video.paused || videoFrame !== undefined || animationFrame !== undefined) return;
+    if (typeof video.requestVideoFrameCallback === 'function') {
+      videoFrame = video.requestVideoFrameCallback(() => {
+        videoFrame = undefined;
+        paint();
+        // Played meanwhile: carry on frame by frame.
+        schedule();
+      });
+    } else {
+      animationFrame = requestAnimationFrame(() => {
+        animationFrame = undefined;
+        paint();
+        schedule();
+      });
+    }
+  };
   const update = () => {
     paint();
     schedule();
+    paintPresented();
   };
   const pause = () => {
     cancel();

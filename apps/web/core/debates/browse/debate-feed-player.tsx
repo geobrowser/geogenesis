@@ -1873,6 +1873,7 @@ function PairedDebateFeedPlayer({
           <button
             type="button"
             aria-label={showReplay ? 'Replay debate' : 'Resume debate'}
+            data-explore-centered-play=""
             onClick={showReplay ? () => playFromStart() : () => togglePlayback()}
             className={cx(
               CENTERED_PLAYBACK_CONTROL_CLASS,
