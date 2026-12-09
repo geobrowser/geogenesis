@@ -233,10 +233,18 @@ export function LeftNav({ presentation = 'desktop', onSearch, onDebate, onClose,
       )}
       style={mobile ? undefined : { width: rail ? LEFT_NAV_RAIL_WIDTH_PX : LEFT_NAV_WIDTH_PX }}
     >
-      {/* guest.css `.brand`: 74px, the mark on the left and the rail toggle on the right. */}
-      <div className="relative flex h-[74px] shrink-0 items-center justify-between">
+      {/* guest.css `.brand`: 74px, the mark on the left and the rail toggle on the right. On desktop
+          the mark is taken out of the flow (`.brand a { position: absolute; left: 1px }`) so the
+          toggle alone fills the row: on the 64px rail it stays inside the rail, not pushed past it
+          under the head. */}
+      <div
+        data-left-nav-brand
+        className={cx('relative flex h-[74px] shrink-0 items-center', mobile ? 'justify-between' : 'justify-end')}
+      >
         <div
+          data-left-nav-mark
           className={cx('transition-[opacity,transform] duration-150 motion-reduce:transition-none', {
+            'absolute left-px': !mobile,
             'pointer-events-none -translate-x-1.5 opacity-0': rail,
           })}
           inert={rail}
