@@ -83,6 +83,9 @@ describe('DebateInteractionBar explore', () => {
     expect(share).toHaveClass('w-[50px]', 'bg-[#efefef]');
     expect(comments).toHaveAccessibleName('12 comments');
     expect(comments).toHaveTextContent('12');
+    // The prototype's curved arrow and rounded bubble, not today's upload arrow and square bubble.
+    expect(share.querySelector('[data-explore-glyph="share"]')).not.toBeNull();
+    expect(comments.querySelector('[data-explore-glyph="comment"]')).not.toBeNull();
   });
 
   it('draws no number where the count is unknown', () => {
