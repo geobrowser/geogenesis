@@ -57,10 +57,13 @@ export type FullscreenQueue = {
 
 /**
  * The page after `feed.nextPageParam`, as the debates Explore would show on it: seen-hiding applied
- * with this browser's live record, then the debate rows in order. Exported for tests.
+ * with this browser's live record, then the debate rows in order. Composed as a later page among the
+ * debates already queued (`known`), as Explore composes it after its earlier pages: no lead swap, and
+ * reserve debates an earlier page took are not taken again. Exported for tests.
  */
 export async function fetchQueuePage(
   feed: FullscreenQueueFeed,
+  known: readonly FullscreenQueueEntry[] = [],
   signal?: AbortSignal
 ): Promise<{ entries: FullscreenQueueEntry[]; nextPageParam: string | null }> {
   const options = exploreFeedQueryOptions(feed.input, {
@@ -71,7 +74,12 @@ export async function fetchQueuePage(
   const page: ExploreFeedResult = await options.queryFn({ pageParam: feed.nextPageParam ?? undefined, signal });
   const items = composeSeenPages(
     [{ items: page.items, reserve: page.reserve, config: readSeenDemotionPageConfig(page.seenDemotion) }],
-    { snapshot: seenStore().snapshot(), nowSec: Math.floor(Date.now() / 1000) }
+    {
+      snapshot: seenStore().snapshot(),
+      nowSec: Math.floor(Date.now() / 1000),
+      shown: known.map(entry => entry.debateId),
+      leadOnFirstPage: false,
+    }
   );
   return {
     entries: exploreDebateOrder(composeExploreRows({ feed: items }).rows).map(item => ({
@@ -130,31 +138,31 @@ export function useFullscreenQueue(
   const loading = React.useRef(false);
   const onNearEnd = React.useCallback(() => {
     if (state.status !== 'queued' || loading.current || ended) return;
-    const feed = readFullscreenQueue(state.record.nonce)?.feed ?? state.record.feed;
+    const stored = readFullscreenQueue(state.record.nonce);
+    const feed = stored?.feed ?? state.record.feed;
     if (!feed || feed.nextPageParam == null) {
       setEnded(true);
       return;
     }
     loading.current = true;
     setLoadingMore(true);
-    fetchQueuePage(feed)
+    // Every debate already queued, the ones above the click too: Explore showed them all.
+    const known = appendQueueEntries(stored?.entries ?? state.record.entries, state.entries);
+    fetchQueuePage(feed, known)
       .then(page => {
         const nextFeed = { ...feed, nextPageParam: page.nextPageParam };
-        updateFullscreenQueue(state.record.nonce, record => ({
-          ...record,
-          feed: nextFeed,
-          entries: appendQueueEntries(record.entries, page.entries),
-        }));
+        const fallback = { ...state.record, feed: nextFeed, entries: appendQueueEntries(known, page.entries) };
+        const next =
+          updateFullscreenQueue(state.record.nonce, record => ({
+            ...record,
+            feed: nextFeed,
+            entries: appendQueueEntries(record.entries, page.entries),
+          })) ?? fallback;
         setState(current => {
           if (current.status !== 'queued') return current;
-          // Deduped against every debate recorded, the ones above the click too, as the record is.
-          const known = [...current.record.entries, ...current.entries];
-          const added = appendQueueEntries(known, page.entries).slice(known.length);
-          return {
-            ...current,
-            record: { ...current.record, feed: nextFeed },
-            entries: [...current.entries, ...added],
-          };
+          // The list on screen is the record from the debate it starts at, so a remount reads the same.
+          const entries = queueFrom(next.entries, current.entries[0]!.debateId);
+          return { ...current, record: { ...current.record, feed: nextFeed }, entries: entries ?? current.entries };
         });
         // A cursor that did not move would ask for the same page forever.
         if (page.nextPageParam == null || page.nextPageParam === feed.nextPageParam) setEnded(true);

@@ -3,17 +3,25 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DEBATE_TYPE_ID } from '~/core/debates/ontology';
+import type { ExploreFeedItem } from '~/core/explore/explore-card-item';
+import { composeSeenPages } from '~/core/explore/seen-demotion/hide-seen';
+import type { SeenEntry } from '~/core/explore/seen-demotion/seen-store';
 
 import {
   type FullscreenQueueFeed,
+  queueFrom,
   readFullscreenQueue,
   takeFullscreenReturn,
   writeFullscreenQueue,
 } from './fullscreen-queue';
-import { useFullscreenQueue } from './use-fullscreen-queue';
+import { fetchQueuePage, useFullscreenQueue } from './use-fullscreen-queue';
 
+const seen = vi.hoisted(() => ({ snapshot: null as Map<string, unknown> | null }));
 vi.mock('~/core/auth/identity-token', () => ({ getCachedIdentityToken: async () => 'token-1' }));
-vi.mock('~/core/explore/seen-demotion/seen-store', () => ({ seenStore: () => ({ snapshot: () => null }) }));
+vi.mock('~/core/explore/seen-demotion/seen-store', async importOriginal => ({
+  ...(await importOriginal<typeof import('~/core/explore/seen-demotion/seen-store')>()),
+  seenStore: () => ({ snapshot: () => seen.snapshot }),
+}));
 
 const DEBATE = { id: DEBATE_TYPE_ID, name: 'Debate' };
 const CLAIM = { id: 'claim-type', name: 'Claim' };
@@ -46,6 +54,7 @@ function feed(nextPageParam: string | null): FullscreenQueueFeed {
 let fetchMock: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
+  seen.snapshot = null;
   window.sessionStorage.clear();
   window.history.replaceState(null, '', '/');
   fetchMock = vi.fn();
@@ -210,5 +219,80 @@ describe('useFullscreenQueue', () => {
       expect(second.result.current.status === 'queued' && second.result.current.queue.ended).toBe(true)
     );
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the list on screen equal to the record after an append, so a remount reads the same', async () => {
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          items: [feedItem('d1', 's1'), feedItem('d3', 's2'), feedItem('d4', 's3'), feedItem('d4', 's1')],
+          nextCursor: 'cursor-3',
+        })
+      )
+    );
+    const nonce = writeFullscreenQueue({ source: 'explore', returnHref: '/explore', feed: feed('cursor-2'), entries })!;
+    const { result } = renderHook(() => useFullscreenQueue(nonce, 'd2'));
+    await waitFor(() => expect(result.current.status).toBe('queued'));
+    act(() => (result.current as { queue: { onNearEnd: () => void } }).queue.onNearEnd());
+    await waitFor(() => expect(result.current.status === 'queued' && result.current.queue.loadingMore).toBe(false));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+    if (result.current.status !== 'queued') throw new Error('not queued');
+    const onScreen = result.current.queue.entries;
+    expect(onScreen).toEqual([
+      { debateId: 'd2', spaceId: 's2' },
+      { debateId: 'd3', spaceId: 's1' },
+      { debateId: 'd4', spaceId: 's3' },
+    ]);
+    expect(queueFrom(readFullscreenQueue(nonce)!.entries, 'd2')).toEqual(onScreen);
+    const remount = renderHook(() => useFullscreenQueue(nonce, 'd2'));
+    await waitFor(() => expect(remount.result.current.status).toBe('queued'));
+    expect(remount.result.current.status === 'queued' && remount.result.current.queue.entries).toEqual(onScreen);
+  });
+});
+
+describe('fetchQueuePage', () => {
+  const hex = (n: number) => n.toString(16).padStart(32, '0');
+  const debate = (n: number, lead = false): ExploreFeedItem =>
+    ({
+      entityId: hex(n),
+      spaceId: 's1',
+      types: [DEBATE],
+      createdAtSec: n,
+      ranking: { version: 'best-1' },
+      ...(lead ? { playableLead: true } : {}),
+    }) as ExploreFeedItem;
+  const CONFIG = { minViews: 2, days: 3 };
+  const debateIds = (items: readonly ExploreFeedItem[]) =>
+    items.filter(item => item.types.some(type => type.id === DEBATE_TYPE_ID)).map(item => item.entityId);
+
+  it('composes a later page as Explore does after the pages before it: reserve fill kept, no lead swap', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const snapshot = new Map<string, SeenEntry>([[hex(1), { views: [now - 7_200, now - 3_600], engagedAt: null }]]);
+    seen.snapshot = snapshot;
+    // Page 1 hides seen debate 1 and fills its slot with 10, the head of page 2 (its reserve).
+    const page1 = { items: [debate(0), debate(1), debate(2)], reserve: [debate(10, true), debate(11)], config: CONFIG };
+    // Page 2's lead and a newer playable debate: Explore swaps the lead in on the first page only.
+    const page2 = {
+      items: [debate(10, true), debate(11), debate(12, true)],
+      reserve: [debate(20), debate(21)],
+      config: CONFIG,
+    };
+    const explore = composeSeenPages([page1, page2], { snapshot, nowSec: now });
+    const shownByPage1 = composeSeenPages([page1], { snapshot, nowSec: now });
+    expect(debateIds(shownByPage1)).toEqual([hex(0), hex(2), hex(10)]);
+    const expected = debateIds(explore.slice(shownByPage1.length));
+    expect(expected).toEqual([hex(11), hex(12), hex(20)]);
+
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({ items: page2.items, reserve: page2.reserve, seenDemotion: CONFIG, nextCursor: 'cursor-3' })
+      )
+    );
+    const page = await fetchQueuePage(
+      feed('cursor-2'),
+      debateIds(shownByPage1).map(debateId => ({ debateId, spaceId: 's1' }))
+    );
+    expect(page.entries.map(entry => entry.debateId)).toEqual(expected);
   });
 });
