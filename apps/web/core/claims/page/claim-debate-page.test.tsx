@@ -23,9 +23,9 @@ vi.mock('~/partials/explore/explore-feed-card', () => ({ ExploreFeedCard: () => 
 afterEach(cleanup);
 
 describe('ClaimDebatePage', () => {
-  it('sticks the "← Explorer" header at the panel top, under the app head this page sets to 0', () => {
+  it('sticks the "← Explore" header at the panel top, under the app head this page sets to 0', () => {
     render(<ClaimDebatePage claimId="c" spaceId="s" />);
-    const header = screen.getByRole('button', { name: 'Back to Explorer' }).closest('header') as HTMLElement;
+    const header = screen.getByRole('button', { name: 'Back to Explore' }).closest('header') as HTMLElement;
     expect(header).toHaveClass('sticky', 'top-[calc(var(--app-head-height,44px)+var(--claim-frame-top,0px))]');
     expect(header.closest('[data-claim-page]')).toHaveClass('[--app-head-height:0px]', '[--claim-frame-top:16px]');
   });
@@ -63,7 +63,7 @@ describe('ClaimDebatePage', () => {
   // has to be set below it, on the header and the columns (the panel's phone height reads it too).
   it('sets the phone back row height below the container, where its query applies', () => {
     render(<ClaimDebatePage claimId="c" spaceId="s" />);
-    const header = screen.getByRole('button', { name: 'Back to Explorer' }).closest('header') as HTMLElement;
+    const header = screen.getByRole('button', { name: 'Back to Explore' }).closest('header') as HTMLElement;
     const phoneRow = '@max-[840px]/claimpage:[--claim-back-height:46px]';
     expect(header).toHaveClass(phoneRow);
     expect(header.nextElementSibling).toHaveClass(phoneRow);

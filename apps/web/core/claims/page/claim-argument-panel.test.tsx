@@ -85,7 +85,7 @@ afterEach(() => {
 });
 
 describe('composerRevealOffset', () => {
-  // A 390x844 phone: the sticky "← Explorer" header ends at 90 (44px navbar + 46px header).
+  // A 390x844 phone: the sticky "← Explore" header ends at 90 (44px navbar + 46px header).
   it('scrolls the panel up under the header when it is mostly below the fold', () => {
     expect(composerRevealOffset({ top: 900, bottom: 1500, height: 600 }, 90, 844)).toBe(810);
   });
