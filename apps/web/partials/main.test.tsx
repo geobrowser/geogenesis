@@ -5,7 +5,7 @@ import { Provider, createStore } from 'jotai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Main } from './main';
-import { debateFullscreenActiveAtom, graphExplorerUnavailableAtom } from '~/atoms';
+import { claimPageOwnsHeadAtom, debateFullscreenActiveAtom, graphExplorerUnavailableAtom } from '~/atoms';
 
 const mocks = vi.hoisted(() => ({ pathname: '/space/space-1/entity-1' }));
 
@@ -51,6 +51,14 @@ describe('Main', () => {
 
     expect(main).toHaveClass('min-w-0', 'flex-1');
     for (const className of CHROME) expect(main).not.toHaveClass(className);
+  });
+
+  // The redesigned claim page's own head goes at the very top, with no navbar above it (GEO-3974).
+  it('drops only the top padding while the claim page owns the head', () => {
+    store.set(claimPageOwnsHeadAtom, true);
+    const main = renderMain();
+    expect(main).toHaveClass('mx-auto', 'max-w-[1200px]', 'pt-0', 'pb-16');
+    expect(main).not.toHaveClass('pt-8');
   });
 
   // By path, so the server render and every hydration order agree: the first paint is the explorer.
