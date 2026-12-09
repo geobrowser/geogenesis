@@ -31,7 +31,7 @@ describe('ExploreFeedHead', () => {
     expect(anchor.nextElementSibling).toBe(header);
     expect(anchor.textContent).toBe('options');
     expect(header.textContent).not.toContain('options');
-    expect(screen.getByRole('heading', { name: 'Explorer' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Explore' })).toBeTruthy();
     const menu = screen.getByRole('button', { name: 'Open browse menu' });
     expect(triggerRef.current).toBe(menu);
     fireEvent.click(menu);

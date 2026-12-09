@@ -64,7 +64,7 @@ export function ExploreFeedHead({ tabs, options }: { tabs: React.ReactNode; opti
               <NavigationMenu />
             </button>
           ) : null}
-          <h1 className="sr-only">Explorer</h1>
+          <h1 className="sr-only">Explore</h1>
         </div>
         {tabs}
       </header>
