@@ -1,3 +1,4 @@
+import { type GeoDbFailureOutcome, geoDbRouteTemplate, geoDbStatusOutcome, reportGeoDbFailure } from './report';
 import type {
   GeoEntityResponse,
   GeoPublicScreen,
@@ -63,6 +64,17 @@ async function readErrorCode(response: Response): Promise<string> {
   }
 }
 
+/** Server-side calls only: browser calls go through `/api/geodb`, which reports for itself. */
+function reportServerFailure(url: string, outcome: GeoDbFailureOutcome | null, status: number | null = null) {
+  if (!outcome || typeof window !== 'undefined') return;
+  try {
+    const { host, pathname } = new URL(url);
+    reportGeoDbFailure({ host, route: geoDbRouteTemplate(pathname), outcome, status });
+  } catch {
+    // A relative or malformed URL has nothing useful to tag.
+  }
+}
+
 async function requestGeoDbJson<T>(
   url: string,
   init?: RequestInit & { timeoutMs?: number; revalidate?: number }
@@ -102,12 +114,14 @@ async function requestGeoDbJson<T>(
     } catch (error) {
       // A caller's own abort stays an abort, so callers can keep ignoring it.
       if (!timedOut && externalSignal?.aborted) throw error;
+      reportServerFailure(url, timedOut ? 'timeout' : 'network');
       throw new GeoDbRequestError(timedOut ? `GeoDB API timed out for ${url}` : `GeoDB API unreachable for ${url}`, {
         status: null,
         code: timedOut ? 'timeout' : 'network_error',
       });
     }
     if (!response.ok) {
+      reportServerFailure(url, geoDbStatusOutcome(response.status), response.status);
       throw new GeoDbRequestError(`GeoDB API error ${response.status} for ${url}`, {
         status: response.status,
         code: await readErrorCode(response),

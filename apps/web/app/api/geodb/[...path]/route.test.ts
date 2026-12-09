@@ -4,6 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const limitMock = vi.fn<(id: string) => Promise<{ success: boolean; reset: number }>>();
 vi.mock('../rate-limit', () => ({ geoDbRowsIpLimit: { limit: (id: string) => limitMock(id) } }));
 
+const reportGeoDbFailure = vi.hoisted(() => vi.fn());
+vi.mock('~/core/io/geodb/report', async importOriginal => ({
+  ...(await importOriginal<object>()),
+  reportGeoDbFailure,
+}));
+
 const { GET, POST } = await import('./route');
 
 const SPACE = '50c40aa5b7284f6ebcc3c643deaa30f2';
@@ -187,6 +193,20 @@ describe('upstream failures', () => {
     const res = await get(rows, search);
     expect(res.status).toBe(502);
     expect((await errorOf(res)).code).toBe('upstream_error');
+  });
+
+  it('reports upstream timeouts and 5xx to Sentry with host, route and outcome', async () => {
+    reportGeoDbFailure.mockReset();
+    fetchMock.mockRejectedValueOnce(Object.assign(new Error('timed out'), { name: 'TimeoutError' }));
+    await get(rows, search);
+    fetchMock.mockResolvedValueOnce(new Response('', { status: 503 }));
+    await get(rows, search);
+    fetchMock.mockResolvedValueOnce(new Response('', { status: 404 }));
+    await get(rows, search);
+    expect(reportGeoDbFailure.mock.calls.map(([failure]) => failure)).toEqual([
+      { host: 'tables.geobrowser.io', route: 'proxy/spaces/:id/rows', outcome: 'timeout', status: null },
+      { host: 'tables.geobrowser.io', route: 'proxy/spaces/:id/rows', outcome: '5xx', status: 503 },
+    ]);
   });
 
   it('maps an upstream 5xx to 502 upstream_error, without caching it', async () => {

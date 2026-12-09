@@ -3,6 +3,8 @@
 import cx from 'classnames';
 import * as React from 'react';
 
+import { geoDbRouteTemplate, reportGeoDbFailure } from '~/core/io/geodb/report';
+
 import type { GeoMapBounds, GeoMapHandle, GeoMapPin, GeoMapsWebModule, MapViewMode } from './geo-maps-types';
 
 // Mutable cross-origin code run in our origin; due to be pinned (hash) or self-hosted.
@@ -40,15 +42,40 @@ export interface GeoMapCanvasProps {
   onActivate?: () => void;
 }
 
+const MAPS_SCRIPT_TIMEOUT_MS = 20_000;
+let mapsScriptFailureReported = false;
+
+/** Once per page: a failing script would otherwise report from every map on it. */
+function reportMapsScriptFailure(moduleUrl: string, outcome: 'timeout' | 'script_error') {
+  if (mapsScriptFailureReported) return;
+  mapsScriptFailureReported = true;
+  try {
+    const { host, pathname } = new URL(moduleUrl);
+    reportGeoDbFailure({ host, route: geoDbRouteTemplate(pathname), outcome });
+  } catch {
+    // Telemetry never breaks the map.
+  }
+}
+
 let mapsWebModulePromise: Promise<GeoMapsWebModule> | null = null;
 function loadMapsWebModule(): Promise<GeoMapsWebModule> {
   if (!mapsWebModulePromise) {
     const moduleUrl = process.env.NEXT_PUBLIC_GEO_MAPS_WEB_URL?.trim() || DEFAULT_GEO_MAPS_WEB_URL;
-    mapsWebModulePromise = (import(/* webpackIgnore: true */ moduleUrl) as Promise<GeoMapsWebModule>).catch(err => {
-      // Never cache a rejected module load across retries or hot reloads.
-      mapsWebModulePromise = null;
-      throw err;
-    });
+    // Reported as slow without giving up: the import may still land and mount the map.
+    const timer = setTimeout(() => reportMapsScriptFailure(moduleUrl, 'timeout'), MAPS_SCRIPT_TIMEOUT_MS);
+    mapsWebModulePromise = (import(/* webpackIgnore: true */ moduleUrl) as Promise<GeoMapsWebModule>).then(
+      module => {
+        clearTimeout(timer);
+        return module;
+      },
+      err => {
+        clearTimeout(timer);
+        // Never cache a rejected module load across retries or hot reloads.
+        mapsWebModulePromise = null;
+        reportMapsScriptFailure(moduleUrl, 'script_error');
+        throw err;
+      }
+    );
   }
   return mapsWebModulePromise;
 }

@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { getGeoDbApiOrigin } from '~/core/io/geodb/client';
+import {
+  type GeoDbFailureOutcome,
+  geoDbRouteTemplate,
+  geoDbStatusOutcome,
+  reportGeoDbFailure,
+} from '~/core/io/geodb/report';
 
 import { isSameOrigin } from '../../same-origin';
 import { TESTER_CACHE_CONTROL, geoDbProxyAccess, ipRetryAfter } from '../guard';
@@ -54,6 +60,15 @@ async function forward(
   const path = route.kind === 'rows' ? `spaces/${route.spaceId}/rows` : 'search';
   const qs = new URLSearchParams(query).toString();
   const upstreamUrl = `${getGeoDbApiOrigin()}/api/${path}${qs ? `?${qs}` : ''}`;
+  const report = (outcome: GeoDbFailureOutcome | null, status: number | null = null) => {
+    if (outcome)
+      reportGeoDbFailure({
+        host: new URL(upstreamUrl).host,
+        route: `proxy/${geoDbRouteTemplate(path)}`,
+        outcome,
+        status,
+      });
+  };
 
   let upstream: Response;
   try {
@@ -68,11 +83,13 @@ async function forward(
       cache: 'no-store',
     });
   } catch (error) {
+    report(isTimeout(error) ? 'timeout' : 'network');
     if (isTimeout(error)) return proxyError(504, 'upstream_timeout', 'GeoDB did not respond in time');
     return proxyError(502, 'upstream_error', 'GeoDB upstream request failed');
   }
 
   if (!upstream.ok) {
+    report(geoDbStatusOutcome(upstream.status), upstream.status);
     await upstream.body?.cancel().catch(() => {});
     // A 4xx is GeoDB refusing what we sent; keep the status. Anything else is GeoDB failing.
     if (upstream.status >= 400 && upstream.status < 500 && upstream.status !== 429) {
@@ -85,6 +102,7 @@ async function forward(
   try {
     payload = await upstream.text();
   } catch (error) {
+    report(isTimeout(error) ? 'timeout' : 'network');
     if (isTimeout(error)) return proxyError(504, 'upstream_timeout', 'GeoDB did not respond in time');
     return proxyError(502, 'upstream_error', 'GeoDB response could not be read');
   }

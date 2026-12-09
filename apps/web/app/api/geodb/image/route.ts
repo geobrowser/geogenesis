@@ -6,6 +6,7 @@ import {
   fetchAllowedImage,
   isAllowedImageUrl,
 } from '~/core/io/geodb/allowed-image';
+import { type GeoDbFailureOutcome, geoDbStatusOutcome, reportGeoDbFailure } from '~/core/io/geodb/report';
 
 import { TESTER_CACHE_CONTROL, geoDbProxyAccess, ipRetryAfter } from '../guard';
 import { geoDbImageIpLimit } from '../rate-limit';
@@ -48,6 +49,10 @@ export async function GET(request: NextRequest) {
     });
   }
 
+  const report = (outcome: GeoDbFailureOutcome | null, status: number | null = null) => {
+    if (outcome) reportGeoDbFailure({ host: target.host, route: 'proxy/image', outcome, status });
+  };
+
   try {
     const result = await fetchAllowedImage(target, AbortSignal.timeout(FETCH_TIMEOUT_MS));
     if (!result.ok) {
@@ -56,6 +61,7 @@ export async function GET(request: NextRequest) {
     const upstream = result.response;
 
     if (!upstream.ok || !upstream.body) {
+      if (!upstream.ok) report(geoDbStatusOutcome(upstream.status), upstream.status);
       await upstream.body?.cancel().catch(() => {});
       return new NextResponse(null, { status: upstream.status === 404 ? 404 : 502 });
     }
@@ -85,7 +91,8 @@ export async function GET(request: NextRequest) {
         'X-Content-Type-Options': 'nosniff',
       },
     });
-  } catch {
+  } catch (error) {
+    report(error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'network');
     return new NextResponse(null, { status: 502 });
   }
 }
