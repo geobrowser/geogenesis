@@ -103,6 +103,36 @@ describe('ExploreTransport', () => {
     expect(shown()).toBe(false);
   });
 
+  it('does not stay up over a playing card after a tap on its play focuses the button', () => {
+    const handlers = { onRewind: vi.fn(), onTogglePause: vi.fn(), onForward: vi.fn() };
+    const view = render(
+      <div data-testid="stage" className="group/stage relative">
+        <ExploreTransport paused {...handlers} />
+      </div>
+    );
+    const transport = () => view.container.querySelector<HTMLElement>('[data-explore-transport]')!;
+    const play = screen.getByRole('button', { name: 'Play video' });
+    // A tap, as Chrome on Android sends it: the pointer is gone before the button takes focus.
+    pointer(play, 'pointerover', 'touch');
+    pointer(play, 'pointerdown', 'touch');
+    pointer(play, 'pointerup', 'touch');
+    pointer(play, 'pointerout', 'touch');
+    act(() => play.focus());
+    fireEvent.click(play);
+    view.rerender(
+      <div data-testid="stage" className="group/stage relative">
+        <ExploreTransport paused={false} {...handlers} />
+      </div>
+    );
+    expect(transport()).not.toHaveAttribute('data-explore-transport-shown');
+    expect(transport()).toHaveClass('opacity-0', 'pointer-events-none');
+
+    // Focus from the keyboard afterwards still holds it up.
+    act(() => play.blur());
+    act(() => screen.getByRole('button', { name: 'Pause video' }).focus());
+    expect(transport()).toHaveAttribute('data-explore-transport-shown');
+  });
+
   it('does not come up for a touch moving over the playing picture', () => {
     const { shown } = renderTransport(false);
     pointer(screen.getByTestId('stage'), 'pointermove', 'touch');

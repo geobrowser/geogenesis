@@ -200,7 +200,7 @@ export const EXPLORE_TRANSPORT_IDLE_MS = 3000;
  *
  * It shows while the card is paused and, on a desktop, for three seconds after the pointer moves over
  * the picture while it plays, as the prototype's `transport(true)` on a hover does, and while the
- * pointer or focus rests on it. On touch it shows only while paused. The caption sits on the same
+ * pointer or keyboard focus rests on it. On touch it shows only while paused. The caption sits on the same
  * line, so while the transport is up it marks itself `data-explore-transport-shown` and the players'
  * captions stand down under it (`EXPLORE_UNDER_TRANSPORT_CLASS`). The host needs
  * `group/stage`.
@@ -219,6 +219,10 @@ export function ExploreTransport({
   const ref = React.useRef<HTMLDivElement>(null);
   const [woken, setWoken] = React.useState(false);
   const [held, setHeld] = React.useState(false);
+  // A press focuses the button it lands on too (Chrome, Android's included), and a tap leaves no
+  // pointer to take that focus away again: held on it, the transport would stay up over a playing
+  // card, and its caption stay down. Only focus that comes from the keyboard holds it.
+  const pressed = React.useRef(false);
 
   React.useEffect(() => {
     const stage = ref.current?.closest<HTMLElement>('.group\\/stage');
@@ -252,7 +256,18 @@ export function ExploreTransport({
       data-explore-transport-shown={shown ? '' : undefined}
       onPointerEnter={event => event.pointerType === 'mouse' && setHeld(true)}
       onPointerLeave={() => setHeld(false)}
-      onFocus={() => setHeld(true)}
+      onPointerDown={() => {
+        pressed.current = true;
+      }}
+      onPointerCancel={() => {
+        pressed.current = false;
+      }}
+      onClickCapture={() => {
+        pressed.current = false;
+      }}
+      onFocus={() => {
+        if (!pressed.current) setHeld(true);
+      }}
       onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setHeld(false);
       }}

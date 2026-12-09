@@ -599,6 +599,37 @@ describe('MomentsCardPlayer explore look', () => {
     expect(videoIn(0).currentTime).toBeCloseTo(9.9);
   });
 
+  it('shows its transport as playing, not paused, while a clip it was asked to play is starting', () => {
+    const { container } = renderPlayer({ exploreTools });
+    playing(videoIn(0), 4);
+    const state = () => container.querySelector('[data-explore-transport]')?.getAttribute('data-explore-transport');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pause video' }));
+    fireEvent(videoIn(0), new Event('pause'));
+    expect(state()).toBe('paused');
+
+    // Play pressed; the element has not started yet (its play() still pending, no 'play' event), as
+    // when the card takes its elements back after scrolling away and the clip is loading again.
+    const play = mocks.play.getMockImplementation()!;
+    mocks.play.mockImplementation(() => new Promise<void>(() => {}));
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Play video' }));
+      expect(screen.getByTestId('moment-starting')).toBeInTheDocument();
+      expect(state()).toBe('playing');
+      // The spinner stands down under the transport while it is up, not beside it.
+      expect(screen.getByTestId('moment-starting')).toHaveClass(
+        'group-has-[[data-explore-transport-shown]]/stage:invisible'
+      );
+    } finally {
+      mocks.play.mockImplementation(play);
+    }
+
+    // It starts: the spinner goes, the transport stays as it was.
+    fireEvent(videoIn(0), new Event('play'));
+    expect(state()).toBe('playing');
+    expect(screen.queryByTestId('moment-starting')).toBeNull();
+  });
+
   it('centers its transport on the whole media box, and stands the caption down under it', () => {
     const { container } = renderPlayer({ exploreTools });
     playing(videoIn(0), 2);
