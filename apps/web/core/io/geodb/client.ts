@@ -1,3 +1,4 @@
+import { getGeoDbApiOrigin } from './origin';
 import { type GeoDbFailureOutcome, geoDbRouteTemplate, geoDbStatusOutcome, reportGeoDbFailure } from './report';
 import type {
   GeoEntityResponse,
@@ -8,17 +9,8 @@ import type {
   GeoTablePage,
 } from './types';
 
-export const DEFAULT_GEODB_API_ORIGIN = 'https://tables.geobrowser.io';
+export { DEFAULT_GEODB_API_ORIGIN, getGeoDbApiOrigin } from './origin';
 export const DEFAULT_GEODB_STORE_ID = 'fast';
-
-/** Resolves the configured Geo Knowledge (GeoDB) API origin for server-side requests. */
-export function getGeoDbApiOrigin(): string {
-  const configured =
-    process.env.GEO_KNOWLEDGE_API_URL?.trim() ||
-    process.env.NEXT_PUBLIC_GEO_KNOWLEDGE_API_URL?.trim() ||
-    DEFAULT_GEODB_API_ORIGIN;
-  return configured.replace(/\/+$/, '');
-}
 
 /**
  * Builds the request URL for a GeoDB API path.

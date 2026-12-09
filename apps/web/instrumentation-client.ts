@@ -4,6 +4,7 @@ import { initAnalytics } from '~/core/analytics';
 import { Environment } from '~/core/environment';
 import { scrubBreadcrumb, scrubHandoffFragment, stashHandoffFragment } from '~/core/lens/handoff-fragment';
 import { isTelemetryEnabled, telemetryDsn } from '~/core/telemetry/config';
+import { scrubGeoDbBreadcrumb } from '~/core/telemetry/geodb-scrub';
 
 // First, so neither analytics nor Sentry ever sees a Geo Lens handoff nonce in the address.
 if (typeof window !== 'undefined') stashHandoffFragment(window);
@@ -138,7 +139,7 @@ if (isTelemetryEnabled) {
       return event;
     },
 
-    beforeBreadcrumb: breadcrumb => scrubBreadcrumb(breadcrumb),
+    beforeBreadcrumb: breadcrumb => scrubGeoDbBreadcrumb(scrubBreadcrumb(breadcrumb)),
 
     // Injected-script errors that carry no stack, so the frame check above cannot see them.
     // We register no service worker and define no `onHtmlSuccess`; both come from other sites'
