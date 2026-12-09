@@ -29,10 +29,15 @@ export async function GET() {
     const body = (await response.json().catch(() => null)) as { ok?: unknown } | null;
     ok = response.ok && body?.ok === true;
     if (!ok)
-      reportGeoDbFailure({ host: url.host, route: 'api/health', outcome: geoDbStatusOutcome(status) ?? '5xx', status });
+      reportGeoDbFailure({
+        host: url.hostname,
+        route: 'api/health',
+        outcome: geoDbStatusOutcome(status) ?? '5xx',
+        status,
+      });
   } catch (error) {
     const outcome = error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'network';
-    reportGeoDbFailure({ host: url.host, route: 'api/health', outcome });
+    reportGeoDbFailure({ host: url.hostname, route: 'api/health', outcome });
   }
   return NextResponse.json(
     { ok, status, latencyMs: Date.now() - started },

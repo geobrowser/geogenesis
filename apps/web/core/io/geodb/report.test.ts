@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  GEODB_REPORT_MAX_KEYS,
   GEODB_REPORT_WINDOW_MS,
   geoDbRouteTemplate,
   geoDbStatusOutcome,
@@ -44,6 +45,15 @@ describe('reportGeoDbFailure', () => {
     reportGeoDbFailure(FAILURE, GEODB_REPORT_WINDOW_MS + 1);
     expect(reportEvent).toHaveBeenCalledTimes(3);
     expect(reportEvent.mock.calls[2]![0].extra).toMatchObject({ suppressedInPreviousWindow: 2 });
+  });
+
+  it('keeps at most GEODB_REPORT_MAX_KEYS windows, dropping the oldest', () => {
+    for (let i = 0; i <= GEODB_REPORT_MAX_KEYS; i++) reportGeoDbFailure({ ...FAILURE, route: `r${i}` }, 0);
+    expect(reportEvent).toHaveBeenCalledTimes(GEODB_REPORT_MAX_KEYS + 1);
+    reportGeoDbFailure({ ...FAILURE, route: 'r0' }, 1);
+    expect(reportEvent).toHaveBeenCalledTimes(GEODB_REPORT_MAX_KEYS + 2);
+    reportGeoDbFailure({ ...FAILURE, route: `r${GEODB_REPORT_MAX_KEYS}` }, 1);
+    expect(reportEvent).toHaveBeenCalledTimes(GEODB_REPORT_MAX_KEYS + 2);
   });
 
   it('collapses ids in routes and skips statuses not worth reporting', () => {

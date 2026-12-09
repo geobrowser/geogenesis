@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { fetchShareCardImage, unproxiedImageUrl } from './allowed-image';
+import { fetchShareCardImage, isAllowedImageUrl, unproxiedImageUrl } from './allowed-image';
 
 const UPSTREAM = 'https://upload.wikimedia.org/wikipedia/commons/a/a1/Hotel.jpg';
 const PROXIED = `/api/geodb/image?url=${encodeURIComponent(UPSTREAM)}`;
@@ -35,6 +35,13 @@ describe('fetchShareCardImage', () => {
     expect(await fetchShareCardImage(UPSTREAM)).toBe('data:image/png;base64,CQ==');
 
     stubFetch(new Response(null, { status: 302, headers: { location: 'https://evil.example/a.jpg' } }));
+    expect(await fetchShareCardImage(UPSTREAM)).toBeNull();
+  });
+
+  it('refuses an explicit port, directly or on a redirect hop', async () => {
+    expect(isAllowedImageUrl(new URL('https://upload.wikimedia.org:12345/a.jpg'))).toBe(false);
+    expect(isAllowedImageUrl(new URL('https://upload.wikimedia.org:443/a.jpg'))).toBe(true);
+    stubFetch(new Response(null, { status: 302, headers: { location: 'https://upload.wikimedia.org:8443/b.png' } }));
     expect(await fetchShareCardImage(UPSTREAM)).toBeNull();
   });
 

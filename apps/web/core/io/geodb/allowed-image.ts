@@ -25,8 +25,9 @@ export const ALLOWED_CONTENT_TYPES: ReadonlySet<string> = new Set([
 
 const PROXY_PREFIX = '/api/geodb/image?';
 
+/** Default port only: an explicit one would let callers probe ports on the allowlisted hosts. */
 export function isAllowedImageUrl(url: URL): boolean {
-  return url.protocol === 'https:' && ALLOWED_IMAGE_HOSTS.has(url.hostname);
+  return url.protocol === 'https:' && url.port === '' && ALLOWED_IMAGE_HOSTS.has(url.hostname);
 }
 
 type FetchResult = { ok: true; response: Response } | { ok: false; status: number };

@@ -50,8 +50,8 @@ function reportMapsScriptFailure(moduleUrl: string, outcome: 'timeout' | 'script
   if (mapsScriptFailureReported) return;
   mapsScriptFailureReported = true;
   try {
-    const { host, pathname } = new URL(moduleUrl);
-    reportGeoDbFailure({ host, route: geoDbRouteTemplate(pathname), outcome });
+    const { hostname, pathname } = new URL(moduleUrl);
+    reportGeoDbFailure({ host: hostname, route: geoDbRouteTemplate(pathname), outcome });
   } catch {
     // Telemetry never breaks the map.
   }

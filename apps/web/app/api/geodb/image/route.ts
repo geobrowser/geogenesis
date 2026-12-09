@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
   }
 
   const report = (outcome: GeoDbFailureOutcome | null, status: number | null = null) => {
-    if (outcome) reportGeoDbFailure({ host: target.host, route: 'proxy/image', outcome, status });
+    if (outcome) reportGeoDbFailure({ host: target.hostname, route: 'proxy/image', outcome, status });
   };
 
   try {

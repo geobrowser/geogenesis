@@ -63,7 +63,7 @@ async function forward(
   const report = (outcome: GeoDbFailureOutcome | null, status: number | null = null) => {
     if (outcome)
       reportGeoDbFailure({
-        host: new URL(upstreamUrl).host,
+        host: new URL(upstreamUrl).hostname,
         route: `proxy/${geoDbRouteTemplate(path)}`,
         outcome,
         status,

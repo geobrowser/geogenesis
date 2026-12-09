@@ -15,6 +15,8 @@ export interface GeoDbFailure {
 // One event per host, route and outcome per window per server instance (or page); the rest are
 // counted into the next event, so a failing shelf on every request doesn't flood Sentry.
 export const GEODB_REPORT_WINDOW_MS = 5 * 60_000;
+// Keys come from a fixed set of hosts and route templates; the cap bounds memory if that ever leaks.
+export const GEODB_REPORT_MAX_KEYS = 200;
 const windows = new Map<string, { start: number; suppressed: number }>();
 
 const ID_SEGMENT = /^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
@@ -43,6 +45,8 @@ export function reportGeoDbFailure({ host, route, outcome, status }: GeoDbFailur
     window.suppressed++;
     return;
   }
+  windows.delete(key);
+  if (windows.size >= GEODB_REPORT_MAX_KEYS) windows.delete(windows.keys().next().value!);
   windows.set(key, { start: now, suppressed: 0 });
   reportEvent({
     name: `GeoDB ${outcome}: ${host} ${route}`,

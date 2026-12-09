@@ -68,8 +68,8 @@ async function readErrorCode(response: Response): Promise<string> {
 function reportServerFailure(url: string, outcome: GeoDbFailureOutcome | null, status: number | null = null) {
   if (!outcome || typeof window !== 'undefined') return;
   try {
-    const { host, pathname } = new URL(url);
-    reportGeoDbFailure({ host, route: geoDbRouteTemplate(pathname), outcome, status });
+    const { hostname, pathname } = new URL(url);
+    reportGeoDbFailure({ host: hostname, route: geoDbRouteTemplate(pathname), outcome, status });
   } catch {
     // A relative or malformed URL has nothing useful to tag.
   }
