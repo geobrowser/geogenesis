@@ -4799,25 +4799,24 @@ describe("the explore card's round tools (GEO-3967)", () => {
     expect(queryByRole('button', { name: 'Pause debate' })).toBeNull();
   });
 
-  // Parity: the prototype's feed card at rest shows only full screen. This one plays on its own, so
-  // on a phone (no hover) sound and share wait for the reader's first touch on the player.
-  it('keeps sound and share off a phone until the reader touches the player', () => {
+  // Parity: the prototype's feed card at rest shows only full screen. This one plays on its own,
+  // muted, so sound stays in reach; on a phone (no hover) share waits for the reader's first touch.
+  it('keeps share off a phone until the reader touches the player, and sound always in reach', () => {
     mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1 });
-    const { container } = render(<DebateFeedPlayer debate={debate} active exploreTools={exploreTools} />);
+    const { container, getByRole } = render(<DebateFeedPlayer debate={debate} active exploreTools={exploreTools} />);
 
     const gated = () => Array.from(container.querySelectorAll('[data-explore-engaged-tool]'));
     expect(gated().map(tool => tool.querySelector('[aria-label]')?.getAttribute('aria-label'))).toEqual([
-      'Unmute',
       'Share debate',
     ]);
+    expect(getByRole('button', { name: 'Unmute' }).closest('[data-explore-engaged-tool]')).toBeNull();
     for (const tool of gated()) {
       expect(tool.getAttribute('data-explore-engaged-tool')).toBe('rest');
       expect(tool.className).toContain('no-hover:hidden');
     }
 
-    fireEvent.pointerDown(
-      container.querySelector('[data-explore-media-tools]')?.closest('.group\\/stage') as HTMLElement
-    );
+    // A click alone (a screen reader's activation) engages the player.
+    fireEvent.click(container.querySelector('[data-explore-media-tools]')?.closest('.group\\/stage') as HTMLElement);
     for (const tool of gated()) {
       expect(tool.getAttribute('data-explore-engaged-tool')).toBe('shown');
       expect(tool.className).not.toContain('no-hover:hidden');

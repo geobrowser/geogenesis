@@ -1872,14 +1872,13 @@ function PairedDebateFeedPlayer({
 
         {exploreTools && (
           <ExploreToolsCluster>
-            {/* Before the debate starts only full screen, as the prototype has it; on a phone, until
-                the reader touches the player (`useExploreStageEngaged`). */}
+            {/* Before the debate starts only full screen, as the prototype has it. Sound is never
+                held back: the card plays muted on its own, and the prototype never shows a playing
+                card without it. Share waits on a phone for the reader's first touch. */}
             {soundControlShown && (
-              <ExploreEngagedTool engaged={engaged}>
-                <ExploreRoundTool aria-label={mutedByUser ? 'Unmute' : 'Mute'} onClick={toggleMute}>
-                  <ExploreSoundGlyph muted={mutedByUser} />
-                </ExploreRoundTool>
-              </ExploreEngagedTool>
+              <ExploreRoundTool aria-label={mutedByUser ? 'Unmute' : 'Mute'} onClick={toggleMute}>
+                <ExploreSoundGlyph muted={mutedByUser} />
+              </ExploreRoundTool>
             )}
             {exploreTools.fullScreen}
             {held || !exploreTools.share ? null : (

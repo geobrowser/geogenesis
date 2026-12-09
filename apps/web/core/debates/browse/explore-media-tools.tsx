@@ -58,11 +58,15 @@ export function ExploreToolsCluster({ children }: { children: React.ReactNode })
 
 /**
  * Whether the reader has touched the player yet. The prototype's feed never plays on its own, so a
- * card at rest shows only full screen, and sound and share come with the reader's first Play. The
- * explore card plays on its own instead, so on a phone, where nothing hovers, those two wait for
- * the reader's first touch on the player rather than for the video's first frame (parity: a phone's
- * card at rest shows full screen only). A pointer device reveals the tools on hover, so there they
- * show as soon as the debate plays, as the prototype's do over a playing card.
+ * card at rest shows only full screen, and share comes with the reader's first Play. The explore card
+ * plays on its own instead, so on a phone, where nothing hovers, share waits for the reader's first
+ * touch on the player rather than for the video's first frame. Sound is not held back: the card
+ * plays muted, and its sound tool is the reader's way to sound (the prototype never shows a playing
+ * card without it). A pointer device reveals the tools on hover, so there they show as soon as the
+ * debate plays, as the prototype's do over a playing card.
+ *
+ * Any press, click, key or focus inside the player counts: a screen reader's activation may arrive as
+ * a click alone, and a hidden tool is out of the accessibility tree until then.
  *
  * Spread `stageProps` on the player's `group/stage` root.
  */
@@ -70,12 +74,17 @@ export function useExploreStageEngaged() {
   const [engaged, setEngaged] = React.useState(false);
   const stageProps = React.useMemo(() => {
     const engage = () => setEngaged(true);
-    return { onPointerDownCapture: engage, onFocusCapture: engage };
+    return {
+      onPointerDownCapture: engage,
+      onClickCapture: engage,
+      onKeyDownCapture: engage,
+      onFocusCapture: engage,
+    };
   }, []);
   return { engaged, stageProps };
 }
 
-/** Sound or share, hidden on a phone until the reader has touched the player. */
+/** Share, hidden on a phone until the reader has touched the player. */
 export function ExploreEngagedTool({ engaged, children }: { engaged: boolean; children: React.ReactNode }) {
   return (
     <span

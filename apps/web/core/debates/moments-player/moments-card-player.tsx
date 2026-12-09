@@ -931,14 +931,13 @@ function MomentsCardReel({
 
         {exploreTools ? (
           <ExploreToolsCluster>
-            {/* Before it has played only full screen, as the prototype has it under its Play; on a
-                phone, until the reader touches the player (`useExploreStageEngaged`). */}
+            {/* Before it has played only full screen, as the prototype has it under its Play. Sound
+                is never held back: the reel plays muted on its own, and the prototype never shows a
+                playing card without it. Share waits on a phone for the reader's first touch. */}
             {played ? (
-              <ExploreEngagedTool engaged={engaged}>
-                <ExploreRoundTool aria-label={muted ? 'Unmute all videos' : 'Mute all videos'} onClick={toggleMute}>
-                  <ExploreSoundGlyph muted={muted} />
-                </ExploreRoundTool>
-              </ExploreEngagedTool>
+              <ExploreRoundTool aria-label={muted ? 'Unmute all videos' : 'Mute all videos'} onClick={toggleMute}>
+                <ExploreSoundGlyph muted={muted} />
+              </ExploreRoundTool>
             ) : null}
             {exploreTools.fullScreen}
             {played && exploreTools.share ? (
