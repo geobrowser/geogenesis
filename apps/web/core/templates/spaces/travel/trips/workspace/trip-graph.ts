@@ -7,13 +7,10 @@ import { type TravelTripItem, isWorkspaceTripId, normalizeTripName, parseTripIte
 import type { EditIntent, EditRequest } from '~/vendor/geodb-host/edit';
 
 /**
- * A trip is a Collection entity with a Name, a creation time and one Collection Item relation per
- * place, to the public Travel entity, positioned by when it was added. Each relation carries that
- * place's display snapshot as a claim on the relation's statement, so a change touches one relation.
- *
- * Workspaces written before this model (a `tripDetails` JSON blob) never reached anyone: Relay was
- * never enabled, so there is no migration.
+ * A trip: a Collection entity with a Name, a creation time and one positioned Collection Item relation
+ * per place, whose statement carries the place's snapshot as a claim; a change touches one relation.
  */
+// No migration from the older `tripDetails` blob: Relay was never enabled, so no workspace holds one.
 export const TRIP_GRAPH = {
   types: SystemIds.TYPES_PROPERTY as string,
   name: SystemIds.NAME_PROPERTY as string,

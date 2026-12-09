@@ -30,9 +30,8 @@ export type WorkspaceTrip = {
 };
 
 /**
- * What a change reads: the one trip (null when there is none), the branch's newest sealed version
- * (64 hex digits; null before any) and, when asked, how many trips there are. Every trip write is
- * sealed, so the head is the `expectedHead` an edit names; GeoDB refuses one whose head moved.
+ * What a change reads: the trip (or null), the newest sealed version (the edit's `expectedHead`; GeoDB
+ * refuses one whose head moved) and, when asked, the trip count.
  */
 export type TripReading = {
   readonly trip: WorkspaceTrip | null;
@@ -237,9 +236,8 @@ async function readCards(query: Query, ids: readonly string[], reading: string |
 }
 
 /**
- * A trip from its card rows; null unless the card says it is a trip. `order` is the places' position
- * order (from the list read); without it they come in the card's order. A place two devices added at
- * once has two statements: it shows once, and a removal retracts both.
+ * A trip from its card rows (null unless typed a trip), places in `order` or else card order. A place
+ * added twice at once shows once and keeps both statements, so a removal retracts both.
  */
 export function tripFromCard(
   id: string,

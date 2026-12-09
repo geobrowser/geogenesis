@@ -16,9 +16,8 @@ export const fakeCodec: TripsCodec = {
 };
 
 /**
- * Reads trips from the fake Relay's graph as GeoDB answers them: an entity's active statements as
- * card rows, each with its claims, decoded by the real `tripFromCard`. Refuses a grant it did not
- * issue for the branch. Counts reads, and the trips each read touched.
+ * Reads the fake Relay's graph as GeoDB answers it (active statements as card rows with their claims),
+ * decoded by the real `tripFromCard`. Refuses a grant not issued for the branch; counts trips read.
  */
 export function fakeReader(relay: FakeRelay): TripsWorkspaceReader & { reads: number; tripsRead: number } {
   const check = (branch: string, token: Uint8Array) => {

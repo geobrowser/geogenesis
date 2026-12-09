@@ -25,9 +25,8 @@ export {
 } from './trips/trip-model';
 
 /**
- * Trips over React Query, from one source chosen once: the Relay workspace when Relay is on and the
- * person is signed in to Geo, this browser's localStorage when Relay is off. With Relay on and nobody
- * signed in, there are no trips until they sign in.
+ * Trips over React Query, from one source: the Relay workspace when Relay is on and Geo is signed in,
+ * localStorage when Relay is off; with Relay on and nobody signed in, none until they sign in.
  */
 
 export const TRIPS_QUERY_ROOT = ['travel-trips'] as const;
