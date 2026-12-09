@@ -1,7 +1,12 @@
 import { reportEvent } from '~/core/telemetry/logger';
 
-/** How a GeoDB call (API, proxy, image or map script) failed. */
-export type GeoDbFailureOutcome = 'timeout' | '4xx' | '5xx' | 'network' | 'script_error';
+/** How a GeoDB call (API, proxy, image or map script) failed. `bad_image`: not a usable image. */
+export type GeoDbFailureOutcome = 'timeout' | '4xx' | '5xx' | 'network' | 'script_error' | 'bad_image';
+
+/** Worth retrying soon, as opposed to an answer that will stay the same. */
+export function isTransientGeoDbFailure(outcome: GeoDbFailureOutcome, status?: number | null): boolean {
+  return outcome === 'timeout' || outcome === 'network' || outcome === '5xx' || status === 429;
+}
 
 export interface GeoDbFailure {
   /** Upstream host, e.g. `tables.geobrowser.io` or `tiles.geobrowser.io`. */

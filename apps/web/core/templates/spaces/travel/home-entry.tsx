@@ -1,6 +1,6 @@
 import * as React from 'react';
 
-import { fetchShareCardImage } from '~/core/io/geodb/allowed-image';
+import { shareCardImageOrThrow } from '~/core/io/geodb/allowed-image';
 
 import { SpaceSocialHeader } from '../../space-app/space-social-header';
 import type { SpaceHomeRenderProps } from '../../space-registry';
@@ -38,5 +38,5 @@ export async function renderSpaceHome({
 /** The first flagship city's photo, the same one that leads the Cities shelf. */
 export async function getHomeOgImage(): Promise<string | null> {
   const lead = FLAGSHIP_CITY_SPACES[0];
-  return lead ? fetchShareCardImage(lead.imageUrl) : null;
+  return lead ? shareCardImageOrThrow([lead.imageUrl], 'og/home') : null;
 }

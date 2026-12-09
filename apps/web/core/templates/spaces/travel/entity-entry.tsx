@@ -4,7 +4,7 @@ import type { Metadata } from 'next';
 
 import { notFound } from 'next/navigation';
 
-import { fetchShareCardImage, unproxiedImageUrl } from '~/core/io/geodb/allowed-image';
+import { shareCardImageOrThrow, unproxiedImageUrl } from '~/core/io/geodb/allowed-image';
 
 import { SpaceLoadError } from '../../space-app/space-load-error';
 import type { SpaceEntityRenderProps } from '../../space-registry';
@@ -57,13 +57,10 @@ function shareCardCandidates(imageUrl: string): string[] {
 
 export async function getEntityOgImage({ spaceId, entityId }: SpaceEntityRenderProps): Promise<string | null> {
   const result = await loadTravelEntityDetail(spaceId, entityId);
+  // A failed load is transient (and already reported by the client): keep the last good card.
+  if (result.status === 'failed') throw new Error('Travel place did not load for its share card');
   const imageUrl = result.status === 'ok' ? result.model.imageUrl : null;
-  if (!imageUrl) return null;
-  for (const candidate of shareCardCandidates(imageUrl)) {
-    const src = await fetchShareCardImage(candidate);
-    if (src) return src;
-  }
-  return null;
+  return imageUrl ? shareCardImageOrThrow(shareCardCandidates(imageUrl), 'og/place') : null;
 }
 
 export async function getEntityMetadata({ spaceId, entityId }: SpaceEntityRenderProps): Promise<Metadata> {

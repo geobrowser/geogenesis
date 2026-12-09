@@ -34,7 +34,7 @@ export interface SpaceEntityRenderProps {
 export interface SpaceHomeModule {
   /** Server-side renderer for the Space's home route (code-split per space). */
   renderSpaceHome: (props: SpaceHomeRenderProps) => Promise<React.ReactNode>;
-  /** The home's share-card image as a src `next/og` can render, or null for the default card. */
+  /** As `getEntityOgImage`, for the space home. */
   getHomeOgImage?: () => Promise<string | null>;
 }
 
@@ -43,7 +43,10 @@ export interface SpaceEntityModule {
   renderSpaceEntity: (props: SpaceEntityRenderProps) => Promise<React.ReactNode>;
   /** Server-side SEO metadata generator for an Entity detail page inside this Space. */
   getEntityMetadata: (props: SpaceEntityRenderProps) => Promise<Metadata>;
-  /** The entity's share-card image as a src `next/og` can render, or null for the default card. */
+  /**
+   * The entity's share-card image as a src `next/og` can render, or null for the default card.
+   * Throws on a transient failure, so the route keeps its last good card.
+   */
   getEntityOgImage?: (props: SpaceEntityRenderProps) => Promise<string | null>;
 }
 

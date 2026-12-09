@@ -6,11 +6,11 @@ import {
   fetchAllowedImage,
   isAllowedImageUrl,
 } from '~/core/io/geodb/allowed-image';
+import { capStream } from '~/core/io/geodb/cap-stream';
 import { type GeoDbFailureOutcome, geoDbStatusOutcome, reportGeoDbFailure } from '~/core/io/geodb/report';
 
 import { TESTER_CACHE_CONTROL, geoDbProxyAccess, ipRetryAfter } from '../guard';
 import { geoDbImageIpLimit } from '../rate-limit';
-import { capStream } from './cap-stream';
 
 const FETCH_TIMEOUT_MS = 12_000;
 const CACHE_CONTROL = 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800';

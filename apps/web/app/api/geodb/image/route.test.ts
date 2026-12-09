@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const limitMock = vi.fn<(id: string) => Promise<{ success: boolean; reset: number }>>();
 vi.mock('../rate-limit', () => ({ geoDbImageIpLimit: { limit: (id: string) => limitMock(id) } }));
 
-const { capStream } = await import('./cap-stream');
+const { capStream } = await import('~/core/io/geodb/cap-stream');
 const { GET } = await import('./route');
 
 const fetchMock = vi.fn();
