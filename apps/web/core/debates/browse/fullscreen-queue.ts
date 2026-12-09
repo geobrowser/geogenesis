@@ -178,6 +178,23 @@ export function queueFrom(entries: readonly FullscreenQueueEntry[], debateId: st
   return index < 0 ? null : entries.slice(index);
 }
 
+/**
+ * The entries to record for a click on the card of `debateId` in `spaceId`: that copy leads. Explore
+ * can show a debate twice (a repeat on a later page, or in another space), and an earlier copy of a
+ * debate still ahead is dropped, so the queue (which keeps each debate where it first comes) starts
+ * where the reader clicked and walks on in the order they saw. Null when the feed does not show it.
+ */
+export function queueEntriesForClick(
+  entries: readonly FullscreenQueueEntry[],
+  debateId: string,
+  spaceId: string
+): FullscreenQueueEntry[] | null {
+  const start = entries.findIndex(entry => ID.equals(entry.debateId, debateId) && ID.equals(entry.spaceId, spaceId));
+  if (start < 0) return null;
+  const ahead = new Set(entries.slice(start).map(entry => ID.uuidToHex(entry.debateId)));
+  return [...entries.slice(0, start).filter(entry => !ahead.has(ID.uuidToHex(entry.debateId))), ...entries.slice(start)];
+}
+
 /** Ids not already queued, in order: a later page can repeat a debate an earlier one had. */
 export function appendQueueEntries(
   entries: readonly FullscreenQueueEntry[],

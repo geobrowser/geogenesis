@@ -138,7 +138,7 @@ export function DebateExploreFeedCard({
   const debateId = ID.hexToUuid(item.entityId);
   const fullscreenHref = NavUtils.toEntity(item.spaceId, item.entityId);
   // GEO-3973: on Explore (with `exploreRedesign`), full screen steps through the feed's debates.
-  const openFullscreen = useExploreFullscreenOpen(fullscreenHref, item.entityId);
+  const openFullscreen = useExploreFullscreenOpen(fullscreenHref, item.entityId, item.spaceId);
 
   // The feed retains every fetched row, so proximity has to govern the lifetime of the expensive
   // subtree, not just its first request. Once this card leaves the window, unmounting the player

@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import {
   type FullscreenQueueEntry,
   type FullscreenQueueFeed,
-  queueFrom,
+  queueEntriesForClick,
   withFullscreenQueue,
   writeFullscreenQueue,
 } from '~/core/debates/browse/fullscreen-queue';
@@ -77,19 +77,22 @@ function RouterPush({ target }: { target: React.RefObject<((href: string) => voi
  */
 export function useExploreFullscreenOpen(
   href: string,
-  debateId: string
+  debateId: string,
+  spaceId: string
 ): React.MouseEventHandler<HTMLAnchorElement> | undefined {
   const queue = React.useContext(ExploreFullscreenQueueContext);
   return React.useMemo(() => {
     if (!queue) return undefined;
     return (event: React.MouseEvent<HTMLAnchorElement>) => {
       if (event.defaultPrevented || event.button !== 0 || isModifiedClick(event)) return;
-      const { entries, feed, returnHref } = queue.snapshot();
-      if (!queueFrom(entries, debateId)) return;
+      const snapshot = queue.snapshot();
+      const entries = queueEntriesForClick(snapshot.entries, debateId, spaceId);
+      if (!entries) return;
+      const { feed, returnHref } = snapshot;
       const nonce = writeFullscreenQueue({ source: 'explore', returnHref, feed, entries });
       if (!nonce) return;
       event.preventDefault();
       queue.push(withFullscreenQueue(href, nonce));
     };
-  }, [queue, href, debateId]);
+  }, [queue, href, debateId, spaceId]);
 }

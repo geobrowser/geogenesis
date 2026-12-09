@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   noteFullscreenDebate,
+  queueFrom,
   readFullscreenQueue,
   writeFullscreenQueue,
 } from '~/core/debates/browse/fullscreen-queue';
@@ -159,7 +160,7 @@ vi.mock('~/partials/explore/explore-feed-card', async () => {
   >('~/partials/explore/explore-fullscreen-queue');
   function FullscreenProbe({ item }: { item: { entityId: string; spaceId: string } }) {
     const href = `/space/${item.spaceId}/${item.entityId}`;
-    const onClick = useExploreFullscreenOpen(href, item.entityId);
+    const onClick = useExploreFullscreenOpen(href, item.entityId, item.spaceId);
     return (
       <a href={href} onClick={onClick ?? (event => event.preventDefault())}>
         {`Full screen ${item.entityId}`}
@@ -1344,6 +1345,26 @@ describe('EntityFeed full screen from Explore (GEO-3973)', () => {
     fireEvent.click(screen.getByText('Full screen d1'));
     expect(mocks.routerPush).not.toHaveBeenCalled();
     expect(document.querySelector('[data-feed-anchor]')).toBeNull();
+  });
+
+  it('opens full screen from the copy clicked when the feed shows a debate twice', () => {
+    mocks.pages = [
+      {
+        items: [item('d1'), item('d2'), item('d1', [DEBATE], 'space-2'), item('d3')],
+        nextCursor: 'cursor-2',
+      } as { items: Record<string, unknown>[] },
+    ];
+    render(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" fullscreenQueue />);
+
+    fireEvent.click(screen.getAllByText('Full screen d1')[1]!);
+    const pushed = mocks.routerPush.mock.calls[0]?.[0] as string;
+    expect(pushed).toMatch(/^\/space\/space-2\/d1\?fq=\w+$/);
+    const record = readFullscreenQueue(new URL(pushed, 'https://geo.test').searchParams.get('fq'));
+    // Next walks on from the copy clicked (d3), not from the first copy (d2, above the click).
+    expect(queueFrom(record!.entries, 'd1')).toEqual([
+      { debateId: 'd1', spaceId: 'space-2' },
+      { debateId: 'd3', spaceId: 'space-1' },
+    ]);
   });
 
   it('keeps the cards mounted when the flag settles on after the first render', () => {

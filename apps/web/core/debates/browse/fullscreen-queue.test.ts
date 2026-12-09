@@ -6,6 +6,7 @@ import {
   appendQueueEntries,
   noteFullscreenDebate,
   ownHistoryState,
+  queueEntriesForClick,
   queueFrom,
   readFullscreenQueue,
   tagFullscreenHistoryEntry,
@@ -22,6 +23,10 @@ const entries = [
 
 function record(overrides: Partial<Parameters<typeof writeFullscreenQueue>[0]> = {}) {
   return { source: 'explore' as const, returnHref: '/explore', feed: null, entries, ...overrides };
+}
+
+function writeAndRead(list: typeof entries) {
+  return readFullscreenQueue(writeFullscreenQueue(record({ entries: list })))!.entries;
 }
 
 beforeEach(() => {
@@ -73,6 +78,24 @@ describe('queue helpers', () => {
   it('starts the queue at the debate opened', () => {
     expect(queueFrom(entries, 'bbbb2222')).toEqual(entries.slice(1));
     expect(queueFrom(entries, 'dddd4444')).toBeNull();
+  });
+
+  it('starts at the copy clicked when Explore shows a debate twice, and walks on in the order shown', () => {
+    // Explore: a, b, c, then a again in another space, then d. The reader clicks the second a.
+    const shown = [...entries, { debateId: 'AAAA1111', spaceId: 's3' }, { debateId: 'dddd4444', spaceId: 's1' }];
+    const clicked = queueEntriesForClick(shown, 'aaaa1111', 's3')!;
+    const nonce = writeFullscreenQueue(record({ entries: clicked }));
+    const queued = readFullscreenQueue(nonce)!.entries;
+    expect(queueFrom(queued, 'aaaa1111')).toEqual([
+      { debateId: 'AAAA1111', spaceId: 's3' },
+      { debateId: 'dddd4444', spaceId: 's1' },
+    ]);
+    // The first copy clicked: everything after it, each once.
+    expect(queueFrom(writeAndRead(queueEntriesForClick(shown, 'aaaa1111', 's1')!), 'aaaa1111')).toEqual([
+      ...entries,
+      { debateId: 'dddd4444', spaceId: 's1' },
+    ]);
+    expect(queueEntriesForClick(shown, 'aaaa1111', 's2')).toBeNull();
   });
 
   it('appends only debates not already queued, in order', () => {
