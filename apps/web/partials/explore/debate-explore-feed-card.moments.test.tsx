@@ -459,6 +459,22 @@ describe("DebateExploreFeedCard's explore look on the moments reel", () => {
     expect(reels()).toEqual(['false', 'true']);
   });
 
+  it('heads a reel that comes back with the debate claim until it reports its moment', () => {
+    mocks.moments = READY;
+    renderCard(true, { look: 'explore' });
+    intersect(0.7);
+    const heading = () => screen.getByRole('heading', { level: 2 });
+    const debateClaim = heading().textContent;
+    fireEvent.click(screen.getByRole('button', { name: 'Next moment' }));
+    expect(heading()).toHaveTextContent('The second moment’s claim');
+
+    intersect(0);
+    expect(screen.queryByTestId('reel')).toBeNull();
+    intersect(0.7);
+    expect(screen.getByTestId('reel')).toBeInTheDocument();
+    expect(heading().textContent).toBe(debateClaim);
+  });
+
   it('keeps the default card headed by the debate claim', () => {
     mocks.moments = READY;
     renderCard();

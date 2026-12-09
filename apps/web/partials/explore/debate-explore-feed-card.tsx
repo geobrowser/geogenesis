@@ -399,6 +399,9 @@ export function DebateExploreFeedCard({
   const mediaMounted = readyDebate != null && nearViewport && !notWatchable;
 
   const showReel = mediaMounted && reelMoments !== null && media.mode === 'moments';
+  // A reel that comes back starts on its first moment: forget the claim the last one ended on, so the
+  // heading does not show it until the new reel reports its own.
+  if (!showReel && momentClaim !== null) setMomentClaim(null);
 
   // Feed cards only: a click on a card that is not playing yet scrolls it into view. A tap-to-play
   // card does the same from `tapToPlayNow`, which only the player's own play controls call.
