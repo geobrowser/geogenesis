@@ -1,0 +1,59 @@
+'use client';
+
+import * as React from 'react';
+
+import type { DebateLobbyClaim } from '../api';
+import { claimRowKey } from '../matchmaking/claim-row-key';
+import { useAgendaClaimFilterContext } from '../todays-claims/agenda-claim-filter';
+import { useLobbyRoomClaims } from './lobby-agenda-claims';
+import { roomClaimIdBatches, roomRowsByClaim, useLobbyExploreRoomClaims } from './lobby-explore-claims-hooks';
+import { useIsLobbyGuest } from './lobby-guest-hooks';
+
+/**
+ * The room's sides for the batches of claim ids given, by `claimRowKey`. GEO-3775: an agenda-only
+ * member's "In this room" read already holds every agenda claim's, so only a batch with a claim no
+ * agenda lists (a host's "All claims" scope, a highlight, or a host list with
+ * `AGENDA_ONLY_LOBBY_CLAIM_LISTS` off) is read again. Explore's cards and the highlights share it.
+ */
+export function useLobbyCardRoomRows(lobbyId: string, active: string[][]) {
+  const agenda = useAgendaClaimFilterContext();
+  const guest = useIsLobbyGuest();
+  const fromRoom = agenda.active && !guest;
+  const { data: room } = useLobbyRoomClaims(lobbyId, fromRoom);
+  const unread = React.useMemo(
+    () => (fromRoom ? active.filter(batch => batch.some(id => !agenda.has(id))) : active),
+    [active, agenda, fromRoom]
+  );
+  const read = useLobbyExploreRoomClaims(lobbyId, unread);
+  return React.useMemo(() => {
+    if (!fromRoom || !room) return read;
+    const rows = roomRowsByClaim([room.claims]);
+    for (const [key, row] of read) rows.set(key, row);
+    return rows;
+  }, [fromRoom, read, room]);
+}
+
+/**
+ * GEO-3995. The room's rows for highlighted claims, on an agenda or not, so a highlight shows who in
+ * the room holds each side: the room's own read (a guest's only one), and a read by id for any the
+ * agendas leave out. Look a claim up with `claimRowKey`.
+ */
+export function useLobbyClaimsRoomRows(
+  lobbyId: string,
+  claims: readonly { space_id: string; claim_entity_id: string }[]
+): ReadonlyMap<string, DebateLobbyClaim> {
+  const { data: room } = useLobbyRoomClaims(lobbyId);
+  const idsKey = [...new Set(claims.map(claim => claim.claim_entity_id))].sort().join(',');
+  const batches = React.useMemo(() => roomClaimIdBatches(idsKey ? idsKey.split(',') : []), [idsKey]);
+  const read = useLobbyCardRoomRows(lobbyId, batches);
+  return React.useMemo(() => {
+    const rows = roomRowsByClaim([room?.claims]);
+    for (const [key, row] of read) rows.set(key, row);
+    return rows;
+  }, [read, room?.claims]);
+}
+
+/** A highlight's row in `useLobbyClaimsRoomRows`' map. */
+export function roomRowFor(rows: ReadonlyMap<string, DebateLobbyClaim>, claim: DebateLobbyClaim['claim']) {
+  return rows.get(claimRowKey({ claim }));
+}

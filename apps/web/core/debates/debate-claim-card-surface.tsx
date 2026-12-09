@@ -40,6 +40,8 @@ export type DebateClaimListId =
   | 'hub_matches_offline'
   | 'lobby_room_claims'
   | 'lobby_highlighted'
+  /** GEO-3995: the highlights above the lobby's Explore list. */
+  | 'lobby_explore_highlighted'
   | 'lobby_room_vote'
   | 'lobby_list'
   | 'lobby_explore'

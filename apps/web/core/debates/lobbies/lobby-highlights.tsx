@@ -16,20 +16,28 @@ import {
 } from '../api';
 import { debateActionAnalyticsAttributes } from '../matchmaking/hub-analytics';
 import { HubPillButton } from '../matchmaking/hub-pill-button';
-import { agendaHighlightsState, useLobbyHostAgendaFilter, useLobbyRoomClaims } from './lobby-agenda-claims';
+import { roomRowFor, useLobbyClaimsRoomRows } from './lobby-card-room-rows';
 import { moderationErrorMessage, personName } from './lobby-format';
 import { LOBBY_GUEST_COPY } from './lobby-guest';
 import { useIsLobbyGuest } from './lobby-guest-hooks';
 import {
+  useAddLobbyHighlight,
   useEndLobbyRoomVote,
   useLobbyHighlights,
+  useMoveLobbyHighlight,
   useRoomVoteHint,
   useSetLobbyHighlight,
   useStartLobbyRoomVote,
 } from './lobby-highlights-hooks';
+import { HighlightGrip, SortableHighlightRow, SortableHighlights } from './lobby-highlights-sortable';
 import {
+  type LobbyHighlightMove,
   type LobbyHighlightsState,
+  applyLobbyHighlightMoves,
+  findLobbyHighlight,
+  hasDebateClaimRow,
   highlightedClaimIds,
+  isSameLobbyClaim,
   listedHighlights,
   viewerRoomVotePosition,
 } from './lobby-highlights-state';
@@ -44,7 +52,13 @@ export const LOBBY_HIGHLIGHTS_COPY = {
   askRoom: 'Ask the room to vote',
   endVote: 'End vote',
   noVotes: 'Nobody has voted yet',
+  limit: 'You’ve added the most claims a lobby can hold. Remove one first.',
+  addFailed: 'Couldn’t add this claim. Try again.',
+  showAll: (count: number) => `Show all ${count}`,
 } as const;
+
+/** GEO-3995: how many highlights stand above Explore before "Show all N". */
+export const EXPLORE_HIGHLIGHTS_SHOWN = 5;
 
 /**
  * "In this room" with the hosts' highlights first (GEO-3135). Highlighted claims leave the list
@@ -54,8 +68,10 @@ export function LobbyRoomClaimsWithHighlights({ lobby, onExplore }: { lobby: Lob
   const { data: state } = useLobbyHighlights(lobby.lobby_id);
   const hosting = lobby.viewer.hosting;
   const excludeClaimIds = React.useMemo(() => highlightedClaimIds(state), [state]);
-  // A host's picks, agenda-only under the host switch (GEO-3775); still left out of the list below.
-  const highlighted = listedHighlights(agendaHighlightsState(state, useLobbyHostAgendaFilter()));
+  const { moves, onMove, error: moveError } = useHighlightMoves(lobby.lobby_id);
+  // The hosts' picks, on an agenda or not (GEO-3995), in their order with this host's own moves laid
+  // over until geo-chat has them; still left out of the list below.
+  const highlighted = applyLobbyHighlightMoves(listedHighlights(state), moves);
 
   const renderMenu = React.useCallback(
     (entry: LobbyRoomClaim) => <LobbyClaimHostMenu lobbyId={lobby.lobby_id} claim={entry.claim} state={state} />,
@@ -64,8 +80,18 @@ export function LobbyRoomClaimsWithHighlights({ lobby, onExplore }: { lobby: Lob
 
   return (
     <div className="flex flex-col gap-2">
+      {hosting && moveError ? (
+        <Text as="p" variant="footnote" color="red-01" className="px-1">
+          {lobbyHighlightErrorMessage(moveError)}
+        </Text>
+      ) : null}
       {highlighted.length > 0 ? (
-        <LobbyHighlightedClaims lobby={lobby} highlights={highlighted} renderMenu={hosting ? renderMenu : undefined} />
+        <LobbyHighlightedClaims
+          lobby={lobby}
+          highlights={highlighted}
+          renderMenu={hosting ? renderMenu : undefined}
+          onMove={hosting ? onMove : undefined}
+        />
       ) : null}
       <LobbyRoomClaims
         lobby={lobby}
@@ -77,31 +103,123 @@ export function LobbyRoomClaimsWithHighlights({ lobby, onExplore }: { lobby: Lob
   );
 }
 
+/**
+ * A host's drags, sent one by one as anchored moves (GEO-3995). Each stays laid over the list until
+ * geo-chat answers it: a success stores the answer first, so the list never shows the old order in
+ * between; a refusal drops it, reads the highlights again and says why.
+ */
+function useHighlightMoves(lobbyId: string) {
+  const move = useMoveLobbyHighlight(lobbyId);
+  const send = move.mutateAsync;
+  const [moves, setMoves] = React.useState<(LobbyHighlightMove & { key: number })[]>([]);
+  const [error, setError] = React.useState<unknown>(null);
+  const nextKey = React.useRef(0);
+
+  const onMove = React.useCallback(
+    (next: LobbyHighlightMove) => {
+      const key = nextKey.current++;
+      setError(null);
+      setMoves(current => [...current, { ...next, key }]);
+      send(next)
+        .catch((failure: unknown) => setError(failure))
+        .finally(() => setMoves(current => current.filter(pending => pending.key !== key)));
+    },
+    [send]
+  );
+  return { moves, onMove, error };
+}
+
+/**
+ * GEO-3995. The hosts' highlights above Explore's list, in their order, for everyone: the first
+ * `EXPLORE_HIGHLIGHTS_SHOWN`, then "Show all N". Explore's own list below is left as it is, so a
+ * highlighted claim can show in both. Hosts get the claim menu; reordering lives in "In this room".
+ */
+export function LobbyExploreHighlights({ lobby }: { lobby: LobbyPageView }) {
+  const { data: state } = useLobbyHighlights(lobby.lobby_id);
+  const [expanded, setExpanded] = React.useState(false);
+  const highlighted = listedHighlights(state);
+  const renderMenu = React.useCallback(
+    (entry: LobbyRoomClaim) => <LobbyClaimHostMenu lobbyId={lobby.lobby_id} claim={entry.claim} state={state} />,
+    [lobby.lobby_id, state]
+  );
+  if (highlighted.length === 0) return null;
+  const collapsed = !expanded && highlighted.length > EXPLORE_HIGHLIGHTS_SHOWN;
+
+  return (
+    <div className="flex flex-col gap-2" data-testid="lobby-explore-highlights">
+      <LobbyHighlightedClaims
+        lobby={lobby}
+        listId="lobby_explore_highlighted"
+        highlights={collapsed ? highlighted.slice(0, EXPLORE_HIGHLIGHTS_SHOWN) : highlighted}
+        renderMenu={lobby.viewer.hosting ? renderMenu : undefined}
+      />
+      {collapsed ? (
+        <button
+          type="button"
+          onClick={() => setExpanded(true)}
+          {...debateActionAnalyticsAttributes('hub', 'Lobby show all highlights')}
+          className="inline-flex h-7 shrink-0 items-center justify-center self-center rounded-full border border-grey-02 px-3 text-metadata whitespace-nowrap text-text transition-colors hover:bg-grey-01"
+        >
+          {LOBBY_HIGHLIGHTS_COPY.showAll(highlighted.length)}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 function LobbyHighlightedClaims({
   lobby,
   highlights,
   renderMenu,
+  onMove,
+  listId = 'lobby_highlighted',
 }: {
   lobby: LobbyPageView;
-  highlights: DebateLobbyHighlight[];
+  highlights: readonly DebateLobbyHighlight[];
   renderMenu?: (entry: LobbyRoomClaim) => React.ReactNode;
+  /** Hosts in "In this room": reorder by the grip on each row. */
+  onMove?: (move: LobbyHighlightMove) => void;
+  listId?: React.ComponentProps<typeof LobbyRoomClaimsList>['listId'];
 }) {
-  const roomClaims = useLobbyRoomClaimsById(lobby.lobby_id);
-  const entries = highlights.map(highlight => lobbyClaimEntry(highlight.claim, roomClaims.get(highlight.claim.id)));
-  const byClaimId = new Map(highlights.map(highlight => [highlight.claim.id, highlight]));
+  // While a drag is on, the rows hold still: a state arriving mid-drag waits for the drop.
+  const [held, setHeld] = React.useState<readonly DebateLobbyHighlight[] | null>(null);
+  const shown = held ?? highlights;
+  const claims = React.useMemo(() => shown.map(highlight => highlight.claim), [shown]);
+  const roomRows = useLobbyClaimsRoomRows(lobby.lobby_id, claims);
+  const entries = shown.map(highlight => lobbyClaimEntry(highlight.claim, roomRowFor(roomRows, highlight.claim)));
+  const byClaimId = new Map(shown.map(highlight => [highlight.claim.id, highlight]));
   const renderOffer = React.useCallback(
     (offer: LobbyRoomOffer) => <LobbyClaimRequest lobbyId={lobby.lobby_id} offer={offer} />,
     [lobby.lobby_id]
   );
+  const sortable = onMove !== undefined && shown.length > 1;
+  const ids = claims.map(claim => claim.id);
 
   return (
     <section aria-label="Highlighted claims" data-testid="lobby-highlighted-claims">
       <LobbyRoomClaimsList
-        listId="lobby_highlighted"
+        listId={listId}
         claims={entries}
         renderOffer={renderOffer}
         renderMenu={renderMenu}
         renderHeader={entry => <HighlightedBy highlight={byClaimId.get(entry.claim.id)} />}
+        container={
+          sortable
+            ? rows => (
+                <SortableHighlights
+                  ids={ids}
+                  onMove={onMove}
+                  onDragStart={() => setHeld(highlights)}
+                  onDragDone={() => setHeld(null)}
+                >
+                  {rows}
+                </SortableHighlights>
+              )
+            : undefined
+        }
+        wrapRow={
+          sortable ? (entry, row) => <SortableHighlightRow id={entry.claim.id}>{row}</SortableHighlightRow> : undefined
+        }
       />
     </section>
   );
@@ -111,6 +229,7 @@ function HighlightedBy({ highlight }: { highlight: DebateLobbyHighlight | undefi
   if (!highlight) return null;
   return (
     <div className="mb-2 flex items-center gap-1.5 text-footnoteMedium text-purple" data-testid="lobby-highlighted-by">
+      <HighlightGrip />
       <PinIcon />
       {highlight.highlighted_by ? `Highlighted by ${personName(highlight.highlighted_by)}` : 'Highlighted'}
     </div>
@@ -123,8 +242,8 @@ function HighlightedBy({ highlight }: { highlight: DebateLobbyHighlight | undefi
  */
 export function LobbyRoomVote({ lobby }: { lobby: LobbyPageView }) {
   const { data: state } = useLobbyHighlights(lobby.lobby_id);
-  // A vote on a claim no agenda lists is neither drawn nor hinted in an agenda-only lobby (GEO-3775).
-  const vote = agendaHighlightsState(state, useLobbyHostAgendaFilter())?.room_vote ?? null;
+  // Any claim a host put to the room, on an agenda or not (GEO-3995).
+  const vote = state?.room_vote ?? null;
   useRoomVoteHint(lobby.lobby_id, vote, lobby.viewer.connected);
   if (!vote) return null;
   return <RoomVoteCard lobby={lobby} vote={vote} state={state} />;
@@ -139,10 +258,11 @@ function RoomVoteCard({
   vote: DebateLobbyRoomVote;
   state: LobbyHighlightsState | undefined;
 }) {
-  const roomClaims = useLobbyRoomClaimsById(lobby.lobby_id);
+  const voted = React.useMemo(() => [vote.claim], [vote.claim]);
+  const roomRows = useLobbyClaimsRoomRows(lobby.lobby_id, voted);
   const endVote = useEndLobbyRoomVote(lobby.lobby_id);
   const guest = useIsLobbyGuest();
-  const entry = lobbyClaimEntry(vote.claim, roomClaims.get(vote.claim.id), viewerRoomVotePosition(state));
+  const entry = lobbyClaimEntry(vote.claim, roomRowFor(roomRows, vote.claim), viewerRoomVotePosition(state));
   const renderOffer = React.useCallback(
     (offer: LobbyRoomOffer) => <LobbyClaimRequest lobbyId={lobby.lobby_id} offer={offer} />,
     [lobby.lobby_id]
@@ -253,17 +373,51 @@ export function LobbyClaimHostActions({
   onDone?: () => void;
 }) {
   const setHighlight = useSetLobbyHighlight(lobbyId);
+  const addHighlight = useAddLobbyHighlight(lobbyId);
   const startVote = useStartLobbyRoomVote(lobbyId);
   // The running vote this one would end, once the host is asked to confirm.
   const [replacing, setReplacing] = React.useState<string | null>(null);
-  const highlighted = state?.highlights.some(highlight => highlight.claim.id === claim.id) ?? false;
+  // GEO-3995: matched by graph id too, so a card with no row yet knows its claim once it's added.
+  const highlight = findLobbyHighlight(state, claim);
+  const highlighted = highlight !== undefined;
+  // The claim row the row endpoints take: the highlight's own, else the card's when it has one.
+  const rowId = highlight?.claim.id ?? (hasDebateClaimRow(claim) ? claim.id : null);
   const running = state?.room_vote ?? null;
-  const pending = setHighlight.isPending || startVote.isPending;
-  const error = setHighlight.error ?? startVote.error;
+  const votingOnThis = running !== null && isSameLobbyClaim(running.claim, claim);
+  const pending = setHighlight.isPending || addHighlight.isPending || startVote.isPending;
+  const error = setHighlight.error ?? addHighlight.error ?? startVote.error;
 
-  const start = (replace: boolean) =>
+  /** Adds a claim geo-chat has no row for, by its graph ids; the answer names the row. */
+  const addByGraphId = () =>
+    addHighlight.mutateAsync({ spaceId: claim.space_id, claimEntityId: claim.claim_entity_id });
+
+  const toggleHighlight = () => {
+    if (highlight) {
+      setHighlight.mutate({ claimId: highlight.claim.id, highlighted: false }, { onSuccess: () => onDone?.() });
+    } else if (rowId) {
+      setHighlight.mutate({ claimId: rowId, highlighted: true }, { onSuccess: () => onDone?.() });
+    } else {
+      addByGraphId().then(
+        () => onDone?.(),
+        // Shown from the mutation's error.
+        () => {}
+      );
+    }
+  };
+
+  const start = async (replace: boolean) => {
+    let claimId = rowId;
+    if (!claimId) {
+      // Two requests: the add lands first, so a refused vote still leaves the claim highlighted,
+      // and the menu then says so ("Remove highlight") alongside the vote's error.
+      try {
+        claimId = (await addByGraphId()).debate_claim_id;
+      } catch {
+        return;
+      }
+    }
     startVote.mutate(
-      { claimId: claim.id, replace },
+      { claimId, replace },
       {
         onSuccess: () => onDone?.(),
         onError: failure => {
@@ -276,6 +430,7 @@ export function LobbyClaimHostActions({
         },
       }
     );
+  };
 
   return (
     <div className="flex flex-col" role="group" aria-label="Claim options" data-testid="lobby-claim-host-actions">
@@ -291,8 +446,8 @@ export function LobbyClaimHostActions({
             <HubPillButton
               variant="primary"
               analyticsLabel="Lobby replace room vote confirm"
-              pending={startVote.isPending}
-              onClick={() => start(true)}
+              pending={addHighlight.isPending || startVote.isPending}
+              onClick={() => void start(true)}
             >
               End and start
             </HubPillButton>
@@ -313,18 +468,16 @@ export function LobbyClaimHostActions({
             analyticsIntent="moderate_lobby_claim"
             analyticsLabel={highlighted ? 'Lobby remove highlight' : 'Lobby highlight claim'}
             disabled={pending}
-            onClick={() =>
-              setHighlight.mutate({ claimId: claim.id, highlighted: !highlighted }, { onSuccess: () => onDone?.() })
-            }
+            onClick={toggleHighlight}
           >
             {highlighted ? LOBBY_HIGHLIGHTS_COPY.removeHighlight : LOBBY_HIGHLIGHTS_COPY.highlight}
           </LobbyPopupMenuRow>
-          {running?.claim.id === claim.id ? null : (
+          {votingOnThis ? null : (
             <LobbyPopupMenuRow
               analyticsIntent="moderate_lobby_claim"
               analyticsLabel="Lobby ask room to vote"
               disabled={pending}
-              onClick={() => (running ? setReplacing(running.claim.claim) : start(false))}
+              onClick={() => (running ? setReplacing(running.claim.claim) : void start(false))}
             >
               {LOBBY_HIGHLIGHTS_COPY.askRoom}
             </LobbyPopupMenuRow>
@@ -352,12 +505,20 @@ function runningClaimName(state: LobbyHighlightsState | undefined, claimId: stri
 export function lobbyHighlightErrorMessage(error: unknown) {
   if (error instanceof GeoChatRequestError) {
     switch (error.code) {
-      case 'lobby_highlight_limit': {
-        const limit = error.details?.limit;
-        return `You can highlight up to ${typeof limit === 'number' ? limit : 10} claims. Remove one first.`;
-      }
+      case 'lobby_highlight_limit':
+        return LOBBY_HIGHLIGHTS_COPY.limit;
+      // GEO-3995: adding by graph id. Only a failed graph read is worth another try.
+      case 'claim_lookup_failed':
+      case 'claim_response_resolution_not_configured':
+        return LOBBY_HIGHLIGHTS_COPY.addFailed;
       case 'debate_claim_not_found':
       case 'debate_claim_unavailable':
+      case 'claim_not_found':
+      case 'claim_not_in_space':
+      case 'claim_not_supported':
+      case 'invalid_claim_snapshot':
+      case 'topic_not_highlightable':
+      case 'space_not_found':
         return 'This claim can’t be highlighted.';
       case 'lobby_room_vote_not_found':
       case 'lobby_room_vote_ended':
@@ -365,12 +526,6 @@ export function lobbyHighlightErrorMessage(error: unknown) {
     }
   }
   return moderationErrorMessage(error);
-}
-
-/** The room's list rows by claim id, so highlights and the vote reuse their sides and offers. */
-function useLobbyRoomClaimsById(lobbyId: string) {
-  const { data } = useLobbyRoomClaims(lobbyId);
-  return React.useMemo(() => new Map((data?.claims ?? []).map(row => [row.claim.id, row])), [data?.claims]);
 }
 
 /**
