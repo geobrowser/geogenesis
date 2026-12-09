@@ -446,9 +446,11 @@ export function composeExploreRows({
 
 /**
  * The strip above a topic card: the next chips of the trending list after the strips decided before
- * it (wrapping round at the end), without that card's own topic, as many as the strip shows. Never the
- * same chips as an earlier strip: a start that would repeat one moves on a topic. Null when too few
- * are left to fill its two rows, or every start repeats a strip.
+ * it, without that card's own topic, as many as the strip shows. The first pass reads the list in
+ * trending order; each later pass reads it in its own seeded order, so the strips after a wrap mix
+ * the topics afresh instead of repeating the first ones shifted by a chip. Never the same chips as an
+ * earlier strip: a start that would repeat one moves on a topic. Null when too few are left to fill
+ * its two rows, or every start repeats a strip.
  */
 function trendingStrip(
   topics: readonly ExploreTrendingTopic[] | null,
@@ -468,20 +470,42 @@ function trendingStrip(
       cursor = strip.end;
     }
   }
+  const passes = new Map<number, readonly ExploreTrendingTopic[]>();
+  const at = (position: number) => {
+    const pass = Math.floor(position / list.length);
+    let order = passes.get(pass);
+    if (!order) {
+      order = pass === 0 ? list : trendingPassOrder(list, pass);
+      passes.set(pass, order);
+    }
+    return order[position % list.length]!;
+  };
   for (let shift = 0; shift < list.length; shift += 1) {
     const start = cursor + shift;
     const chips: ExploreTrendingTopic[] = [];
+    const ids = new Set([card]);
     let looked = 0;
-    while (chips.length < TRENDING_TOPICS_SHOWN && looked < list.length) {
-      const topic = list[(start + looked) % list.length]!;
+    // Up to two passes: a strip that straddles a pass boundary skips the topics it already holds.
+    while (chips.length < TRENDING_TOPICS_SHOWN && looked < list.length * 2) {
+      const topic = at(start + looked);
       looked += 1;
-      if (normId(topic.id) !== card) chips.push(topic);
+      const id = normId(topic.id);
+      if (ids.has(id)) continue;
+      ids.add(id);
+      chips.push(topic);
     }
     if (chips.length < TRENDING_TOPICS_MIN) return null;
     if (!seen.has(chipsKey(chips))) return { topics: chips, end: start + looked };
   }
   return null;
 }
+
+/** The trending list in a pass's own order after the first: seeded, so every compose agrees. */
+const trendingPassOrder = (list: readonly ExploreTrendingTopic[], pass: number) =>
+  list
+    .map(topic => ({ topic, rank: seededUnit('trending', String(pass), normId(topic.id)) }))
+    .sort((a, b) => a.rank - b.rank)
+    .map(entry => entry.topic);
 
 const chipsKey = (topics: readonly ExploreTrendingTopic[]) =>
   topics

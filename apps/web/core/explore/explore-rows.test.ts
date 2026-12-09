@@ -722,26 +722,48 @@ describe('composeExploreRows trending strip (GEO-3970)', () => {
     expect(strips(rows)[0]).toEqual(['x0', 'x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7']);
   });
 
-  it('gives each strip the next chips of the list, wrapping round, and never two strips the same chips', () => {
+  const distinct = (shown: string[][]) => {
+    for (const ids of shown) expect(new Set(ids).size).toBe(ids.length);
+    const keys = shown.map(ids => [...ids].sort().join(','));
+    expect(new Set(keys).size).toBe(keys.length);
+  };
+
+  it('gives each strip the next chips of the list, and never two strips the same chips', () => {
     const rows = trendingSession()([...debates('d', 22), ...debates('e', 22)], streams(20, 20), list(20));
     const shown = strips(rows);
     expect(shown.length).toBeGreaterThanOrEqual(4);
     expect(shown[0]).toEqual(['x0', 'x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7']);
     expect(shown[1]).toEqual(['x8', 'x9', 'x10', 'x11', 'x12', 'x13', 'x14', 'x15']);
-    expect(shown[2]).toEqual(['x16', 'x17', 'x18', 'x19', 'x0', 'x1', 'x2', 'x3']);
-    const keys = shown.map(ids => [...ids].sort().join(','));
-    expect(new Set(keys).size).toBe(keys.length);
+    // The end of the list, then the start of the next pass, without the four it already holds.
+    expect(shown[2]!.slice(0, 4)).toEqual(['x16', 'x17', 'x18', 'x19']);
+    expect(shown[2]).toHaveLength(8);
+    distinct(shown);
     expectStripAboveEveryTopicCard(rows);
   });
 
-  it('moves a start on when it would repeat an earlier strip (a list of exactly two strips)', () => {
-    const rows = trendingSession()([...debates('d', 22), ...debates('e', 22)], streams(20, 20), list(16));
-    const shown = strips(rows);
+  it('mixes the topics afresh after the first pass instead of repeating the first strips shifted', () => {
+    // The served list: five strips' worth plus one. A long scroll has many more topic cards than that.
+    const long = ['d', 'e', 'f', 'g', 'h', 'i'].flatMap(prefix => debates(prefix, 22));
+    const shown = strips(trendingSession()(long, streams(60, 60), list(41)));
+    expect(shown.length).toBeGreaterThanOrEqual(10);
+    distinct(shown);
+    // Read in trending order round and round, strip 6 was strip 1 a chip on (7 of 8 the same), strip 7
+    // strip 2, and so on. Now a later strip shares at most five chips with any strip above it (two random eights of 41 share 1.6 on average).
+    for (let later = 5; later < shown.length; later += 1) {
+      for (let earlier = 0; earlier < later; earlier += 1) {
+        const shared = shown[later]!.filter(id => shown[earlier]!.includes(id)).length;
+        expect(shared, `strip ${later + 1} vs strip ${earlier + 1}`).toBeLessThanOrEqual(5);
+      }
+    }
+  });
+
+  it('never repeats a strip when the list has only a few sets of chips (nine topics)', () => {
+    const long = ['d', 'e', 'f', 'g'].flatMap(prefix => debates(prefix, 22));
+    const shown = strips(trendingSession()(long, streams(40, 40), list(9)));
     expect(shown.length).toBeGreaterThanOrEqual(3);
-    // The third would start at x0 again, the first strip's chips: it starts one later.
-    expect(shown[2]).toEqual(['x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7', 'x8']);
-    const keys = shown.map(ids => [...ids].sort().join(','));
-    expect(new Set(keys).size).toBe(keys.length);
+    expect(shown.length).toBeLessThanOrEqual(9);
+    for (const ids of shown) expect(ids).toHaveLength(8);
+    distinct(shown);
   });
 
   it('shows one strip, then none, when the list only has chips for one', () => {
