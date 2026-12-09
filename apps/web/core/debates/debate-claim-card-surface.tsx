@@ -30,6 +30,8 @@ export type DebateClaimListId =
   | 'rematch_matches'
   | 'rematch_from_this_debate'
   | 'rematch_related'
+  /** GEO-3995: the picker's "From the lobby" tab, the lobby's highlights in host order. */
+  | 'rematch_from_the_lobby'
   | 'rematch_their_positions'
   | 'rematch_my_positions'
   | 'rematch_explore'

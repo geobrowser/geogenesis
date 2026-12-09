@@ -601,6 +601,12 @@ export type DebateRematchSession = {
   request: DebateRematchRequest | null;
   converted_debate_id: string | null;
   recently_rejected_claim_ids: string[];
+  /**
+   * GEO-3995: the lobby this pair came from (a lobby challenge, or the lobby of the debate a
+   * debate-again session follows), the same for both people. `null` for profile challenges,
+   * scheduled debates and debates not from a lobby; absent from geo-chat before #408.
+   */
+  lobby_id?: string | null;
   created_at: string;
   updated_at: string;
 };

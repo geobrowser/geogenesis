@@ -1023,10 +1023,12 @@ vi.mock('~/core/debates/todays-claims/debate-agendas', async importOriginal => {
  * an error when they fail with none. Only on when the picker is agenda-only, as the page asks.
  */
 vi.mock('~/core/debates/todays-claims/agenda-claim-filter', async importOriginal => {
-  const { INACTIVE_AGENDA_FILTER } =
+  const { INACTIVE_AGENDA_FILTER, useWithAdmittedClaims } =
     await importOriginal<typeof import('~/core/debates/todays-claims/agenda-claim-filter')>();
   return {
     INACTIVE_AGENDA_FILTER,
+    // The real combinator (GEO-3995): the lobby's highlights admitted over this filter.
+    useWithAdmittedClaims,
     useAgendaClaimFilter: (enabled: boolean) => {
       if (!enabled) return INACTIVE_AGENDA_FILTER;
       const listed = [...listedAtByClaim(todays.agendas).keys()].map(id => id.replace(/-/g, '').toLowerCase());
@@ -1046,6 +1048,32 @@ vi.mock('~/core/debates/todays-claims/agenda-claim-filter', async importOriginal
     },
   };
 });
+
+/**
+ * GEO-3995. The lobby's public guest view, as the picker reads it: answerless and idle when
+ * disabled, as react-query is. `view` is the whole guest view; `asked` records each call's options.
+ */
+const lobbyGuest = vi.hoisted(() => ({
+  view: undefined as unknown,
+  loading: false,
+  asked: [] as Array<{ lobbyId: string; enabled: boolean; poll: unknown }>,
+}));
+vi.mock('~/core/debates/lobbies/lobby-guest-hooks', async importOriginal => ({
+  ...(await importOriginal<typeof import('~/core/debates/lobbies/lobby-guest-hooks')>()),
+  useDebateLobbyGuestView: (
+    lobbyId: string,
+    { enabled, poll, select }: { enabled: boolean; poll?: unknown; select?: (view: unknown) => unknown }
+  ) => {
+    lobbyGuest.asked.push({ lobbyId, enabled, poll });
+    const on = enabled && Boolean(lobbyId);
+    const view = on && !lobbyGuest.loading ? lobbyGuest.view : undefined;
+    return {
+      data: view === undefined ? undefined : select ? select(view) : view,
+      isLoading: on && lobbyGuest.loading,
+      error: null,
+    };
+  },
+}));
 
 vi.mock('~/core/debates/todays-claims/claim-debate-counts', () => ({
   useClaimDebateCounts: (asks: Array<{ claimId: string; since: string }>, enabled: boolean) => {
@@ -8931,5 +8959,227 @@ describe('agenda-only picker', () => {
     );
 
     expect(await screen.findByRole('button', { name: 'Accept' })).toBeInTheDocument();
+  });
+});
+
+/**
+ * GEO-3995. "From the lobby": the highlights of the lobby the pair came from, read from its public
+ * guest view, first in the strip and first to land on while the lobby is open.
+ */
+describe('From the lobby', () => {
+  const L_TOP = 'b2000000000000000000000000000001';
+  const L_NEXT = 'b2000000000000000000000000000002';
+  const L_UNPUBLISHED = 'b2000000000000000000000000000003';
+  const OFF_AGENDA_THEIRS = 'b2000000000000000000000000000004';
+  const bare = (id: string) => id.replace(/-/g, '').toLowerCase();
+
+  function entity(id: string, name: string) {
+    return {
+      id,
+      name,
+      description: null,
+      spaces: [SPACE_1],
+      values: [{ property: { id: NAME_PROPERTY }, spaceId: SPACE_1, value: name }],
+      relations: [],
+    };
+  }
+
+  function agendaListing(claimIds: string[]) {
+    todays.agendas = {
+      newestDay: '2026-12-09',
+      spaces: [
+        {
+          spaceId: SPACE_1,
+          listedOn: '2026-12-09',
+          sections: [
+            {
+              id: 'block-today',
+              agendaId: 'agenda-today',
+              spaceId: SPACE_1,
+              name: 'Today',
+              claimIds: claimIds.map(bare),
+              listedOn: '2026-12-09',
+              listedAt: '2026-12-09T05:00:00+00:00',
+            },
+          ],
+        },
+      ],
+      earlier: [],
+    };
+  }
+
+  /** The guest view of an open lobby whose hosts highlighted these claims, top first. */
+  function openLobby(claimIds: string[]) {
+    lobbyGuest.view = {
+      lobby: { call: null },
+      claims: null,
+      highlights: {
+        lobby_id: 'lobby-1',
+        as_of: null,
+        highlights: claimIds.map((claimId, index) => ({
+          claim: {
+            id: `row-${claimId}`,
+            space_id: SPACE_1,
+            claim_entity_id: claimId,
+            claim: claimId,
+            description: null,
+          },
+          highlighted_by: null,
+          highlighted_at: '2026-12-09T10:00:00Z',
+          position: index,
+        })),
+        room_vote: null,
+      },
+    };
+  }
+
+  function closeLobby() {
+    lobbyGuest.view = { lobby: { call: null }, claims: null, highlights: null };
+  }
+
+  const stripLabels = () =>
+    screen
+      .getAllByRole('button')
+      .filter(button => button.hasAttribute('data-tab-active'))
+      .map(button => (button.textContent ?? '').replace(/\d+$/, ''));
+
+  const landingReport = () =>
+    mocks.capture.mock.calls.find(
+      ([event, properties]) =>
+        event === 'feature_exposed' &&
+        (properties as { feature_id?: string }).feature_id === 'debate-rematch-landing-tab'
+    )?.[1] as Record<string, unknown> | undefined;
+
+  beforeEach(() => {
+    pickerMode.agendaOnly = true;
+    todays.agendas = { spaces: [], earlier: [], newestDay: null };
+    todays.entities = [];
+    todays.loading = false;
+    todays.error = null;
+    todays.counts = null;
+    todays.countsAsked.length = 0;
+    todays.members = {};
+    lobbyGuest.view = undefined;
+    lobbyGuest.loading = false;
+    lobbyGuest.asked.length = 0;
+    mocks.session = session({ lobby_id: 'lobby-1' });
+    agendaListing([CLAIM_SHARED]);
+    todays.entities = [sharedEntity()];
+    // L_UNPUBLISHED has no entity: the graph doesn't have it, so it can't be a card.
+    mocks.entities = [
+      sharedEntity(),
+      entity(L_TOP, 'Highlighted first by the hosts'),
+      entity(L_NEXT, 'Highlighted second by the hosts'),
+      entity(OFF_AGENDA_THEIRS, 'Off the agenda, theirs, not highlighted'),
+    ];
+  });
+
+  afterEach(() => {
+    pickerMode.agendaOnly = false;
+    lobbyGuest.view = undefined;
+  });
+
+  it('leads the strip and the landing, lists the highlights in the hosts’ order and counts the usable ones', async () => {
+    // Host order, not id order: the second id is on top.
+    openLobby([L_NEXT, L_UNPUBLISHED, L_TOP]);
+    render(<DebateRematchPageClient sessionId="rematch-1" />);
+
+    const tab = await screen.findByRole('button', { name: /^From the lobby/, pressed: true });
+    expect(tab).toHaveTextContent(/2$/);
+    expect(stripLabels()[0]).toBe('From the lobby');
+
+    const top = await screen.findByText('Highlighted second by the hosts');
+    const next = screen.getByText('Highlighted first by the hosts');
+    expect(top.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // No agenda filter here: neither is on today's agenda.
+    expect(screen.queryByText('A claim both participants chose')).toBeNull();
+    // Search only, no facet menus.
+    expect(screen.getByRole('textbox', { name: 'Search claims' })).toBeInTheDocument();
+
+    // Read from the public guest view, polled only while the lobby is open.
+    expect(lobbyGuest.asked.at(-1)).toEqual({ lobbyId: 'lobby-1', enabled: true, poll: 'while-open' });
+    await waitFor(() =>
+      expect(landingReport()).toEqual(
+        expect.objectContaining({
+          feature_version: 'geo-3995-v1',
+          landing_tab: 'from_the_lobby',
+          from_the_lobby_count: 2,
+        })
+      )
+    );
+  });
+
+  it('waits for the guest view before landing anywhere', async () => {
+    lobbyGuest.loading = true;
+    openLobby([L_TOP]);
+    const { rerender } = render(<DebateRematchPageClient sessionId="rematch-1" />);
+    await settleTabSwap();
+    // Today's claims has a claim, but the lobby comes first and has not answered.
+    expect(screen.queryByRole('button', { name: /^Today’s claims/, pressed: true })).toBeNull();
+    expect(landingReport()).toBeUndefined();
+
+    lobbyGuest.loading = false;
+    rerender(<DebateRematchPageClient sessionId="rematch-1" />);
+    await screen.findByRole('button', { name: /^From the lobby/, pressed: true });
+  });
+
+  it('admits the highlights on the tabs the agendas narrow', async () => {
+    openLobby([L_TOP]);
+    mocks.positions = [
+      position('profile-remote', L_TOP, SPACE_1, true),
+      position('profile-remote', OFF_AGENDA_THEIRS, SPACE_1, true),
+    ];
+    render(<DebateRematchPageClient sessionId="rematch-1" />);
+    await screen.findByRole('button', { name: /^From the lobby/, pressed: true });
+
+    await showOpponentClaims();
+    expect(await screen.findByText('Highlighted first by the hosts')).toBeInTheDocument();
+    expect(screen.queryByText('Off the agenda, theirs, not highlighted')).toBeNull();
+
+    await showExplore();
+    await waitFor(() =>
+      expect(mocks.taggedFiltersAskedFor.at(-1).onlyClaimIds).toEqual([bare(CLAIM_SHARED), L_TOP].sort())
+    );
+  });
+
+  it('leaves the strip when the lobby closes, and the other tabs go back to the agendas alone', async () => {
+    openLobby([L_TOP]);
+    const { rerender } = render(<DebateRematchPageClient sessionId="rematch-1" />);
+    await screen.findByRole('button', { name: /^From the lobby/, pressed: true });
+
+    closeLobby();
+    rerender(<DebateRematchPageClient sessionId="rematch-1" />);
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^From the lobby/ })).toBeNull());
+    // Agenda-only, a tab that went falls back to Today's claims.
+    expect(screen.getByRole('button', { name: /^Today’s claims/ })).toHaveAttribute('aria-pressed', 'true');
+
+    await showExplore();
+    await waitFor(() => expect(mocks.taggedFiltersAskedFor.at(-1).onlyClaimIds).toEqual([bare(CLAIM_SHARED)]));
+  });
+
+  it('is not in the strip for a lobby with nothing highlighted', async () => {
+    openLobby([]);
+    render(<DebateRematchPageClient sessionId="rematch-1" />);
+    await screen.findByRole('button', { name: /^Today’s claims/, pressed: true });
+    expect(screen.queryByRole('button', { name: /^From the lobby/ })).toBeNull();
+  });
+
+  it('changes nothing for a pair who did not come from a lobby', async () => {
+    // Older geo-chat sends no `lobby_id` at all; a profile challenge sends null.
+    for (const lobbyId of [undefined, null]) {
+      mocks.capture.mockClear();
+      const { lobby_id: _omitted, ...withoutLobby } = session();
+      mocks.session = lobbyId === undefined ? withoutLobby : session({ lobby_id: lobbyId });
+      openLobby([L_TOP]);
+      render(<DebateRematchPageClient sessionId="rematch-1" />);
+      await screen.findByRole('button', { name: /^Today’s claims/, pressed: true });
+
+      expect(screen.queryByRole('button', { name: /^From the lobby/ })).toBeNull();
+      expect(lobbyGuest.asked.every(asked => !asked.enabled)).toBe(true);
+      await waitFor(() => expect(landingReport()).toBeDefined());
+      expect(landingReport()).toEqual(expect.objectContaining({ feature_version: 'geo-3733-v1' }));
+      expect(landingReport()).not.toHaveProperty('from_the_lobby_count');
+      cleanup();
+    }
   });
 });
