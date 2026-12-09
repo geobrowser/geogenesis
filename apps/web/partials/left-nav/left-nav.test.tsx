@@ -288,6 +288,29 @@ describe('LeftNav', () => {
     ).toEqual(['Crypto']);
   });
 
+  it('scrolls a long spaces list on its own, so the Links group stays in reach', async () => {
+    const user = userEvent.setup();
+    const many = Array.from({ length: 60 }, (_, index) => space(`f${index}`, `Space ${index}`));
+    mocks.background = {
+      data: { featured: many, editorOf: [], memberOf: [] },
+      personalSpaceId: null,
+      memberOfRows: [],
+    };
+    renderNav();
+
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    const spaces = await screen.findByRole('group', { name: 'Spaces' });
+    const list = spaces.querySelector('[data-left-nav-more-spaces-list]');
+    expect(list).not.toBeNull();
+    expect(within(list as HTMLElement).getAllByRole('link')).toHaveLength(60);
+    // The list is its own capped scroller; the Links group is outside it.
+    expect(list).toHaveClass('overflow-y-auto');
+    expect(list?.className).toMatch(/max-h-\[/);
+    expect(list).not.toContainElement(
+      within(screen.getByRole('group', { name: 'Links' })).getByRole('link', { name: 'Root' })
+    );
+  });
+
   it('says the spaces are loading in More until the list arrives, on the rail too', async () => {
     const user = userEvent.setup();
     renderNav();

@@ -127,6 +127,12 @@ export function leftNavMoreSpaces({
   );
 }
 
+// The menu's own viewport, taller than the design system default so the capped spaces list and the
+// Links group usually fit together; it still scrolls on short screens.
+const MORE_MENU_VIEWPORT_CLASS =
+  'w-full max-h-[min(640px,85vh)] min-h-0 min-w-0 overflow-y-auto overscroll-contain bg-white [background-clip:padding-box]';
+const MORE_SPACES_LIST_CLASS = 'max-h-[min(300px,40vh)] space-y-0.5 overflow-y-auto overscroll-contain';
+
 function MoreMenu({ rail, signedIn, spaces }: { rail: boolean; signedIn: boolean; spaces: BrowseSpaceRow[] | null }) {
   const [open, setOpen] = React.useState(false);
   const showFeatureFlags = useShowsFeatureFlags();
@@ -139,6 +145,7 @@ function MoreMenu({ rail, signedIn, spaces }: { rail: boolean; signedIn: boolean
       onOpenChange={setOpen}
       asChild
       className="w-[260px] rounded-xl"
+      viewportClassName={MORE_MENU_VIEWPORT_CLASS}
       trigger={
         <button
           type="button"
@@ -160,7 +167,9 @@ function MoreMenu({ rail, signedIn, spaces }: { rail: boolean; signedIn: boolean
         ) : spaces.length === 0 ? (
           <p className="px-2.5 py-2 text-browseMenu text-grey-04">No spaces yet</p>
         ) : (
-          <div className="space-y-0.5">
+          // Its own scroll: featured alone runs to 60 spaces, which would push the Links group a
+          // whole menu-height below the fold in one shared scroll.
+          <div data-left-nav-more-spaces-list className={MORE_SPACES_LIST_CLASS}>
             {spaces.map(row => (
               <SpaceRowLink key={row.id} row={row} onClick={close} />
             ))}
