@@ -41,6 +41,8 @@ describe('ClaimDebatePage', () => {
       'bg-white',
       'max-[700px]:[--claim-frame-top:4px]'
     );
+    // Its side gutters are margins: a full width on top would push it past the window's right edge.
+    expect(section).not.toHaveClass('w-full');
     const frame = section.firstElementChild as HTMLElement;
     expect(frame).toHaveAttribute('data-claim-page-frame');
     expect(frame).toHaveClass('sticky', 'top-[var(--claim-frame-top)]', 'pointer-events-none');
