@@ -31,9 +31,10 @@ const SPACE = 'a'.repeat(32);
 const TOPIC = 'c'.repeat(32);
 const seed = (n: number): TopicClaimSeed => ({ id: hex(n), title: `Claim ${n}`, spaceId: SPACE });
 
-const featuredEntity = (spaceId = SPACE) => ({
-  relations: [{ type: { id: TAG_PROPERTY_ID }, toEntity: { id: FEATURED_TAG_ID }, spaceId, isDeleted: false }],
-});
+const featuredEntity = (spaceId = SPACE) =>
+  ({
+    relations: [{ type: { id: TAG_PROPERTY_ID }, toEntity: { id: FEATURED_TAG_ID }, spaceId, isDeleted: false }],
+  }) as unknown as TopicClaimsShadowInputs['entity'];
 
 function votesMap(byClaim: Record<number, number>) {
   return new Map(
@@ -232,7 +233,7 @@ describe('TopicClaimsShadow', () => {
         />
       );
     }
-    await settle();
+    // 4 s of re-renders: the read went out at 3 s (2 s settle + idle), with no extra wait after them.
     expect(io.topicClaims).toHaveBeenCalledTimes(1);
   });
 

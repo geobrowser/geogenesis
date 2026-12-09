@@ -23,7 +23,7 @@ export function TopicClaimsShadowGate({
 }: {
   topicId: string;
   spaceId: string;
-  isSectionsLoading: boolean;
+  isSectionsLoading?: boolean;
   inputs: TopicClaimsShadowInputs;
 }) {
   const on = useFeatureFlag('topicClaimsShadow');
