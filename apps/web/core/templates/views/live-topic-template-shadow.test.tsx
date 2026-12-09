@@ -44,6 +44,8 @@ const state = vi.hoisted(() => ({
   gateRemoved: false,
   shadowImported: false,
   captured: [] as { event: string; properties: Record<string, unknown> }[],
+  /** Reads of the votes query result's `dataUpdatedAt` (each subscribes the reader to it). */
+  votesUpdatedAtReads: 0,
 }));
 
 vi.mock('~/core/sync/use-store', () => ({
@@ -85,9 +87,18 @@ vi.mock('@tanstack/react-query', async importOriginal => ({
             ? []
             : undefined,
     isLoading: false,
-    dataUpdatedAt: queryKey[1] === 'multi-space-votes' ? 1_000 : 0,
+    // React Query v5 tracks which result fields a component reads and re-renders it when one changes.
+    get dataUpdatedAt() {
+      if (queryKey[1] === 'multi-space-votes') state.votesUpdatedAtReads++;
+      return queryKey[1] === 'multi-space-votes' ? 1_000 : 0;
+    },
   }),
-  useQueryClient: () => ({ invalidateQueries: vi.fn(), removeQueries: vi.fn() }),
+  useQueryClient: () => ({
+    invalidateQueries: vi.fn(),
+    removeQueries: vi.fn(),
+    getQueryState: (queryKey: unknown[]) =>
+      queryKey[1] === 'multi-space-votes' ? { dataUpdatedAt: 1_000 } : undefined,
+  }),
   useQueries: ({ queries, combine }: { queries: unknown[]; combine?: (r: { data: unknown }[]) => unknown }) => {
     const results = queries.map(() => ({ data: undefined }));
     return combine ? combine(results) : results;
@@ -305,6 +316,7 @@ beforeEach(() => {
   state.operations = [];
   state.renders = [];
   state.captured = [];
+  state.votesUpdatedAtReads = 0;
   state.gateRemoved = false;
   state.gaia = { kind: 'rows', rows: gaiaRows([3, 1, 2, 4]) };
   window.sessionStorage.clear();
@@ -344,6 +356,15 @@ describe('Topic page shadow compare: hard rule (GEO-3940)', () => {
     await loadPage();
     expect(state.renders.length).toBe(master.length);
     expect(state.renders).toEqual(master);
+  });
+
+  it("flag off: the page doesn't read the vote counts' dataUpdatedAt, so a refetch of the same counts re-renders nothing", async () => {
+    // React Query re-renders on a change to any result field the component read. Master reads `data`,
+    // `isLoading`, `isError` and `isPlaceholderData`; reading `dataUpdatedAt` as well re-rendered the
+    // whole Topic page on every vote refetch (window focus, after a vote) that brought back the same counts.
+    await loadPage();
+    expect(state.renders.at(-1)?.claims).toEqual(PAGE_ORDER);
+    expect(state.votesUpdatedAtReads).toBe(0);
   });
 
   it('H3 flag on, gaia answers a reversed order: TopicTemplate gets what it gets with the flag off', async () => {
@@ -405,7 +426,10 @@ describe('Topic page shadow compare: hard rule (GEO-3940)', () => {
       compared_topic_id: PAGE,
       compared_space_id: SPACE,
       compared_count: 4,
+      votes_refetched_before_read: false,
     });
+    // The counts' age comes from the votes query's own state, through the client.
+    expect(typeof events[0].properties.page_votes_age_ms).toBe('number');
   });
 
   it('following a link to another Featured topic compares that topic too (the route reuses the view)', async () => {

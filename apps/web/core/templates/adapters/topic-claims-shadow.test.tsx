@@ -67,7 +67,7 @@ function inputsFor({
     frozenClaimOrder: freezeClaimOrder(key, displayedClaimSeeds),
     currentClaimOrderKey: key,
     votesByClaim: votesMap(counts),
-    votesUpdatedAt,
+    votesUpdatedAt: () => votesUpdatedAt,
     signedIn: false,
     entity,
   };
@@ -608,7 +608,7 @@ describe('TopicClaimsShadow', () => {
       <TopicClaimsShadow
         topicId={TOPIC}
         spaceId={SPACE}
-        inputs={{ ...first, votesByClaim: votesMap({ 1: 1, 2: 2, 3: 30 }), votesUpdatedAt: 5_000 }}
+        inputs={{ ...first, votesByClaim: votesMap({ 1: 1, 2: 2, 3: 30 }), votesUpdatedAt: () => 5_000 }}
         io={io}
       />
     );

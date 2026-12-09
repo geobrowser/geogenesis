@@ -25,8 +25,11 @@ export type TopicClaimsShadowInputs = {
   frozenClaimOrder: FrozenClaimOrder | null;
   currentClaimOrderKey: string;
   votesByClaim: ReadonlyMap<string, Pick<ClaimMultiSpaceVotes, 'totalPositive' | 'totalNegative'>> | undefined;
-  /** When the vote counts last landed (React Query's `dataUpdatedAt`), 0 before they have. */
-  votesUpdatedAt: number;
+  /**
+   * When the vote counts last landed (React Query's `dataUpdatedAt`), 0 before they have. A function,
+   * read only by the compare: the hook reading the field itself would subscribe the page to it.
+   */
+  votesUpdatedAt: () => number;
   signedIn: boolean;
   entity: Pick<Entity, 'relations'> | null | undefined;
 };

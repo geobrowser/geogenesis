@@ -1115,7 +1115,10 @@ export function useLiveTopicTemplate({
     frozenClaimOrder,
     currentClaimOrderKey,
     votesByClaim,
-    votesUpdatedAt: votesQuery.dataUpdatedAt,
+    // Read through the client, not `votesQuery.dataUpdatedAt`: React Query re-renders a component on
+    // a change to any result field it has read, so reading it here would re-render the whole page on
+    // every vote refetch, even one that brings back the same counts, with the flag off.
+    votesUpdatedAt: () => queryClient.getQueryState(topicClaimVotesQueryKey(allVoteClaimIds))?.dataUpdatedAt ?? 0,
     signedIn: Boolean(personalSpaceId),
     entity,
   };

@@ -232,7 +232,7 @@ async function readLive(
 
 // ---- The component ----
 
-type VoteSnapshot = Pick<TopicClaimsShadowInputs, 'votesByClaim' | 'votesUpdatedAt'>;
+type VoteSnapshot = Pick<TopicClaimsShadowInputs, 'votesByClaim'> & { votesUpdatedAt: number };
 
 function whenVisible(run: () => void): () => void {
   if (document.visibilityState === 'visible') {
@@ -288,7 +288,7 @@ export default function TopicClaimsShadow({ topicId, spaceId, inputs, io = liveI
     latest.current = inputs;
     const current = inputs.frozenClaimOrder;
     if (current && !snapshots.current.has(current)) {
-      snapshots.current.set(current, { votesByClaim: inputs.votesByClaim, votesUpdatedAt: inputs.votesUpdatedAt });
+      snapshots.current.set(current, { votesByClaim: inputs.votesByClaim, votesUpdatedAt: inputs.votesUpdatedAt() });
     }
     if (current && current.key === inputs.currentClaimOrderKey && firstFrozen.current === null) {
       firstFrozen.current = current;
@@ -305,6 +305,8 @@ export default function TopicClaimsShadow({ topicId, spaceId, inputs, io = liveI
     const compare = async () => {
       if (inFlight.current || !pairAvailable(key)) return;
       const now = latest.current;
+      // As the read starts, like the rest of `now`.
+      const votesUpdatedAtNow = now.votesUpdatedAt();
       const top = pageTop10(now.displayedClaimSeeds, now.sourceByHex);
       if (
         hasLocalEditsFor({
@@ -337,7 +339,7 @@ export default function TopicClaimsShadow({ topicId, spaceId, inputs, io = liveI
       const heldOrder = now.frozenClaimOrder;
       const snapshot = (heldOrder && snapshots.current.get(heldOrder)) ?? {
         votesByClaim: now.votesByClaim,
-        votesUpdatedAt: now.votesUpdatedAt,
+        votesUpdatedAt: votesUpdatedAtNow,
       };
       const pageVotes = snapshot.votesByClaim ? claimVoteTotalFor(snapshot.votesByClaim) : () => 0;
       const changedAfterDraw = firstFrozen.current !== null && heldOrder !== firstFrozen.current;
@@ -354,7 +356,7 @@ export default function TopicClaimsShadow({ topicId, spaceId, inputs, io = liveI
           changedAfterDraw,
         }),
         page_votes_age_ms: snapshot.votesUpdatedAt > 0 ? started - snapshot.votesUpdatedAt : null,
-        votes_refetched_before_read: now.votesUpdatedAt !== snapshot.votesUpdatedAt,
+        votes_refetched_before_read: votesUpdatedAtNow !== snapshot.votesUpdatedAt,
         gaia_ms: gaiaMs,
         signed_in: now.signedIn,
         feature_version: SHADOW_FEATURE_VERSION,
