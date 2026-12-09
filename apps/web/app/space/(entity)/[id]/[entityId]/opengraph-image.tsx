@@ -12,7 +12,7 @@ import { cachedFetchEntityPage } from './cached-fetch-entity';
 export const alt = 'Geo Genesis';
 export const size = OG_IMAGE_SIZE;
 export const contentType = OG_IMAGE_CONTENT_TYPE;
-export const revalidate = 86400;
+// Not ISR (dynamic, never prerendered); a GeoDB card sets its own Cache-Control.
 
 type Props = { params: Promise<{ id: string; entityId: string }> };
 
