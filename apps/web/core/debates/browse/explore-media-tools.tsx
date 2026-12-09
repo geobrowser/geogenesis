@@ -291,8 +291,17 @@ export function ExploreTransport({
 }
 
 /**
- * For what a player draws in the middle of its media, the caption and the loading spinner: the
- * transport is centered there too, so they stand down while it is up (`data-explore-transport-shown`)
- * and come back as it goes. By visibility, which an inline opacity on them does not override.
+ * For what a player draws in the middle of its media, the caption and the loading spinner: the card's
+ * play controls are centered there too, so they stand down while one shows and come back as it goes
+ * (Preston's round 8: a caption read through the paused play button). Those are the transport while it
+ * is up (`data-explore-transport-shown`), a centered control that is always visible while rendered,
+ * like Replay (`data-explore-centered-play`), and the poster Play (`data-explore-poster-play`), which
+ * shows only while the picture is hovered or the button has keyboard focus. By visibility, which an
+ * inline opacity on them does not override.
  */
-export const EXPLORE_UNDER_TRANSPORT_CLASS = 'group-has-[[data-explore-transport-shown]]/stage:invisible';
+export const EXPLORE_UNDER_TRANSPORT_CLASS = cx(
+  'group-has-[[data-explore-transport-shown]]/stage:invisible',
+  'group-has-[[data-explore-centered-play]]/stage:invisible',
+  'group-hover/stage:group-has-[[data-explore-poster-play]]/stage:invisible',
+  'group-has-[[data-explore-poster-play]:focus-visible]/stage:invisible'
+);

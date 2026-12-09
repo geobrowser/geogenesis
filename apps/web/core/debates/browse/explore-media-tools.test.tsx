@@ -140,6 +140,22 @@ describe('ExploreTransport', () => {
   });
 
   it('marks what sits in the middle of the media to stand down while it is up', () => {
-    expect(EXPLORE_UNDER_TRANSPORT_CLASS).toBe('group-has-[[data-explore-transport-shown]]/stage:invisible');
+    expect(EXPLORE_UNDER_TRANSPORT_CLASS.split(' ')).toContain(
+      'group-has-[[data-explore-transport-shown]]/stage:invisible'
+    );
+  });
+
+  // Preston's round 8: a `?debate=` lead's caption read through its paused play ("There are people
+  // th▶t cannot leave their"). Every centered play control stands the caption down while it shows.
+  it('stands the middle down under every centered play control, not just the transport', () => {
+    expect(EXPLORE_UNDER_TRANSPORT_CLASS.split(' ')).toEqual(
+      expect.arrayContaining([
+        // Replay and other centered controls that show whenever they are rendered.
+        'group-has-[[data-explore-centered-play]]/stage:invisible',
+        // The poster Play shows on hover or keyboard focus, and so does the caption's standing down.
+        'group-hover/stage:group-has-[[data-explore-poster-play]]/stage:invisible',
+        'group-has-[[data-explore-poster-play]:focus-visible]/stage:invisible',
+      ])
+    );
   });
 });

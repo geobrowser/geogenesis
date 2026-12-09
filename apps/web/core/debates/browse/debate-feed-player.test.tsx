@@ -4903,6 +4903,21 @@ describe("the explore card's round tools (GEO-3967)", () => {
     expect(getByText('On the seam').className).toContain('group-has-[[data-explore-transport-shown]]/stage:invisible');
   });
 
+  // Preston's round 8: a caption read through a centered play control. Replay is one: it carries the
+  // marker `EXPLORE_UNDER_TRANSPORT_CLASS` keys on, so the caption stands down while it is there.
+  it('marks its centered Replay so the caption stands down under it', () => {
+    mocks.controller = controllerFixture({
+      mutedByUser: true,
+      turnSlot: 1,
+      playing: false,
+      playbackEnded: true,
+    });
+    const { getByRole } = render(
+      <DebateFeedPlayer debate={debate} active reducedOverlays exploreTools={exploreTools} />
+    );
+    expect(getByRole('button', { name: 'Replay debate' }).hasAttribute('data-explore-centered-play')).toBe(true);
+  });
+
   it('keeps the default player’s paused glyph, feedback and caption without the tools', () => {
     mocks.controller = controllerFixture({
       mutedByUser: true,
