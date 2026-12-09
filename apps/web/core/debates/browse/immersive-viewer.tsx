@@ -861,7 +861,14 @@ function ViewerStage({
   return (
     <div
       data-speaking-half={speakingHalf}
-      style={lifted ? ({ '--viewer-overlay-h': `${overlayHeight}px` } as React.CSSProperties) : undefined}
+      style={
+        {
+          ...(lifted ? { '--viewer-overlay-h': `${overlayHeight}px` } : null),
+          // What the transport keeps clear of at the foot of the speaking half: the overlay and the name
+          // above it (16 + 8 + 32px), or the name alone.
+          '--viewer-transport-clear': lifted ? `${overlayHeight + 56}px` : '44px',
+        } as React.CSSProperties
+      }
       className={cx(
         'relative min-h-0 flex-1',
         lifted && LIFTED_IDENTITY_CLASS[speakingHalf],
@@ -896,9 +903,13 @@ function ViewerStage({
           }}
           className={cx(
             'absolute left-1/2 z-[15] flex -translate-x-1/2 -translate-y-1/2 items-center gap-6',
-            'transition-[opacity,scale] duration-150 motion-reduce:transition-none',
-            // A third of the way into the speaking half, as the prototype's `top: min(23%, 100px)`.
-            speakingHalf === 'top' ? 'top-[min(23%,100px)]' : 'top-[calc(50%+min(23%,100px))]',
+            'transition-[opacity,scale,top] duration-150 motion-reduce:transition-none',
+            // In the speaking half, centred in the room above its name and overlay. The prototype puts
+            // it min(23%, 100px) into a pane 65.75% tall; our halves are 50%, so that would land on the
+            // overlay at short heights.
+            speakingHalf === 'top'
+              ? 'top-[calc((50%-var(--viewer-transport-clear))/2)]'
+              : 'top-[calc(50%+(50%-var(--viewer-transport-clear))/2)]',
             `[@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:top-[45%]`,
             transportShown ? 'opacity-100' : 'pointer-events-none scale-[0.94] opacity-0'
           )}

@@ -488,9 +488,15 @@ describe('ImmersiveViewerItem (GEO-3973)', () => {
     act(() => (mocks.playerProps!.onPlaybackState as (s: unknown) => void)({ ready: true, playing: true }));
     const stage = () => document.querySelector<HTMLElement>('[data-speaking-half]')!;
     expect(stage().style.getPropertyValue('--viewer-overlay-h')).toBe('132px');
+    // The transport keeps clear of the overlay and the name above it, and of the name alone after.
+    expect(stage().style.getPropertyValue('--viewer-transport-clear')).toBe('188px');
+    expect(document.querySelector('[data-viewer-transport]')!.className).toContain(
+      'top-[calc(50%+(50%-var(--viewer-transport-clear))/2)]'
+    );
     act(() => vi.advanceTimersByTime(OVERLAY_VISIBLE_MS + 400));
     expect(overlay()).toHaveAttribute('data-away', 'true');
     expect(stage().style.getPropertyValue('--viewer-overlay-h')).toBe('');
+    expect(stage().style.getPropertyValue('--viewer-transport-clear')).toBe('44px');
     expect(stage().className).not.toContain('[data-viewer-identity]]:bottom-');
     vi.restoreAllMocks();
   });
