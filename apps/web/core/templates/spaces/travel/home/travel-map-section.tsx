@@ -6,6 +6,7 @@ import * as React from 'react';
 
 import type { GeoMapCanvasHandle, GeoMapCanvasPin } from '~/core/templates/primitives/geo-map-canvas';
 import { TEMPLATE_CARD_SURFACE } from '~/core/templates/primitives/template-shell';
+import { TOUCH_HIT_AREA, TOUCH_SCROLL_ROOM } from '~/core/templates/space-app';
 
 import type { TravelFlagshipCityModel, TravelMapPinModel } from '../models';
 
@@ -25,6 +26,9 @@ const GeoMapCanvas = dynamic(
     ),
   }
 );
+
+/** Shorter on phones, so there's page left to swipe past a map that takes touch drags. */
+export const FULL_MAP_HEIGHT = 'h-[min(70vh,620px)] min-h-[420px] mobile:h-[min(60vh,480px)] mobile:min-h-[320px]';
 
 const DEFAULT_NYC_BOUNDS = {
   lonMin: -74.045,
@@ -212,7 +216,12 @@ export function TravelMapSection({
       </div>
 
       {/* Quick city jump strip */}
-      <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] pb-0.5 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+      <div
+        className={cx(
+          'flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] pb-0.5 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden',
+          TOUCH_SCROLL_ROOM
+        )}
+      >
         <span className="mr-1 shrink-0 text-[12px] font-medium text-grey-04">Quick jump</span>
         {flagshipCities.map(city => (
           <button
@@ -223,7 +232,10 @@ export function TravelMapSection({
               if (cityPin) handleFlyToPin(cityPin, 18_000);
               else mapRef.current?.flyTo(city.coordinates.lon, city.coordinates.lat, 18_000, 0, 50);
             }}
-            className="inline-flex h-7 shrink-0 cursor-pointer items-center rounded-full bg-grey-01 px-3 text-[12px] font-medium whitespace-nowrap text-text transition-colors hover:bg-ctaTertiary hover:text-ctaPrimary"
+            className={cx(
+              'relative inline-flex h-7 shrink-0 cursor-pointer items-center rounded-full bg-grey-01 px-3 text-[12px] font-medium whitespace-nowrap text-text transition-colors hover:bg-ctaTertiary hover:text-ctaPrimary',
+              TOUCH_HIT_AREA
+            )}
           >
             {city.name}
           </button>
@@ -236,7 +248,7 @@ export function TravelMapSection({
           pins={canvasPins}
           initialViewMode="3d"
           initialBounds={initialMapBounds}
-          heightClassName="h-[min(70vh,620px)] min-h-[420px]"
+          heightClassName={FULL_MAP_HEIGHT}
           loadOnMount
           ariaLabel="Full-screen Travel 3D map"
           selectedPinId={selectedPin?.id ?? null}

@@ -13,6 +13,7 @@ import { Upload } from '~/design-system/icons/upload';
 import { XIcon } from '~/design-system/icons/x';
 
 import { OverlayIconButton, OverlayShareIcon } from './overlay-icon-button';
+import { TOUCH_HIT_AREA } from './touch-target';
 
 export interface SpaceSharePayload {
   /** Human-readable title (e.g. "Amalfi Coast", "Summer in Europe", or "Travel"). */
@@ -181,7 +182,10 @@ export function SpaceShareDialog({
                 type="button"
                 aria-label="Close share sheet"
                 onClick={() => onOpenChange(false)}
-                className="absolute right-0 grid size-6 cursor-pointer place-items-center rounded-full text-grey-04 transition-colors hover:bg-grey-01 hover:text-text"
+                className={cx(
+                  'absolute right-0 grid size-6 cursor-pointer place-items-center rounded-full text-grey-04 transition-colors hover:bg-grey-01 hover:text-text',
+                  TOUCH_HIT_AREA
+                )}
               >
                 <Close />
               </button>

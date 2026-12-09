@@ -17,6 +17,7 @@ export {
   type OverlayIconButtonProps,
   type SpaceMediaPhotoProps,
 } from './overlay-icon-button';
+export { TOUCH_HIT_AREA, TOUCH_SCROLL_ROOM } from './touch-target';
 export { SpaceAppHeader, type SpaceAppHeaderProps, type SpaceAppTab } from './space-app-header';
 export {
   createSpaceCollectionStore,
@@ -36,6 +37,7 @@ export {
   type EntityTypeTag,
 } from './space-entity-detail';
 export {
+  SPACE_GALLERY_GRID,
   SpaceGallerySkeleton,
   SpaceGridSkeleton,
   SpaceMapSkeleton,

@@ -5,6 +5,8 @@ import * as React from 'react';
 
 import { ArrowLeftIcon, ArrowRightIcon } from '~/core/templates/primitives/icons';
 
+import { TOUCH_HIT_AREA } from './touch-target';
+
 export interface SpaceHorizontalGalleryProps {
   title: string;
   subtitle?: string;
@@ -78,7 +80,10 @@ export function SpaceHorizontalGallery({
               aria-label={`Scroll ${title} left`}
               disabled={!nav.left}
               onClick={() => scrollByStep(-1)}
-              className="inline-grid size-8 cursor-pointer place-items-center rounded-full border border-grey-02 bg-white text-text transition-colors hover:border-text disabled:cursor-default disabled:border-divider disabled:text-grey-03"
+              className={cx(
+                'relative inline-grid size-8 cursor-pointer place-items-center rounded-full border border-grey-02 bg-white text-text transition-colors hover:border-text disabled:cursor-default disabled:border-divider disabled:text-grey-03',
+                TOUCH_HIT_AREA
+              )}
             >
               <ArrowLeftIcon className="size-3.5" />
             </button>
@@ -87,7 +92,10 @@ export function SpaceHorizontalGallery({
               aria-label={`Scroll ${title} right`}
               disabled={!nav.right}
               onClick={() => scrollByStep(1)}
-              className="inline-grid size-8 cursor-pointer place-items-center rounded-full border border-grey-02 bg-white text-text transition-colors hover:border-text disabled:cursor-default disabled:border-divider disabled:text-grey-03"
+              className={cx(
+                'relative inline-grid size-8 cursor-pointer place-items-center rounded-full border border-grey-02 bg-white text-text transition-colors hover:border-text disabled:cursor-default disabled:border-divider disabled:text-grey-03',
+                TOUCH_HIT_AREA
+              )}
             >
               <ArrowRightIcon className="size-3.5" />
             </button>
@@ -97,7 +105,10 @@ export function SpaceHorizontalGallery({
             <button
               type="button"
               onClick={onAction}
-              className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-grey-02 bg-white px-3.5 text-[13px] font-medium text-text transition-colors hover:border-text"
+              className={cx(
+                'relative inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-grey-02 bg-white px-3.5 text-[13px] font-medium text-text transition-colors hover:border-text',
+                TOUCH_HIT_AREA
+              )}
             >
               <span>{actionLabel}</span>
               <span aria-hidden>→</span>

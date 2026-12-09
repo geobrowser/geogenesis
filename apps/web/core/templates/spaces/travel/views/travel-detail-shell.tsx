@@ -15,6 +15,7 @@ import {
   SpaceHorizontalGallery,
   SpaceLoadError,
   SpaceShareButton,
+  TOUCH_HIT_AREA,
 } from '~/core/templates/space-app';
 
 import type { TravelEntityDetailModel, TravelEntityFactItem } from '../entity-models';
@@ -57,7 +58,10 @@ export function TravelDetailBreadcrumb({ model }: { model: TravelEntityDetailMod
       trailing={
         <Link
           href={`/space/${TRAVEL_SPACES.ROOT}?tab=trips`}
-          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-grey-02 bg-white px-3 text-[12px] font-medium text-text transition-colors hover:border-text"
+          className={cx(
+            'relative inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-grey-02 bg-white px-3 text-[12px] font-medium text-text transition-colors hover:border-text',
+            TOUCH_HIT_AREA
+          )}
         >
           <span>My Trips</span>
           <span aria-hidden>→</span>
@@ -88,7 +92,7 @@ export function TravelDetailHero({
     <section className={cx(TEMPLATE_CARD_SURFACE)}>
       <div className={cx('grid gap-0', hasPhoto ? 'grid-cols-12 lg:grid-cols-1' : 'grid-cols-1')}>
         {hasPhoto && (
-          <div className="relative col-span-7 max-h-[440px] min-h-[320px] overflow-hidden rounded-l-xl bg-grey-01 lg:col-span-1 lg:aspect-[16/9] lg:min-h-[240px] lg:rounded-t-xl lg:rounded-bl-none">
+          <div className="relative col-span-7 max-h-[440px] min-h-[320px] w-full overflow-hidden rounded-l-xl bg-grey-01 lg:col-span-1 lg:aspect-[16/9] lg:min-h-[240px] lg:rounded-t-xl lg:rounded-bl-none">
             <img
               src={model.imageUrl!}
               alt={model.name}

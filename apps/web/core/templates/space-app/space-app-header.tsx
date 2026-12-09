@@ -140,7 +140,7 @@ export function SpaceAppHeader<TId extends string = string>({
                     }}
                     placeholder={searchPlaceholder}
                     aria-label={searchAriaLabel ?? `Search ${title}`}
-                    className="w-full bg-transparent text-[13.5px] text-text outline-none placeholder:text-grey-04"
+                    className="h-full w-full bg-transparent text-[13.5px] text-text outline-none placeholder:text-grey-04"
                   />
                   {isSearching && (
                     <span className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-ctaPrimary/25 border-t-ctaPrimary" />

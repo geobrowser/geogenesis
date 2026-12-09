@@ -5,6 +5,8 @@ import * as React from 'react';
 
 import { TEMPLATE_CARD_SURFACE } from '~/core/templates/primitives/template-shell';
 
+import { TOUCH_HIT_AREA, TOUCH_SCROLL_ROOM } from './touch-target';
+
 export type SpaceViewLayout = 'gallery' | 'list';
 
 export interface SpacePillOption<T extends string = string> {
@@ -40,6 +42,7 @@ export function SpacePillRow<T extends string>({
       aria-label={ariaLabel ?? label}
       className={cx(
         'flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] pb-0.5 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden',
+        TOUCH_SCROLL_ROOM,
         className
       )}
     >
@@ -53,7 +56,8 @@ export function SpacePillRow<T extends string>({
             aria-pressed={active}
             onClick={() => onChange(option.id)}
             className={cx(
-              'inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full font-medium whitespace-nowrap transition-colors',
+              'relative inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full font-medium whitespace-nowrap transition-colors',
+              TOUCH_HIT_AREA,
               size === 'sm' ? 'h-7 px-2.5 text-[12px]' : 'h-8 px-3.5 text-[13px]',
               tone === 'solid'
                 ? active
@@ -94,7 +98,8 @@ export function SpaceLayoutToggle({
         onClick={() => onChange('gallery')}
         aria-pressed={value === 'gallery'}
         className={cx(
-          'h-7 cursor-pointer rounded-full px-3 text-[12px] font-medium transition-colors',
+          'relative h-7 cursor-pointer rounded-full px-3 text-[12px] font-medium transition-colors',
+          TOUCH_HIT_AREA,
           value === 'gallery' ? 'bg-text text-white' : 'text-grey-04 hover:text-text'
         )}
       >
@@ -105,7 +110,8 @@ export function SpaceLayoutToggle({
         onClick={() => onChange('list')}
         aria-pressed={value === 'list'}
         className={cx(
-          'h-7 cursor-pointer rounded-full px-3 text-[12px] font-medium transition-colors',
+          'relative h-7 cursor-pointer rounded-full px-3 text-[12px] font-medium transition-colors',
+          TOUCH_HIT_AREA,
           value === 'list' ? 'bg-text text-white' : 'text-grey-04 hover:text-text'
         )}
       >
@@ -115,10 +121,16 @@ export function SpaceLayoutToggle({
   );
 }
 
-/** 4-column desktop-first skeleton shimmer grid for async Space tab fetches. */
+/**
+ * Card grid that fits as many 220px columns as there's room for. Not stacked breakpoint variants:
+ * they're max-width, and the wider one wins, so `xl:` overrides `mobile:` on a phone.
+ */
+export const SPACE_GALLERY_GRID = 'grid grid-cols-[repeat(auto-fill,minmax(min(220px,100%),1fr))] gap-4';
+
+/** Skeleton shimmer grid for async Space tab fetches. */
 export function SpaceGridSkeleton({ count = 8, heightClassName = 'h-[260px]' }: { count?: number; heightClassName?: string }) {
   return (
-    <div className="grid grid-cols-4 gap-4 xl:grid-cols-3 md:grid-cols-2 mobile:grid-cols-1">
+    <div className={SPACE_GALLERY_GRID}>
       {Array.from({ length: count }).map((_, idx) => (
         <div key={idx} className={cx(TEMPLATE_CARD_SURFACE, heightClassName, 'animate-pulse bg-grey-01/60')} />
       ))}

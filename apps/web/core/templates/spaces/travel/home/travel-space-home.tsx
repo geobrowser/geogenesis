@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 
 import { TEMPLATE_CARD_SURFACE } from '~/core/templates/primitives/template-shell';
 import {
+  SPACE_GALLERY_GRID,
   SpaceAppHeader,
   type SpaceAppTab,
   SpaceGallerySkeleton,
@@ -18,6 +19,8 @@ import {
   SpaceMapSkeleton,
   SpaceToast,
   type SpaceViewLayout,
+  TOUCH_HIT_AREA,
+  TOUCH_SCROLL_ROOM,
 } from '~/core/templates/space-app';
 
 import { TRAVEL_TAB_SHELVES, normalizeTravelTab } from '../home-tabs';
@@ -42,7 +45,7 @@ import { useTravelTrips } from '../trips-store';
 import { CreateTripDialog } from '../trips/create-trip-dialog';
 import { TravelTripsTab } from '../trips/travel-trips-tab';
 import { FlagshipCityCard, TravelEmptyFilterState, TravelPlaceCard, TravelPlaceListRow } from './travel-cards';
-import { TravelMapSection } from './travel-map-section';
+import { FULL_MAP_HEIGHT, TravelMapSection } from './travel-map-section';
 
 type SortMode = 'featured' | 'popular' | 'alpha';
 
@@ -401,7 +404,7 @@ export function TravelSpaceHome({ spaceId, shelves, initialTab, socialHeader }: 
   const seeAll = (count: number | undefined) => (count ? `See all ${count.toLocaleString()}` : 'See all');
   const placeGrid = (items: readonly TravelPlaceCardModel[], layout: SpaceViewLayout) =>
     layout === 'gallery' ? (
-      <div className="grid grid-cols-4 gap-4 mobile:grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
+      <div className={SPACE_GALLERY_GRID}>
         {items.map(item => (
           <TravelPlaceCard key={item.id} item={item} onFocusOnMap={handleFocusPlaceOnMap} />
         ))}
@@ -698,7 +701,8 @@ export function TravelSpaceHome({ spaceId, shelves, initialTab, socialHeader }: 
                             aria-pressed={destScope === id}
                             onClick={() => setDestScope(id)}
                             className={cx(
-                              'inline-flex h-8 cursor-pointer items-center rounded-full border px-3 text-[13px] font-medium transition-colors',
+                              'relative inline-flex h-8 cursor-pointer items-center rounded-full border px-3 text-[13px] font-medium transition-colors',
+                              TOUCH_HIT_AREA,
                               destScope === id
                                 ? 'border-text bg-text text-white'
                                 : 'border-grey-02 bg-white text-text hover:border-text'
@@ -832,14 +836,18 @@ export function TravelSpaceHome({ spaceId, shelves, initialTab, socialHeader }: 
                     {/* Horizontally scrollable City selector */}
                     <div
                       aria-label="Filter attractions by city"
-                      className="flex [scrollbar-width:none] items-center gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+                      className={cx(
+                        'flex [scrollbar-width:none] items-center gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden',
+                        TOUCH_SCROLL_ROOM
+                      )}
                     >
                       <button
                         type="button"
                         aria-pressed={!attractionCity}
                         onClick={() => setAttractionCity(null)}
                         className={cx(
-                          'inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full border px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors',
+                          'relative inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full border px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors',
+                          TOUCH_HIT_AREA,
                           !attractionCity
                             ? 'border-text bg-text text-white'
                             : 'border-grey-02 bg-white text-text hover:border-text'
@@ -854,7 +862,8 @@ export function TravelSpaceHome({ spaceId, shelves, initialTab, socialHeader }: 
                           aria-pressed={attractionCity?.slug === city.slug}
                           onClick={() => setAttractionCity(city)}
                           className={cx(
-                            'inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full border px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors',
+                            'relative inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full border px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors',
+                          TOUCH_HIT_AREA,
                             attractionCity?.slug === city.slug
                               ? 'border-text bg-text text-white'
                               : 'border-grey-02 bg-white text-text hover:border-text'
@@ -900,7 +909,8 @@ export function TravelSpaceHome({ spaceId, shelves, initialTab, socialHeader }: 
                             aria-pressed={attrScope === id}
                             onClick={() => setAttrScope(id)}
                             className={cx(
-                              'inline-flex h-8 cursor-pointer items-center rounded-full border px-3 text-[13px] font-medium transition-colors',
+                              'relative inline-flex h-8 cursor-pointer items-center rounded-full border px-3 text-[13px] font-medium transition-colors',
+                              TOUCH_HIT_AREA,
                               attrScope === id
                                 ? 'border-text bg-text text-white'
                                 : 'border-grey-02 bg-white text-text hover:border-text'
@@ -1040,13 +1050,19 @@ export function TravelSpaceHome({ spaceId, shelves, initialTab, socialHeader }: 
                 <div className="space-y-5">
                   <div className={cx(TEMPLATE_CARD_SURFACE, 'flex flex-col gap-3.5 p-4')}>
                     {/* Horizontally scrollable City picker */}
-                    <div className="flex [scrollbar-width:none] items-center gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+                    <div
+                      className={cx(
+                        'flex [scrollbar-width:none] items-center gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden',
+                        TOUCH_SCROLL_ROOM
+                      )}
+                    >
                       <button
                         type="button"
                         aria-pressed={!venueCity}
                         onClick={() => setVenueCity(null)}
                         className={cx(
-                          'inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full border px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors',
+                          'relative inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full border px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors',
+                          TOUCH_HIT_AREA,
                           !venueCity
                             ? 'border-text bg-text text-white'
                             : 'border-grey-02 bg-white text-text hover:border-text'
@@ -1061,7 +1077,8 @@ export function TravelSpaceHome({ spaceId, shelves, initialTab, socialHeader }: 
                           aria-pressed={venueCity?.slug === city.slug}
                           onClick={() => setVenueCity(city)}
                           className={cx(
-                            'inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full border px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors',
+                            'relative inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full border px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors',
+                          TOUCH_HIT_AREA,
                             venueCity?.slug === city.slug
                               ? 'border-text bg-text text-white'
                               : 'border-grey-02 bg-white text-text hover:border-text'
@@ -1170,7 +1187,7 @@ export function TravelSpaceHome({ spaceId, shelves, initialTab, socialHeader }: 
         {activeTab === 'map' && (
           <AwaitShelves
             shelves={{ mapPins: loaded.mapPins, cities: loaded.cities }}
-            fallback={<SpaceMapSkeleton heightClassName="h-[min(70vh,620px)] min-h-[420px]" />}
+            fallback={<SpaceMapSkeleton heightClassName={FULL_MAP_HEIGHT} />}
           >
             {({ mapPins, cities }) => (
               <TravelMapSection
@@ -1260,7 +1277,7 @@ export function TravelSpaceHome({ spaceId, shelves, initialTab, socialHeader }: 
                       {filteredCarriers.map(carrier => (
                         <div
                           key={carrier.id}
-                          className="flex items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-grey-01/60"
+                          className="flex items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-grey-01/60 mobile:gap-2"
                         >
                           <div className="flex min-w-0 items-center gap-3.5">
                             <span className="inline-flex h-8 w-12 shrink-0 items-center justify-center rounded-lg bg-ctaTertiary font-mono text-[12.5px] font-semibold text-ctaPrimary">
@@ -1269,7 +1286,7 @@ export function TravelSpaceHome({ spaceId, shelves, initialTab, socialHeader }: 
                             <div className="min-w-0">
                               <Link
                                 href={`/space/${carrier.spaceId}/${carrier.id}`}
-                                className="block truncate text-[14.5px] font-semibold text-text hover:text-ctaPrimary"
+                                className="line-clamp-2 text-[14.5px] font-semibold text-text hover:text-ctaPrimary"
                               >
                                 {carrier.name}
                               </Link>
@@ -1301,14 +1318,20 @@ export function TravelSpaceHome({ spaceId, shelves, initialTab, socialHeader }: 
                                   });
                                   handleSelectTab('map');
                                 }}
-                                className="inline-flex h-7 cursor-pointer items-center rounded-full border border-grey-02 bg-white px-2.5 text-[12px] font-medium text-text hover:border-text"
+                                className={cx(
+                                  'relative inline-flex h-7 cursor-pointer items-center rounded-full border border-grey-02 bg-white px-2.5 text-[12px] font-medium text-text hover:border-text',
+                                  TOUCH_HIT_AREA
+                                )}
                               >
                                 Map
                               </button>
                             )}
                             <Link
                               href={`/space/${carrier.spaceId}/${carrier.id}`}
-                              className="inline-flex h-7 items-center rounded-full bg-grey-01 px-2.5 text-[12px] font-medium text-text hover:bg-text hover:text-white"
+                              className={cx(
+                                'relative inline-flex h-7 items-center rounded-full bg-grey-01 px-2.5 text-[12px] font-medium text-text hover:bg-text hover:text-white',
+                                TOUCH_HIT_AREA
+                              )}
                             >
                               Details
                             </Link>

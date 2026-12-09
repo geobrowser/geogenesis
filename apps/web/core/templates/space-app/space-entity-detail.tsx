@@ -6,6 +6,8 @@ import * as React from 'react';
 
 import { TEMPLATE_CARD_SURFACE } from '~/core/templates/primitives/template-shell';
 
+import { TOUCH_HIT_AREA } from './touch-target';
+
 export interface EntityDetailBadge {
   label: string;
   tone?: 'dark' | 'blue' | 'purple' | 'subtle';
@@ -48,7 +50,10 @@ export function EntityDetailBreadcrumbs({
           <React.Fragment key={`${crumb.label}-${idx}`}>
             {idx > 0 && <span aria-hidden className="text-grey-03">/</span>}
             {crumb.href ? (
-              <Link href={crumb.href} className="font-medium text-grey-04 transition-colors hover:text-text">
+              <Link
+                href={crumb.href}
+                className={cx('relative font-medium text-grey-04 transition-colors hover:text-text', TOUCH_HIT_AREA)}
+              >
                 {crumb.label}
               </Link>
             ) : (

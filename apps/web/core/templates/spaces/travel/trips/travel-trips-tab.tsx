@@ -395,7 +395,10 @@ export function TravelTripsTab({
                 return (
                   <article
                     key={item.id}
-                    className={cx(TEMPLATE_INTERACTIVE_CARD_SURFACE, 'group flex items-center gap-3.5 p-3')}
+                    className={cx(
+                      TEMPLATE_INTERACTIVE_CARD_SURFACE,
+                      'group flex items-center gap-3.5 p-3 mobile:flex-wrap mobile:justify-end'
+                    )}
                   >
                     <Link
                       href={href}
@@ -415,7 +418,7 @@ export function TravelTripsTab({
                       )}
                     </Link>
 
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 mobile:basis-[calc(100%-102px)]">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Link
                           href={href}

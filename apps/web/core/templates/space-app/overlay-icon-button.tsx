@@ -3,6 +3,8 @@
 import cx from 'classnames';
 import * as React from 'react';
 
+import { TOUCH_HIT_AREA } from './touch-target';
+
 /**
  * Clean, understated thin-stroke icons for photography overlay controls across Space apps.
  */
@@ -94,7 +96,8 @@ export const OverlayIconButton = React.forwardRef<HTMLButtonElement, OverlayIcon
           : style
       }
       className={cx(
-        'inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 p-0 text-white/90 transition-all duration-150',
+        'relative inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 p-0 text-white/90 transition-all duration-150',
+        TOUCH_HIT_AREA,
         'backdrop-blur-[2px]',
         !tint && 'bg-black/[0.22] hover:bg-black/[0.45] hover:text-white',
         'active:scale-[0.94] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white',
