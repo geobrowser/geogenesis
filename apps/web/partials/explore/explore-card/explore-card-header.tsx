@@ -65,6 +65,9 @@ export function SpaceBadge({
   return (
     <Link
       href={NavUtils.toSpace(spaceId)}
+      // Named by the space alone: without an image the thumb draws the name's initial, which would
+      // otherwise be read out in front of it ("GGlobal Politics").
+      aria-label={spaceName}
       data-space-badge={isPersonal ? 'person' : 'space'}
       className={cx(DARK_BADGE_CLASS, 'min-w-0 hover:bg-[#2a2a2a]')}
     >

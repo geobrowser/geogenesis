@@ -88,6 +88,31 @@ describe('DebateInteractionBar explore', () => {
     expect(comments.querySelector('[data-explore-glyph="comment"]')).not.toBeNull();
   });
 
+  // GEO-3969: the topic card's footer leads with comments, and both controls are 38px.
+  it('draws comments, then a 38px share circle, as the topic footer', () => {
+    render(
+      <DebateInteractionBar
+        variant="explore"
+        layout="topic-actions"
+        entityKind="topic"
+        commentCount={32}
+        onComment={vi.fn()}
+        onShare={vi.fn()}
+      />
+    );
+
+    const [comments, share] = screen.getAllByRole('button');
+    expect(comments).toHaveAccessibleName('32 comments');
+    expect(comments).toHaveClass('h-[38px]');
+    expect(comments).not.toHaveClass('h-[50px]');
+    expect(share).toHaveAccessibleName('Share topic');
+    expect(share).toHaveClass('h-[38px]', 'w-[38px]');
+    expect(share).not.toHaveClass('w-[50px]');
+    // The prototype's pointer:coarse rule: 44px touch targets.
+    expect(comments).toHaveClass('pointer-coarse:min-h-11');
+    expect(share).toHaveClass('pointer-coarse:min-h-11', 'pointer-coarse:w-11');
+  });
+
   it('draws no number where the count is unknown', () => {
     render(<DebateInteractionBar variant="explore" commentCount={null} onComment={vi.fn()} />);
 

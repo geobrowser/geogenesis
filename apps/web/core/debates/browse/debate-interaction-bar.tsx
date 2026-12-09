@@ -48,6 +48,13 @@ type InteractionBarProps = {
    * debate, which is what every other variant is for.
    */
   entityKind?: InteractionEntityKind;
+  /**
+   * The `'explore'` variant's arrangement. `'reaction-row'` (default) is the claim and debate row: the
+   * 50px share circle, then the comments pill. `'topic-actions'` is the topic card's footer (GEO-3969,
+   * the prototype's `.topic-actions`): comments first, then share, both 38px with 17px icons, since a
+   * topic has no Agree/Disagree pill for them to match.
+   */
+  layout?: 'reaction-row' | 'topic-actions';
 };
 
 type DebateActionKind = 'comments' | 'share';
@@ -83,49 +90,62 @@ export function DebateInteractionBar({
   className,
   variant = 'pills',
   entityKind = 'debate',
+  layout = 'reaction-row',
 }: InteractionBarProps) {
   if (variant === 'explore') {
-    const iconClass = '[&_svg]:size-5 md:[&_svg]:size-[18px] reactions-narrow:[&_svg]:size-[17px]';
-    const surfaceClass =
-      'h-[50px] rounded-[32px] bg-[#efefef] text-[#151515] transition-colors hover:bg-[#e3e3e3] md:h-11';
+    const topicActions = layout === 'topic-actions';
+    const iconClass = topicActions
+      ? '[&_svg]:size-[17px] md:[&_svg]:size-[18px]'
+      : '[&_svg]:size-5 md:[&_svg]:size-[18px] reactions-narrow:[&_svg]:size-[17px]';
+    const surfaceClass = cx(
+      'rounded-[32px] bg-[#efefef] text-[#151515] transition-colors hover:bg-[#e3e3e3]',
+      topicActions ? 'h-[38px] pointer-coarse:min-h-11' : 'h-[50px] md:h-11'
+    );
+    const shareButton = (
+      <button
+        type="button"
+        {...debateActionAnalyticsProps('share', entityKind)}
+        aria-label={`Share ${entityKind}`}
+        aria-haspopup={shareOpen === undefined ? undefined : 'dialog'}
+        aria-expanded={onShare ? shareOpen : undefined}
+        disabled={!onShare}
+        onClick={onShare}
+        className={cx(
+          surfaceClass,
+          iconClass,
+          'flex shrink-0 items-center justify-center disabled:opacity-50',
+          topicActions ? 'w-[38px] pointer-coarse:w-11' : 'w-[50px] md:w-11 reactions-narrow:w-11'
+        )}
+      >
+        <ExploreShareGlyph />
+      </button>
+    );
+    const commentsButton = (
+      <button
+        type="button"
+        {...debateActionAnalyticsProps('comments', entityKind)}
+        aria-label={
+          commentCount === null ? 'Comments' : `${commentCount} ${commentCount === 1 ? 'comment' : 'comments'}`
+        }
+        aria-expanded={commentsPanelOpen}
+        data-entity-comments-opener={commentsPanelOpen !== undefined ? '' : undefined}
+        onClick={onComment}
+        className={cx(
+          surfaceClass,
+          iconClass,
+          'flex min-w-[72px] shrink-0 items-center justify-center gap-[5px] px-[11px] text-[15px] font-medium tracking-[-0.35px] whitespace-nowrap tabular-nums',
+          'md:min-w-[54px] md:gap-[3px] md:px-[7px]',
+          'reactions-narrow:min-w-[46px] reactions-narrow:px-[5px] reactions-narrow:text-[14px]'
+        )}
+      >
+        <ExploreCommentGlyph />
+        {commentCount === null ? null : <span aria-hidden="true">{commentCount}</span>}
+      </button>
+    );
     return (
-      <div className={cx('flex items-center gap-2 md:gap-1.5', className)}>
-        <button
-          type="button"
-          {...debateActionAnalyticsProps('share', entityKind)}
-          aria-label={`Share ${entityKind}`}
-          aria-haspopup={shareOpen === undefined ? undefined : 'dialog'}
-          aria-expanded={onShare ? shareOpen : undefined}
-          disabled={!onShare}
-          onClick={onShare}
-          className={cx(
-            surfaceClass,
-            iconClass,
-            'flex w-[50px] shrink-0 items-center justify-center disabled:opacity-50 md:w-11 reactions-narrow:w-11'
-          )}
-        >
-          <ExploreShareGlyph />
-        </button>
-        <button
-          type="button"
-          {...debateActionAnalyticsProps('comments', entityKind)}
-          aria-label={
-            commentCount === null ? 'Comments' : `${commentCount} ${commentCount === 1 ? 'comment' : 'comments'}`
-          }
-          aria-expanded={commentsPanelOpen}
-          data-entity-comments-opener={commentsPanelOpen !== undefined ? '' : undefined}
-          onClick={onComment}
-          className={cx(
-            surfaceClass,
-            iconClass,
-            'flex min-w-[72px] shrink-0 items-center justify-center gap-[5px] px-[11px] text-[15px] font-medium tracking-[-0.35px] whitespace-nowrap tabular-nums',
-            'md:min-w-[54px] md:gap-[3px] md:px-[7px]',
-            'reactions-narrow:min-w-[46px] reactions-narrow:px-[5px] reactions-narrow:text-[14px]'
-          )}
-        >
-          <ExploreCommentGlyph />
-          {commentCount === null ? null : <span aria-hidden="true">{commentCount}</span>}
-        </button>
+      <div className={cx('flex items-center gap-2', !topicActions && 'md:gap-1.5', className)}>
+        {topicActions ? commentsButton : shareButton}
+        {topicActions ? shareButton : commentsButton}
         {overflow}
       </div>
     );
