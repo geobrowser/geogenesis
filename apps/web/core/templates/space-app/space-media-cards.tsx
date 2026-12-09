@@ -79,7 +79,8 @@ export function SpaceMediaCard({
         </div>
 
         {topRightActions && (
-          <div className="absolute top-2 right-2 z-10 flex items-center gap-1">{topRightActions}</div>
+          // Touch hit areas reach 8px past each 24px button; the touch gap keeps neighbours from overlapping.
+          <div className="absolute top-2 right-2 z-10 flex items-center gap-1 no-hover:gap-4">{topRightActions}</div>
         )}
       </div>
 
