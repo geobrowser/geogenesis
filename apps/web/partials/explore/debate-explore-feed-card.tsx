@@ -11,7 +11,7 @@ import { DebateClaimFooter } from '~/core/debates/browse/debate-claim-footer';
 import { DebateFeedPlayer, type DebateFeedPlayerHandle } from '~/core/debates/browse/debate-feed-player';
 import { DebateInteractionBar } from '~/core/debates/browse/debate-interaction-bar';
 import { DebateMediaModeToggle, useDebateMediaMode } from '~/core/debates/browse/debate-media-mode';
-import { type ExploreMediaTools, ExploreRoundTool, ExploreShareGlyph } from '~/core/debates/browse/explore-media-tools';
+import { type ExploreMediaTools } from '~/core/debates/browse/explore-media-tools';
 import { DEBATE_FEED_HOLDS_FULL_PLAYBACK } from '~/core/debates/browse/feed-full-playback';
 import { FULLSCREEN_OPEN_LABEL } from '~/core/debates/browse/fullscreen-queue';
 import { useInlinePlaybackUnavailable } from '~/core/debates/browse/inline-playback';
@@ -569,7 +569,6 @@ export function DebateExploreFeedCard({
     if (readyDebate) setClaimsPanel({ debateId, debate: readyDebate, scope: scopeRef.current });
   }, [debateId, readyDebate, setClaimsPanel]);
   const share = useDebateShareAction();
-  const { open: shareOpen, onOpen: openShare } = share;
   const { commentsTarget, openComments } = useEntityCommentsPanel();
   // The feed's count is server-rendered and frozen: posting from the panel this pill opens writes
   // the new row into the comments cache and nothing re-runs that count, so the number sat one
@@ -578,7 +577,8 @@ export function DebateExploreFeedCard({
   // before the shared bar replaced it, which is how it went missing.
   const commentCount = useCommentCount(item.entityId, item.commentCount);
 
-  // Memoized: the player under them is, and the card re-renders on every comments-panel change.
+  // Memoized: the player under them is, and the card re-renders on every comments-panel change. No
+  // share among them: the action row has it (Preston's round 8).
   const exploreTools = React.useMemo<ExploreMediaTools | undefined>(
     () =>
       exploreLook
@@ -594,23 +594,9 @@ export function DebateExploreFeedCard({
                 variant="round"
               />
             ),
-            share: (
-              <ExploreRoundTool
-                aria-label="Share debate"
-                aria-haspopup="dialog"
-                aria-expanded={shareOpen}
-                // Its own label: the action row's share keeps "Debate share", so the two entry
-                // points on one card can be told apart without breaking existing counts.
-                data-geo-analytics-label="Debate video share"
-                data-geo-analytics-intent="debate_action"
-                onClick={openShare}
-              >
-                <ExploreShareGlyph />
-              </ExploreRoundTool>
-            ),
           }
         : undefined,
-    [exploreLook, fullscreenHref, item.entityId, item.spaceId, openFullscreen, openShare, shareOpen]
+    [exploreLook, fullscreenHref, item.entityId, item.spaceId, openFullscreen]
   );
 
   // Runs after every hook so the early return never skips one.

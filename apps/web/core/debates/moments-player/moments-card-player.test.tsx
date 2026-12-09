@@ -508,11 +508,6 @@ describe('MomentsCardPlayer explore look', () => {
         full
       </a>
     ),
-    share: (
-      <button type="button" aria-label="Share debate">
-        share
-      </button>
-    ),
   };
   /** The tools shown: a slot held for a tool that has not joined yet is laid out but not shown. */
   const toolNames = (container: HTMLElement) =>
@@ -543,13 +538,15 @@ describe('MomentsCardPlayer explore look', () => {
     expect(screen.queryByTestId('moment-tap-controls')).toBeNull();
   });
 
-  it('holds the slots of sound and share from the start, hidden and out of reach, so full screen never moves', () => {
+  it('holds the slot of sound from the start, hidden and out of reach, so full screen never moves', () => {
     const { container, update } = renderPlayer({ exploreTools, active: false, upNext: true });
-    const order = ['Unmute all videos', 'Watch this debate full screen', 'Share debate'];
-    // Before it has played only full screen shows, but sound and share are laid out either side of it.
+    // No share among the tools: the card's action row has it (Preston's round 8). Full screen is last,
+    // in the corner, from the start.
+    const order = ['Unmute all videos', 'Watch this debate full screen'];
+    // Before it has played only full screen shows, but sound is laid out beside it.
     expect(laidOutTools(container)).toEqual(order);
     const reserved = Array.from(container.querySelectorAll('[data-explore-tool-reserved]'));
-    expect(reserved).toHaveLength(2);
+    expect(reserved).toHaveLength(1);
     for (const slot of reserved) {
       // Hidden (out of the accessibility tree), out of the tab order and taking no taps.
       expect(slot).toHaveClass('invisible', 'pointer-events-none!');
@@ -632,7 +629,7 @@ describe('MomentsCardPlayer explore look', () => {
     expect(screen.getByTestId('moments-poster')).toBeInTheDocument();
   });
 
-  it('once playing: stills down, sound, full screen and share, and the transport while paused', () => {
+  it('once playing: stills down, sound and full screen, and the transport while paused', () => {
     const { container } = renderPlayer({ exploreTools });
     playing(videoIn(0), 4);
 
@@ -640,7 +637,7 @@ describe('MomentsCardPlayer explore look', () => {
     expect(screen.queryByRole('button', { name: 'Play debate' })).toBeNull();
     // The card's box is wider than the clip: filled, not pillarboxed.
     expect(videoIn(0).className).toContain('object-cover');
-    expect(toolNames(container)).toEqual(['Unmute all videos', 'Watch this debate full screen', 'Share debate']);
+    expect(toolNames(container)).toEqual(['Unmute all videos', 'Watch this debate full screen']);
     expect(container.querySelector('[data-explore-transport]')?.getAttribute('data-explore-transport')).toBe('playing');
 
     fireEvent.click(screen.getByRole('button', { name: 'Pause video' }));
@@ -652,6 +649,57 @@ describe('MomentsCardPlayer explore look', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Forward 10 seconds' }));
     // Held inside the clip: 10s long, so it stops short of the end.
     expect(videoIn(0).currentTime).toBeCloseTo(9.9);
+  });
+
+  it('shows its transport as playing, not paused, while a clip it was asked to play is starting', () => {
+    const { container } = renderPlayer({ exploreTools });
+    playing(videoIn(0), 4);
+    const state = () => container.querySelector('[data-explore-transport]')?.getAttribute('data-explore-transport');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pause video' }));
+    fireEvent(videoIn(0), new Event('pause'));
+    expect(state()).toBe('paused');
+
+    // Play pressed; the element has not started yet (its play() still pending, no 'play' event), as
+    // when the card takes its elements back after scrolling away and the clip is loading again.
+    const play = mocks.play.getMockImplementation()!;
+    mocks.play.mockImplementation(() => new Promise<void>(() => {}));
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Play video' }));
+      expect(screen.getByTestId('moment-starting')).toBeInTheDocument();
+      expect(state()).toBe('playing');
+      // The spinner stands down under the transport while it is up, not beside it.
+      expect(screen.getByTestId('moment-starting')).toHaveClass(
+        'group-has-[[data-explore-transport-shown]]/stage:invisible'
+      );
+    } finally {
+      mocks.play.mockImplementation(play);
+    }
+
+    // It starts: the spinner goes, the transport stays as it was.
+    fireEvent(videoIn(0), new Event('play'));
+    expect(state()).toBe('playing');
+    expect(screen.queryByTestId('moment-starting')).toBeNull();
+  });
+
+  it('centers its transport on the whole media box, and stands the caption down under it', () => {
+    const { container } = renderPlayer({ exploreTools });
+    playing(videoIn(0), 2);
+
+    const transport = container.querySelector('[data-explore-transport]') as HTMLElement;
+    // Over both tiles, not the top one (Preston's round 8).
+    expect(transport).toHaveClass('top-1/2', '-translate-y-1/2');
+    expect(transport).not.toHaveClass('top-1/4');
+    // The caption sits on that line: it hides while the transport is up.
+    const caption = screen.getByText('Caption of moment 1').closest('p');
+    expect(caption).toHaveClass('group-has-[[data-explore-transport-shown]]/stage:invisible');
+    // One play control: no poster Play beside the transport.
+    expect(container.querySelector('[data-explore-poster-play]')).toBeNull();
+  });
+
+  it('keeps the default card’s caption as it was', () => {
+    renderPlayer();
+    expect(screen.getByText('Caption of moment 1').closest('p')?.className).not.toContain('group-has-');
   });
 
   it('labels each speaker with a face and a name only, and has no Moments / Full debate switch', () => {

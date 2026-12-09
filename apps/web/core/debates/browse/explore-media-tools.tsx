@@ -6,17 +6,16 @@ import cx from 'classnames';
 
 /**
  * The Explore redesign's video tools (GEO-3967): round buttons in the media's top-right corner —
- * sound, full screen, share, in that order — from the prototype's `.stage .tools` (`.round`: 38px,
- * `#16161650` under an 8px blur, a 21px glyph, 8px apart, 12px from the corner).
+ * sound, then full screen — from the prototype's `.stage .tools` (`.round`: 38px, `#16161650` under
+ * an 8px blur, a 21px glyph, 8px apart, 12px from the corner).
  *
- * The card supplies full screen and share, which lead out of the player; the player adds sound,
- * which only it can toggle, and decides which of them show: before the debate is started only full
- * screen, as the prototype hides the rest while its poster Play is up.
+ * The card supplies full screen, which leads out of the player; the player adds sound, which only it
+ * can toggle, and decides which of them show: before the debate is started only full screen, as the
+ * prototype hides the rest while its poster Play is up. Share is not one of them: it lives in the
+ * card's action row, and two of it on one card is one too many (Preston's round 8).
  */
 export type ExploreMediaTools = {
   fullScreen: React.ReactNode;
-  /** Null while the card cannot share yet (the debate is outside its media window). */
-  share: React.ReactNode | null;
 };
 
 /**
@@ -59,12 +58,11 @@ export function ExploreToolsCluster({ children }: { children: React.ReactNode })
 }
 
 /**
- * A tool that joins the cluster later (sound and share, once the card has played). Its slot is held
- * from the start, so the tools already shown do not move left when it arrives: the cluster is anchored
- * at the right. Until then it is laid out but `visibility: hidden` and `inert`, so it is out of the
+ * A tool that joins the cluster later (sound, once the card has played). Its slot is held from the
+ * start, so the tools already shown do not move left when it arrives: the cluster is anchored at the
+ * right. Until then it is laid out but `visibility: hidden` and `inert`, so it is out of the
  * accessibility tree and the tab order and takes no taps: a tap on its corner reaches the media under
- * it, never a tool. With no tool to hold yet (share before the card can share), an empty 38px slot
- * holds its place. The wrapper is `display: contents` either way, so the tool is not remounted when
+ * it, never a tool. The wrapper is `display: contents` either way, so the tool is not remounted when
  * it shows and the cluster lays it out as its own child.
  */
 export function ExploreReservedTool({ shown, children }: { shown: boolean; children: React.ReactNode }) {
@@ -74,7 +72,7 @@ export function ExploreReservedTool({ shown, children }: { shown: boolean; child
       inert={!shown}
       className={cx('contents', !shown && 'pointer-events-none! invisible')}
     >
-      {children ?? (shown ? null : <span className="block size-[38px] shrink-0" />)}
+      {children}
     </span>
   );
 }
@@ -84,7 +82,7 @@ type ExploreRoundToolProps = Omit<React.ButtonHTMLAttributes<HTMLButtonElement>,
   ref?: React.Ref<HTMLButtonElement>;
 };
 
-/** A round tool that acts in place (sound, share); full screen is a link, see `FullscreenLink`. */
+/** A round tool that acts in place (sound, the transport); full screen is a link, see `FullscreenLink`. */
 export function ExploreRoundTool({ onClick, ...props }: ExploreRoundToolProps) {
   return (
     <button
@@ -101,7 +99,7 @@ export function ExploreRoundTool({ onClick, ...props }: ExploreRoundToolProps) {
 }
 
 /*
- * The prototype's glyphs for the tools (`assets/native/{sound,muted,expand,share}.svg`) and its
+ * The prototype's glyphs for the tools (`assets/native/{sound,muted,expand}.svg`) and its
  * transport (`skipIcon`, `glyph('play' | 'pause')`), white, so the tools read as the prototype's
  * rather than the app's player icons. Sized by `EXPLORE_ROUND_TOOL_CLASS` (21px) or the transport.
  */
@@ -152,7 +150,7 @@ export function ExploreExpandGlyph() {
   );
 }
 
-/** The tools' share button draws the reaction row's curved arrow (one glyph for both). */
+/** The reaction row's curved share arrow, for the players that draw a share of their own. */
 export { ExploreShareGlyph } from './explore-reaction-glyphs';
 
 function SkipGlyph({ back }: { back: boolean }) {
@@ -191,11 +189,21 @@ function PauseGlyph() {
   );
 }
 
+/** How long the transport stays up after the pointer last moved over a playing card: the prototype's. */
+export const EXPLORE_TRANSPORT_IDLE_MS = 3000;
+
 /**
  * The prototype's `.transport` (GEO-3967): back 10 seconds, play or pause, on 10 seconds, three
- * round tools 24px apart in the middle of the top tile. It shows while the card is paused and, on a
- * desktop, while the picture is hovered; playing, it is out of the way (the prototype hides it three
- * seconds after a tap). The host needs `group/stage`.
+ * round tools 24px apart. Centered on the whole media box, both tiles, rather than on the speaker's
+ * tile as the prototype's sits (Preston's round 8: "centered over the ENTIRE media box"); its poster
+ * Play is centered there too, so the card's one play control never moves.
+ *
+ * It shows while the card is paused and, on a desktop, for three seconds after the pointer moves over
+ * the picture while it plays, as the prototype's `transport(true)` on a hover does, and while the
+ * pointer or keyboard focus rests on it. On touch it shows only while paused. The caption sits on the same
+ * line, so while the transport is up it marks itself `data-explore-transport-shown` and the players'
+ * captions stand down under it (`EXPLORE_UNDER_TRANSPORT_CLASS`). The host needs
+ * `group/stage`.
  */
 export function ExploreTransport({
   paused,
@@ -208,15 +216,65 @@ export function ExploreTransport({
   onTogglePause: () => void;
   onForward: () => void;
 }) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  const [woken, setWoken] = React.useState(false);
+  const [held, setHeld] = React.useState(false);
+  // A press focuses the button it lands on too (Chrome, Android's included), and a tap leaves no
+  // pointer to take that focus away again: held on it, the transport would stay up over a playing
+  // card, and its caption stay down. Only focus that comes from the keyboard holds it.
+  const pressed = React.useRef(false);
+
+  React.useEffect(() => {
+    const stage = ref.current?.closest<HTMLElement>('.group\\/stage');
+    if (!stage) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const wake = (event: PointerEvent) => {
+      if (event.pointerType !== 'mouse') return;
+      setWoken(true);
+      clearTimeout(timer);
+      timer = setTimeout(() => setWoken(false), EXPLORE_TRANSPORT_IDLE_MS);
+    };
+    const sleep = () => {
+      clearTimeout(timer);
+      setWoken(false);
+    };
+    stage.addEventListener('pointermove', wake);
+    stage.addEventListener('pointerleave', sleep);
+    return () => {
+      clearTimeout(timer);
+      stage.removeEventListener('pointermove', wake);
+      stage.removeEventListener('pointerleave', sleep);
+    };
+  }, []);
+
+  const shown = paused || woken || held;
+
   return (
     <div
+      ref={ref}
       data-explore-transport={paused ? 'paused' : 'playing'}
+      data-explore-transport-shown={shown ? '' : undefined}
+      onPointerEnter={event => event.pointerType === 'mouse' && setHeld(true)}
+      onPointerLeave={() => setHeld(false)}
+      onPointerDown={() => {
+        pressed.current = true;
+      }}
+      onPointerCancel={() => {
+        pressed.current = false;
+      }}
+      onClickCapture={() => {
+        pressed.current = false;
+      }}
+      onFocus={() => {
+        if (!pressed.current) setHeld(true);
+      }}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setHeld(false);
+      }}
       className={cx(
-        'absolute top-1/4 left-1/2 z-30 flex -translate-x-1/2 -translate-y-1/2 items-center gap-6',
+        'absolute top-1/2 left-1/2 z-30 flex -translate-x-1/2 -translate-y-1/2 items-center gap-6',
         'transition-[opacity,scale] duration-[160ms] motion-reduce:transition-none',
-        paused
-          ? 'opacity-100'
-          : 'pointer-events-none scale-[.94] opacity-0 group-hover/stage:pointer-events-auto group-hover/stage:scale-100 group-hover/stage:opacity-100 no-hover:pointer-events-none no-hover:opacity-0'
+        shown ? 'opacity-100' : 'pointer-events-none scale-[.94] opacity-0'
       )}
     >
       <ExploreRoundTool aria-label="Rewind 10 seconds" onClick={onRewind}>
@@ -231,3 +289,10 @@ export function ExploreTransport({
     </div>
   );
 }
+
+/**
+ * For what a player draws in the middle of its media, the caption and the loading spinner: the
+ * transport is centered there too, so they stand down while it is up (`data-explore-transport-shown`)
+ * and come back as it goes. By visibility, which an inline opacity on them does not override.
+ */
+export const EXPLORE_UNDER_TRANSPORT_CLASS = 'group-has-[[data-explore-transport-shown]]/stage:invisible';
