@@ -138,7 +138,10 @@ export function ExploreWelcomeCard() {
         >
           Welcome to geo!
         </h2>
-        <p className="mt-[3px] text-[14px] leading-[21px] text-balance text-[#575757]">
+        {/* The prototype's 14px is Geist; Calibre at 14px reads about a sixth smaller (x-height 6.2 vs
+            7.4px) and fits the phone card on one line where the prototype wraps to two. 16px on the
+            phone card brings it back to the prototype's size and two lines, at its 21px leading. */}
+        <p className="mt-[3px] text-[14px] leading-[21px] text-balance text-[#575757] @max-[420px]:text-[16px]">
           <span className="inline-block">Watch a debate.</span> <span className="inline-block">Agree or disagree?</span>{' '}
           <span className="inline-block">Cast your vote.</span>
         </p>
