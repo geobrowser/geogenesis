@@ -419,7 +419,9 @@ export function DebateExploreFeedCard({
                 aria-label="Share debate"
                 aria-haspopup="dialog"
                 aria-expanded={shareOpen}
-                data-geo-analytics-label="Debate share"
+                // Its own label: the action row's share keeps "Debate share", so the two entry
+                // points on one card can be told apart without breaking existing counts.
+                data-geo-analytics-label="Debate video share"
                 data-geo-analytics-intent="debate_action"
                 onClick={openShare}
               >

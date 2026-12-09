@@ -1583,6 +1583,15 @@ describe("DebateExploreFeedCard's explore look (GEO-3967)", () => {
     const tools = within(media(container)).getByTestId('explore-tools');
     expect(within(tools).getByRole('link', { name: 'Watch this debate full screen' })).toBeDefined();
     expect(within(tools).getByRole('button', { name: 'Share debate' })).toHaveAttribute('aria-haspopup', 'dialog');
+    // The video's share and the action row's share are separate entry points in analytics.
+    expect(within(tools).getByRole('button', { name: 'Share debate' })).toHaveAttribute(
+      'data-geo-analytics-label',
+      'Debate video share'
+    );
+    const rowShares = screen
+      .getAllByRole('button')
+      .filter(b => !tools.contains(b) && b.getAttribute('data-geo-analytics-label') === 'Debate share');
+    expect(rowShares).toHaveLength(1);
     // One full-screen way out, in the media.
     expect(screen.getAllByRole('link', { name: 'Watch this debate full screen' })).toHaveLength(1);
   });
