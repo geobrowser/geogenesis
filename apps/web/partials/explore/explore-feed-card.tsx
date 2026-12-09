@@ -8,6 +8,7 @@ import { ActionSurfaceArticle } from '~/core/action-context-provider';
 import { CLAIM_TYPE_ID, TOPIC_TYPE_ID } from '~/core/claims/ontology';
 import { EVENT_SCHEMA } from '~/core/community-calls/constants';
 import { useRecordingSources } from '~/core/community-calls/use-recording-sources';
+import { EXPLORE_TITLE_CLASS_NAME as EXPLORE_DEBATE_CLAIM_CLASS_NAME } from '~/core/debates/browse/debate-claim-footer';
 import { isDebateEntity } from '~/core/debates/is-debate-entity';
 import type { ExploreFeedItem } from '~/core/explore/fetch-explore-feed';
 import { useNearViewport } from '~/core/hooks/use-near-viewport';
@@ -25,10 +26,10 @@ import {
   ExploreCardDefaultBody,
   ExploreCardSurface,
 } from './explore-card-chrome';
-import { ExploreCardTitle } from './explore-card-title';
+import { EXPLORE_CARD_TITLE_CLASS_NAME, ExploreCardTitle, exploreCardHeading } from './explore-card-title';
 import { EXPLORE_CARD_SHELL_CLASS, type ExploreCardLook } from './explore-card/explore-card-shell';
 import {
-  EXPLORE_DEBATE_BELOW_MEDIA_CLASS,
+  EXPLORE_DEBATE_BELOW_CLAIM_CLASS,
   EXPLORE_DEBATE_CARD_STYLE,
   EXPLORE_DEBATE_MEDIA_BOX_CLASS,
 } from './explore-card/explore-debate-card-size';
@@ -134,7 +135,7 @@ export function ExploreFeedCard(props: ExploreFeedCardProps) {
   if (showCard && !rendered) setRendered(true);
 
   if (!showCard) {
-    return <ExploreFeedCardPlaceholder ref={ref} types={props.item.types} look={props.look} />;
+    return <ExploreFeedCardPlaceholder ref={ref} item={props.item} look={props.look} />;
   }
 
   return (
@@ -167,18 +168,21 @@ export function ExploreFeedCard(props: ExploreFeedCardProps) {
  */
 function ExploreFeedCardPlaceholder({
   ref,
-  types,
+  item,
   look = 'default',
 }: {
   ref: (element: HTMLDivElement | null) => void;
-  types: ExploreFeedItem['types'];
+  item: ExploreFeedItem;
   look?: ExploreCardLook;
 }) {
+  const { types } = item;
   if (look === 'explore') {
     if (isDebateEntity(types)) {
       // A debate is held at exactly the real card's height at every window size: the same shell, a
-      // media box sized by the same expression, and the claim and row under it. The feed snaps to
-      // its debates, so a placeholder that changed height as it mounted moved the snap stops.
+      // media box sized by the same expression, its own claim laid out (unseen) in the card's claim
+      // type, so a claim of one or three lines takes the lines it will, and the row under it. The
+      // feed snaps to its debates, so a placeholder that changed height as it mounted moved the snap
+      // stops.
       return (
         <div
           ref={ref}
@@ -187,7 +191,14 @@ function ExploreFeedCardPlaceholder({
           style={EXPLORE_DEBATE_CARD_STYLE}
         >
           <div data-explore-placeholder-media="" className={EXPLORE_DEBATE_MEDIA_BOX_CLASS} />
-          <div className={EXPLORE_DEBATE_BELOW_MEDIA_CLASS} />
+          <div
+            data-explore-placeholder-claim=""
+            aria-hidden
+            className={cx('invisible mt-[var(--card-pad,20px)]', EXPLORE_DEBATE_CLAIM_CLASS_NAME)}
+          >
+            <h2 className={EXPLORE_CARD_TITLE_CLASS_NAME}>{exploreCardHeading(item).text}</h2>
+          </div>
+          <div className={EXPLORE_DEBATE_BELOW_CLAIM_CLASS} />
         </div>
       );
     }

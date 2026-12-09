@@ -6,11 +6,12 @@ import type React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ActionContextProvider, useActionContext } from '~/core/action-context-provider';
+import { EXPLORE_TITLE_CLASS_NAME as EXPLORE_DEBATE_CLAIM_CLASS_NAME } from '~/core/debates/browse/debate-claim-footer';
 import type { ExploreFeedItem } from '~/core/explore/fetch-explore-feed';
 import { RANKING_BLOCK_TYPE_ID } from '~/core/ranking-block-ids';
 
 import {
-  EXPLORE_DEBATE_BELOW_MEDIA_CLASS,
+  EXPLORE_DEBATE_BELOW_CLAIM_CLASS,
   EXPLORE_DEBATE_DESKTOP_FIT_WIDTH,
   EXPLORE_DEBATE_MEDIA_BOX_CLASS,
   EXPLORE_DEBATE_MEDIA_WIDTH,
@@ -471,6 +472,7 @@ describe('ExploreFeedCard deferred until near the viewport', () => {
     const debateItem: ExploreFeedItem = {
       ...item,
       types: [{ id: 'fd51f935-2063-4617-be39-7b672b23364c', name: 'Debate' }],
+      debateClaim: { entityId: 'claim-1', name: 'Fast fashion should be discouraged' },
     };
     render(<ExploreFeedCard item={debateItem} look="explore" deferUntilNearViewport />);
 
@@ -482,8 +484,17 @@ describe('ExploreFeedCard deferred until near the viewport', () => {
     const media = placeholder.querySelector('[data-explore-placeholder-media]');
     expect(media).not.toBeNull();
     for (const name of EXPLORE_DEBATE_MEDIA_BOX_CLASS.split(' ')) expect(media).toHaveClass(name);
-    for (const name of EXPLORE_DEBATE_BELOW_MEDIA_CLASS.split(' ')) {
-      expect(media?.nextElementSibling).toHaveClass(name);
+    // The claim is laid out under the media in the card's claim type, so a one- or three-line claim
+    // holds the lines the real card's heading will take; unseen and out of the accessibility tree.
+    const claim = placeholder.querySelector('[data-explore-placeholder-claim]');
+    expect(media?.nextElementSibling).toBe(claim);
+    expect(claim).toHaveAttribute('aria-hidden', 'true');
+    expect(claim).toHaveClass('invisible');
+    for (const name of EXPLORE_DEBATE_CLAIM_CLASS_NAME.split(' ')) expect(claim).toHaveClass(name);
+    expect(claim?.querySelector('h2')).toHaveTextContent('Fast fashion should be discouraged');
+    expect(screen.queryByRole('heading')).toBeNull();
+    for (const name of EXPLORE_DEBATE_BELOW_CLAIM_CLASS.split(' ')) {
+      expect(claim?.nextElementSibling).toHaveClass(name);
     }
   });
 

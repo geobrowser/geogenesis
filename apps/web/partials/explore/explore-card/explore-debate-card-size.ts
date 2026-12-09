@@ -57,9 +57,11 @@ export const EXPLORE_DEBATE_CARD_STYLE = {
 } as React.CSSProperties;
 
 /**
- * Everything under the media inside the shell's padding, for a two-line claim: 20 above the claim +
- * 50 (two 25px lines) + 24 + the 50px row = 144 on desktop; 16 + 46 (two 23px lines) + 20 + the 44px
- * row = 126 on phones. With the shell's padding that is the 184 and 158 of chrome measured on the
- * real card (a resting card is 517 + 184 = 701px at 1440×900, 355 + 158 = 513px on a 390×844 phone).
+ * Under the media the placeholder lays out the debate's own claim in the card's claim type (the same
+ * classes, invisible), so it is as many lines tall as the real card's heading, then this: the gap above
+ * the vote row and the row, 24 + 50 on desktop and 20 + 44 on phones. With the shell's padding and a
+ * two-line claim that is the 184 and 158 of chrome measured on the real card (a resting card is
+ * 517 + 184 = 701px at 1440×900, 355 + 158 = 513px on a 390×844 phone). A claim of one or three lines
+ * moves the row by one line in both.
  */
-export const EXPLORE_DEBATE_BELOW_MEDIA_CLASS = 'h-[144px] md:h-[126px]';
+export const EXPLORE_DEBATE_BELOW_CLAIM_CLASS = 'mt-6 h-[50px] md:mt-5 md:h-[44px]';
