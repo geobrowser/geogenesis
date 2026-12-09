@@ -340,6 +340,41 @@ describe('useFeedPlayingCard', () => {
       expect(playing('lower')).toBe('false');
     });
 
+    it('ends with a scroll key, but not with a key that does not scroll', () => {
+      const { rerender } = render(
+        <>
+          <Card id="upper" offset={0} candidate />
+          <Card id="lower" offset={300} candidate />
+        </>
+      );
+      act(() => requestFeedPlayback('lower'));
+      // A letter typed somewhere, then a scroll the viewer did not make: the press holds.
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+      });
+      scrollTo(
+        <>
+          <Card id="upper" offset={-10} candidate />
+          <Card id="lower" offset={290} candidate />
+        </>,
+        rerender
+      );
+      expect(playing('lower')).toBe('true');
+      // Page Up moves the page by hand: the card nearer the middle takes over.
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp' }));
+      });
+      scrollTo(
+        <>
+          <Card id="upper" offset={0} candidate />
+          <Card id="lower" offset={300} candidate />
+        </>,
+        rerender
+      );
+      expect(playing('upper')).toBe('true');
+      expect(playing('lower')).toBe('false');
+    });
+
     it('keeps the press at the end of the feed when a wheel gesture moves nothing', () => {
       render(
         <>
