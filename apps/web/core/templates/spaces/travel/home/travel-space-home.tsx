@@ -111,13 +111,19 @@ function ResolvedShelves<T extends Record<string, Promise<unknown> | undefined>>
   return <>{children(resolved as Resolved<T>)}</>;
 }
 
-/** A shelf's value once it resolves, without suspending; the previous value until a newer one does. */
+/** "1,234 destinations" for a known count, else just "destinations". */
+function countedNoun(count: number | undefined, noun: string) {
+  return count ? `${count.toLocaleString()} ${noun}` : noun;
+}
+
+/** Search for the header, reporting each settled search (count only) to analytics. */
 async function searchTravelAndTrack(query: string, signal?: AbortSignal) {
   const results = await searchTravelSpaceClient(query, signal);
   if (!signal?.aborted) trackTravelSearchUsed(results.length);
   return results;
 }
 
+/** A shelf's value once it resolves, without suspending; the previous value until a newer one does. */
 function useSettled<T>(promise: Promise<T> | undefined): T | undefined {
   const [value, setValue] = React.useState<T>();
   React.useEffect(() => {
@@ -405,9 +411,13 @@ export function TravelSpaceHome({ spaceId, shelves, initialTab, socialHeader }: 
   const headerTabs = React.useMemo<readonly SpaceAppTab<TravelHomeTabId>[]>(
     () => [
       { id: 'discover', label: 'Discover' },
-      { id: 'destinations', label: 'Destinations', badge: stats?.destinations.toLocaleString() },
-      { id: 'attractions', label: 'Attractions', badge: stats?.attractions.toLocaleString() },
-      { id: 'eat-and-stay', label: 'Eat & Stay', badge: stats ? `${stats.flagshipCities} cities` : undefined },
+      { id: 'destinations', label: 'Destinations', badge: stats?.destinations?.toLocaleString() },
+      { id: 'attractions', label: 'Attractions', badge: stats?.attractions?.toLocaleString() },
+      {
+        id: 'eat-and-stay',
+        label: 'Eat & Stay',
+        badge: stats?.flagshipCities ? `${stats.flagshipCities} cities` : undefined,
+      },
       { id: 'map', label: 'Interactive Map' },
       { id: 'transit', label: 'Airports & Airlines' },
       { id: 'trips', label: 'My Trips', badge: trips.length > 0 ? String(trips.length) : undefined },
@@ -444,9 +454,7 @@ export function TravelSpaceHome({ spaceId, shelves, initialTab, socialHeader }: 
         emptySearchLabel={q => `No places found for “${q}”`}
         sharePayload={{
           title: 'Travel',
-          text: stats
-            ? `Explore ${stats.destinations.toLocaleString()} destinations, ${stats.attractions.toLocaleString()} attractions, and curated city hotels & restaurants.`
-            : 'Explore destinations, attractions, and curated city hotels & restaurants.',
+          text: `Explore ${countedNoun(stats?.destinations, 'destinations')}, ${countedNoun(stats?.attractions, 'attractions')}, and curated city hotels & restaurants.`,
           pathOrUrl: `/space/${TRAVEL_SPACES.ROOT}`,
         }}
         primaryAction={

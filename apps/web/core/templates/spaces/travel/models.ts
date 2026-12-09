@@ -68,14 +68,15 @@ export interface TravelMapPinModel {
   readonly isUnesco?: boolean;
 }
 
+/** Counts for badges and share text; a field is absent unless GeoDB gave a complete, positive count. */
 export interface TravelSpaceStatsModel {
-  readonly destinations: number;
-  readonly attractions: number;
-  readonly regions: number;
-  readonly airports: number;
-  readonly airlines: number;
-  readonly flightRoutes: number;
-  readonly flagshipCities: number;
+  readonly destinations?: number;
+  readonly attractions?: number;
+  readonly regions?: number;
+  readonly airports?: number;
+  readonly airlines?: number;
+  readonly flightRoutes?: number;
+  readonly flagshipCities?: number;
 }
 
 /** A shelf's data, `failed` when its GeoDB call failed. A shelf that loaded empty is not failed. */

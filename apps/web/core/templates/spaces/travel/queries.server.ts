@@ -56,18 +56,19 @@ const loadStats = cache(async (spaceId: string): Promise<TravelHomeShelfData['st
     loadCities(),
   ]);
   if (!screen) return null;
+  // Missing, partial and zero counts stay undefined, so nothing shows "0" for a count we don't know.
   const count = new Map<string, number>();
   for (const t of screen.schema.types ?? []) {
-    if (typeof t.members === 'number') count.set(t.id, t.members);
+    if (typeof t.members === 'number' && t.members > 0 && !t.membersPartial) count.set(t.id, t.members);
   }
   return {
-    destinations: count.get(TRAVEL_TYPES.DESTINATION) ?? 0,
-    attractions: count.get(TRAVEL_TYPES.ATTRACTION) ?? 0,
-    regions: count.get(TRAVEL_TYPES.TRAVEL_REGION) ?? 0,
-    airports: count.get(TRAVEL_TYPES.AIRPORT) ?? 0,
-    airlines: count.get(TRAVEL_TYPES.AIRLINE) ?? 0,
-    flightRoutes: count.get(TRAVEL_TYPES.FLIGHT_ROUTE) ?? 0,
-    flagshipCities: cities.length,
+    destinations: count.get(TRAVEL_TYPES.DESTINATION),
+    attractions: count.get(TRAVEL_TYPES.ATTRACTION),
+    regions: count.get(TRAVEL_TYPES.TRAVEL_REGION),
+    airports: count.get(TRAVEL_TYPES.AIRPORT),
+    airlines: count.get(TRAVEL_TYPES.AIRLINE),
+    flightRoutes: count.get(TRAVEL_TYPES.FLIGHT_ROUTE),
+    flagshipCities: cities.length > 0 ? cities.length : undefined,
   };
 });
 

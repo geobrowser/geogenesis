@@ -371,6 +371,13 @@ describe('TravelSpaceHome', () => {
     expect(await screen.findByText('Park Hyatt Tokyo')).toBeTruthy();
   });
 
+  it('shows a tab badge only for a known count', async () => {
+    renderHome({ ...MOCK_MODEL, stats: { destinations: 6363 } });
+    expect(await screen.findByText('6,363')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /Attractions/i }).textContent).toBe('Attractions');
+    expect(screen.getByRole('tab', { name: /Eat & Stay/i }).textContent).toBe('Eat & Stay');
+  });
+
   it('switches to Eat & Stay and filters restaurants by Michelin star', async () => {
     renderHome();
 

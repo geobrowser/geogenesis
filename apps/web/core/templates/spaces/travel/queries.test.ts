@@ -80,6 +80,24 @@ describe('map pins', () => {
   });
 });
 
+describe('stats', () => {
+  it('keeps only complete, positive counts', async () => {
+    geodb.fetchGeoDbScreen.mockResolvedValue({
+      schema: {
+        spaceName: 'Travel',
+        types: [
+          { id: TRAVEL_TYPES.DESTINATION, members: 7312 },
+          { id: TRAVEL_TYPES.ATTRACTION, members: 40, membersPartial: true },
+          { id: TRAVEL_TYPES.AIRPORT, members: 0 },
+          { id: TRAVEL_TYPES.AIRLINE },
+        ],
+      },
+    });
+    const { stats } = await resolveAll(startTravelHomeShelves(ROOT, 'trips'));
+    expect(stats).toEqual({ destinations: 7312, flagshipCities: expect.any(Number) });
+  });
+});
+
 describe('home shelves failed vs empty', () => {
   it('marks nothing failed when every call succeeds, even with no rows', async () => {
     const data = await resolveAll(startTravelHomeShelves(ROOT, 'transit'));
