@@ -65,11 +65,13 @@ import { ClaimScrubberMarkers, DebateClaimTickerStack, useDebateClaimTicker } fr
 import { DebateEndCard } from './debate-end-card';
 import { DebateRoundBadge, DebateRoundBanner, DebateRoundCard } from './debate-round-cues';
 import {
+  ExploreEngagedTool,
   type ExploreMediaTools,
   ExploreRoundTool,
   ExploreSoundGlyph,
   ExploreToolsCluster,
   ExploreTransport,
+  useExploreStageEngaged,
 } from './explore-media-tools';
 import { type DebatePreviewClips, debatePreviewClips, feedFullPlaybackStartedAtom } from './feed-full-playback';
 import { FeedVideo } from './feed-video';
@@ -402,6 +404,7 @@ function PairedDebateFeedPlayer({
   // Waiting for a tap (`tapToPlay`): drawn as a held card is, but with its media left attached.
   const tapHeld = tapToPlay && !active;
   const held = fullPlaybackHeld || tapHeld;
+  const { engaged, stageProps } = useExploreStageEngaged();
   // Loading is deliberately wider than playing. `useDebatePlayback`'s flag gates only the URL
   // fetch and the transcript query — playback is driven by `active` in the effect below — so a
   // preloading card fetches without autoplaying off-screen.
@@ -1650,6 +1653,7 @@ function PairedDebateFeedPlayer({
     >
       <div
         ref={measurement.elementRef}
+        {...(exploreLook ? stageProps : null)}
         /*
          * The player's state, readable from outside React.
          *
@@ -1941,14 +1945,18 @@ function PairedDebateFeedPlayer({
 
         {exploreTools && (
           <ExploreToolsCluster>
-            {/* Before the debate starts only full screen, as the prototype has it. */}
+            {/* Before the debate starts only full screen, as the prototype has it. Sound is never
+                held back: the card plays muted on its own, and the prototype never shows a playing
+                card without it. Share waits on a phone for the reader's first touch. */}
             {soundControlShown && (
               <ExploreRoundTool aria-label={mutedByUser ? 'Unmute' : 'Mute'} onClick={toggleMute}>
                 <ExploreSoundGlyph muted={mutedByUser} />
               </ExploreRoundTool>
             )}
             {exploreTools.fullScreen}
-            {held ? null : exploreTools.share}
+            {held || !exploreTools.share ? null : (
+              <ExploreEngagedTool engaged={engaged}>{exploreTools.share}</ExploreEngagedTool>
+            )}
           </ExploreToolsCluster>
         )}
 
