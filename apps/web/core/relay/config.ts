@@ -11,6 +11,10 @@ export type RelayConfig = {
   readonly apiOrigin: string;
   readonly communityId: string;
   readonly appId: string;
+  /**
+   * `RELAY_ACTIONS`, what a person's session asks for: at least TRIPS_ACTIONS. Each must also be in the
+   * app's manifest and actions and allowed by a community rule.
+   */
   readonly actions: readonly string[];
   readonly webOrigin: string;
   readonly siweChains: readonly number[];
@@ -18,6 +22,9 @@ export type RelayConfig = {
   readonly signer: { readonly subject: string; readonly kid: string; readonly seed: Uint8Array };
   readonly geodb: { readonly url: string; readonly nodePin: string };
 };
+
+/** Reading and writing trips, and making the private "My trips" workspace on the first save. */
+export const TRIPS_ACTIONS = ['knowledge.read', 'knowledge.write', 'knowledge.create'] as const;
 
 export class RelayNotConfigured extends Error {
   constructor(what: string) {
@@ -43,7 +50,8 @@ export function relayConfig(env: Env = process.env): RelayConfig | null {
     !actions.length ||
     actions.length > 32 ||
     actions.some(a => typeof a !== 'string' || !/^[a-zA-Z0-9._:-]{1,128}$/.test(a)) ||
-    new Set(actions).size !== actions.length
+    new Set(actions).size !== actions.length ||
+    TRIPS_ACTIONS.some(action => !actions.includes(action))
   ) {
     throw new RelayNotConfigured('RELAY_ACTIONS');
   }

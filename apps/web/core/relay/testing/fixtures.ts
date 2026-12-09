@@ -1,4 +1,4 @@
-import type { RelayConfig } from '../config';
+import { type RelayConfig, TRIPS_ACTIONS } from '../config';
 import type { CookieJar, CookieOptions } from '../relay-sessions';
 import { buildRuntime } from '../runtime';
 import { FakeRelay } from './fake-relay';
@@ -14,7 +14,7 @@ export function testConfig(overrides: Partial<RelayConfig> = {}): RelayConfig {
     apiOrigin: 'https://relay.test',
     communityId: 'geo',
     appId: 'geo.travel',
-    actions: ['knowledge.read', 'knowledge.write'],
+    actions: [...TRIPS_ACTIONS],
     webOrigin: 'https://geo.test',
     siweChains: [1, 8453],
     sessionKey: Uint8Array.from({ length: 32 }, (_, i) => 255 - i),
