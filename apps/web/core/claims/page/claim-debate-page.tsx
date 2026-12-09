@@ -19,9 +19,17 @@ import { ExploreFeedCard } from '~/partials/explore/explore-feed-card';
 
 import { ClaimArgumentPanel } from './claim-argument-panel';
 import { RETURN_NONCE_PARAM, goBackToExplorer, tagReturnEntry } from './claim-page-return';
+import { ClaimPageSections } from './claim-page-sections';
 import { arrivalStartAt, useClaimDebatePageData } from './use-claim-debate-page-data';
 import { useRelatedDebates } from './use-related-debates';
 import { claimPageOwnsHeadAtom } from '~/atoms';
+
+/** The columns' width, for what sits below them: Related debates and the sections under it. */
+const BELOW_DEBATE_COLUMN_CLASS = cx(
+  'mx-auto w-[calc(100%-2*var(--gutter))] max-w-[1124px] [--gutter:clamp(18px,3.35cqw,40px)]',
+  '@max-[840px]/claimpage:max-w-[520px] @max-[840px]/claimpage:[--gutter:16px]',
+  '@max-[380px]/claimpage:[--gutter:9px]'
+);
 
 /** The URL without the one-shot arrival params, or null when it carries none. */
 export function strippedArrivalHref(href: string): string | null {
@@ -143,8 +151,7 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
             'relative mx-auto mt-[var(--gutter)] grid w-[calc(100%-2*var(--gutter))] max-w-[1124px] grid-cols-2 gap-[calc(2*var(--gutter))] border-b border-[#ececec] pb-[var(--gutter)] [--gutter:clamp(18px,3.35cqw,40px)]',
             "before:absolute before:top-0 before:bottom-[var(--gutter)] before:left-1/2 before:w-px before:bg-[#ececec] before:content-['']",
             '@max-[840px]/claimpage:max-w-[520px] @max-[840px]/claimpage:grid-cols-1 @max-[840px]/claimpage:gap-[22px] @max-[840px]/claimpage:[--claim-back-height:46px] @max-[840px]/claimpage:[--gutter:16px] @max-[840px]/claimpage:before:hidden',
-            '@max-[380px]/claimpage:[--gutter:9px]',
-            !showRelated && 'mb-12'
+            '@max-[380px]/claimpage:[--gutter:9px]'
           )}
         >
           {/* The debate's media fills the card, as the prototype's stage does: the feed's height cap
@@ -180,13 +187,17 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
             title="Related debates"
             id="related-debates"
             cardAnalyticsLabel="Claim page related debate"
-            className={cx(
-              'mx-auto w-[calc(100%-2*var(--gutter))] max-w-[1124px] pt-8 pb-[clamp(48px,7cqw,100px)] [--gutter:clamp(18px,3.35cqw,40px)]',
-              '@max-[840px]/claimpage:max-w-[520px] @max-[840px]/claimpage:pt-6 @max-[840px]/claimpage:pb-10 @max-[840px]/claimpage:[--gutter:16px]',
-              '@max-[380px]/claimpage:[--gutter:9px]'
-            )}
+            className={cx(BELOW_DEBATE_COLUMN_CLASS, 'pt-8 @max-[840px]/claimpage:pt-6')}
           />
         ) : null}
+
+        {/* Topics, Sources, More claims in this topic (GEO-3993), loaded as the reader scrolls near.
+            The page's bottom padding is theirs, so it follows whatever is drawn last. */}
+        <ClaimPageSections
+          claimId={claimId}
+          spaceId={spaceId}
+          className={cx(BELOW_DEBATE_COLUMN_CLASS, 'pb-[clamp(48px,7cqw,100px)] @max-[840px]/claimpage:pb-10')}
+        />
       </section>
     </HideExploreArguments>
   );

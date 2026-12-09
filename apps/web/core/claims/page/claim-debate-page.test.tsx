@@ -26,6 +26,11 @@ vi.mock('~/partials/explore/explore-card/explore-arguments', () => ({
 }));
 const relatedDebates = vi.hoisted(() => ({ current: [] as unknown[] }));
 vi.mock('./use-related-debates', () => ({ useRelatedDebates: () => relatedDebates.current }));
+vi.mock('./claim-page-sections', () => ({
+  ClaimPageSections: ({ className }: { className?: string }) => (
+    <div data-testid="claim-page-sections" className={className} />
+  ),
+}));
 
 afterEach(() => {
   cleanup();
@@ -145,6 +150,29 @@ describe('ClaimDebatePage', () => {
     expect(card).toHaveAttribute('href', '/space/s/claim-d1?debate=d1');
     expect(card).toHaveAttribute('data-geo-analytics-label', 'Claim page related debate');
     expect(section.querySelectorAll('[data-debate-gallery-card]')).toHaveLength(2);
+  });
+
+  // GEO-3993: Topics, Sources and More claims follow Related debates, in the same column, and the
+  // page's bottom padding is theirs.
+  it('puts the lower sections after Related debates, in its column, with the bottom padding', () => {
+    relatedDebates.current = [relatedDebate('d1')];
+    render(<ClaimDebatePage claimId="c" spaceId="s" />);
+    const related = screen.getByRole('region', { name: 'Related debates' });
+    const sections = screen.getByTestId('claim-page-sections');
+    expect(related.nextElementSibling).toBe(sections);
+    expect(sections).toHaveClass(
+      'max-w-[1124px]',
+      'pb-[clamp(48px,7cqw,100px)]',
+      '@max-[840px]/claimpage:max-w-[520px]'
+    );
+    expect(related).not.toHaveClass('pb-[clamp(48px,7cqw,100px)]');
+  });
+
+  it('puts the lower sections right after the columns when there are no Related debates', () => {
+    render(<ClaimDebatePage claimId="c" spaceId="s" />);
+    const sections = screen.getByTestId('claim-page-sections');
+    expect(sections.previousElementSibling).toHaveClass('grid', 'grid-cols-2');
+    expect(sections.previousElementSibling).not.toHaveClass('mb-12');
   });
 
   it('draws no Related debates section when there are none', () => {

@@ -487,6 +487,9 @@ function relatedItemIntent(item: EntityLinkRowModel, outbound = false): string {
   return `${outbound ? 'outbound' : 'open'}_${item.kind.replace(/-/g, '_')}`;
 }
 
+/** The `data-geo-analytics-label` a card's links carry; a page that reuses the card names itself (GEO-3993). */
+const CardAnalyticsLabelContext = React.createContext('Template related card');
+
 function CardClickable({
   item,
   className,
@@ -496,12 +499,13 @@ function CardClickable({
   className?: string;
   children: React.ReactNode;
 }) {
+  const analyticsLabel = React.useContext(CardAnalyticsLabelContext);
   if (!item.plain && item.href) {
     return (
       <Link
         href={item.href}
         className={cx('group/link block text-left text-text no-underline', className)}
-        data-geo-analytics-label="Template related card"
+        data-geo-analytics-label={analyticsLabel}
         data-geo-analytics-intent={relatedItemIntent(item)}
       >
         {children}
@@ -513,7 +517,7 @@ function CardClickable({
       <button
         type="button"
         onClick={item.onSelect}
-        data-geo-analytics-label="Template related card"
+        data-geo-analytics-label={analyticsLabel}
         data-geo-analytics-intent={relatedItemIntent(item)}
         className={cx(
           'group/link block w-full cursor-pointer border-0 bg-transparent p-0 text-left text-text',
@@ -530,7 +534,7 @@ function CardClickable({
         href={item.externalUrl}
         target="_blank"
         rel="noopener noreferrer"
-        data-geo-analytics-label="Template related card"
+        data-geo-analytics-label={analyticsLabel}
         data-geo-analytics-intent={relatedItemIntent(item, true)}
         className={cx('group/link block text-left text-text no-underline', className)}
       >
@@ -638,12 +642,34 @@ function CardText({ item, title, description }: { item: EntityLinkRowModel; titl
   );
 }
 
-function RichMediaCard({ item }: { item: EntityLinkRowModel }) {
+/**
+ * A source card: video, tweet, or article / report / dataset. Exported for the redesigned claim page's
+ * Sources (GEO-3993), which passes its own card edge and analytics label.
+ */
+export function RichMediaCard({
+  item,
+  className,
+  analyticsLabel,
+}: {
+  item: EntityLinkRowModel;
+  /** Replaces the template card surface (border, radius, shadow). */
+  className?: string;
+  analyticsLabel?: string;
+}) {
+  const card = <RichMediaCardBody item={item} surfaceClassName={className ?? TEMPLATE_INTERACTIVE_CARD_SURFACE} />;
+  return analyticsLabel ? (
+    <CardAnalyticsLabelContext.Provider value={analyticsLabel}>{card}</CardAnalyticsLabelContext.Provider>
+  ) : (
+    card
+  );
+}
+
+function RichMediaCardBody({ item, surfaceClassName }: { item: EntityLinkRowModel; surfaceClassName: string }) {
   const { ref, nearViewport } = useNearViewport({ rootMargin: '300px' });
   const mediaType = inferMediaType(item);
   const leadQuote = item.quotes?.[0];
   const resolvedThumb = resolveTemplateImageUrl(item.thumbnailUrl);
-  const cardClasses = cx('flex w-full flex-col gap-3 p-5 text-left text-text', TEMPLATE_INTERACTIVE_CARD_SURFACE);
+  const cardClasses = cx('flex w-full flex-col gap-3 p-5 text-left text-text', surfaceClassName);
 
   const overflow = !item.plain ? (
     <EntityOverflowMenu target={{ id: item.id, kind: item.kindLabel || 'Source', title: item.title }} />

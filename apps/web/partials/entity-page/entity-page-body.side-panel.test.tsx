@@ -494,7 +494,7 @@ describe('EntityPageBody claim page under exploreRedesign', () => {
     expect(screen.queryByTestId('slot')).not.toBeInTheDocument();
   });
 
-  it.each(['claims', 'debates', 'sources', 'topics'])('keeps today\'s view on the /%s record tab route', tab => {
+  it.each(['claims', 'debates', 'sources', 'topics'])("keeps today's view on the /%s record tab route", tab => {
     mocks.pathname = `/space/space-1/entity-1/${tab}`;
     render(<EntityPageBody variant="route" {...SHARED} serverRelations={[]} />);
 
@@ -537,6 +537,8 @@ describe('EntityPageBody claim page under exploreRedesign', () => {
 
     expect(screen.queryByTestId('claim-debate-page')).not.toBeInTheDocument();
     expect(screen.getByTestId('live-claim-template')).toBeInTheDocument();
+    // The redesign's lower sections (GEO-3993) live only inside the claim debate page.
+    expect(document.querySelector('[data-claim-page-sections]')).toBeNull();
   });
 });
 
