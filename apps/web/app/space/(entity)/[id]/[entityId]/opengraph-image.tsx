@@ -1,6 +1,7 @@
 import { isDebateEntity } from '~/core/debates/is-debate-entity';
 import { fetchDebateVisibility } from '~/core/debates/server/debate-visibility';
 import { isHiddenEntity } from '~/core/moderation/hidden';
+import { OG_CARD_CACHE, OG_FALLBACK_CACHE } from '~/core/og-cache';
 import { ogShareImageSrc } from '~/core/og-share-image';
 import { OG_IMAGE_CONTENT_TYPE, OG_IMAGE_SIZE, generateOgImage } from '~/core/opengraph';
 import { geoDbSpacesDefault } from '~/core/templates/geodb-spaces-gate';
@@ -22,7 +23,10 @@ export default async function Image({ params }: Props) {
   const template = resolveSpaceEntityTemplate(id, { enabled: geoDbSpacesDefault() });
   if (template) {
     const mod = await template.loadEntityModule();
-    return generateOgImage((await mod.getEntityOgImage?.({ spaceId: id, entityId })) ?? undefined);
+    const src = await mod.getEntityOgImage?.({ spaceId: id, entityId });
+    return src
+      ? generateOgImage(src, { cacheControl: OG_CARD_CACHE })
+      : generateOgImage(undefined, { cacheControl: OG_FALLBACK_CACHE });
   }
   const result = await cachedFetchEntityPage(entityId, id);
   const entity = result?.entity;

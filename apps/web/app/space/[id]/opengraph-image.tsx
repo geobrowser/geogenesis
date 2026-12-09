@@ -1,3 +1,4 @@
+import { OG_CARD_CACHE } from '~/core/og-cache';
 import { ogShareImageSrc } from '~/core/og-share-image';
 import { OG_IMAGE_CONTENT_TYPE, OG_IMAGE_SIZE, generateOgImage } from '~/core/opengraph';
 import { geoDbSpacesDefault } from '~/core/templates/geodb-spaces-gate';
@@ -19,7 +20,7 @@ export default async function Image({ params }: Props) {
   if (template) {
     const mod = await template.loadHomeModule();
     const src = await mod.getHomeOgImage?.();
-    if (src) return generateOgImage(src);
+    if (src) return generateOgImage(src, { cacheControl: OG_CARD_CACHE });
   }
   const space = await cachedFetchSpace(id);
   const entity = space?.entity;

@@ -45,7 +45,6 @@ export interface SpaceEntityModule {
   getEntityMetadata: (props: SpaceEntityRenderProps) => Promise<Metadata>;
   /**
    * The entity's share-card image as a src `next/og` can render, or null for the default card.
-   * Throws on a transient failure, so the route keeps its last good card.
    */
   getEntityOgImage?: (props: SpaceEntityRenderProps) => Promise<string | null>;
 }

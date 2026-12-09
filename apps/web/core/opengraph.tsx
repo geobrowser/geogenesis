@@ -20,7 +20,7 @@ export function firstLine(text: string | null | undefined): string | undefined {
   return line.trim() || undefined;
 }
 
-export async function generateOgImage(imageUrl?: string) {
+export async function generateOgImage(imageUrl?: string, options: { cacheControl?: string } = {}) {
   const src = imageUrl ? getImagePath(imageUrl) : DEFAULT_OG_IMAGE;
 
   return ogImageToJpeg(
@@ -43,6 +43,7 @@ export async function generateOgImage(imageUrl?: string) {
         />
       </div>,
       OG_IMAGE_SIZE
-    )
+    ),
+    options.cacheControl
   );
 }

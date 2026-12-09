@@ -136,20 +136,18 @@ export async function fetchShareCardImage(src: string, timeoutMs = 6_000): Promi
 }
 
 /**
- * The first usable share-card image among `candidates`, or null for the default card. Failures
- * are reported; transient ones throw so ISR keeps the last good card and retries.
+ * The first usable share-card image among `candidates`, or null for the default card. Reports the
+ * first transient failure, else the last lasting one; never throws, as the OG routes aren't ISR.
  */
-export async function shareCardImageOrThrow(candidates: readonly string[], route: string): Promise<string | null> {
-  let failure: Extract<ShareCardImage, { ok: false }> | null = null;
+export async function shareCardImage(candidates: readonly string[], route: string): Promise<string | null> {
+  let reported: Extract<ShareCardImage, { ok: false }> | null = null;
   for (const candidate of candidates) {
     const image = await fetchShareCardImage(candidate);
     if (image.ok) return image.src;
-    failure = image;
+    if (!reported || !isTransientGeoDbFailure(reported.outcome, reported.status)) reported = image;
   }
-  if (!failure) return null;
-  reportGeoDbFailure({ host: failure.host, route, outcome: failure.outcome, status: failure.status });
-  if (isTransientGeoDbFailure(failure.outcome, failure.status)) {
-    throw new Error(`Share card image unavailable (${failure.outcome})`);
+  if (reported) {
+    reportGeoDbFailure({ host: reported.host, route, outcome: reported.outcome, status: reported.status });
   }
   return null;
 }

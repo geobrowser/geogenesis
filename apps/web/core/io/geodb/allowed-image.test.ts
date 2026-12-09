@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { fetchShareCardImage, isAllowedImageUrl, shareCardImageOrThrow, unproxiedImageUrl } from './allowed-image';
+import { fetchShareCardImage, isAllowedImageUrl, shareCardImage, unproxiedImageUrl } from './allowed-image';
 
 const reportGeoDbFailure = vi.hoisted(() => vi.fn());
 vi.mock('./report', async importOriginal => ({ ...(await importOriginal<object>()), reportGeoDbFailure }));
@@ -103,12 +103,12 @@ describe('fetchShareCardImage', () => {
   });
 });
 
-describe('shareCardImageOrThrow', () => {
+describe('shareCardImage', () => {
   beforeEach(() => reportGeoDbFailure.mockReset());
 
   it('returns the first usable candidate without reporting', async () => {
     stubFetch(new Response(null, { status: 404 }), new Response(JPEG));
-    expect(await shareCardImageOrThrow(['https://upload.wikimedia.org/960px-a.jpg', UPSTREAM], 'og/place')).toBe(
+    expect(await shareCardImage(['https://upload.wikimedia.org/960px-a.jpg', UPSTREAM], 'og/place')).toBe(
       'data:image/jpeg;base64,/9j/4A=='
     );
     expect(reportGeoDbFailure).not.toHaveBeenCalled();
@@ -116,7 +116,7 @@ describe('shareCardImageOrThrow', () => {
 
   it('reports a lasting failure and falls back to the default card', async () => {
     stubFetch(new Response(null, { status: 404 }));
-    expect(await shareCardImageOrThrow([UPSTREAM], 'og/place')).toBeNull();
+    expect(await shareCardImage([UPSTREAM], 'og/place')).toBeNull();
     expect(reportGeoDbFailure).toHaveBeenCalledWith({
       host: 'upload.wikimedia.org',
       route: 'og/place',
@@ -125,13 +125,14 @@ describe('shareCardImageOrThrow', () => {
     });
   });
 
-  it('reports and throws on a transient failure, so ISR keeps the last good card', async () => {
-    stubFetch(new Response(null, { status: 503 }));
-    await expect(shareCardImageOrThrow([UPSTREAM], 'og/home')).rejects.toThrow(/5xx/);
-    stubFetch(new Response(null, { status: 429 }));
-    await expect(shareCardImageOrThrow([UPSTREAM], 'og/home')).rejects.toThrow();
+  it('never throws on a transient failure: reports the first one and falls back', async () => {
+    stubFetch(new Response(null, { status: 503 }), new Response(null, { status: 404 }));
+    expect(await shareCardImage(['https://upload.wikimedia.org/960px-a.jpg', UPSTREAM], 'og/home')).toBeNull();
+    expect(reportGeoDbFailure).toHaveBeenCalledTimes(1);
+    expect(reportGeoDbFailure).toHaveBeenLastCalledWith(expect.objectContaining({ outcome: '5xx', status: 503 }));
+
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(Object.assign(new Error('slow'), { name: 'TimeoutError' })));
-    await expect(shareCardImageOrThrow([UPSTREAM], 'og/home')).rejects.toThrow(/timeout/);
-    expect(reportGeoDbFailure).toHaveBeenCalledTimes(3);
+    expect(await shareCardImage([UPSTREAM], 'og/home')).toBeNull();
+    expect(reportGeoDbFailure).toHaveBeenLastCalledWith(expect.objectContaining({ outcome: 'timeout' }));
   });
 });
