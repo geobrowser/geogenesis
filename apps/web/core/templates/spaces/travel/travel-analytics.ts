@@ -78,9 +78,8 @@ let pendingClick: { from: TravelPlaceFrom; path: string; at: number } | null = n
 type PlaceLinkClick = Pick<MouseEvent, 'target' | 'button' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>;
 
 /**
- * Click-capture handler for a Travel surface: remembers where a place link was clicked from, for
- * the place page to report. A `data-space-surface` ancestor (search, map) overrides `from`. Clicks
- * that open another tab or window are skipped: this page won't be the one that loads.
+ * Click-capture handler: remembers where a place link was clicked from, for the place page to
+ * report. A `data-space-surface` ancestor overrides `from`; new-tab clicks are skipped.
  */
 export function rememberPlaceLinkClick(event: PlaceLinkClick, from: TravelPlaceFrom, now = Date.now()) {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

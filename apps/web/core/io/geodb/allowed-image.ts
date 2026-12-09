@@ -136,9 +136,8 @@ export async function fetchShareCardImage(src: string, timeoutMs = 6_000): Promi
 }
 
 /**
- * The first usable share-card image among `candidates`, or null for the default card. Failures are
- * reported; a transient one throws, so ISR keeps serving the last good card and retries soon,
- * instead of caching the default card for the route's whole revalidate period.
+ * The first usable share-card image among `candidates`, or null for the default card. Failures
+ * are reported; transient ones throw so ISR keeps the last good card and retries.
  */
 export async function shareCardImageOrThrow(candidates: readonly string[], route: string): Promise<string | null> {
   let failure: Extract<ShareCardImage, { ok: false }> | null = null;

@@ -11,9 +11,8 @@ const HEALTHY_CACHE = 'public, s-maxage=60';
 const UNHEALTHY_CACHE = 'public, s-maxage=15';
 
 /**
- * Whether this deployment can reach the GeoDB API: GeoDB's own `/api/health`, from here, with our
- * configured origin. 200 when healthy, 503 otherwise; built for an uptime monitor to poll.
- * A query string is redirected away first, so it can't bypass the CDN cache and reach GeoDB.
+ * Whether this deployment can reach GeoDB's `/api/health`: 200 or 503, for an uptime monitor.
+ * Query strings redirect to the bare path so they can't bypass the CDN cache.
  */
 export async function GET(request: NextRequest) {
   if (request.nextUrl.search) {
