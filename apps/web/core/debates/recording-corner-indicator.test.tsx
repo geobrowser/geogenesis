@@ -39,13 +39,16 @@ describe('RecordingCornerIndicator', () => {
     expect(badge.querySelector('[data-muted-indicator] path')).toHaveAttribute('fill-opacity', '0');
 
     act(() => vi.advanceTimersByTime(300));
-    expect(screen.queryByText('4')).not.toBeInTheDocument();
+    expect(screen.queryByText('0:04')).not.toBeInTheDocument();
     expect(badge.querySelector('[data-turn-timer-rim]')).toBeNull();
 
     view.rerender(<RecordingCornerIndicator participant="local" muted={false} countdown={timer(30)} />);
     expect(screen.getByLabelText('Phase timer: 30 seconds remaining')).toBe(badge);
     expect(badge.querySelector('[data-recording-badge-face]')).toBe(face);
-    expect(screen.getByText('30').parentElement).toHaveStyle({ transitionDelay: '100ms', transitionDuration: '150ms' });
+    expect(screen.getByText('0:30').parentElement).toHaveStyle({
+      transitionDelay: '100ms',
+      transitionDuration: '150ms',
+    });
     act(() => vi.advanceTimersByTime(300));
     expect(badge.querySelector('[data-muted-indicator]')).toBeNull();
   });
@@ -53,12 +56,12 @@ describe('RecordingCornerIndicator', () => {
   it('reverses an interrupted End turn without remounting or a stale cleanup removing the timer', () => {
     vi.useFakeTimers();
     const view = render(<RecordingCornerIndicator participant="local" muted={false} countdown={timer(8)} />);
-    const number = screen.getByText('8');
+    const number = screen.getByText('0:08');
     const badge = screen.getByLabelText('Phase timer: 8 seconds remaining');
     view.rerender(<RecordingCornerIndicator participant="local" muted countdown={null} />);
     act(() => vi.advanceTimersByTime(50));
     view.rerender(<RecordingCornerIndicator participant="local" muted={false} countdown={timer(8)} />);
-    expect(screen.getByText('8')).toBe(number);
+    expect(screen.getByText('0:08')).toBe(number);
     expect(screen.getByLabelText('Phase timer: 8 seconds remaining')).toBe(badge);
     act(() => vi.advanceTimersByTime(500));
     expect(number).toBeInTheDocument();

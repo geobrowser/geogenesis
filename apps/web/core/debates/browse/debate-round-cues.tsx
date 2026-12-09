@@ -131,14 +131,14 @@ export function DebateRoundBadge({
   return (
     <div
       data-round-badge={cue.label}
-      className="pointer-events-none absolute top-3 right-13 z-10 flex h-8 max-w-[calc(100%-6rem)] items-center rounded-full bg-linear-to-b from-black/50 to-black/25 px-2.5 text-[0.75rem] leading-none font-medium text-white transition-[right] duration-300"
+      className="pointer-events-none absolute top-4 right-15 z-10 flex h-8 max-w-[calc(100%-6rem)] items-center rounded-full bg-linear-to-b from-black/50 to-black/25 px-2.5 text-[0.75rem] leading-none font-medium text-white transition-[right] duration-300"
       style={{
         opacity: stamped ? PLAYER_FURNITURE_OPACITY : cue.opacity,
         ...(rightPx !== undefined && { right: rightPx }),
       }}
     >
       <span className="sr-only">{cue.role ? `${cue.round}, ${cue.role}` : cue.round}</span>
-      {/* Both formats use the existing label beside the 32px timer, truncating to one line. */}
+      {/* Both formats use the existing label beside the 40px timer, centered on it, truncating to one line. */}
       <span aria-hidden data-round-tag={stamped || undefined} className="truncate">
         {cue.label}
       </span>

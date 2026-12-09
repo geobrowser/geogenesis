@@ -158,4 +158,48 @@ describe('DebateFormatDetails', () => {
     expect(screen.getByText('Remote speaker closes to the audience')).toBeInTheDocument();
     expect(screen.queryByText('Then extend, round by round')).not.toBeInTheDocument();
   });
+
+  it('shows a new debate the doubled standard turns (GEO-3911)', () => {
+    renderDetails({ formatId: 'standard' });
+
+    expect(screen.getAllByText('2m')).toHaveLength(2);
+    expect(screen.getAllByText('1m 30s')).toHaveLength(2);
+    expect(screen.getAllByText('1m')).toHaveLength(2);
+  });
+
+  // A ready debate or pending request keeps the turns it snapshotted; the catalog may have moved on.
+  it('shows the stored turns of a debate made before the catalog changed', () => {
+    renderDetails({ formatId: 'standard', turnDurationsMs: [60_000, 60_000, 45_000, 45_000, 30_000, 30_000] });
+
+    expect(screen.getAllByText('1m')).toHaveLength(2);
+    expect(screen.getAllByText('45s')).toHaveLength(2);
+    expect(screen.getAllByText('30s')).toHaveLength(2);
+    expect(screen.queryByText('2m')).not.toBeInTheDocument();
+    expect(screen.getByText('Remote speaker closes to the audience')).toBeInTheDocument();
+  });
+
+  it('condenses a doubled numbered request into Round N rows that extend by 1m', () => {
+    renderDetails({
+      formatId: 'open_rounds',
+      openRounds: requestOpenRounds({
+        max_rebuttal_rounds: 10,
+        required_rebuttal_rounds: 2,
+        turn_durations_ms: [120_000, 120_000, 90_000, 90_000, 60_000, 60_000],
+      }),
+    });
+
+    expect(screen.getByText('Round 3')).toBeInTheDocument();
+    expect(screen.getByText('2m each')).toBeInTheDocument();
+    expect(screen.getByText('1m 30s each')).toBeInTheDocument();
+    expect(screen.getByText('1m each')).toBeInTheDocument();
+    // The dashed extension row.
+    expect(screen.getByText('1m')).toBeInTheDocument();
+  });
+
+  it('extends a doubled request with no numbered round by its rebuttal length', () => {
+    expect(
+      requestOpenRounds({ max_rebuttal_rounds: 10, required_rebuttal_rounds: 0, turn_durations_ms: [120_000, 120_000] })
+        ?.rebuttal_turn_ms
+    ).toBe(90_000);
+  });
 });

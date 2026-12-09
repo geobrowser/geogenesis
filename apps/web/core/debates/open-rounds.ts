@@ -178,8 +178,9 @@ export function openRoundLastWord(
   return openRoundEndsOnPick(debate.open_rounds, roundIndex) ? 'round' : null;
 }
 
-/** GEO-3521 snapshots Round 3 at 30s; every older Open rounds allowance used 45s.
- * Use the stored turns so old recordings keep their labels and timing, even after a rerender.
+/** GEO-3521 snapshots Round 3 shorter than Round 2 (30s, or 1m since GEO-3911); every older Open
+ * rounds allowance kept its rebuttal length. Use the stored turns so old recordings keep their
+ * labels and timing, even after a rerender.
  */
 export function hasNumberedOpenRounds(debate: Pick<Debate, 'open_rounds' | 'turn_durations_ms'>) {
   return isOpenRoundsDebate(debate) && hasNumberedOpenRoundsTurns(debate.turn_durations_ms);

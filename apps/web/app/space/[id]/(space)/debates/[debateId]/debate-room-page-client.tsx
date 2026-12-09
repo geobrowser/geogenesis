@@ -67,6 +67,7 @@ import {
 } from '~/core/debates/debate-tab-claims';
 import { DebateVideoTile } from '~/core/debates/debate-video-tile';
 import { speakerLabel } from '~/core/debates/debater-name';
+import { formatCountdownClock } from '~/core/debates/formats';
 import {
   useAbortDebate,
   useClearDebateActivity,
@@ -4495,11 +4496,6 @@ function DebateHandoffNotice({
       </div>
     </div>
   );
-}
-
-function formatCountdownClock(remainingSeconds: number) {
-  const seconds = Math.max(0, remainingSeconds);
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
 function setLocalTrackPreferences(

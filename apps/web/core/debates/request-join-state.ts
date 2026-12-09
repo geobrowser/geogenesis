@@ -1,4 +1,4 @@
-import { type OpenRoundsFormat, openRoundsMaxSpeakingTimeMs } from './formats';
+import { type OpenRoundsFormat, debateFormatLabelFromTurns, openRoundsMaxSpeakingTimeMs } from './formats';
 
 export type DebateJoinState = {
   micOn: boolean;
@@ -37,7 +37,9 @@ export function isMediaBlocked(permission: DebateMediaPermission): boolean {
 }
 
 /**
- * The format, in one line, with the total speaking time it comes to.
+ * The format, in one line, with the total speaking time it comes to. A fixed format is labelled
+ * from the same turns it is totalled from, so a request stored under older turns (GEO-3911) never
+ * reads "2/2 1.5/1.5 1/1 · 4 min 30s total". Without a `label` none is made up.
  */
 export function describeFormatLine({
   label,
@@ -51,7 +53,9 @@ export function describeFormatLine({
   openRounds?: OpenRoundsFormat | null;
 }): string {
   const openingMs = turnDurationsMs.reduce((total, ms) => total + ms, 0);
-  const withLabel = (time: string) => (label ? `${label} · ${time}` : time);
+  const lineLabel =
+    label && !isOpenRounds && turnDurationsMs.length > 0 ? debateFormatLabelFromTurns(turnDurationsMs) : label;
+  const withLabel = (time: string) => (lineLabel ? `${lineLabel} · ${time}` : time);
 
   if (!isOpenRounds) return withLabel(`${formatTotalSpeakingTime(openingMs)} total`);
 
