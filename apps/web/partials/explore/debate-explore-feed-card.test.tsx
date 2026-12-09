@@ -520,6 +520,17 @@ describe('DebateExploreFeedCard', () => {
     );
   });
 
+  // The claim page's lead debate heads the page, which scrolls, so its claim is never cut short.
+  // The feed half uses the default look: the explore look's feed card drops the clamp in GEO-3967.
+  it('holds a feed heading to two lines but shows the whole claim where it heads the page', () => {
+    const { unmount } = renderCard();
+    expect(screen.getByRole('heading', { level: 2, name: CLAIM_NAME })).toHaveClass('line-clamp-2');
+    unmount();
+
+    renderCard({ look: 'explore', titleAs: 'h1', titleLinked: false });
+    expect(screen.getByRole('heading', { level: 1, name: CLAIM_NAME })).not.toHaveClass('line-clamp-2');
+  });
+
   it('renders the fallback when the debate is not watchable', () => {
     mocks.debateQuery = { data: { ...watchableDebate(), status: 'cancelled' } as Debate, isError: false };
     renderCard();
