@@ -547,6 +547,34 @@ describe('ImmersiveViewerItem (GEO-3973)', () => {
     vi.restoreAllMocks();
   });
 
+  it('holds the transport up for a key pressed on a button a click focused', () => {
+    vi.useFakeTimers();
+    renderItem();
+    const transport = () => document.querySelector('[data-viewer-transport]')!;
+    act(() => (mocks.playerProps!.onPlaybackState as (s: unknown) => void)({ ready: true, playing: true }));
+    const matches = Element.prototype.matches;
+    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
+      return selector === ':focus-visible' ? false : matches.call(this, selector);
+    });
+
+    fireEvent.pointerDown(screen.getByTestId('full-player'));
+    const pause = screen.getByRole('button', { name: 'Pause debate' });
+    act(() => pause.focus());
+    fireEvent.keyDown(pause, { key: ' ' });
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(transport()).toHaveAttribute('data-shown', 'true');
+    vi.restoreAllMocks();
+  });
+
+  it('pauses quietly from the transport while the debate has not started, not a measured Play', () => {
+    renderItem();
+    act(() => (mocks.playerProps!.onPlaybackState as (s: unknown) => void)({ ready: false, playing: false }));
+    fireEvent.pointerDown(screen.getByTestId('full-player'));
+    fireEvent.click(screen.getByRole('button', { name: 'Pause debate' }));
+    expect(mocks.player.togglePlayback).not.toHaveBeenCalled();
+    expect(mocks.player.pause).toHaveBeenCalledTimes(1);
+  });
+
   it("drives the full debate from the transport: play, pause and 10 s either way on the player's clock", () => {
     renderItem();
     act(() => (mocks.playerProps!.onPlaybackState as (s: unknown) => void)({ ready: true, playing: false }));

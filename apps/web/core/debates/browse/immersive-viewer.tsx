@@ -463,8 +463,11 @@ export function ImmersiveViewerItem({
   const transport: ViewerTransport = {
     paused: fullMode ? fullPaused : reelPaused,
     toggle: () => {
-      if (fullMode) playerRef.current?.togglePlayback();
-      else reelRef.current?.togglePause();
+      if (!fullMode) reelRef.current?.togglePause();
+      // Playing or paused: the player's measured toggle. Still loading, held for the pair, refused or
+      // failed, the button says Pause, so it pauses quietly rather than reporting a Play.
+      else if (playing || fullPaused) playerRef.current?.togglePlayback();
+      else playerRef.current?.pause();
     },
     skip: seconds => {
       if (!fullMode) {
@@ -899,6 +902,9 @@ function ViewerStage({
           // Keyboard focus holds it up. A click focuses the button too (Chrome, Firefox), and that must
           // not keep it over a playing debate past the tap's 3 s.
           onFocus={event => setTransportFocused(keyboardFocused(event.target))}
+          // A key pressed on a button a click focused is the keyboard too: without this, Space on a
+          // clicked Play would drop the transport, and focus with it, as the debate starts.
+          onKeyDown={() => setTransportFocused(true)}
           onBlur={event => {
             if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setTransportFocused(false);
           }}
