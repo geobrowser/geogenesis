@@ -8,13 +8,13 @@ import { usePrivy, useWallets } from '~/core/wallet/auth-hooks';
 import type { WalletsValue } from '~/core/wallet/auth-store';
 import { embeddedWalletAddress, findEmbeddedWallet } from '~/core/wallet/embedded-wallet';
 
+import { trackTravelPlaceAddedToTrip, trackTravelTripCreated } from './travel-analytics';
 import { importLocalTrips, importableTrips, remoteIdFor, resetImportSkipsForTests } from './trips/import-local-trips';
 import { LOCAL_TRIPS_STORAGE_KEY, LocalTripsRepository } from './trips/local-trips-repository';
 import { type RelaySessionStatus, fetchRelaySession, providerSigner, signInToRelay } from './trips/relay-sign-in';
 import { RemoteTripsRepository } from './trips/remote-trips-repository';
 import { type TravelTrip, type TravelTripItem, newTripId } from './trips/trip-model';
 import { TripsError, type TripsRepository, unwrap } from './trips/trips-repository';
-import { trackTravelPlaceAddedToTrip, trackTravelTripCreated } from './travel-analytics';
 
 export {
   categoryForKind,
