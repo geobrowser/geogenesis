@@ -27,6 +27,7 @@ import { ExploreFeedOptions } from './explore-feed-options';
 import { ExploreLiveLobbiesBanner } from './explore-live-lobbies-banner';
 import { ExploreTopicsFeed } from './explore-topics-feed';
 import { ExploreWelcomeBanner } from './explore-welcome-banner';
+import { ExploreWelcomeCard } from './explore-welcome-card';
 import { feedTopicsAtom, heldTopicsFor } from '~/atoms/onboarding-feed-topics';
 
 const FOR_YOU_SORT_OPTIONS: readonly ExplorePageSort[] = ['for-you', 'best', 'top', 'new'];
@@ -279,9 +280,11 @@ function ExploreRedesignPage({
             behind it. A margin on the cards, not `scroll-padding-top` on the page: padding would also
             count the head's own ☰, tabs and icons as hidden behind it, so focusing one (the drawer
             handing focus back to ☰, Shift+Tab up from the feed) would scroll the page half a screen. */}
-        <main className="min-w-0 pt-2 [&_article]:scroll-mt-[var(--app-head-height)]">
+        <main className="min-w-0 pt-2 outline-none [&_article]:scroll-mt-[var(--app-head-height)]">
           <div className={EXPLORE_FEED_COLUMN_CLASS}>
-            <ExploreWelcomeBanner />
+            {/* GEO-3971. The redesign's welcome card is as wide as the feed's cards; dismissing either
+                one dismisses both, as they share a notice id. */}
+            <ExploreWelcomeCard />
             <ExploreLiveLobbiesBanner />
           </div>
           {view.format === 'topics' ? (

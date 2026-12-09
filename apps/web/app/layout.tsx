@@ -7,6 +7,7 @@ import localFont from 'next/font/local';
 import 'react-medium-image-zoom/dist/styles.css';
 
 import { SIGN_IN_PENDING_SCRIPT } from '~/core/auth/sign-in-pending';
+import { EXPLORE_WELCOME_DISMISSED_SCRIPT } from '~/core/explore/explore-welcome';
 import { Providers } from '~/core/providers';
 
 import '../styles/chat.css';
@@ -117,6 +118,9 @@ export default function RootLayout({
   return (
     <html lang="en" className={cx(calibre.variable, geistMedium.variable, geistBold.variable)} suppressHydrationWarning>
       <head>
+        {/* GEO-3971: hides the Explore welcome card from first paint once it has been dismissed. In
+            the head, so it has run before any of the body paints. */}
+        <script dangerouslySetInnerHTML={{ __html: EXPLORE_WELCOME_DISMISSED_SCRIPT }} />
         {/*
           Async, so it never waits on the head stylesheets. It queues the GTM start event at once and
           requests gtm.js itself after the page has loaded and gone idle; see gtm-init.js.
