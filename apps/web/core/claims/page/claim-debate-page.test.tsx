@@ -30,6 +30,15 @@ describe('ClaimDebatePage', () => {
     expect(header.closest('[data-claim-page]')).toHaveClass('[--app-head-height:0px]', '[--claim-frame-top:16px]');
   });
 
+  // R8: the page is "Explore", not "Explorer", in what the reader sees and in the analytics label.
+  it('labels the back row Explore', () => {
+    render(<ClaimDebatePage claimId="c" spaceId="s" />);
+    const back = screen.getByRole('button', { name: 'Back to Explore' });
+    expect(back).toHaveTextContent(/^Explore$/);
+    expect(back).toHaveAttribute('data-geo-analytics-label', 'Back to Explore');
+    expect(back).toHaveAttribute('data-geo-analytics-intent', 'back_to_explore');
+  });
+
   // The prototype draws the claim page in Explore's white panel (guest.css `main`): gutters, a
   // rounded top edge, the back row inside it.
   it('sits in a rounded white panel inside the gutters, with the back row inside it', () => {
