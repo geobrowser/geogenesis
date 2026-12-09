@@ -150,6 +150,12 @@ export function ExploreCardTitle({
  * The active heading drawn over every heading it can switch to, all in one grid cell: the cell is as
  * tall as the tallest, and only the active one is seen and read. The others are laid out for their
  * height only (`visibility: hidden`, out of the accessibility tree).
+ *
+ * Each sits at the bottom of the cell, so a heading shorter than the tallest leaves its spare lines
+ * above it, against the media, rather than below it: the row under the heading (the explore card's
+ * Agree/Disagree) always sits its own gap under the words it answers, as the prototype's does, and
+ * the spare reads as a little more room under the picture rather than a hole in the card (Preston's
+ * round 8). The cell's height is unchanged, so nothing moves as the heading switches.
  */
 function ReservedHeadingText({ active, candidates }: { active: string; candidates: readonly string[] }) {
   // A heading outside the reserved set still shows: it is laid out with the rest.
@@ -161,7 +167,7 @@ function ReservedHeadingText({ active, candidates }: { active: string; candidate
         return (
           <span
             key={candidate}
-            className={cx('col-start-1 row-start-1', !shown && 'invisible')}
+            className={cx('col-start-1 row-start-1 self-end', !shown && 'invisible')}
             aria-hidden={shown ? undefined : true}
             data-heading-candidate={shown ? 'active' : ''}
           >

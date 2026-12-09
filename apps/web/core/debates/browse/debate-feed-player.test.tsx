@@ -266,6 +266,8 @@ function controllerFixture(overrides: {
   /** The browser refused to autoplay — see `useDebatePlayback`. */
   autoplayBlocked?: boolean;
   playing?: boolean;
+  /** The viewer paused it, so only a tap starts it again. */
+  userPaused?: boolean;
   playbackEnded?: boolean;
   subtitle?: string | null;
   /** A freshly signed recording, as `refreshSlotUrl` produces — or no recording yet, as the
@@ -313,7 +315,7 @@ function controllerFixture(overrides: {
     error: null,
     playing: overrides.playing ?? true,
     autoplayBlocked: overrides.autoplayBlocked ?? false,
-    userPaused: false,
+    userPaused: overrides.userPaused ?? false,
     isScrubbing: false,
     isResuming: overrides.isResuming ?? false,
     playbackEnded: overrides.playbackEnded ?? false,
@@ -4757,11 +4759,6 @@ describe("the explore card's round tools (GEO-3967)", () => {
         full
       </a>
     ),
-    share: (
-      <button type="button" aria-label="Share debate">
-        share
-      </button>
-    ),
   };
   /** The tools shown: a slot held for a tool that has not joined yet is laid out but not shown. */
   const toolNames = (container: HTMLElement) =>
@@ -4769,7 +4766,7 @@ describe("the explore card's round tools (GEO-3967)", () => {
       .filter(tool => tool.closest('[data-explore-tool-reserved]') === null)
       .map(tool => tool.getAttribute('aria-label'));
 
-  it('holds the slots of sound and share hidden before it starts, so full screen does not move', () => {
+  it('holds the slot of sound hidden before it starts, so full screen does not move', () => {
     mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1, playing: false, posters: stills });
     const { container, getByRole } = render(
       <DebateFeedPlayer debate={debate} active holdFullPlayback exploreTools={exploreTools} />
@@ -4778,10 +4775,12 @@ describe("the explore card's round tools (GEO-3967)", () => {
       Array.from(container.querySelectorAll('[data-explore-media-tools] [aria-label]')).map(tool =>
         tool.getAttribute('aria-label')
       );
-    const order = ['Unmute', 'Watch this debate full screen', 'Share debate'];
+    // No share among the tools: the card's action row has it (Preston's round 8). Full screen is last,
+    // in the corner, from the start.
+    const order = ['Unmute', 'Watch this debate full screen'];
     expect(laidOut()).toEqual(order);
     const reserved = Array.from(container.querySelectorAll('[data-explore-tool-reserved]'));
-    expect(reserved).toHaveLength(2);
+    expect(reserved).toHaveLength(1);
     for (const slot of reserved) {
       expect(slot.classList.contains('invisible')).toBe(true);
       expect(slot.classList.contains('pointer-events-none!')).toBe(true);
@@ -4809,7 +4808,7 @@ describe("the explore card's round tools (GEO-3967)", () => {
     expect(play.firstElementChild?.className).toContain('group-focus-visible/poster:opacity-100');
   });
 
-  it('puts sound, full screen and share in the corner once it is started, and nothing at top left', () => {
+  it('puts sound and full screen in the corner once it is started, and nothing at top left', () => {
     mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1, playing: false, posters: stills });
     const { container, getByRole, getAllByRole, queryByRole } = render(
       <DebateFeedPlayer debate={debate} active holdFullPlayback exploreTools={exploreTools} />
@@ -4817,7 +4816,7 @@ describe("the explore card's round tools (GEO-3967)", () => {
 
     fireEvent.click(getByRole('button', { name: 'Play debate' }));
 
-    expect(toolNames(container)).toEqual(['Unmute', 'Watch this debate full screen', 'Share debate']);
+    expect(toolNames(container)).toEqual(['Unmute', 'Watch this debate full screen']);
     // One sound control, and no corner play/pause: a click on the video toggles playback.
     expect(getAllByRole('button', { name: 'Unmute' })).toHaveLength(1);
     expect(queryByRole('button', { name: 'Play debate' })).toBeNull();
@@ -4883,6 +4882,41 @@ describe("the explore card's round tools (GEO-3967)", () => {
     expect(container.querySelector('[data-explore-transport]')?.getAttribute('data-explore-transport')).toBe('paused');
     expect(getByRole('button', { name: 'Rewind 10 seconds' })).toBeTruthy();
     expect(getByRole('button', { name: 'Forward 10 seconds' })).toBeTruthy();
+  });
+
+  it('has one play control while paused: the transport, centered, with no paused glyph or flash under it', () => {
+    mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1, playing: false, userPaused: true });
+    const { container, queryByRole } = render(<DebateFeedPlayer debate={debate} active exploreTools={exploreTools} />);
+
+    const transport = container.querySelector('[data-explore-transport]') as HTMLElement;
+    expect(transport.getAttribute('data-explore-transport')).toBe('paused');
+    expect(transport.className).toContain('top-1/2');
+    expect(transport.className).not.toContain('top-1/4');
+    // The default player's centered Resume glyph would sit in the same middle (Preston's round 8).
+    expect(queryByRole('button', { name: 'Resume debate' })).toBeNull();
+    expect(container.querySelector('[data-playback-feedback]')).toBeNull();
+  });
+
+  it('stands its caption down while the transport is up, which sits on the same line', () => {
+    mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1, subtitle: 'On the seam' });
+    const { getByText } = render(<DebateFeedPlayer debate={debate} active exploreTools={exploreTools} />);
+    expect(getByText('On the seam').className).toContain('group-has-[[data-explore-transport-shown]]/stage:invisible');
+  });
+
+  it('keeps the default player’s paused glyph, feedback and caption without the tools', () => {
+    mocks.controller = controllerFixture({
+      mutedByUser: true,
+      turnSlot: 1,
+      playing: false,
+      userPaused: true,
+      subtitle: 'On the seam',
+    });
+    const { container, queryByRole, getByText } = render(<DebateFeedPlayer debate={debate} active />);
+
+    expect(getByText('On the seam').className).not.toContain('group-has-');
+
+    expect(queryByRole('button', { name: 'Resume debate' })).not.toBeNull();
+    expect(container.querySelector('[data-playback-feedback]')).not.toBeNull();
   });
 
   it('puts the Moments / Full debate button top left, beside no sound control of its own', () => {

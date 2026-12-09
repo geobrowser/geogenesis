@@ -130,13 +130,12 @@ vi.mock('~/core/debates/browse/debate-feed-player', async () => {
       onOpenClaims?: () => void;
       tapToPlay?: boolean;
       onPlaybackRequest?: () => void;
-      exploreTools?: { fullScreen: React.ReactNode; share: React.ReactNode | null };
+      exploreTools?: { fullScreen: React.ReactNode };
     }) => (
       <>
         {exploreTools ? (
           <div data-explore-media-tools="" data-testid="explore-tools">
             {exploreTools.fullScreen}
-            {exploreTools.share}
           </div>
         ) : null}
         {/* The real player's Play on a card waiting for a tap: it calls `onPlaybackRequest`. */}
@@ -1769,7 +1768,7 @@ describe("DebateExploreFeedCard's explore look (GEO-3967)", () => {
     expect(players.filter(node => node.getAttribute('data-active') === 'true')).toHaveLength(1);
   });
 
-  it('has no meta row: no space, no Join, and full screen sits in the media with share', () => {
+  it('has no meta row: no space, no Join, and full screen sits in the media without share', () => {
     ready();
     const { container } = renderCard({ item: { ...item, isMemberOrEditor: false }, look: 'explore' });
     intersectAll(0.7);
@@ -1778,16 +1777,12 @@ describe("DebateExploreFeedCard's explore look (GEO-3967)", () => {
     expect(screen.queryByText('Fashion')).toBeNull();
     const tools = within(media(container)).getByTestId('explore-tools');
     expect(within(tools).getByRole('link', { name: 'Watch this debate full screen' })).toBeDefined();
-    expect(within(tools).getByRole('button', { name: 'Share debate' })).toHaveAttribute('aria-haspopup', 'dialog');
-    // The video's share and the action row's share are separate entry points in analytics.
-    expect(within(tools).getByRole('button', { name: 'Share debate' })).toHaveAttribute(
-      'data-geo-analytics-label',
-      'Debate video share'
-    );
-    const rowShares = screen
+    // Share lives in the action row only, not among the video's tools (Preston's round 8).
+    expect(within(tools).queryByRole('button', { name: 'Share debate' })).toBeNull();
+    const shares = screen
       .getAllByRole('button')
-      .filter(b => !tools.contains(b) && b.getAttribute('data-geo-analytics-label') === 'Debate share');
-    expect(rowShares).toHaveLength(1);
+      .filter(b => /share/i.test(b.getAttribute('data-geo-analytics-label') ?? ''));
+    expect(shares.map(b => b.getAttribute('data-geo-analytics-label'))).toEqual(['Debate share']);
     // One full-screen way out, in the media.
     expect(screen.getAllByRole('link', { name: 'Watch this debate full screen' })).toHaveLength(1);
   });
@@ -1893,7 +1888,12 @@ describe("DebateExploreFeedCard's explore look (GEO-3967)", () => {
     const scrollIntoView = vi.fn();
     Object.defineProperty(container.querySelector('article'), 'scrollIntoView', { value: scrollIntoView });
 
-    fireEvent.click(within(screen.getByTestId('explore-tools')).getByRole('button', { name: 'Share debate' }));
+    const fullScreen = within(screen.getByTestId('explore-tools')).getByRole('link', {
+      name: 'Watch this debate full screen',
+    });
+    // jsdom does not navigate; the card's own handling of the click is what is under test.
+    fullScreen.addEventListener('click', event => event.preventDefault());
+    fireEvent.click(fullScreen);
     expect(scrollIntoView).not.toHaveBeenCalled();
 
     // The video itself still asks.

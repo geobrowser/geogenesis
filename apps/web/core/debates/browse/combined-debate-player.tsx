@@ -11,7 +11,7 @@ import { hasMediaArtifact } from '~/core/debates/playback-utils';
 import { debateArtifactContentUrl, fallBackToDurableStill, speakerStillContentUrl } from '~/core/debates/speaker-still';
 import { markDebateWatched } from '~/core/debates/watched-debates';
 
-import { type ExploreMediaTools, ExploreReservedTool, ExploreToolsCluster } from './explore-media-tools';
+import { type ExploreMediaTools, ExploreToolsCluster } from './explore-media-tools';
 import { Play } from './icons';
 
 type CombinedDebatePlayerProps = {
@@ -54,7 +54,6 @@ export function CombinedDebatePlayer({
   measure = true,
   exploreTools,
 }: CombinedDebatePlayerProps) {
-  const [started, setStarted] = React.useState(false);
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
   const [playing, setPlaying] = React.useState(false);
   const [failed, setFailed] = React.useState(false);
@@ -101,10 +100,7 @@ export function CombinedDebatePlayer({
         src={src}
         playsInline
         preload="none"
-        onPlaying={() => {
-          setPlaying(true);
-          setStarted(true);
-        }}
+        onPlaying={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onEnded={measure ? () => markDebateWatched(debate.id) : undefined}
         onError={() => setFailed(true)}
@@ -143,12 +139,7 @@ export function CombinedDebatePlayer({
           </span>
         )}
       </button>
-      {exploreTools && (
-        <ExploreToolsCluster>
-          {exploreTools.fullScreen}
-          <ExploreReservedTool shown={started}>{exploreTools.share}</ExploreReservedTool>
-        </ExploreToolsCluster>
-      )}
+      {exploreTools && <ExploreToolsCluster>{exploreTools.fullScreen}</ExploreToolsCluster>}
       {error && (
         <p className="absolute inset-x-3 bottom-3 z-20 rounded bg-black/70 px-3 py-2 text-center text-sm text-white">
           Could not play this debate. Tap to try again.

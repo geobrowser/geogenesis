@@ -73,27 +73,21 @@ describe('CombinedDebatePlayer', () => {
     );
   });
 
-  it('holds the share slot hidden until it starts, so full screen does not move when share joins', () => {
+  it('has full screen alone in its corner, before and after it starts, and no share', () => {
     mocks.media = { data: { artifacts: [{ kind: 'final_video' }] }, isError: false };
-    const exploreTools = {
-      fullScreen: <a href="/full" aria-label="Watch this debate full screen" />,
-      share: <button type="button" aria-label="Share debate" />,
-    };
+    const exploreTools = { fullScreen: <a href="/full" aria-label="Watch this debate full screen" /> };
     const { container } = render(<CombinedDebatePlayer debate={debate} enabled exploreTools={exploreTools} />);
     const laidOut = () =>
       Array.from(container.querySelectorAll('[data-explore-media-tools] [aria-label]')).map(tool =>
         tool.getAttribute('aria-label')
       );
-    const order = ['Watch this debate full screen', 'Share debate'];
-    expect(laidOut()).toEqual(order);
-    const reserved = container.querySelector('[data-explore-tool-reserved]');
-    expect(reserved).toHaveClass('invisible', 'pointer-events-none!');
-    expect(reserved?.hasAttribute('inert')).toBe(true);
+    // Share is the card's action row's (Preston's round 8), so nothing holds a slot beside full screen.
+    expect(laidOut()).toEqual(['Watch this debate full screen']);
+    expect(container.querySelector('[data-explore-tool-reserved]')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Play combined debate video' }));
     fireEvent.playing(container.querySelector('video')!);
-    expect(laidOut()).toEqual(order);
-    expect(container.querySelector('[data-explore-tool-reserved]')).toBeNull();
+    expect(laidOut()).toEqual(['Watch this debate full screen']);
   });
 
   it('falls back to the WebM when the debate has no HEVC copy', () => {

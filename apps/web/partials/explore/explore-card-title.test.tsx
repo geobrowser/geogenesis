@@ -168,4 +168,30 @@ describe('ExploreCardTitle', () => {
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('A regular entity');
     expect(screen.getByRole('link')).toHaveAttribute('href', NavUtils.toEntity('space-1', 'entity-1'));
   });
+
+  // Preston's round 8: a short heading under a reservation for a longer one left blank lines between
+  // it and the Agree/Disagree row. The words sit at the bottom of the reserved cell instead.
+  it('sets a heading shorter than its reservation at the bottom, so the spare is above the words', () => {
+    render(
+      <Provider>
+        <ExploreCardTitle
+          item={debate}
+          opensSidePanel={false}
+          text="Short"
+          reserveTexts={['A much longer claim that a moment of this debate can switch the heading to']}
+        />
+      </Provider>
+    );
+
+    const heading = screen.getByRole('heading', { level: 2 });
+    const cell = heading.querySelector('[data-reserved-heading]');
+    expect(cell).toHaveClass('grid');
+    const candidates = Array.from(heading.querySelectorAll('[data-heading-candidate]'));
+    expect(candidates.length).toBeGreaterThan(1);
+    for (const candidate of candidates) {
+      // One cell, every candidate aligned to its end: the cell keeps the tallest one's height.
+      expect(candidate).toHaveClass('col-start-1', 'row-start-1', 'self-end');
+    }
+    expect(heading.querySelector('[data-heading-candidate="active"]')).toHaveTextContent('Short');
+  });
 });

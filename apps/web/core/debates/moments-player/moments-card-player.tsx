@@ -24,6 +24,7 @@ import type { Debate, DebateMediaTurnSegment, DebateParticipant } from '../api';
 import { useBlockedPageTap } from '../browse/blocked-page-tap';
 import { DebateMediaModeToggle } from '../browse/debate-media-mode';
 import {
+  EXPLORE_UNDER_TRANSPORT_CLASS,
   type ExploreMediaTools,
   ExplorePlayGlyph,
   ExploreReservedTool,
@@ -775,7 +776,12 @@ function MomentsCardReel({
         <ReelSpeaker participant={bottom} byline={bylineOf(bottom)} className="bottom-0" exploreLook={exploreLook} />
 
         {caption ? (
-          <p className="pointer-events-none absolute inset-x-4 top-1/2 z-[6] m-0 flex -translate-y-1/2 justify-center">
+          <p
+            className={cx(
+              'pointer-events-none absolute inset-x-4 top-1/2 z-[6] m-0 flex -translate-y-1/2 justify-center',
+              exploreLook && EXPLORE_UNDER_TRANSPORT_CLASS
+            )}
+          >
             <span
               className={cx(
                 'line-clamp-3 text-center text-[14px] leading-[18px] font-semibold text-white',
@@ -889,7 +895,10 @@ function MomentsCardReel({
           <span
             aria-hidden="true"
             data-testid="moment-starting"
-            className="pointer-events-none absolute top-[45%] left-1/2 z-[8] -translate-x-1/2 animate-[fadeIn_200ms_400ms_ease-out_both] rounded-full bg-[#151515cc] p-3.5"
+            className={cx(
+              'pointer-events-none absolute top-[45%] left-1/2 z-[8] -translate-x-1/2 animate-[fadeIn_200ms_400ms_ease-out_both] rounded-full bg-[#151515cc] p-3.5',
+              exploreLook && EXPLORE_UNDER_TRANSPORT_CLASS
+            )}
           >
             <span className="block size-6 animate-spin rounded-full border-2 border-white/30 border-t-white" />
           </span>
@@ -909,7 +918,9 @@ function MomentsCardReel({
 
         {exploreLook && played && active && !waitingForTap && !blocked && !failed ? (
           <ExploreTransport
-            paused={story.finished || userPaused || !playing}
+            // Not while a clip it was asked to play is still starting: that wants to play, and the
+            // spinner says so; the transport would stand over it.
+            paused={story.finished || userPaused || (!playing && !starting)}
             onRewind={() => skip(-10)}
             onTogglePause={togglePause}
             onForward={() => skip(10)}
@@ -918,15 +929,14 @@ function MomentsCardReel({
 
         {exploreTools ? (
           <ExploreToolsCluster>
-            {/* Before it has played only full screen, as the prototype has it under its Play. Sound and
-                share hold their slots hidden until then, so full screen does not move when they join. */}
+            {/* Before it has played only full screen, as the prototype has it under its Play. Sound holds
+                its slot hidden until then, so full screen does not move when it joins. */}
             <ExploreReservedTool shown={played}>
               <ExploreRoundTool aria-label={muted ? 'Unmute all videos' : 'Mute all videos'} onClick={toggleMute}>
                 <ExploreSoundGlyph muted={muted} />
               </ExploreRoundTool>
             </ExploreReservedTool>
             {exploreTools.fullScreen}
-            <ExploreReservedTool shown={played}>{exploreTools.share}</ExploreReservedTool>
           </ExploreToolsCluster>
         ) : null}
 

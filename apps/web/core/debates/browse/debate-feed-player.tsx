@@ -65,6 +65,7 @@ import { ClaimScrubberMarkers, DebateClaimTickerStack, useDebateClaimTicker } fr
 import { DebateEndCard } from './debate-end-card';
 import { DebateRoundBadge, DebateRoundBanner, DebateRoundCard } from './debate-round-cues';
 import {
+  EXPLORE_UNDER_TRANSPORT_CLASS,
   type ExploreMediaTools,
   ExploreReservedTool,
   ExploreRoundTool,
@@ -1749,7 +1750,8 @@ function PairedDebateFeedPlayer({
               style={stamped ? { opacity: PLAYER_FURNITURE_OPACITY } : undefined}
               className={cx(
                 'pointer-events-none absolute top-1/2 left-1/2 z-20 w-max max-w-[70%] -translate-x-1/2 -translate-y-1/2 rounded-sm bg-black/78 px-1.5 py-1.5 text-center text-[1rem] leading-tight text-white',
-                !stamped && '[text-box:trim-both_cap_alphabetic] md:max-w-[90%]'
+                !stamped && '[text-box:trim-both_cap_alphabetic] md:max-w-[90%]',
+                exploreLook && EXPLORE_UNDER_TRANSPORT_CLASS
               )}
             >
               {subtitle}
@@ -1792,7 +1794,9 @@ function PairedDebateFeedPlayer({
         {/* The replay and resume states are mutually exclusive, so they share one centered control.
           Replay is shown at every width; the ordinary paused control stays mobile-only because
           desktop retains its persistent corner play/pause control while playback is in progress. */}
-        {((showReplay && !endCardShown && !editorMode) || showPausedGlyph) && (
+        {/* The explore card's transport sits in the same middle and has its own play, so its paused
+            glyph stands down there: one play control on the card (Preston's round 8). */}
+        {((showReplay && !endCardShown && !editorMode) || (showPausedGlyph && !exploreLook)) && (
           <button
             type="button"
             aria-label={showReplay ? 'Replay debate' : 'Resume debate'}
@@ -1869,15 +1873,14 @@ function PairedDebateFeedPlayer({
 
         {exploreTools && (
           <ExploreToolsCluster>
-            {/* Before the debate starts only full screen, as the prototype has it. Sound and share hold
-                their slots hidden meanwhile, so full screen does not move when they join. */}
+            {/* Before the debate starts only full screen, as the prototype has it. Sound holds its slot
+                hidden meanwhile, so full screen does not move when it joins. */}
             <ExploreReservedTool shown={soundControlShown}>
               <ExploreRoundTool aria-label={mutedByUser ? 'Unmute' : 'Mute'} onClick={toggleMute}>
                 <ExploreSoundGlyph muted={mutedByUser} />
               </ExploreRoundTool>
             </ExploreReservedTool>
             {exploreTools.fullScreen}
-            <ExploreReservedTool shown={!held}>{exploreTools.share}</ExploreReservedTool>
           </ExploreToolsCluster>
         )}
 
@@ -1895,19 +1898,22 @@ function PairedDebateFeedPlayer({
           />
         )}
 
-        {/* Desktop only — mobile already shows the centred paused glyph in this spot. */}
-        <div
-          aria-hidden
-          data-playback-feedback
-          className={cx(
-            CENTERED_PLAYBACK_CONTROL_CLASS,
-            'pointer-events-none z-30 grid transition-[opacity,scale] md:hidden',
-            stamped ? 'duration-200 ease-out motion-reduce:scale-100 motion-reduce:transition-none' : 'duration-300',
-            flash.visible ? 'scale-100 opacity-100' : stamped ? 'scale-[1.025] opacity-0' : 'scale-110 opacity-0'
-          )}
-        >
-          {flash.icon === 'pause' ? <Pause /> : <Play />}
-        </div>
+        {/* Desktop only — mobile already shows the centred paused glyph in this spot. Not on the
+            explore card, whose transport is in this spot and flips its own play and pause. */}
+        {!exploreLook && (
+          <div
+            aria-hidden
+            data-playback-feedback
+            className={cx(
+              CENTERED_PLAYBACK_CONTROL_CLASS,
+              'pointer-events-none z-30 grid transition-[opacity,scale] md:hidden',
+              stamped ? 'duration-200 ease-out motion-reduce:scale-100 motion-reduce:transition-none' : 'duration-300',
+              flash.visible ? 'scale-100 opacity-100' : stamped ? 'scale-[1.025] opacity-0' : 'scale-110 opacity-0'
+            )}
+          >
+            {flash.icon === 'pause' ? <Pause /> : <Play />}
+          </div>
+        )}
 
         <ActionSurface
           className="contents"
