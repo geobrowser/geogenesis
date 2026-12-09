@@ -173,6 +173,24 @@ describe('useFullscreenQueue', () => {
     expect(readFullscreenQueue(nonce)?.entries.map(entry => entry.debateId)).toEqual(['d1', 'd2', 'd3', 'd4']);
   });
 
+  it('skips a next-page repeat of a debate above the one clicked, as the record does', async () => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ items: [feedItem('d1', 's1'), feedItem('d4', 's3')], nextCursor: null }))
+    );
+    const nonce = writeFullscreenQueue({ source: 'explore', returnHref: '/explore', feed: feed('cursor-2'), entries })!;
+    const { result } = renderHook(() => useFullscreenQueue(nonce, 'd2'));
+    await waitFor(() => expect(result.current.status).toBe('queued'));
+
+    act(() => (result.current as { queue: { onNearEnd: () => void } }).queue.onNearEnd());
+    await waitFor(() => expect(result.current.status === 'queued' && result.current.queue.ended).toBe(true));
+    expect(result.current.status === 'queued' && result.current.queue.entries.map(entry => entry.debateId)).toEqual([
+      'd2',
+      'd3',
+      'd4',
+    ]);
+    expect(readFullscreenQueue(nonce)?.entries.map(entry => entry.debateId)).toEqual(['d1', 'd2', 'd3', 'd4']);
+  });
+
   it('ends at the last page, and after a failed one, instead of asking again', async () => {
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ items: [feedItem('d5', 's1')], nextCursor: null })));
     const nonce = writeFullscreenQueue({ source: 'explore', returnHref: '/explore', feed: feed('cursor-2'), entries })!;

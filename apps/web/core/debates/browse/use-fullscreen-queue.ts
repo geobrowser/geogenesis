@@ -145,15 +145,17 @@ export function useFullscreenQueue(
           feed: nextFeed,
           entries: appendQueueEntries(record.entries, page.entries),
         }));
-        setState(current =>
-          current.status === 'queued'
-            ? {
-                ...current,
-                record: { ...current.record, feed: nextFeed },
-                entries: appendQueueEntries(current.entries, page.entries),
-              }
-            : current
-        );
+        setState(current => {
+          if (current.status !== 'queued') return current;
+          // Deduped against every debate recorded, the ones above the click too, as the record is.
+          const known = [...current.record.entries, ...current.entries];
+          const added = appendQueueEntries(known, page.entries).slice(known.length);
+          return {
+            ...current,
+            record: { ...current.record, feed: nextFeed },
+            entries: [...current.entries, ...added],
+          };
+        });
         // A cursor that did not move would ask for the same page forever.
         if (page.nextPageParam == null || page.nextPageParam === feed.nextPageParam) setEnded(true);
       })
