@@ -418,48 +418,41 @@ describe('DebateExploreFeedCard moments reel gate', () => {
   });
 });
 
-/** The heading's words as seen and read: the active one of a reserved stack, else its text. */
+/** The heading's words as seen and read: the ones held in its own claim's room, else its text. */
 function shownHeading(heading: HTMLElement) {
-  return (heading.querySelector('[data-heading-candidate="active"]') ?? heading).textContent;
+  return (heading.querySelector('[data-held-heading-shown]') ?? heading).textContent;
 }
 
 // GEO-3963 (Preston, round 5): the explore card is headed by the claim of the moment on screen.
 describe("DebateExploreFeedCard's explore look on the moments reel", () => {
-  it('reserves the tallest heading it can show, so switching moments or leaving the window never resizes it', () => {
+  // Preston's round 8: holding room for the longest moment claim left a blank band under the picture.
+  it('keeps the debate claim’s height while a moment’s claim heads it, and holds no room beyond it', () => {
     mocks.moments = READY;
     renderCard(true, { look: 'explore' });
     intersect(0.7);
     const heading = () => screen.getByRole('heading', { level: 2 });
-    const stack = () =>
-      Array.from(heading().querySelectorAll('[data-heading-candidate]')).map(candidate => ({
-        text: candidate.textContent,
-        hidden: candidate.getAttribute('aria-hidden') === 'true' && candidate.classList.contains('invisible'),
-      }));
     const debateClaim = shownHeading(heading());
-    // One grid cell holds the debate claim and every moment claim; only the debate claim is shown and read.
-    expect(stack()).toEqual([
-      { text: debateClaim, hidden: false },
-      { text: 'The first moment’s claim', hidden: true },
-      { text: 'The second moment’s claim, which runs long enough to take a second line', hidden: true },
-    ]);
-    expect(heading()).toHaveAccessibleName(debateClaim!);
+    // At rest the debate claim heads the card on its own: nothing laid out for the moments' claims.
+    expect(heading().querySelector('[data-held-heading]')).toBeNull();
+    expect(heading()).not.toHaveTextContent('The first moment’s claim');
 
     fireEvent.click(screen.getByRole('button', { name: 'Next moment' }));
-    // The mock reports a claim outside the reel's list: it is laid out with the rest, not instead.
-    expect(stack().map(candidate => candidate.text)).toContain(debateClaim);
+    // The moment's claim is drawn in the debate claim's room, which stays laid out (unseen, unread),
+    // so the heading is as tall as before.
+    const own = heading().querySelector('[data-held-heading-own]');
+    expect(own).toHaveTextContent(debateClaim!);
+    expect(own).toHaveAttribute('aria-hidden', 'true');
+    expect(shownHeading(heading())).toBe('The second moment’s claim');
     expect(heading()).toHaveAccessibleName('The second moment’s claim');
 
-    // Out of the media window (above the viewport): the same candidates, so the same height.
+    // Out of the media window (above the viewport): the debate claim again, the same height.
     intersect(0);
     expect(screen.queryByTestId('reel')).toBeNull();
-    expect(stack()).toEqual([
-      { text: debateClaim, hidden: false },
-      { text: 'The first moment’s claim', hidden: true },
-      { text: 'The second moment’s claim, which runs long enough to take a second line', hidden: true },
-    ]);
+    expect(heading().querySelector('[data-held-heading]')).toBeNull();
+    expect(shownHeading(heading())).toBe(debateClaim);
   });
 
-  it('reads its moments two screens ahead, so the heading holds their room before the card is near', () => {
+  it('reads its moments two screens ahead, so its reel is known before the card is near', () => {
     mocks.moments = READY;
     renderCard(true, { look: 'explore' });
     const readAhead = (record: Record) => record.options?.rootMargin === MOMENTS_READ_AHEAD_MARGIN;
@@ -469,10 +462,6 @@ describe("DebateExploreFeedCard's explore look on the moments reel", () => {
     intersect(0.1, 2000, readAhead);
     expect(mocks.momentsEnabled).toContain(true);
     expect(screen.queryByTestId('reel')).toBeNull();
-    const heading = screen.getByRole('heading', { level: 2 });
-    expect(Array.from(heading.querySelectorAll('[data-heading-candidate]')).map(c => c.textContent)).toContain(
-      'The second moment’s claim, which runs long enough to take a second line'
-    );
   });
 
   it('heads the card with the moment on screen, and goes back to the debate claim on the full debate', () => {

@@ -37,9 +37,7 @@ describe('renderSwappedVideo', () => {
   it('paints a paused clip again on the frame it presents', () => {
     const draws: unknown[] = [];
     const context = { fillStyle: '', fillRect: () => {}, drawImage: (source: unknown) => draws.push(source) };
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
-      context as unknown as CanvasRenderingContext2D
-    );
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D);
     const { video, presentFrame } = fakeVideo();
     const stop = renderSwappedVideo(video, fakeCanvas(), 'cover');
 

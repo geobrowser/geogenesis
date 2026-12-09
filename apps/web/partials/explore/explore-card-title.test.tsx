@@ -81,6 +81,7 @@ function clickTitle(init?: MouseEventInit) {
 }
 
 afterEach(cleanup);
+afterEach(() => vi.restoreAllMocks());
 
 describe('exploreCardHeading', () => {
   it('heads an ordinary card with its own name, opening itself', () => {
@@ -169,29 +170,47 @@ describe('ExploreCardTitle', () => {
     expect(screen.getByRole('link')).toHaveAttribute('href', NavUtils.toEntity('space-1', 'entity-1'));
   });
 
-  // Preston's round 8: a short heading under a reservation for a longer one left blank lines between
-  // it and the Agree/Disagree row. The words sit at the bottom of the reserved cell instead.
-  it('sets a heading shorter than its reservation at the bottom, so the spare is above the words', () => {
+  // Preston's round 8: holding room for the longest moment claim left a blank band under the picture.
+  // The heading keeps its own claim's height instead, and the words it shows are clamped to its lines.
+  it('shows other words in the room of its own heading, clamped to the lines its own heading takes', () => {
+    const getComputedStyle = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
+      const style = getComputedStyle(element, pseudo);
+      if (!(element as HTMLElement).hasAttribute?.('data-held-heading-own')) return style;
+      return new Proxy(style, { get: (target, key) => (key === 'lineHeight' ? '23px' : Reflect.get(target, key)) });
+    });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return { height: this.hasAttribute('data-held-heading-own') ? 46 : 0 } as DOMRect;
+    });
+    const longer = 'A much longer claim that a moment of this debate can switch the heading to';
     render(
       <Provider>
-        <ExploreCardTitle
-          item={debate}
-          opensSidePanel={false}
-          text="Short"
-          reserveTexts={['A much longer claim that a moment of this debate can switch the heading to']}
-        />
+        <ExploreCardTitle item={debate} opensSidePanel={false} text={longer} />
       </Provider>
     );
 
     const heading = screen.getByRole('heading', { level: 2 });
-    const cell = heading.querySelector('[data-reserved-heading]');
-    expect(cell).toHaveClass('grid');
-    const candidates = Array.from(heading.querySelectorAll('[data-heading-candidate]'));
-    expect(candidates.length).toBeGreaterThan(1);
-    for (const candidate of candidates) {
-      // One cell, every candidate aligned to its end: the cell keeps the tallest one's height.
-      expect(candidate).toHaveClass('col-start-1', 'row-start-1', 'self-end');
-    }
-    expect(heading.querySelector('[data-heading-candidate="active"]')).toHaveTextContent('Short');
+    // Its own claim is laid out for its height only: unseen, unread.
+    const own = heading.querySelector('[data-held-heading-own]') as HTMLElement;
+    expect(own).toHaveTextContent(exploreCardHeading(debate).text);
+    expect(own).toHaveClass('invisible');
+    expect(own).toHaveAttribute('aria-hidden', 'true');
+    // The words shown sit over it, at its bottom, cut to its two lines with an ellipsis.
+    const shown = heading.querySelector('[data-held-heading-shown]') as HTMLElement;
+    expect(shown).toHaveTextContent(longer);
+    expect(shown).toHaveClass('absolute', 'bottom-0', 'max-h-full', 'overflow-hidden');
+    expect(shown.style.webkitLineClamp).toBe('2');
+    expect(heading).toHaveAccessibleName(longer);
+  });
+
+  it('draws its own heading plainly, holding nothing, when it shows its own words', () => {
+    render(
+      <Provider>
+        <ExploreCardTitle item={debate} opensSidePanel={false} />
+      </Provider>
+    );
+    const heading = screen.getByRole('heading', { level: 2 });
+    expect(heading.querySelector('[data-held-heading]')).toBeNull();
+    expect(heading).toHaveTextContent(exploreCardHeading(debate).text);
   });
 });

@@ -72,7 +72,6 @@ export function ExploreCardTitle({
   linked = true,
   className,
   text: textOverride,
-  reserveTexts,
 }: {
   item: ExploreFeedItem;
   opensSidePanel: boolean;
@@ -98,23 +97,16 @@ export function ExploreCardTitle({
   linked?: boolean;
   /** Replaces the default heading type, for a card look with its own (GEO-3963). */
   className?: string;
-  /** Words to show instead of the item's own heading; the link target stays the item's. */
-  text?: string;
   /**
-   * Every other heading this card can switch to while it is on screen (the explore debate card's
-   * moment claims, GEO-3963). The heading holds the height of the tallest of them and the item's own,
-   * so switching never moves the card or anything below it, even while it is off screen.
+   * Words to show instead of the item's own heading; the link target stays the item's. An unclamped
+   * heading keeps the item's own height while it shows them (see `HeldHeadingText`).
    */
-  reserveTexts?: readonly string[];
+  text?: string;
 }) {
   const { text: itemText, target } = exploreCardHeading(item);
   const text = textOverride ?? itemText;
-  const candidates = React.useMemo(() => {
-    // A clamped heading has a fixed two-line budget already, and the clamp works on plain text only.
-    if (clamped || !reserveTexts?.length) return null;
-    const all = Array.from(new Set([itemText, ...reserveTexts]));
-    return all.length > 1 ? all : null;
-  }, [clamped, itemText, reserveTexts]);
+  // A clamped heading has a fixed two-line budget already, and the clamp works on plain text only.
+  const held = !clamped && text !== itemText;
   const [headingElement, setHeadingElement] = React.useState<HTMLHeadingElement | null>(null);
   const isOverflowing = useLineClampOverflow(headingElement, {
     maxLines: 2,
@@ -129,7 +121,7 @@ export function ExploreCardTitle({
       {...(debateClaimTitle && !linked ? { 'data-debate-claim-title': '' } : {})}
       className={cx(className ?? EXPLORE_CARD_TITLE_CLASS_NAME, linked && 'hover:underline', clamped && 'line-clamp-2')}
     >
-      {candidates ? <ReservedHeadingText active={text} candidates={candidates} /> : text}
+      {held ? <HeldHeadingText own={itemText} shown={text} /> : text}
     </HeadingTag>
   );
 
@@ -147,34 +139,49 @@ export function ExploreCardTitle({
 }
 
 /**
- * The active heading drawn over every heading it can switch to, all in one grid cell: the cell is as
- * tall as the tallest, and only the active one is seen and read. The others are laid out for their
- * height only (`visibility: hidden`, out of the accessibility tree).
+ * Other words (the explore debate card's moment claims, GEO-3963) in the room of the item's own.
  *
- * Each sits at the bottom of the cell, so a heading shorter than the tallest leaves its spare lines
- * above it, against the media, rather than below it: the row under the heading (the explore card's
- * Agree/Disagree) always sits its own gap under the words it answers, as the prototype's does, and
- * the spare reads as a little more room under the picture rather than a hole in the card (Preston's
- * round 8). The cell's height is unchanged, so nothing moves as the heading switches.
+ * The item's own heading stays laid out, unseen and unread, so the heading is exactly as tall as it is
+ * whichever words show: switching moments never moves the card or anything below it, and a card
+ * never holds room for a longer moment claim it may not show (Preston's round 8: that room read as a
+ * blank band under the picture). The words shown are drawn over it, clamped to the lines it takes,
+ * with an ellipsis when they run longer; a shorter claim sits at the bottom of the room, so the row
+ * under the heading stays its own gap under the words it answers.
  */
-function ReservedHeadingText({ active, candidates }: { active: string; candidates: readonly string[] }) {
-  // A heading outside the reserved set still shows: it is laid out with the rest.
-  const all = candidates.includes(active) ? candidates : [...candidates, active];
+function HeldHeadingText({ own, shown }: { own: string; shown: string }) {
+  const [ownElement, setOwnElement] = React.useState<HTMLSpanElement | null>(null);
+  const lines = useLineCount(ownElement);
   return (
-    <span className="grid" data-reserved-heading="">
-      {all.map(candidate => {
-        const shown = candidate === active;
-        return (
-          <span
-            key={candidate}
-            className={cx('col-start-1 row-start-1 self-end', !shown && 'invisible')}
-            aria-hidden={shown ? undefined : true}
-            data-heading-candidate={shown ? 'active' : ''}
-          >
-            {candidate}
-          </span>
-        );
-      })}
+    <span className="relative block" data-held-heading="">
+      <span ref={setOwnElement} className="invisible block" aria-hidden="true" data-held-heading-own="">
+        {own}
+      </span>
+      <span
+        className="absolute inset-x-0 bottom-0 max-h-full overflow-hidden"
+        style={lines ? { display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: lines } : undefined}
+        data-held-heading-shown=""
+      >
+        {shown}
+      </span>
     </span>
   );
+}
+
+/** How many lines the element's text takes, by its height over its line height; null until known. */
+function useLineCount(element: HTMLElement | null) {
+  const [lines, setLines] = React.useState<number | null>(null);
+  React.useLayoutEffect(() => {
+    if (!element) return;
+    const measure = () => {
+      const lineHeight = parseFloat(getComputedStyle(element).lineHeight);
+      const height = element.getBoundingClientRect().height;
+      setLines(lineHeight > 0 && height > 0 ? Math.max(1, Math.round(height / lineHeight)) : null);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return lines;
 }
