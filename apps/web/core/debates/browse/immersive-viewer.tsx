@@ -381,8 +381,7 @@ export function ImmersiveViewerItem({
   const [reelStart, setReelStart] = React.useState(0);
   const [ended, setEnded] = React.useState(false);
   const [playing, setPlaying] = React.useState(false);
-  /** The full player holds its recordings but is not playing them: paused, or stalled. */
-  const [fullPaused, setFullPaused] = React.useState(false);
+  const [fullPlayback, setFullPlayback] = React.useState<FullPlayback>('starting');
   const [reelPaused, setReelPaused] = React.useState(false);
   /** Bumped by a seek and by focus moving inside the panel: the claim over the video comes back. */
   const [revealCount, bumpReveal] = React.useReducer((count: number) => count + 1, 0);
@@ -446,7 +445,7 @@ export function ImmersiveViewerItem({
   const onPlayerState = React.useCallback(
     (state: DebatePagePlayerState) => {
       setPlaying(state.playing);
-      setFullPaused(state.ready && !state.playing && !state.autoplayBlocked && !state.pairHeld && !state.error);
+      setFullPlayback(fullPlaybackOf(state));
       onPlaybackState?.(state);
     },
     [onPlaybackState]
@@ -461,13 +460,12 @@ export function ImmersiveViewerItem({
     else reelRef.current?.replay();
   };
   const transport: ViewerTransport = {
-    paused: fullMode ? fullPaused : reelPaused,
+    paused: fullMode ? FULL_TRANSPORT[fullPlayback].label === 'play' : reelPaused,
+    held: fullMode ? FULL_TRANSPORT[fullPlayback].held : reelPaused,
     toggle: () => {
       if (!fullMode) reelRef.current?.togglePause();
-      // Playing or paused: the player's measured toggle. Still loading, held for the pair, refused or
-      // failed, the button says Pause, so it pauses quietly rather than reporting a Play.
-      else if (playing || fullPaused) playerRef.current?.togglePlayback();
-      else playerRef.current?.pause();
+      else if (FULL_TRANSPORT[fullPlayback].quiet) playerRef.current?.pause();
+      else playerRef.current?.togglePlayback();
     },
     skip: seconds => {
       if (!fullMode) {
@@ -716,8 +714,38 @@ function ViewerSeekBar({
 }
 
 /** The viewer's transport (the prototype's `.transport`): back 10s, pause or play, on 10s. */
+/** What the full player is doing, as far as the transport's Play / Pause is concerned. */
+type FullPlayback = 'playing' | 'paused' | 'starting' | 'stopped';
+
+function fullPlaybackOf(state: DebatePagePlayerState): FullPlayback {
+  if (state.playing) return 'playing';
+  if (state.autoplayBlocked || state.error) return 'stopped';
+  if (!state.ready || state.pairHeld) return 'starting';
+  return 'paused';
+}
+
+/**
+ * The full-mode transport's Play / Pause in each state (GEO-3973). `label`: what the button says.
+ * `quiet`: it pauses with the editor's silent `pause()` instead of the player's measured toggle, which
+ * would report a Play for a debate that has not started. `held`: the transport stays up.
+ * - playing: Pause, measured.
+ * - paused: Play, measured, held up.
+ * - starting (loading, or held for the pair): it is about to play, so Pause, quietly.
+ * - stopped (autoplay refused, or failed): Play, measured, as the player's own Play and the
+ *   keyboard Play in its corner. Not held up: the player's own control is on screen.
+ */
+const FULL_TRANSPORT: Record<FullPlayback, { label: 'play' | 'pause'; quiet: boolean; held: boolean }> = {
+  playing: { label: 'pause', quiet: false, held: false },
+  paused: { label: 'play', quiet: false, held: true },
+  starting: { label: 'pause', quiet: true, held: false },
+  stopped: { label: 'play', quiet: false, held: false },
+};
+
 type ViewerTransport = {
+  /** The button says Play. */
   paused: boolean;
+  /** Up without a tap. */
+  held: boolean;
   toggle: () => void;
   skip: (seconds: number) => void;
 };
@@ -815,7 +843,13 @@ function ViewerStage({
     const timer = window.setTimeout(() => setTapped(false), TRANSPORT_SHOW_MS);
     return () => window.clearTimeout(timer);
   }, [tapCount]);
-  const transportShown = active && !ended && (transport.paused || tapped || transportFocused);
+  // The transport unmounts off screen and on the end screen without a blur, so a hold from the
+  // keyboard would otherwise outlive it and keep it up over the debate when it comes back.
+  const transportMounted = active && !ended;
+  React.useEffect(() => {
+    if (!transportMounted) setTransportFocused(false);
+  }, [transportMounted]);
+  const transportShown = transportMounted && (transport.held || tapped || transportFocused);
   const onStagePress = (event: React.PointerEvent) => {
     reveal();
     // A press on the overlay is a vote or an action, not a tap on the video.
@@ -893,7 +927,7 @@ function ViewerStage({
         {children}
       </div>
 
-      {active && !ended ? (
+      {transportMounted ? (
         <div
           data-viewer-transport=""
           data-shown={transportShown ? 'true' : undefined}

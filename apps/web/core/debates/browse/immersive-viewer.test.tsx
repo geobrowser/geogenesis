@@ -575,6 +575,46 @@ describe('ImmersiveViewerItem (GEO-3973)', () => {
     expect(mocks.player.pause).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['refused', { ready: true, playing: false, autoplayBlocked: true }],
+    ['failed', { ready: true, playing: false, error: true }],
+  ])(
+    'says Play and plays with the measured toggle when autoplay was %s, without holding the transport up',
+    (_, state) => {
+      renderItem();
+      const transport = () => document.querySelector('[data-viewer-transport]')!;
+      act(() => (mocks.playerProps!.onPlaybackState as (s: unknown) => void)(state));
+      expect(transport()).not.toHaveAttribute('data-shown');
+      fireEvent.pointerDown(screen.getByTestId('full-player'));
+      fireEvent.click(screen.getByRole('button', { name: 'Play debate' }));
+      expect(mocks.player.togglePlayback).toHaveBeenCalledTimes(1);
+      expect(mocks.player.pause).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    ['scrolled away and back', (rerender: (active: boolean) => void) => (rerender(false), rerender(true))],
+    [
+      'ended and replayed',
+      () => {
+        act(() => (mocks.playerProps!.onEndedChange as (e: boolean) => void)(true));
+        act(() => (mocks.playerProps!.onEndedChange as (e: boolean) => void)(false));
+      },
+    ],
+  ])('drops a keyboard hold on the transport once it has %s', (_, leave) => {
+    vi.useFakeTimers();
+    const { props, rerender } = renderItem();
+    const setActive = (active: boolean) => rerender(<ImmersiveViewerItem {...props} active={active} />);
+    const transport = () => document.querySelector('[data-viewer-transport]')!;
+    act(() => (mocks.playerProps!.onPlaybackState as (s: unknown) => void)({ ready: true, playing: true }));
+    fireEvent.pointerDown(screen.getByTestId('full-player'));
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Pause debate' }), { key: 'Tab' });
+    leave(setActive);
+    act(() => (mocks.playerProps!.onPlaybackState as (s: unknown) => void)({ ready: true, playing: true }));
+    act(() => vi.advanceTimersByTime(3100));
+    expect(transport()).not.toHaveAttribute('data-shown');
+  });
+
   it("drives the full debate from the transport: play, pause and 10 s either way on the player's clock", () => {
     renderItem();
     act(() => (mocks.playerProps!.onPlaybackState as (s: unknown) => void)({ ready: true, playing: false }));
