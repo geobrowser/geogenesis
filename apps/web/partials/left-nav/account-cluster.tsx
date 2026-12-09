@@ -5,12 +5,14 @@ import * as React from 'react';
 import cx from 'classnames';
 import { useAtomValue } from 'jotai';
 import dynamic from 'next/dynamic';
+import { usePathname } from 'next/navigation';
 
 import { browseSidebarShownAtom } from '~/core/state/browse-sidebar-state';
 import { usePrivy } from '~/core/wallet/auth-hooks';
 
 import { ClientOnly } from '~/design-system/client-only';
 
+import { isFramedPath } from './app-frame';
 import {
   ACCOUNT_CLUSTER_HEIGHT_VAR,
   ACCOUNT_CLUSTER_WIDTH_VAR,
@@ -50,6 +52,8 @@ const NavbarAccountActions = dynamic(
 export function AccountCluster({ hidden = false }: { hidden?: boolean }) {
   const shown = useAtomValue(browseSidebarShownAtom);
   const rail = !shown;
+  // Explore's panel draws its own left edge on the gray, so the nav's divider would double it.
+  const framed = isFramedPath(usePathname());
   const { authenticated } = usePrivy();
   const ref = React.useRef<HTMLDivElement>(null);
 
@@ -79,8 +83,9 @@ export function AccountCluster({ hidden = false }: { hidden?: boolean }) {
       ref={ref}
       data-account-cluster
       className={cx(
-        'fixed bottom-0 left-0 z-[51] flex flex-col border-r border-divider bg-[#f9f9f9] pt-3 pb-4 transition-[width,padding] duration-300 motion-reduce:transition-none',
+        'fixed bottom-0 left-0 z-[51] flex flex-col border-r bg-[#f9f9f9] pt-3 pb-4 transition-[width,padding] duration-300 motion-reduce:transition-none',
         rail ? 'px-2' : 'px-4',
+        framed ? 'border-transparent' : 'border-divider',
         // Phones: the head's top right, over the navbar's empty right side (on /explore, the feed
         // head's 44px top row, GEO-3966). Above the sticky head (z-60) it sits on.
         'mobile:top-0 mobile:right-0 mobile:bottom-auto mobile:left-auto mobile:z-[61] mobile:h-11 mobile:w-auto! mobile:flex-row mobile:items-center mobile:border-0 mobile:bg-transparent mobile:p-0 mobile:pr-4',
