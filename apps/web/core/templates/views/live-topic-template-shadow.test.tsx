@@ -270,6 +270,9 @@ function setStoredFlag(on: boolean) {
 
 /** A direct load: a fresh jotai store (it reads the stored flags on init), the real view and hook. */
 async function loadPage(ms = 20_000) {
+  // With the flag on, load the shadow chunk up front: how long a cold import takes is real time, which
+  // fake timers can't wait out (it made the first flag-on test flaky on CI).
+  if (window.localStorage.getItem(featureFlagsStorageKey)) await import('../adapters/topic-claims-shadow');
   const view = render(
     <Provider store={createStore()}>
       <LiveTopicTemplateView entityId={PAGE} spaceId={SPACE} />
