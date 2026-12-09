@@ -28,5 +28,8 @@ export function TopicClaimsShadowGate({
 }) {
   const on = useFeatureFlag('topicClaimsShadow');
   if (!on || isSectionsLoading) return null;
-  return <LazyTopicClaimsShadow topicId={topicId} spaceId={spaceId} inputs={inputs} />;
+  // Keyed on the pair: the route reuses this view when a link leads to another topic, and the compare
+  // keeps per-pair refs (the order first drawn, the read in flight). Unkeyed, the next topic would be
+  // judged against the last one's drawn order, or never read at all; keyed, leaving aborts the read.
+  return <LazyTopicClaimsShadow key={`${topicId}:${spaceId}`} topicId={topicId} spaceId={spaceId} inputs={inputs} />;
 }
