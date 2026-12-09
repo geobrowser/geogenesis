@@ -905,13 +905,16 @@ function DebateClaimTitle({ claim }: { claim: Debate['claim'] }) {
     <h2
       ref={setClaimElement}
       title={isClaimOverflowing ? text : undefined}
-      className={cx(EXPLORE_CARD_TITLE_CLASS_NAME, 'line-clamp-2 text-pretty')}
+      className={cx(
+        EXPLORE_CARD_TITLE_CLASS_NAME,
+        'line-clamp-2 text-pretty has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-(--focus-ring-color,var(--color-text))'
+      )}
     >
       <Link
         href={NavUtils.toEntity(spaceId, claimEntityId)}
         entityId={claimEntityId}
         spaceId={spaceId}
-        className="hover:underline"
+        className="hover:underline focus-visible:outline-none"
         data-entity-side-panel-opener=""
         data-debate-claim-title=""
         {...observePanelNavigation(event => {
