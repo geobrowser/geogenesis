@@ -20,7 +20,7 @@ import {
   setTripItemsEdit,
 } from './trip-graph';
 import type { TripsCodec } from './trips-codec';
-import type { TripsWorkspaceReader, WorkspaceTrip } from './trips-reader';
+import type { TripsWorkspaceReader, WorkspaceReading, WorkspaceTrip } from './trips-reader';
 import type { EditRequest } from '~/vendor/geodb-host/edit';
 
 type Workspace = { readonly id: string; readonly branch: string };
@@ -48,7 +48,7 @@ export class RelayTripsRepository implements TripsRepository {
   private readonly deps: RelayTripsDeps;
   private readonly credentials: Credentials;
   private workspace: Workspace | null;
-  private access: Promise<{ author: string; signer: ServiceSigner; trips: readonly WorkspaceTrip[] }> | null = null;
+  private access: Promise<{ author: string; signer: ServiceSigner } & WorkspaceReading> | null = null;
   private browsing: Promise<readonly WorkspaceTrip[]> | null = null;
 
   constructor(deps: RelayTripsDeps) {
@@ -80,10 +80,11 @@ export class RelayTripsRepository implements TripsRepository {
       if (trips.length >= TRIPS_MAX) throw new TripsError('invalid', `You can keep up to ${TRIPS_MAX} trips.`);
       const now = this.now();
       const items = input.items ? [...input.items] : input.initialItem ? [{ ...input.initialItem, addedAt: now }] : [];
-      // One sealed edit holds the name, places and details; the key is the trip's, so a retry is the same edit.
+      // One sealed edit holds the name, places and details. The key is the trip's at this head, so a
+      // retry of this attempt is the same edit and one after another device's save is a new one.
       await this.write(
         ctx => createTripEdit(ctx, { tripId: input.id, name, items, now }),
-        derivedKey(`create:${input.id}`)
+        head => derivedKey(`create:${input.id}:${head}`)
       );
       return { id: input.id, name, createdAt: now, updatedAt: now, items };
     });
@@ -119,8 +120,8 @@ export class RelayTripsRepository implements TripsRepository {
   }
 
   /**
-   * Rewrites the trip's places from a fresh read. Two devices writing at once: the last write wins
-   * (GeoDB has no conditional write).
+   * Rewrites the trip's places from a fresh read. The edit names the head it read, so a save that lost
+   * a race with another device is refused, then read and redone once (see `run`).
    */
   private rewriteItems(
     tripId: string,
@@ -149,7 +150,7 @@ export class RelayTripsRepository implements TripsRepository {
       const grant = await this.deps.client.readGrant(this.credentials, signer, [workspace.id]);
       const author =
         grant.author ?? (await this.deps.client.authorizeWrite(this.credentials, signer, workspace.id)).author;
-      return { author, signer, trips: await this.readTrips(workspace, signer, grant.grant) };
+      return { author, signer, ...(await this.readTrips(workspace, signer, grant.grant)) };
     })();
     return this.access;
   }
@@ -169,7 +170,7 @@ export class RelayTripsRepository implements TripsRepository {
       }
       const signer = await this.deps.signer.signer();
       const grant = await this.deps.client.readGrant(this.credentials, signer, [workspace.id]);
-      return this.readTrips(workspace, signer, grant.grant);
+      return (await this.readTrips(workspace, signer, grant.grant)).trips;
     })();
     return this.browsing;
   }
@@ -201,17 +202,25 @@ export class RelayTripsRepository implements TripsRepository {
   }
 
   /** One sealed edit: ApplyAndSeal, else ApplyEdit then SaveBranch. A lost reply is checked once by its receipt. */
-  private async write(build: (ctx: TripEditContext) => EditRequest, key: string = this.newKey()): Promise<void> {
-    const { author, signer } = await this.read();
+  private async write(
+    build: (ctx: TripEditContext) => EditRequest,
+    keyAt: (head: string) => string = () => this.newKey()
+  ): Promise<void> {
+    const { author, signer, head } = await this.read();
     const workspace = await this.findWorkspace();
-    const ctx: TripEditContext = { branch: workspace.branch, author, key };
+    // A provisioned workspace is a fork of a sealed template, so it always has a head.
+    if (!head) throw new TripsError('unavailable');
+    const key = keyAt(head);
+    const ctx: TripEditContext = { branch: workspace.branch, author, key, head };
     const edit = build(ctx);
     const encoded = this.deps.codec.encodeEdit(edit);
     const sealKey = derivedKey(`seal:${key}`);
     try {
       await this.send(workspace, signer, key, graphEnvelope(2, encoded.request, encoded.values, sealKey));
     } catch (error) {
-      if (!(error instanceof RelayError && error.status === 400 && /^malformed|^invalid_envelope/.test(error.code))) {
+      // Only a Relay that cannot decode kind 2 (`malformed`) gets the two-step path; `invalid_envelope` is
+      // Relay refusing this edit, which the two-step path would only repeat.
+      if (!(error instanceof RelayError && error.status === 400 && /^malformed/.test(error.code))) {
         throw error;
       }
       const applied = await this.send(workspace, signer, key, graphEnvelope(0, encoded.request, encoded.values));
@@ -238,8 +247,11 @@ export class RelayTripsRepository implements TripsRepository {
       // No receipt: the write never landed, so a retry is safe.
       if (outcome.phase === 'missing') throw new TripsError('unavailable', undefined, { cause: error });
     }
-    if (outcome.phase === 'refused')
-      throw new TripsError('refused', undefined, { cause: codec.refusalName(outcome.bytes) });
+    if (outcome.phase === 'refused') {
+      const name = codec.refusalName(outcome.bytes);
+      if (name === 'PredecessorVersionMismatch') throw new HeadMoved();
+      throw new TripsError('refused', undefined, { cause: name });
+    }
     if (outcome.phase !== 'applied') throw new TripsError('conflict', 'The save is still pending. Reload in a moment.');
     const receipt = codec.readReceipt(outcome.bytes);
     if (!receipt.durable) throw new TripsError('conflict', 'The save is still pending. Reload in a moment.');
@@ -248,7 +260,15 @@ export class RelayTripsRepository implements TripsRepository {
 
   private async run<T>(work: () => Promise<T>): Promise<TripsResult<T>> {
     try {
-      const value = await work();
+      let value: T;
+      try {
+        value = await work();
+      } catch (error) {
+        if (!(error instanceof HeadMoved)) throw error;
+        // Another device saved after this read: read again and redo the change, once.
+        this.access = null;
+        value = await work();
+      }
       return (value === undefined ? okVoid : ok(value)) as TripsResult<T>;
     } catch (error) {
       return fail(...this.classify(error));
@@ -258,6 +278,7 @@ export class RelayTripsRepository implements TripsRepository {
   private classify(error: unknown): [TripsError['code'], string | undefined, unknown] {
     if (error instanceof TripsError) return [error.code, error.message, error.cause];
     if (error instanceof TripEditInvalid) return ['invalid', undefined, error];
+    if (error instanceof HeadMoved) return ['conflict', 'This trip changed on another device. Try again.', error];
     if (error instanceof RelayError) {
       if (error.status === 401) {
         this.deps.signedOut();
@@ -320,3 +341,6 @@ function placeholderItem(id: string): TravelTripItem {
     addedAt: new Date(0).toISOString(),
   };
 }
+
+/** GeoDB refused the edit: the branch head moved after it was read. */
+class HeadMoved extends Error {}

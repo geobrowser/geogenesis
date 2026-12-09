@@ -11,6 +11,7 @@ import { textOf } from '~/vendor/geoql-state/cell';
 import { list, scalar } from '~/vendor/geoql-state/fragment';
 import { prepare } from '~/vendor/geoql-state/prepare';
 import { type Delta, type Stored, readPage } from '~/vendor/geoql-state/reader';
+import { readVersions } from '~/vendor/geoql-state/versions';
 import { writeDocument } from '~/vendor/geoql-state/writer';
 
 /** One trip as the workspace holds it: its name, its places' ids in order, and the details JSON. */
@@ -21,6 +22,12 @@ export type WorkspaceTrip = {
   readonly details: string | null;
 };
 
+/**
+ * The trips and the branch's newest sealed version (64 hex digits; null before any). Every trip write
+ * is sealed, so it is the `expectedHead` an edit names; GeoDB refuses one whose head moved.
+ */
+export type WorkspaceReading = { readonly trips: readonly WorkspaceTrip[]; readonly head: string | null };
+
 /** What a read is made under: the workspace's branch and the read grant's proof. */
 export type WorkspaceReadAccess = { readonly branch: string; readonly proof: Proof };
 
@@ -29,7 +36,7 @@ export type WorkspaceReadAccess = { readonly branch: string; readonly proof: Pro
  * HTTPS can replace it.
  */
 export interface TripsWorkspaceReader {
-  readTrips(access: WorkspaceReadAccess): Promise<readonly WorkspaceTrip[]>;
+  readTrips(access: WorkspaceReadAccess): Promise<WorkspaceReading>;
 }
 
 /**
@@ -78,7 +85,7 @@ export class GeodbTripsReader implements TripsWorkspaceReader {
     this.nodePin = options.nodePin;
   }
 
-  async readTrips(access: WorkspaceReadAccess): Promise<readonly WorkspaceTrip[]> {
+  async readTrips(access: WorkspaceReadAccess): Promise<WorkspaceReading> {
     const host = await this.hostOnce();
     const codec = await geodbCodec();
     const session = await host.open({
@@ -90,6 +97,10 @@ export class GeodbTripsReader implements TripsWorkspaceReader {
       reconnect: { attempts: 0, minDelayMs: 1, maxDelayMs: 1 },
     });
     try {
+      // The head first: a save landing during the read then makes the edit stale and refused, never
+      // a write over places this read missed.
+      const versions = await session.submit(encoders(codec).listVersions, { space: access.branch, first: 1 });
+      const head = readVersions(pagesOf(codec, versions)).rootIds[0] ?? null;
       const trips: WorkspaceTrip[] = [];
       let after: string | null = null;
       let reading: string | null = null;
@@ -108,7 +119,7 @@ export class GeodbTripsReader implements TripsWorkspaceReader {
         after = delta.cursor;
         reading = delta.reading;
       }
-      return trips;
+      return { trips, head };
     } finally {
       await session.close().catch(() => {});
     }

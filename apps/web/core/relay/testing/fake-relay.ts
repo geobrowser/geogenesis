@@ -1,4 +1,4 @@
-import { createPublicKey, randomBytes, randomUUID, verify as verifySignature } from 'node:crypto';
+import { createHash, createPublicKey, randomBytes, randomUUID, verify as verifySignature } from 'node:crypto';
 import { recoverMessageAddress } from 'viem';
 
 import { readGraphEnvelope } from '../graph-envelope';
@@ -63,6 +63,7 @@ export class FakeRelay {
   private readonly receipts = new Map<string, { versionSeq: number }>();
   readonly graphs = new Map<string, Graph>();
   private versionSeq = 0;
+  private readonly heads = new Map<string, string>();
 
   constructor(options: FakeRelayOptions) {
     this.issuer = options.issuer ?? 'https://relay.test';
@@ -70,7 +71,7 @@ export class FakeRelay {
     this.appId = options.appId ?? 'geo.travel';
     this.communityId = options.communityId ?? 'geo';
     this.chains = options.chains ?? [1, 8453];
-    this.actions = options.actions ?? ['knowledge.read', 'knowledge.write'];
+    this.actions = options.actions ?? ['knowledge.read', 'knowledge.write', 'knowledge.create'];
     this.signer = options.signer;
     this.now = options.now ?? Date.now;
   }
@@ -326,15 +327,29 @@ export class FakeRelay {
     }
     const edit = JSON.parse(Buffer.from(envelope.request).toString('utf8')) as EditRequest;
     if (edit.space !== ws.branch || edit.key !== key) throw new Refusal(403, 'forbidden_action', 'graph_operation');
+    // As Relay: an edit names the head it was made at; GeoDB refuses it once the head moved.
+    if (!edit.expectedHead) throw new Refusal(400, 'invalid_envelope', 'graph_request');
+    if (edit.expectedHead !== this.headOf(ws.branch)) {
+      return new Response(Buffer.from('PredecessorVersionMismatch'), {
+        status: 200,
+        headers: { 'x-graph-outcome': 'refused' },
+      });
+    }
     if (!edit.authors?.length || edit.authors[0] !== this.authorOf(session.subjectId)) {
       return new Response(Buffer.from('author'), { status: 200, headers: { 'x-graph-outcome': 'refused' } });
     }
     this.apply(ws.branch, edit);
     this.edits.push({ branch: ws.branch, edit, kind: envelope.kind });
     this.versionSeq += 1;
+    this.heads.set(ws.branch, headHex(`${ws.branch}:${this.versionSeq}`));
     this.receipts.set(`${ws.id}:${key}`, { versionSeq: this.versionSeq });
     if (envelope.sealKey) this.receipts.set(`${ws.id}:${envelope.sealKey}`, { versionSeq: this.versionSeq });
     return receipt(this.versionSeq);
+  }
+
+  /** The branch's sealed head: a provisioned workspace starts at its template's version. */
+  headOf(branch: string): string {
+    return this.heads.get(branch) ?? headHex(`${branch}:template`);
   }
 
   private receipt(url: URL, headers: Headers): Response {
@@ -459,6 +474,10 @@ class Refusal extends Error {
 
 function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
+}
+
+function headHex(label: string): string {
+  return createHash('sha256').update(label).digest('hex');
 }
 
 function receipt(versionSeq: number): Response {

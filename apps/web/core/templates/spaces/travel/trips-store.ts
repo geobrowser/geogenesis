@@ -323,7 +323,7 @@ async function saveToWorkspace(ctx: RelayContext, { change, device }: QueuedChan
     // A stale local id names its imported copy.
     mapped = { ...change, tripId: await remoteIdFor(tripId) };
   }
-  // Two devices writing at once: the last write wins.
+  // A save that loses a race with another device is re-read and redone once on the server.
   return withRelaySession(ctx, () => applyToRepository(remoteRepository, mapped));
 }
 

@@ -35,8 +35,16 @@ export type TripDetails = {
   readonly items: readonly TravelTripItem[];
 };
 
-/** What one write is made under: the workspace's branch, the author (Person UUIDv4) and the edit's retry key. */
-export type TripEditContext = { readonly branch: string; readonly author: string; readonly key: string };
+/**
+ * What one write is made under: the workspace's branch, the author (Person UUIDv4), the edit's retry
+ * key and the branch head it was read at (Relay refuses an edit without one).
+ */
+export type TripEditContext = {
+  readonly branch: string;
+  readonly author: string;
+  readonly key: string;
+  readonly head: string;
+};
 
 const HEX32 = /^[0-9a-f]{32}$/;
 
@@ -143,10 +151,15 @@ function itemIntents(
 }
 
 function request(ctx: TripEditContext, intents: EditIntent[]): EditRequest {
-  if (!HEX32.test(ctx.branch) || !isWorkspaceTripId(ctx.author) || !isWorkspaceTripId(ctx.key)) {
+  if (
+    !HEX32.test(ctx.branch) ||
+    !isWorkspaceTripId(ctx.author) ||
+    !isWorkspaceTripId(ctx.key) ||
+    !/^[0-9a-f]{64}$/.test(ctx.head)
+  ) {
     throw new TripEditInvalid('Invalid edit context.');
   }
-  return { space: ctx.branch, key: ctx.key, authors: [ctx.author], intents };
+  return { space: ctx.branch, key: ctx.key, expectedHead: ctx.head, authors: [ctx.author], intents };
 }
 
 function checkTripId(id: string): string {

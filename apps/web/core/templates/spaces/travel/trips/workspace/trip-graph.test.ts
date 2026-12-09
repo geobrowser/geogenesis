@@ -23,6 +23,7 @@ const ctx: TripEditContext = {
   branch: '7d1e6c2b9a5f4e3d8c7b6a5f4e3d2c1b',
   author: '3b2a1c9d8e7f4a6b9c5d4e3f2a1b0c9d',
   key: 'c4d5e6f7a8b94c0d9e1f2a3b4c5d6e7f',
+  head: 'ab'.repeat(32),
 };
 const TRIP = '9a8b7c6d5e4f4a3b8c2d1e0f9a8b7c6d';
 

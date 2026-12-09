@@ -2,7 +2,7 @@ import type { FakeRelay } from '~/core/relay/testing/fake-relay';
 
 import { TRIP_GRAPH } from '../trip-graph';
 import type { TripsCodec } from '../trips-codec';
-import type { TripsWorkspaceReader, WorkspaceTrip } from '../trips-reader';
+import type { TripsWorkspaceReader, WorkspaceReading } from '../trips-reader';
 
 /** A readable stand-in for the GeoDB codec: edits as JSON, receipts as JSON. */
 export const fakeCodec: TripsCodec = {
@@ -16,10 +16,10 @@ export const fakeCodec: TripsCodec = {
 export function fakeReader(relay: FakeRelay): TripsWorkspaceReader & { reads: number } {
   const reader = {
     reads: 0,
-    async readTrips({ branch, proof }: Parameters<TripsWorkspaceReader['readTrips']>[0]): Promise<WorkspaceTrip[]> {
+    async readTrips({ branch, proof }: Parameters<TripsWorkspaceReader['readTrips']>[0]): Promise<WorkspaceReading> {
       reader.reads += 1;
       if (!relay.grantBranches(proof.token).includes(branch)) throw new Error('grant does not cover branch');
-      return relay.entitiesOfType(branch, TRIP_GRAPH.collectionClass, TRIP_GRAPH.types).map(({ id, props }) => {
+      const trips = relay.entitiesOfType(branch, TRIP_GRAPH.collectionClass, TRIP_GRAPH.types).map(({ id, props }) => {
         const text = (property: string) => {
           const value = props.get(property)?.[0]?.value;
           return value?.kind === 'text' ? value.text : null;
@@ -29,6 +29,7 @@ export function fakeReader(relay: FakeRelay): TripsWorkspaceReader & { reads: nu
           .flatMap(s => (s.value.kind === 'reference' ? [s.value.ref] : []));
         return { id, name: text(TRIP_GRAPH.name) ?? '', itemIds: items, details: text(TRIP_GRAPH.tripDetails) };
       });
+      return { trips, head: relay.headOf(branch) };
     },
   };
   return reader;

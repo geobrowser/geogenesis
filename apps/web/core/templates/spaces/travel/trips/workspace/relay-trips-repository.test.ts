@@ -194,6 +194,37 @@ describe('RelayTripsRepository', () => {
     expect(relay.edits).toHaveLength(0);
   });
 
+  it('names the head it read; a save that lost a race to another device is read and redone once', async () => {
+    const { request, relay } = await setup();
+    expect((await (await request()).create({ id: TRIP, name: 'Rome' })).ok).toBe(true);
+    const branch = relay.edits[0]!.branch;
+    expect(relay.edits[0]!.edit.expectedHead).toMatch(/^[0-9a-f]{64}$/);
+    // This request reads first (as a rename does), then another device saves before it writes.
+    const stale = await request();
+    await (stale as unknown as { read(): Promise<unknown> }).read();
+    const before = relay.headOf(branch);
+    await (await request()).addItem(TRIP, COLOSSEUM);
+    expect(relay.headOf(branch)).not.toBe(before);
+    const writes = relay.calls.filter(c => c.path === '/v1/knowledge/write').length;
+    expect((await stale.rename(TRIP, 'Roma')).ok).toBe(true);
+    expect(relay.calls.filter(c => c.path === '/v1/knowledge/write').length).toBe(writes + 2);
+    const listed = await (await request()).list();
+    expect(listed.ok && listed.value[0]!.name).toBe('Roma');
+    expect(listed.ok && listed.value[0]!.items.map(i => i.id)).toEqual([COLOSSEUM.id]);
+  });
+
+  it('surfaces a conflict when the head moved again after the re-read, with no further tries', async () => {
+    const { request, relay, reader } = await setup();
+    expect((await (await request()).create({ id: TRIP, name: 'Rome' })).ok).toBe(true);
+    // Every read now answers a head that is already stale.
+    const read = reader.readTrips.bind(reader);
+    reader.readTrips = async access => ({ ...(await read(access)), head: '0'.repeat(64) });
+    const writes = relay.calls.filter(c => c.path === '/v1/knowledge/write').length;
+    const lost = await (await request()).rename(TRIP, 'Roma');
+    expect(lost.ok ? null : lost.error.code).toBe('conflict');
+    expect(relay.calls.filter(c => c.path === '/v1/knowledge/write').length).toBe(writes + 2);
+  });
+
   it('falls back to ApplyEdit then SaveBranch on a Relay without the compound write', async () => {
     const { request, relay } = await setup();
     relay.refuseCompound = true;
