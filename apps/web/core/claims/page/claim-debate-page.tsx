@@ -57,9 +57,14 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
     <HideExploreArguments>
       <section
         aria-label={claimName || 'Claim'}
+        data-claim-page=""
         className="@container/claimpage w-full [--claim-back-height:54px] @max-[840px]/claimpage:[--claim-back-height:46px]"
       >
-        <header className="sticky top-0 z-[5] flex h-[var(--claim-back-height)] items-center border-b border-[#ececec] bg-white px-6 @max-[840px]/claimpage:px-4">
+        <header
+          data-claim-back-header=""
+          // Sticks under the app's head (the navbar, or a surface's own head that sets the var).
+          className="sticky top-[var(--app-head-height,44px)] z-[5] flex h-[var(--claim-back-height)] items-center border-b border-[#ececec] bg-white px-6 @max-[840px]/claimpage:px-4"
+        >
           <button
             type="button"
             onClick={() => goBackToExplorer(router)}
