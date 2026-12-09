@@ -26,6 +26,8 @@ import {
   describePageRow,
   hasLocalEditsFor,
   isFeaturedInSpace,
+  isUsableCacheRow,
+  isUsableGaiaRow,
   pageOrderKind,
   pageTop10,
   tieAtDiff,
@@ -171,7 +173,8 @@ function readFeaturedCache(io: TopicClaimsShadowIo): Promise<FeaturedCacheRow[] 
   const rows = io
     .featuredCache(controller.signal)
     .then(
-      result => result,
+      // A row missing a field may belong to any slot, so no slot can be trusted: read as unavailable.
+      result => (result.every(isUsableCacheRow) ? result : null),
       () => null
     )
     .finally(() => clearTimeout(timer));
@@ -220,7 +223,10 @@ async function readLive(
   const read = io
     .topicClaims(topicId, spaceId, signal)
     .then(
-      (rows): LiveRead => ({ kind: 'rows', rows: [...rows].sort((a, b) => a.position - b.position) }),
+      (rows): LiveRead =>
+        rows.every(isUsableGaiaRow)
+          ? { kind: 'rows', rows: [...rows].sort((a, b) => a.position - b.position) }
+          : { kind: 'error', code: 'bad_rows' },
       classifyReadError
     );
   try {
@@ -411,7 +417,25 @@ export default function TopicClaimsShadow({ topicId, spaceId, inputs, io = liveI
     const settleTimer = setTimeout(() => {
       cancelVisible = whenVisible(() => {
         cancelIdle = whenIdle(() => {
-          void compare();
+          // Rows gaia can't place are screened out above; this catches anything else, so a fault in the
+          // compare logs one error event instead of an unhandled rejection that leaves no trace.
+          compare().catch((error: unknown) => {
+            // Used up like any compared pair, so a fault that hits before the read logs once, not on
+            // every later change to the list.
+            if (pairAvailable(key)) claimPair(key);
+            const properties = {
+              compared_topic_id: ID.uuidToHex(topicId),
+              compared_space_id: ID.uuidToHex(spaceId),
+              outcome: 'error',
+              error_code: 'compare_failed',
+              feature_version: SHADOW_FEATURE_VERSION,
+              build_id: ANALYTICS_BUILD_ID,
+            };
+            console.info('[topic-claims-shadow]', properties, error);
+            try {
+              captureExperimental(SHADOW_EVENT, properties);
+            } catch {}
+          });
         });
       });
     }, SHADOW_SETTLE_MS);

@@ -34,13 +34,13 @@ are printed to the console as `[topic-claims-shadow]`, which is the way to read 
 
 | Field | Meaning |
 |---|---|
-| `outcome` | `match`, `mismatch`, `error` (+ `error_code`), `timeout` (over 15 s) or `unavailable` (the API has no `topicClaims`). Only `mismatch` is a difference. |
+| `outcome` | `match`, `mismatch`, `error` (+ `error_code`: the HTTP status, `bad_rows` when a row came back without its ids or position, `compare_failed` when the compare itself broke), `timeout` (over 15 s) or `unavailable` (the API has no `topicClaims`). Only `mismatch` is a difference. |
 | `mismatch_class` | `vote_drift`: the page's own order step, run with gaia's vote counts, gives exactly gaia's top 10, so votes moved between the two reads. `order_bug`: anything else, including a claim in the agenda group on one side only. |
 | `tie_at_diff` | The two rows at the first difference have the same count: points at the tie rule. |
 | `page_order` | `votes`: the rows on screen are the vote order of the counts the page drew with. `best_fallback`: the counts weren't in when the list was drawn, so it kept Best order. `changed_after_draw`: the rows changed after the list was drawn. Count only `votes`. |
 | `first_diff_position`, `page_at_diff`, `gaia_at_diff`, `out_of_place` | Where it first differs (1-based), the rows there (`id@space votes=N`, gaia's with `group=agenda` or `group=fill`), and how many of the 10 positions differ. |
 | `title_differences` | Same claim, other title. Never a mismatch. |
-| `cache_outcome`, `cache_first_diff_position`, `slot_in_cache` | The same top 10 against the hourly Featured cache (what debate lists will show): `match`, `mismatch`, `not_cached` (no slot for the pair) or `unavailable` (read failed or empty). A cache mismatch with a live match is cache lag (up to an hour). |
+| `cache_outcome`, `cache_first_diff_position`, `slot_in_cache` | The same top 10 against the hourly Featured cache (what debate lists will show): `match`, `mismatch`, `not_cached` (no slot for the pair) or `unavailable` (read failed, empty, or a row came back without its ids or position). A cache mismatch with a live match is cache lag (up to an hour). |
 | `compared_topic_id`, `compared_space_id`, `compared_count`, `gaia_count` | The pair (hex ids) and the row counts. |
 | `page_votes_age_ms`, `votes_refetched_before_read`, `gaia_ms` | How old the page's counts were, whether they refetched before the read, and how long the `topicClaims` read took (the cache read is not counted). |
 | `signed_in`, `feature_version`, `build_id` | `feature_version` is `geo-3940-v1`. |

@@ -57,6 +57,25 @@ export type FeaturedCacheRow = {
 };
 
 const hex = (id: string) => ID.uuidToHex(id);
+
+const isId = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
+const isPosition = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+
+/**
+ * Whether the compare can read this `topicClaims` row. The API marks every field nullable, and a row
+ * without its ids or position can't be placed or matched (skipping it would shift every row below it).
+ */
+export function isUsableGaiaRow(row: unknown): row is GaiaTopicClaim {
+  const r = row as Partial<Record<keyof GaiaTopicClaim, unknown>> | null | undefined;
+  return !!r && isId(r.entityId) && isId(r.claimSpaceId) && isPosition(r.position);
+}
+
+/** Whether the cache compare can read this `featuredTopicClaims` row (same nullable schema). */
+export function isUsableCacheRow(row: unknown): row is FeaturedCacheRow {
+  const r = row as Partial<Record<keyof FeaturedCacheRow, unknown>> | null | undefined;
+  return !!r && isId(r.spaceId) && isId(r.sectionTopicId) && isId(r.entityId) && isPosition(r.itemPosition);
+}
+
 const seedKey = (seed: Pick<TopicClaimSeed, 'id' | 'spaceId'>) => `${hex(seed.id)}@${hex(seed.spaceId)}`;
 const gaiaKey = (row: Pick<GaiaTopicClaim, 'entityId' | 'claimSpaceId'>) =>
   `${hex(row.entityId)}@${hex(row.claimSpaceId)}`;

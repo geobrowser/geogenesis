@@ -486,6 +486,73 @@ describe('TopicClaimsShadow', () => {
     }
   });
 
+  it('a gaia row without its ids is error bad_rows, not a throw (every field is nullable)', async () => {
+    const rows = gaia([
+      { n: 1, votes: 9 },
+      { n: 2, votes: 5 },
+      { n: 3, votes: 1 },
+    ]);
+    const broken = [rows[0], { ...rows[1], entityId: null }, rows[2]] as unknown as GaiaTopicClaim[];
+    render(
+      <TopicClaimsShadow
+        topicId={TOPIC}
+        spaceId={SPACE}
+        inputs={inputsFor({ order: PAGE, counts: BASE_COUNTS })}
+        io={makeIo(async () => broken)}
+      />
+    );
+    await settle();
+    expect(lastEvent()).toMatchObject({ outcome: 'error', error_code: 'bad_rows' });
+    expect(lastEvent()?.mismatch_class).toBeUndefined();
+  });
+
+  it('a cache row without its ids makes the cache unavailable, not a throw', async () => {
+    const io = makeIo(
+      async () =>
+        gaia([
+          { n: 1, votes: 9 },
+          { n: 2, votes: 5 },
+          { n: 3, votes: 1 },
+        ]),
+      async () =>
+        [
+          { spaceId: SPACE, sectionTopicId: TOPIC, entityId: hex(1), itemPosition: 1 },
+          { spaceId: SPACE, sectionTopicId: null, entityId: hex(2), itemPosition: 2 },
+        ] as unknown as FeaturedCacheRow[]
+    );
+    render(
+      <TopicClaimsShadow
+        topicId={TOPIC}
+        spaceId={SPACE}
+        inputs={inputsFor({ order: PAGE, counts: BASE_COUNTS })}
+        io={io}
+      />
+    );
+    await settle();
+    expect(lastEvent()).toMatchObject({ outcome: 'match', cache_outcome: 'unavailable', slot_in_cache: false });
+  });
+
+  it('a fault inside the compare logs error compare_failed instead of rejecting unhandled', async () => {
+    // A store row the local-edits check can't read: it throws inside the compare.
+    localEdits.values = [null];
+    const io = makeIo(async () => gaia([{ n: 1, votes: 9 }]));
+    render(
+      <TopicClaimsShadow
+        topicId={TOPIC}
+        spaceId={SPACE}
+        inputs={inputsFor({ order: PAGE, counts: BASE_COUNTS })}
+        io={io}
+      />
+    );
+    await settle();
+    expect(lastEvent()).toMatchObject({
+      outcome: 'error',
+      error_code: 'compare_failed',
+      compared_topic_id: TOPIC,
+      compared_space_id: SPACE,
+    });
+  });
+
   it('logs nothing when the page is left before the read lands', async () => {
     let resolve: (rows: GaiaTopicClaim[]) => void = () => {};
     const io = makeIo(
