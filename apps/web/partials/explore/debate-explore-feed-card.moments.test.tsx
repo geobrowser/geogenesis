@@ -426,8 +426,37 @@ describe("DebateExploreFeedCard's explore look on the moments reel", () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next moment' }));
     expect(heading()).toHaveTextContent('The second moment’s claim');
 
+    // The reel's own fallback to the full debate (its "Watch full debate" when the clips fail): the
+    // explore card has no Moments / Full debate switch, which is full screen's (Preston, GEO-3967).
     fireEvent.click(screen.getByRole('button', { name: 'Full debate' }));
     expect(heading().textContent).toBe(debateClaim);
+    expect(screen.getByTestId('player')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Moments' })).toBeNull();
+  });
+
+  it('plays one of two cards that are both active mid-scroll, the first until it gives up', () => {
+    mocks.moments = READY;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { container } = render(
+      <QueryClientProvider client={client}>
+        <Provider>
+          <DebateFeedAutoplay>
+            <DebateExploreFeedCard item={item} fallback={null} look="explore" />
+            <DebateExploreFeedCard item={item} fallback={null} look="explore" />
+          </DebateFeedAutoplay>
+        </Provider>
+      </QueryClientProvider>
+    );
+    const [first, second] = Array.from(container.querySelectorAll('article'));
+    const on = (card: Element | undefined) => (record: Record) => card != null && record.elements.has(card);
+    intersect(0.7, 0, on(first));
+    intersect(0.7, 0, on(second));
+    const reels = () => screen.getAllByTestId('reel').map(reel => reel.getAttribute('data-active'));
+    expect(reels()).toEqual(['true', 'false']);
+
+    // The first falls under 40%: the second takes over.
+    intersect(0.3, 0, on(first));
+    expect(reels()).toEqual(['false', 'true']);
   });
 
   it('keeps the default card headed by the debate claim', () => {

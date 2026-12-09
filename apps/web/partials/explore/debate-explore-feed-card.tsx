@@ -17,7 +17,7 @@ import { useInlinePlaybackUnavailable } from '~/core/debates/browse/inline-playb
 import { DebateShareDialog } from '~/core/debates/browse/lazy-share-dialog';
 import { useDebateShareAction } from '~/core/debates/browse/use-debate-share-action';
 import { compositeTopSlot } from '~/core/debates/composite-top-slot';
-import { clickAsksToPlay, useDebateCardPlayback } from '~/core/debates/debate-playback-gate';
+import { clickAsksToPlay, useDebateCardPlayback, useFeedLeadCard } from '~/core/debates/debate-playback-gate';
 import { useDebate, useDebateMedia } from '~/core/debates/hooks';
 import { MomentsCardPlayer } from '~/core/debates/moments-player/moments-card-player';
 import { hasProcessedVideo, isWatchableDebate } from '~/core/debates/playback-utils';
@@ -314,9 +314,12 @@ export function DebateExploreFeedCard({
    * less than 60% of it is showing yet: the tap started its elements, and holding them for the
    * scroll that brings it into view would stop them again under the viewer's finger.
    */
+  // The explore look's feed plays one card at a time: a card coming into view waits for the one
+  // playing above or below it to give up its activation (GEO-3967). Today's look keeps its own.
+  const { leads: leadsFeed, take: takeFeedLead } = useFeedLeadCard(owner, active, exploreLook && !tapToPlay);
   const playerActive = tapToPlay
     ? playbackAllowed && onScreen && !coveredBySheet
-    : active && playbackAllowed && !coveredBySheet;
+    : active && leadsFeed && playbackAllowed && !coveredBySheet;
 
   // A tap lasts as long as the viewer is watching this card: it is given up once the card leaves
   // the screen, goes behind a sheet, or scrolls back out of the active range it reached — so it
@@ -404,6 +407,8 @@ export function DebateExploreFeedCard({
     // A feed card yielding to a debate tapped outside the feed takes playback back in this same
     // click, so the press reaches a player that may run rather than one held a render later.
     if (!playbackAllowed) reclaimPlayback();
+    // Active but waiting behind the card that holds the feed: the press makes this one the card playing.
+    if (active && !leadsFeed) takeFeedLead();
     // Let the player's handler keep the play request, but leave activation to visibility. Forcing
     // this card active in place could play it over the previous card, and a toolbar resize would
     // immediately undo that activation while it was still below the lower threshold.
@@ -580,7 +585,7 @@ export function DebateExploreFeedCard({
               // until tapped, outside a feed, so the tap that plays it gives sound), and in a feed
               // the one up next. Further cards show their stills and download nothing.
               mountMedia={!coveredBySheet && (tapToPlay ? onScreen : onScreen || upNext || active)}
-              upNext={!tapToPlay && upNext && !active && !coveredBySheet}
+              upNext={!tapToPlay && upNext && !(active && leadsFeed) && !coveredBySheet}
               tapToPlay={tapToPlay}
               onPlaybackRequest={tapToPlay ? tapToPlayNow : undefined}
               onShowFullDebate={showFullDebate}
@@ -596,7 +601,7 @@ export function DebateExploreFeedCard({
               debate={readyDebate}
               stills={stills}
               active={playerActive}
-              upNext={!tapToPlay && upNext && !active && !coveredBySheet}
+              upNext={!tapToPlay && upNext && !(active && leadsFeed) && !coveredBySheet}
               releaseMedia={releaseMedia}
               reducedOverlays={compactChrome}
               onOpenClaims={openClaims}
@@ -605,7 +610,8 @@ export function DebateExploreFeedCard({
               exploreTools={exploreTools}
               // With moments, the button back to them; chosen here, the full debate starts at the
               // moment the viewer was on and without the feeds' hold, since they asked for it.
-              onShowMoments={reelMoments ? showMoments : undefined}
+              // The explore card has no switch: it is full screen's (Preston, GEO-3967).
+              onShowMoments={reelMoments && !exploreLook ? showMoments : undefined}
               initialSeekSeconds={media.fullStartSeconds}
               holdFullPlayback={DEBATE_FEED_HOLDS_FULL_PLAYBACK && !media.fullChosen}
             />

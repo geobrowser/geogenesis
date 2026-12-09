@@ -54,6 +54,35 @@ export function useFeedPlaybackYield() {
 }
 
 /**
+ * The one feed card that may play, for feeds whose cards scroll freely (the Explore redesign's,
+ * GEO-3967). Each card activates on its own (60% in view, held down to 40%), so during a scroll two
+ * cards can both be active, and both would play — with sound, once the viewer has unmuted. The
+ * first active card holds the lead until it is no longer active (or unmounts); then the next active
+ * card takes it. Keyed by the card instance (`owner`).
+ */
+const feedLeadCardAtom = atom<string | null>(null);
+
+/**
+ * Whether this card holds the feed's lead (always true where `enabled` is false), and `take`, for a
+ * click that asks this card to play while another still holds it.
+ */
+export function useFeedLeadCard(owner: string, active: boolean, enabled: boolean) {
+  const lead = useAtomValue(feedLeadCardAtom);
+  const setLead = useSetAtom(feedLeadCardAtom);
+  React.useEffect(() => {
+    if (!enabled) return;
+    // `lead` in the deps: an active card waiting behind another takes the lead once it is let go.
+    if (active) setLead(current => current ?? owner);
+    else setLead(current => (current === owner ? null : current));
+  }, [active, enabled, lead, owner, setLead]);
+  React.useEffect(() => () => setLead(current => (current === owner ? null : current)), [owner, setLead]);
+  const take = React.useCallback(() => {
+    if (enabled) setLead(owner);
+  }, [enabled, owner, setLead]);
+  return { leads: !enabled || lead === owner, take };
+}
+
+/**
  * Playback for one debate card, drawn by one card instance (`owner`, its `useId`).
  *
  * In a feed (`tapToPlay` false) it may play unless a debate tapped elsewhere is playing, and

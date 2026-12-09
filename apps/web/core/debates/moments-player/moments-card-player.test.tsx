@@ -504,15 +504,14 @@ describe('MomentsCardPlayer explore look', () => {
     expect(videoIn(0).currentTime).toBeCloseTo(9.9);
   });
 
-  it('labels each speaker with a face and a name only, and moves the mode button top left', () => {
+  it('labels each speaker with a face and a name only, and has no Moments / Full debate switch', () => {
     renderPlayer({ exploreTools });
 
     for (const speaker of screen.getAllByTestId('reel-speaker')) {
       expect(speaker.textContent).not.toMatch(/Agree|Disagree/);
     }
-    const toggle = screen.getByRole('button', { name: 'Full debate' });
-    expect(toggle.className).toContain('left-3');
-    expect(toggle.className).not.toContain('right-3');
+    // The switch is full screen's (Preston, GEO-3967).
+    expect(screen.queryByRole('button', { name: 'Full debate' })).toBeNull();
   });
 
   it('tells the host the claim of each moment as it comes on screen', () => {
@@ -533,5 +532,6 @@ describe('MomentsCardPlayer explore look', () => {
     expect(document.querySelector('[data-explore-media-tools]')).toBeNull();
     expect(videoIn(0).className).toContain('object-contain');
     expect(screen.getAllByTestId('reel-speaker')[0]!.textContent).toMatch(/Agree|Disagree/);
+    expect(screen.getByRole('button', { name: 'Full debate' })).toBeInTheDocument();
   });
 });

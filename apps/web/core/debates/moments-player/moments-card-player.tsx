@@ -96,7 +96,7 @@ export type MomentsCardPlayerProps = {
    * card's media box with no moments bar (the bars are full screen's), the speakers' stills until it
    * first plays with the prototype's 50px Play over them, the round tools at the top right (sound,
    * then the card's full screen and share), the transport while paused, and each speaker as a face,
-   * a "+" and a name. The Moments / Full debate button moves to the top left.
+   * a "+" and a name. No Moments / Full debate button: that switch is full screen's.
    */
   exploreTools?: ExploreMediaTools;
   /** Told the claim of each moment as it comes on screen, for a host whose heading follows it. */
@@ -955,16 +955,15 @@ function MomentsCardReel({
         )}
 
         {/* Moments or the full debate, top-right: the same button the full player draws there. The
-            explore card's top right is its round tools, so there it is top left (decision B4). */}
-        <DebateMediaModeToggle
-          mode="moments"
-          onChange={showFullDebate}
-          compact={compact}
-          className={cx(
-            'absolute',
-            exploreLook ? 'top-3 left-3' : cx('right-3', barOverClip ? 'top-6' : 'top-3 md:top-6')
-          )}
-        />
+            explore card has none: its switch is full screen's (Preston, GEO-3967). */}
+        {!exploreLook && (
+          <DebateMediaModeToggle
+            mode="moments"
+            onChange={showFullDebate}
+            compact={compact}
+            className={cx('absolute right-3', barOverClip ? 'top-6' : 'top-3 md:top-6')}
+          />
+        )}
       </div>
     </div>
   );
