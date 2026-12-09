@@ -9,7 +9,7 @@ import { type TripsRepository, type TripsResult, fail, ok, okVoid } from './trip
 /** The key trips have been kept under in this browser since the Travel prototype. */
 export const LOCAL_TRIPS_STORAGE_KEY = 'geo.travel.trips.v1';
 
-/** Trips kept in this browser's localStorage: the store when Relay is off or nobody has signed in to it. */
+/** Trips kept in this browser's localStorage, when Relay is off: they belong to the browser, not an account. */
 export class LocalTripsRepository implements TripsRepository {
   readonly kind = 'local' as const;
   readonly store: SpaceCollectionStore<TravelTripItem>;
@@ -22,21 +22,13 @@ export class LocalTripsRepository implements TripsRepository {
     return ok(this.store.getSnapshot());
   }
 
-  async create(input: {
-    id: string;
-    name: string;
-    initialItem?: TravelTripItem;
-    items?: readonly TravelTripItem[];
-    owner?: string;
-  }): Promise<TripsResult<TravelTrip>> {
+  async create(input: { id: string; name: string; initialItem?: TravelTripItem }): Promise<TripsResult<TravelTrip>> {
     const name = normalizeTripName(input.name);
     if (!name) return fail('invalid');
     const existing = this.find(input.id);
     if (existing) return ok(existing);
     if (this.store.getSnapshot().length >= TRIPS_MAX) return fail('invalid', `You can keep up to ${TRIPS_MAX} trips.`);
-    const [first, ...rest] = input.items ?? (input.initialItem ? [input.initialItem] : []);
-    this.store.create({ id: input.id, name, initialItem: first, owner: input.owner });
-    for (const item of rest.slice(0, TRIP_ITEMS_MAX - 1)) this.store.addItem(input.id, item);
+    this.store.create({ id: input.id, name, initialItem: input.initialItem });
     return ok(this.find(input.id)!);
   }
 

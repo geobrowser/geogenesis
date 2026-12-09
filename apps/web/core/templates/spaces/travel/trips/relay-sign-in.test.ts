@@ -32,8 +32,15 @@ describe('relay sign-in helpers', () => {
     expect(siweChainFor([])).toBeNull();
   });
 
-  it('reads Relay off from a failed session route', async () => {
-    expect(await fetchRelaySession(async () => json(500, {}))).toEqual({ enabled: false, signedIn: false, chains: [] });
+  it('reads Relay off only from the route saying so; a failed route is an error', async () => {
+    expect(await fetchRelaySession(async () => json(200, { enabled: false }))).toEqual({
+      enabled: false,
+      signedIn: false,
+      chains: [],
+    });
+    await expect(fetchRelaySession(async () => json(503, { error: 'not_configured' }))).rejects.toMatchObject({
+      code: 'http_503',
+    });
   });
 
   it('calls sign-out only when this browser may hold a Relay session', async () => {
@@ -51,17 +58,6 @@ describe('relay sign-in helpers', () => {
 });
 
 describe('LocalTripsRepository', () => {
-  it('creates a trip with a whole place list', async () => {
-    const store = createLocalTripStore();
-    store.reset();
-    const repo = new LocalTripsRepository(store);
-    const place = (id: string) => ({ ...PLACE, id }) as TravelTripItem;
-    const ids = ['a'.repeat(32), 'b'.repeat(32)];
-    const created = await repo.create({ id: 'trip_list0001', name: 'List', items: ids.map(place) });
-    expect(created.ok && created.value.items.map(i => i.id)).toEqual(ids);
-    store.reset();
-  });
-
   it('keeps fields it does not use, such as prototype dates and notes, through later writes', async () => {
     const store = createLocalTripStore();
     store.reset();

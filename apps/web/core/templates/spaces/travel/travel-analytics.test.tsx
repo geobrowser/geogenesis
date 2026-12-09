@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, waitFor } from '@testing-library/react';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -166,13 +166,14 @@ describe('travel analytics', () => {
     expect(captureExperimental).toHaveBeenCalledWith('experimental.travel_trip_shared', { method: 'copy_text' });
   });
 
-  it('tracks trip creation and places added, not removed', () => {
+  it('tracks trip creation and places added, not removed', async () => {
     // Signed out, with Relay off: trips stay on this device.
     vi.stubGlobal('fetch', async () => Response.json({ enabled: false, signedIn: false, chains: [] }));
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const { result } = renderHook(() => useTripActions(), {
       wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
     });
+    await waitFor(() => expect(queryClient.getQueryData(['travel-trips', 'relay-session', null])).toBeDefined());
     let trip = null as ReturnType<typeof result.current.createTrip>;
     act(() => {
       trip = result.current.createTrip({ name: 'Tokyo', initialItem: ITEM });

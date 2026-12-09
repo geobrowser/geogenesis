@@ -1,38 +1,34 @@
 'use client';
 
+import * as React from 'react';
+
 import cx from 'classnames';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import * as React from 'react';
 
-import {
-  TEMPLATE_CARD_SURFACE,
-  TEMPLATE_INTERACTIVE_CARD_SURFACE,
-} from '~/core/templates/primitives/template-shell';
+import { usePrivySignIn } from '~/core/hooks/use-privy-sign-in';
+import { TEMPLATE_CARD_SURFACE, TEMPLATE_INTERACTIVE_CARD_SURFACE } from '~/core/templates/primitives/template-shell';
 import { SpaceShareButton } from '~/core/templates/space-app';
 
 import type { TravelHomeTabId } from '../models';
 import { TRAVEL_SPACES } from '../ontology';
 import {
-  useTravelTripsQuery,
-  useTripActions,
   type TravelTrip,
   type TravelTripCategory,
   type TravelTripItem,
+  useTravelTripsQuery,
+  useTripActions,
 } from '../trips-store';
 import { CreateTripDialog } from './create-trip-dialog';
 
-const GeoMapCanvas = dynamic(
-  () => import('~/core/templates/primitives/geo-map-canvas').then(mod => mod.GeoMapCanvas),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex h-[320px] w-full items-center justify-center rounded-xl border border-black/[0.06] bg-[#eef3fb] text-[13px] text-grey-04">
-        Loading trip map…
-      </div>
-    ),
-  }
-);
+const GeoMapCanvas = dynamic(() => import('~/core/templates/primitives/geo-map-canvas').then(mod => mod.GeoMapCanvas), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-[320px] w-full items-center justify-center rounded-xl border border-black/[0.06] bg-[#eef3fb] text-[13px] text-grey-04">
+      Loading trip map…
+    </div>
+  ),
+});
 
 const CATEGORY_LABELS: Record<'all' | TravelTripCategory, string> = {
   all: 'All Stops',
@@ -133,9 +129,14 @@ export function TravelTripsTab({
       }));
   }, [activeTrip]);
 
+  if (tripsQuery.needsSignIn) return <SignInToSaveTrips />;
+
   if (trips.length === 0 && tripsQuery.isPending) {
     return (
-      <section className={cx(TEMPLATE_CARD_SURFACE, 'px-6 py-16 text-center text-[14px] text-grey-04')} aria-busy="true">
+      <section
+        className={cx(TEMPLATE_CARD_SURFACE, 'px-6 py-16 text-center text-[14px] text-grey-04')}
+        aria-busy="true"
+      >
         Loading your trips…
       </section>
     );
@@ -158,7 +159,9 @@ export function TravelTripsTab({
 
   if (trips.length === 0) {
     return (
-      <section className={cx(TEMPLATE_CARD_SURFACE, 'flex flex-col items-center justify-center px-6 py-16 text-center')}>
+      <section
+        className={cx(TEMPLATE_CARD_SURFACE, 'flex flex-col items-center justify-center px-6 py-16 text-center')}
+      >
         <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-ctaTertiary text-[20px] text-ctaPrimary">
           ✈
         </div>
@@ -351,7 +354,9 @@ export function TravelTripsTab({
                       onClick={() => setCategoryFilter(cat)}
                       className={cx(
                         'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-medium transition-colors',
-                        active ? 'border-text bg-text text-white' : 'border-grey-02 bg-white text-text hover:border-text'
+                        active
+                          ? 'border-text bg-text text-white'
+                          : 'border-grey-02 bg-white text-text hover:border-text'
                       )}
                     >
                       <span>{CATEGORY_LABELS[cat]}</span>
@@ -375,7 +380,9 @@ export function TravelTripsTab({
           )}
 
           {activeTrip.items.length === 0 ? (
-            <div className={cx(TEMPLATE_CARD_SURFACE, 'flex flex-col items-center justify-center px-6 py-12 text-center')}>
+            <div
+              className={cx(TEMPLATE_CARD_SURFACE, 'flex flex-col items-center justify-center px-6 py-12 text-center')}
+            >
               <p className="m-0 text-[16px] font-semibold text-text">
                 Start adding places to &ldquo;{activeTrip.name}&rdquo;
               </p>
@@ -497,5 +504,25 @@ export function TravelTripsTab({
         onSaved={updated => onSelectTripId(updated.id)}
       />
     </div>
+  );
+}
+
+/** Relay is on and nobody is signed in to Geo: trips live in the account, so there are none to show. */
+function SignInToSaveTrips() {
+  const signIn = usePrivySignIn();
+  return (
+    <section className={cx(TEMPLATE_CARD_SURFACE, 'px-6 py-16 text-center')}>
+      <h2 className="m-0 text-[22px] font-semibold text-text">Sign in to save trips</h2>
+      <p className="m-0 mx-auto mt-2 max-w-[440px] text-[14.5px] leading-relaxed text-grey-04">
+        Your trips are kept in your Geo account, so they follow you to any device.
+      </p>
+      <button
+        type="button"
+        onClick={() => signIn()}
+        className="mt-6 inline-flex h-10 cursor-pointer items-center rounded-full bg-text px-5 text-[14px] font-medium text-white transition-colors hover:bg-ctaPrimary"
+      >
+        Sign in
+      </button>
+    </section>
   );
 }

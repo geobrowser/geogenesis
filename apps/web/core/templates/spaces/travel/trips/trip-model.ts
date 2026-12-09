@@ -21,8 +21,7 @@ export interface TravelTripItem extends SpaceCollectionItemBase {
   readonly bestTimeToVisit: string | null;
 }
 
-/** `source: 'device'` marks a trip kept in this browser while the list shows the workspace. */
-export type TravelTrip = SpaceCollection<TravelTripItem> & { readonly source?: 'device' };
+export type TravelTrip = SpaceCollection<TravelTripItem>;
 
 export const TRIP_NAME_MAX = 80;
 export const TRIP_ITEMS_MAX = 128;

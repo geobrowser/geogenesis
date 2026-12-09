@@ -5,17 +5,8 @@ import type { TravelTrip, TravelTripItem } from './trip-model';
 export interface TripsRepository {
   readonly kind: 'local' | 'relay';
   list(): Promise<TripsResult<readonly TravelTrip[]>>;
-  /**
-   * `id` comes from the caller, so a retried create names the same trip; one that exists is answered
-   * as is. `items` (an import) is the whole place list; `owner` tags local trips with the wallet.
-   */
-  create(input: {
-    id: string;
-    name: string;
-    initialItem?: TravelTripItem;
-    items?: readonly TravelTripItem[];
-    owner?: string;
-  }): Promise<TripsResult<TravelTrip>>;
+  /** `id` comes from the caller, so a retried create names the same trip; one that exists is answered as is. */
+  create(input: { id: string; name: string; initialItem?: TravelTripItem }): Promise<TripsResult<TravelTrip>>;
   rename(tripId: string, name: string): Promise<TripsResult<void>>;
   delete(tripId: string): Promise<TripsResult<void>>;
   /** Set operations on the trip's places, applied to what is stored now: repeating one changes nothing. */

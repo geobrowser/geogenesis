@@ -1,17 +1,17 @@
 import 'server-only';
 
-import { TRIP_ITEMS_MAX, type TravelTripItem, parseTripItem } from '../trip-model';
+import { parseTripItem } from '../trip-model';
 import type { TripsErrorCode, TripsRepository, TripsResult } from '../trips-repository';
 
 /** The trips route's operations: `POST /api/travel/trips {op, ...}`. `GET` lists. */
 export type TripsOperation =
-  | { op: 'create'; tripId: string; name: string; item?: unknown; items?: unknown }
+  | { op: 'create'; tripId: string; name: string; item?: unknown }
   | { op: 'rename'; tripId: string; name: string }
   | { op: 'delete'; tripId: string }
   | { op: 'addItem'; tripId: string; item: unknown }
   | { op: 'removeItem'; tripId: string; itemId: string };
 
-export const TRIPS_BODY_KEYS = ['op', 'tripId', 'name', 'item', 'items', 'itemId'] as const;
+export const TRIPS_BODY_KEYS = ['op', 'tripId', 'name', 'item', 'itemId'] as const;
 
 export const TRIPS_ERROR_STATUS: Record<TripsErrorCode, number> = {
   sign_in_required: 401,
@@ -40,13 +40,7 @@ export async function runTripsOperation(repo: TripsRepository, body: Record<stri
       if (name === null) return invalid();
       const initialItem = body.item === undefined ? undefined : parseTripItem(body.item);
       if (initialItem === null) return invalid();
-      let items: TravelTripItem[] | undefined;
-      if (body.items !== undefined) {
-        if (!Array.isArray(body.items) || body.items.length > TRIP_ITEMS_MAX) return invalid();
-        items = body.items.map(parseTripItem).filter((item): item is TravelTripItem => item !== null);
-        if (items.length !== body.items.length) return invalid();
-      }
-      return answer(await repo.create({ id: tripId, name, initialItem, items }), trip => ({ trip }));
+      return answer(await repo.create({ id: tripId, name, initialItem }), trip => ({ trip }));
     }
     case 'rename':
       return name === null ? invalid() : answer(await repo.rename(tripId, name), () => ({ ok: true }));

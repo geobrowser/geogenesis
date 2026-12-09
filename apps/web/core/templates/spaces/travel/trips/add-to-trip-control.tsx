@@ -1,13 +1,14 @@
 'use client';
 
-import cx from 'classnames';
 import * as React from 'react';
+
+import cx from 'classnames';
 import { createPortal } from 'react-dom';
 
 import { TEMPLATE_CARD_SURFACE } from '~/core/templates/primitives/template-shell';
 import { OverlayCheckIcon, OverlayIconButton, OverlayPlusIcon } from '~/core/templates/space-app';
 
-import { useTravelTrips, useTripActions, type TravelTripItem } from '../trips-store';
+import { type TravelTripItem, useTravelTrips, useTripActions } from '../trips-store';
 import { TRIP_NAME_MAX } from './trip-model';
 
 export interface AddToTripControlProps {
@@ -84,8 +85,7 @@ export function AddToTripControl({ item, variant = 'card', align = 'right' }: Ad
     event.preventDefault();
     const trimmed = quickName.trim();
     if (!trimmed) return;
-    createTrip({ name: trimmed, initialItem: item });
-    setQuickName('');
+    if (createTrip({ name: trimmed, initialItem: item })) setQuickName('');
   }
 
   const triggerLabel =
@@ -118,9 +118,7 @@ export function AddToTripControl({ item, variant = 'card', align = 'right' }: Ad
             <p className="m-0 px-1.5 pb-1.5 text-[12px] font-semibold text-grey-04">Save to trip</p>
 
             {trips.length === 0 ? (
-              <p className="m-0 px-1.5 pb-2 text-[12.5px] text-grey-04">
-                Name a trip below to start saving places.
-              </p>
+              <p className="m-0 px-1.5 pb-2 text-[12.5px] text-grey-04">Name a trip below to start saving places.</p>
             ) : (
               <ul className="m-0 mb-2 max-h-[180px] list-none space-y-0.5 overflow-y-auto p-0">
                 {trips.map(trip => {
@@ -158,9 +156,17 @@ export function AddToTripControl({ item, variant = 'card', align = 'right' }: Ad
             )}
 
             {error && (
-              <p role="alert" className="m-0 flex items-start justify-between gap-2 px-1.5 pb-2 text-[12px] text-red-01">
+              <p
+                role="alert"
+                className="m-0 flex items-start justify-between gap-2 px-1.5 pb-2 text-[12px] text-red-01"
+              >
                 <span>{error.message}</span>
-                <button type="button" onClick={dismissError} aria-label="Dismiss" className="cursor-pointer text-grey-04">
+                <button
+                  type="button"
+                  onClick={dismissError}
+                  aria-label="Dismiss"
+                  className="cursor-pointer text-grey-04"
+                >
                   ×
                 </button>
               </p>

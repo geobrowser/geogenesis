@@ -6,7 +6,6 @@ import * as React from 'react';
 import { privateKeyToAccount } from 'viem/accounts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { RelayNotConfigured } from '~/core/relay/config';
 import type { CookieJar } from '~/core/relay/relay-sessions';
 import type { RelayRuntime } from '~/core/relay/runtime';
 import type { FakeRelay } from '~/core/relay/testing/fake-relay';
@@ -21,11 +20,9 @@ import {
 } from '../trips-store';
 import { AddToTripControl } from './add-to-trip-control';
 import { CreateTripDialog } from './create-trip-dialog';
-import { remoteIdFor } from './import-local-trips';
 import { LOCAL_TRIPS_STORAGE_KEY, createLocalTripStore } from './local-trips-repository';
 import { RELAY_SESSION_HINT } from './relay-sign-in';
 import { TravelTripsTab } from './travel-trips-tab';
-import { newTripId } from './trip-model';
 import { RelayTripsRepository } from './workspace/relay-trips-repository';
 import { fakeCodec, fakeReader } from './workspace/testing/fake-trips';
 
@@ -51,8 +48,8 @@ vi.mock('~/core/wallet/auth-hooks', () => ({
 vi.mock('~/core/relay/runtime', async importOriginal => ({
   ...(await importOriginal<typeof import('~/core/relay/runtime')>()),
   relayRuntime: () => {
-    if (server.relayOff) throw new RelayNotConfigured('RELAY_SESSION_KEY');
-    return server.runtime;
+    // null: Relay is off (no RELAY_ISSUER).
+    return server.relayOff ? null : server.runtime;
   },
 }));
 vi.mock('~/core/relay/next-cookies', () => ({
@@ -62,6 +59,8 @@ vi.mock('~/core/templates/spaces/travel/trips/workspace/relay-trips-runtime', ()
   relayTripsFor: async (runtime: RelayRuntime, jar: CookieJar, geoWallet: string | null) =>
     workspaceRepository(runtime, jar, await runtime.sessions.session(jar, geoWallet)),
 }));
+const promptSignIn = vi.hoisted(() => vi.fn());
+vi.mock('~/core/hooks/use-privy-sign-in', () => ({ usePrivySignIn: () => promptSignIn }));
 vi.mock('~/core/templates/primitives/geo-map-canvas', () => ({
   GeoMapCanvas: ({ pins }: { pins: readonly unknown[] }) => <div data-testid="trip-map">{pins.length} pins</div>,
 }));
@@ -122,9 +121,9 @@ function renderWithQuery(ui: React.ReactElement) {
   return render(ui, { wrapper });
 }
 
-function seedLocalTrip(name: string, items: TravelTripItem[] = [], owner?: string, id?: string): TravelTrip {
+function seedLocalTrip(name: string, items: TravelTripItem[] = []): TravelTrip {
   const store = createLocalTripStore();
-  const trip = store.create({ id, name, initialItem: items[0], owner })!;
+  const trip = store.create({ name, initialItem: items[0] })!;
   for (const item of items.slice(1)) store.addItem(trip.id, item);
   return store.getSnapshot().find(t => t.id === trip.id)!;
 }
@@ -155,8 +154,9 @@ async function otherDevice() {
 }
 
 async function seedRemoteTrip(id: string, name: string, items: TravelTripItem[] = []) {
-  const created = await (await (await otherDevice())()).create({ id, name, items });
-  expect(created.ok).toBe(true);
+  const repository = await otherDevice();
+  expect((await (await repository()).create({ id, name })).ok).toBe(true);
+  for (const item of items) expect((await (await repository()).addItem(id, item)).ok).toBe(true);
 }
 
 async function remoteTrips(): Promise<readonly TravelTrip[]> {
@@ -256,9 +256,12 @@ describe('Travel Trips workflow', () => {
     vi.unstubAllGlobals();
   });
 
-  it('creates a named trip via CreateTripDialog, with no dates or notes fields', async () => {
+  it('creates a named trip via CreateTripDialog, with no dates or notes fields (Relay off: this browser)', async () => {
+    server.relayOff = true;
+    browser();
     const onSaved = vi.fn();
     renderWithQuery(<CreateTripDialog open onClose={vi.fn()} onSaved={onSaved} />);
+    await waitFor(() => expect(queryClient.getQueryData(['travel-trips', 'relay-session', null])).toBeDefined());
 
     expect(screen.queryByLabelText(/Dates or season/i)).toBeNull();
     expect(screen.queryByLabelText(/Notes/i)).toBeNull();
@@ -276,7 +279,9 @@ describe('Travel Trips workflow', () => {
     );
   });
 
-  it('adds places to a trip via AddToTripControl and shows them grouped in TravelTripsTab (signed out: this device)', async () => {
+  it('adds places to a trip via AddToTripControl and shows them grouped in TravelTripsTab (Relay off)', async () => {
+    server.relayOff = true;
+    browser();
     const trip = seedLocalTrip('Dream Trip', [SAMPLE_DESTINATION]);
 
     const { rerender } = renderWithQuery(<AddToTripControl item={SAMPLE_RESTAURANT} variant="hero" />);
@@ -285,14 +290,7 @@ describe('Travel Trips workflow', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Dream Trip/i }));
     expect(await screen.findByText('Saved in Dream Trip')).toBeTruthy();
 
-    rerender(
-      <TravelTripsTab
-        selectedTripId={trip.id}
-        onSelectTripId={vi.fn()}
-        onOpenCreateTrip={vi.fn()}
-        onNavigateTab={vi.fn()}
-      />
-    );
+    rerender(tripsTab(trip.id));
 
     expect(await screen.findByRole('heading', { name: 'Dream Trip' })).toBeTruthy();
     expect(screen.getByText('Amalfi Coast')).toBeTruthy();
@@ -311,25 +309,83 @@ describe('Travel Trips workflow', () => {
     ).toEqual([SAMPLE_DESTINATION.id]);
   });
 
-  it('signs in on mount, imports this account’s local trips once, and saves to the workspace', async () => {
-    seedLocalTrip('Old trip', [SAMPLE_DESTINATION]);
+  it('with Relay off, local trips belong to the browser: listed signed in or out, unknown fields kept', async () => {
+    server.relayOff = true;
+    window.localStorage.setItem(
+      LOCAL_TRIPS_STORAGE_KEY,
+      JSON.stringify([
+        { id: 'trip_a', name: 'Older', createdAt: 'x', updatedAt: 'x', items: [], dates: 'June', notes: 'Pack light' },
+      ])
+    );
+    seedLocalTrip('Newer');
+    browser();
+    signInToGeo();
+    const hooks: Parameters<typeof Harness>[0]['into'] = {};
+    const { rerender } = renderWithQuery(<Harness into={hooks} />);
+    await waitFor(() => expect(hooks.trips?.map(t => t.name)).toEqual(['Newer', 'Older']));
+
+    signOutOfGeo();
+    rerender(<Harness into={hooks} />);
+    await waitFor(() => expect(hooks.trips?.map(t => t.name)).toEqual(['Newer', 'Older']));
+    act(() => hooks.actions!.renameTrip('trip_a', 'Oldest'));
+    await waitFor(() => expect(hooks.trips?.map(t => t.name)).toContain('Oldest'));
+    expect(JSON.parse(window.localStorage.getItem(LOCAL_TRIPS_STORAGE_KEY)!)[1]).toMatchObject({
+      name: 'Oldest',
+      dates: 'June',
+      notes: 'Pack light',
+    });
+  });
+
+  it('with Relay on and nobody signed in, asks to sign in and saves nothing', async () => {
+    seedLocalTrip('On this browser');
+    browser();
+    renderWithQuery(
+      <>
+        {tripsTab()}
+        <AddToTripControl item={SAMPLE_RESTAURANT} variant="hero" />
+      </>
+    );
+    expect(await screen.findByRole('heading', { name: 'Sign in to save trips' })).toBeTruthy();
+    expect(screen.queryByText('On this browser')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(promptSignIn).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /Add Sukiyabashi Jiro to a trip/i }));
+    fireEvent.change(await screen.findByLabelText('New trip name'), { target: { value: 'Tokyo' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(await screen.findByText('Sign in to save your trips.')).toBeTruthy();
+    expect(
+      createLocalTripStore()
+        .getSnapshot()
+        .map(t => t.name)
+    ).toEqual(['On this browser']);
+    expect(writes()).toBe(0);
+  });
+
+  it('signs in on mount once, lists only the workspace, and saves there; local trips are never moved', async () => {
+    seedLocalTrip('On this browser', [SAMPLE_DESTINATION]);
     const { calls, fetch } = browser();
     const sign = signInToGeo();
     const hooks: Parameters<typeof Harness>[0]['into'] = {};
     renderWithQuery(<Harness into={hooks} />);
 
-    await waitFor(() => expect(hooks.trips?.map(t => [t.name, t.source])).toEqual([['Old trip', undefined]]));
+    await waitFor(() => expect(queryClient.getQueryData(['travel-trips', 'list', 'relay', WALLET])).toEqual([]));
+    expect(hooks.trips).toEqual([]);
     expect(sign).toHaveBeenCalledTimes(1);
     expect(sign).toHaveBeenCalledWith({ method: 'personal_sign', params: [expect.stringMatching(/^0x/), WALLET] });
     const start = fetch.mock.calls.find(c => c[0] === '/api/geodb-auth/siwe/start')!;
     expect(JSON.parse(String(start[1]!.body))).toEqual({ address: WALLET, chainId: 8453 });
-    expect(createLocalTripStore().getSnapshot()).toEqual([]);
-    expect(window.localStorage.getItem(LOCAL_TRIPS_STORAGE_KEY) ?? '[]').toBe('[]');
     expect(window.localStorage.getItem(RELAY_SESSION_HINT)).toBe('1');
 
     act(() => void hooks.actions!.createTrip({ name: 'Tokyo' }));
-    await waitFor(async () => expect((await remoteTrips()).map(t => t.name).sort()).toEqual(['Old trip', 'Tokyo']));
+    await waitFor(async () => expect((await remoteTrips()).map(t => t.name)).toEqual(['Tokyo']));
+    await waitFor(() => expect(hooks.trips?.map(t => t.name)).toEqual(['Tokyo']));
     expect(calls.filter(c => c === 'POST /api/geodb-auth/siwe/start')).toHaveLength(1);
+    expect(
+      createLocalTripStore()
+        .getSnapshot()
+        .map(t => t.name)
+    ).toEqual(['On this browser']);
   });
 
   it('on a second device, lists the workspace trips before any save', async () => {
@@ -363,22 +419,6 @@ describe('Travel Trips workflow', () => {
     rerender(<Harness into={hooks} />);
     await waitFor(() => expect(hooks.trips?.map(t => t.name)).toEqual(['Rome']));
     expect(sign).toHaveBeenCalledTimes(1);
-  });
-
-  it('on a shared browser in local mode, lists only this account’s trips; signed out, only untagged ones', async () => {
-    server.relayOff = true;
-    seedLocalTrip('Mine', [], WALLET);
-    seedLocalTrip('Bob trip', [], BOB);
-    seedLocalTrip('Legacy');
-    browser();
-    signInToGeo();
-    const hooks: Parameters<typeof Harness>[0]['into'] = {};
-    const { rerender } = renderWithQuery(<Harness into={hooks} />);
-    await waitFor(() => expect(hooks.trips?.map(t => t.name)).toEqual(['Mine']));
-
-    signOutOfGeo();
-    rerender(<Harness into={hooks} />);
-    await waitFor(() => expect(hooks.trips?.map(t => t.name)).toEqual(['Legacy']));
   });
 
   it('a change still queued when Geo signs out is not saved anywhere', async () => {
@@ -419,19 +459,35 @@ describe('Travel Trips workflow', () => {
     expect((await remoteTrips()).map(t => t.name)).toEqual(['Rome']);
   });
 
-  it('shows the load error and keeps the local trips when Relay is down', async () => {
-    seedLocalTrip('Kept', [SAMPLE_DESTINATION]);
+  it('shows the load error with a retry when Relay is down, never this browser’s trips', async () => {
+    seedLocalTrip('On this browser', [SAMPLE_DESTINATION]);
     await seedRemoteTrip(WORKSPACE_TRIP, 'Rome');
     for (let i = 0; i < 8; i++) relay().inject('/v1/knowledge/spaces', 503, { error: 'relay_unavailable' });
     browser();
     signInToGeo();
     renderWithQuery(tripsTab());
     expect(await screen.findByText(/could not be loaded/i, {}, { timeout: 5000 })).toBeTruthy();
-    expect(
-      createLocalTripStore()
-        .getSnapshot()
-        .map(t => t.name)
-    ).toEqual(['Kept']);
+    expect(screen.queryByText('On this browser')).toBeNull();
+    relay().clearInjected();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect((await screen.findAllByText('Rome')).length).toBeGreaterThan(0);
+  });
+
+  it('shows the error with a retry when the session route fails, never Relay off', async () => {
+    seedLocalTrip('On this browser');
+    const { fetch } = browser();
+    const real = fetch.getMockImplementation()!;
+    let down = true;
+    fetch.mockImplementation(async (url: string, init?: RequestInit) =>
+      down && url === '/api/geodb-auth/session' ? new Response('{}', { status: 500 }) : real(url, init)
+    );
+    signInToGeo();
+    renderWithQuery(tripsTab());
+    expect(await screen.findByText(/could not be loaded/i, {}, { timeout: 5000 })).toBeTruthy();
+    expect(screen.queryByText('On this browser')).toBeNull();
+    down = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(/Plan your first trip/i)).toBeTruthy();
   });
 
   it('a first save shows before it is saved and never flickers away', async () => {
@@ -488,11 +544,37 @@ describe('Travel Trips workflow', () => {
     );
   });
 
-  it('one sign-in serves the mount and two quick first saves', async () => {
+  it('while the wallets are not ready: loading, no sign-in, and a save is refused; then one sign-in', async () => {
+    seedLocalTrip('On this browser');
     const { calls } = browser();
     const sign = signInToGeo();
+    auth.walletsReady = false;
+    const wallets = auth.wallets;
+    auth.wallets = [];
     const hooks: Parameters<typeof Harness>[0]['into'] = {};
-    renderWithQuery(<Harness into={hooks} />);
+    const { rerender } = renderWithQuery(
+      <>
+        <Harness into={hooks} />
+        {tripsTab()}
+      </>
+    );
+    expect(await screen.findByText(/Loading your trips/i)).toBeTruthy();
+    expect(hooks.trips).toEqual([]);
+    let made: TravelTrip | null = null;
+    act(() => void (made = hooks.actions!.createTrip({ name: 'Early' })));
+    expect(made).toBeNull();
+    expect(hooks.actions!.error?.code).toBe('unavailable');
+    expect(calls).not.toContain('POST /api/geodb-auth/siwe/start');
+
+    auth.walletsReady = true;
+    auth.wallets = wallets;
+    rerender(
+      <>
+        <Harness into={hooks} />
+        {tripsTab()}
+      </>
+    );
+    expect(await screen.findByText(/Plan your first trip/i)).toBeTruthy();
     act(() => {
       hooks.actions!.createTrip({ name: 'Lisbon' });
       hooks.actions!.createTrip({ name: 'Porto' });
@@ -500,47 +582,11 @@ describe('Travel Trips workflow', () => {
     await waitFor(async () => expect((await remoteTrips()).map(t => t.name).sort()).toEqual(['Lisbon', 'Porto']));
     expect(calls.filter(c => c === 'POST /api/geodb-auth/siwe/start')).toHaveLength(1);
     expect(sign).toHaveBeenCalledTimes(1);
-  });
-
-  it('changes a trip the import could not move where it lives: rename, remove and delete stay on this device', async () => {
-    const id = newTripId();
-    seedLocalTrip('Stuck', [SAMPLE_DESTINATION, SAMPLE_RESTAURANT], undefined, id);
-    relay().inject(WRITE, 403, { error: 'forbidden_action' });
-    const { calls } = browser();
-    signInToGeo();
-    const hooks: Parameters<typeof Harness>[0]['into'] = {};
-    renderWithQuery(<Harness into={hooks} />);
-    await waitFor(() => expect(hooks.trips?.map(t => [t.id, t.source])).toEqual([[id, 'device']]));
-
-    act(() => hooks.actions!.renameTrip(id, 'Still here'));
-    await waitFor(() => expect(createLocalTripStore().getSnapshot()[0]?.name).toBe('Still here'));
-    act(() => hooks.actions!.removeItem(id, SAMPLE_RESTAURANT.id));
-    await waitFor(() => expect(createLocalTripStore().getSnapshot()[0]?.items).toHaveLength(1));
-    act(() => hooks.actions!.deleteTrip(id));
-    await waitFor(() => expect(createLocalTripStore().getSnapshot()).toEqual([]));
-    await waitFor(() => expect(hooks.trips).toEqual([]));
-    expect(hooks.actions!.error).toBeNull();
-    expect(calls.filter(c => / (rename|removeItem|delete)$/.test(c))).toEqual([]);
-  });
-
-  it('shows a half-imported trip once, as its workspace copy, and changes go there', async () => {
-    const local = seedLocalTrip('Partial', [SAMPLE_DESTINATION, SAMPLE_RESTAURANT], undefined, 'trip_partial1');
-    const remoteId = await remoteIdFor(local.id);
-    // An earlier build made the trip remotely but stopped before adding every place.
-    await seedRemoteTrip(remoteId, 'Partial', [SAMPLE_DESTINATION]);
-    const before = writes();
-    browser();
-    signInToGeo();
-    const hooks: Parameters<typeof Harness>[0]['into'] = {};
-    renderWithQuery(<Harness into={hooks} />);
-    await waitFor(() => expect(hooks.trips?.map(t => t.id)).toEqual([remoteId]));
-    expect(hooks.trips?.[0]?.items.map(i => i.id)).toEqual([SAMPLE_DESTINATION.id]);
-    expect(createLocalTripStore().getSnapshot()).toEqual([]);
-    expect(writes()).toBe(before);
-
-    // A stale local id still reaches the workspace copy.
-    act(() => hooks.actions!.removeItem(local.id, SAMPLE_DESTINATION.id));
-    await waitFor(async () => expect((await remoteTrips())[0]?.items).toEqual([]));
+    expect(
+      createLocalTripStore()
+        .getSnapshot()
+        .map(t => t.name)
+    ).toEqual(['On this browser']);
   });
 
   it('signs in again quietly when Relay ended the session', async () => {
@@ -557,20 +603,25 @@ describe('Travel Trips workflow', () => {
     expect(hooks.actions!.error).toBeNull();
   });
 
-  it('falls back to this device when the ended session cannot be renewed', async () => {
-    seedLocalTrip('On this device');
-    relay().inject(WRITE, 403, { error: 'forbidden_action' });
+  it('shows an error with a retry when the ended session cannot be renewed, never this browser’s trips', async () => {
+    seedLocalTrip('On this browser');
+    await seedRemoteTrip(WORKSPACE_TRIP, 'Rome');
     browser();
     signInToGeo();
     const { rerender } = renderWithQuery(tripsTab());
-    expect((await screen.findAllByText('On this device')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('Rome')).length).toBeGreaterThan(0);
     relay().expireSessions();
+    const wallets = auth.wallets;
     auth.wallets = [];
     rerender(tripsTab());
-    await act(() => queryClient.invalidateQueries());
-    await waitFor(() => expect(queryClient.getQueryData(['travel-trips', 'workspace', WALLET])).toBe(false));
-    expect((await screen.findAllByText('On this device')).length).toBeGreaterThan(0);
-    expect(screen.queryByText(/could not be loaded/i)).toBeNull();
+    await act(() => queryClient.invalidateQueries({ queryKey: ['travel-trips', 'list'] }));
+    expect(await screen.findByText(/could not be loaded/i)).toBeTruthy();
+    expect(screen.queryByText('On this browser')).toBeNull();
+
+    auth.wallets = wallets;
+    rerender(tripsTab());
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect((await screen.findAllByText('Rome')).length).toBeGreaterThan(0);
   });
 
   it('runs place changes one at a time so neither is lost', async () => {
@@ -585,93 +636,5 @@ describe('Travel Trips workflow', () => {
       hooks.actions!.addItem(WORKSPACE_TRIP, SAMPLE_RESTAURANT);
     });
     await waitFor(async () => expect((await remoteTrips())[0]?.items).toHaveLength(2));
-  });
-
-  it('tags a trip made while signed in with the Geo wallet', async () => {
-    server.relayOff = true;
-    browser();
-    signInToGeo();
-    const hooks: Parameters<typeof Harness>[0]['into'] = {};
-    renderWithQuery(<Harness into={hooks} />);
-    await waitFor(() => expect(hooks.trips).toEqual([]));
-    act(() => void hooks.actions!.createTrip({ name: 'Mine' }));
-    await waitFor(() => expect(createLocalTripStore().getSnapshot()).toHaveLength(1));
-    expect(createLocalTripStore().getSnapshot()[0]?.owner).toBe(WALLET.toLowerCase());
-  });
-
-  it('on a shared browser, neither lists nor moves another account’s trips or the untagged ones', async () => {
-    seedLocalTrip('Bob trip', [], BOB);
-    seedLocalTrip('Legacy');
-    browser();
-    signInToGeo();
-    const hooks: Parameters<typeof Harness>[0]['into'] = {};
-    renderWithQuery(<Harness into={hooks} />);
-    await waitFor(() => expect(queryClient.getQueryData(['travel-trips', 'workspace', WALLET])).toBe(true));
-    await waitFor(() => expect(hooks.trips).toEqual([]));
-    expect(await remoteTrips()).toEqual([]);
-    expect(
-      createLocalTripStore()
-        .getSnapshot()
-        .map(t => t.name)
-        .sort()
-    ).toEqual(['Bob trip', 'Legacy']);
-  });
-
-  it('shows this device’s trips when the wallets are not ready in time, and signs in as soon as they are', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    seedLocalTrip('Mine', [], WALLET);
-    seedLocalTrip('Bob trip', [], BOB);
-    const { calls } = browser();
-    signInToGeo();
-    auth.walletsReady = false;
-    const wallets = auth.wallets;
-    auth.wallets = [];
-    const hooks: Parameters<typeof Harness>[0]['into'] = {};
-    const { rerender } = renderWithQuery(<Harness into={hooks} />);
-    await act(() => vi.advanceTimersByTimeAsync(5_000));
-    await waitFor(() => expect(hooks.trips?.map(t => t.name)).toEqual(['Mine']));
-    expect(calls).not.toContain('POST /api/geodb-auth/siwe/start');
-
-    // A save after the wait gave up stays on this device.
-    act(() => void hooks.actions!.createTrip({ name: 'Offline' }));
-    await waitFor(() =>
-      expect(
-        createLocalTripStore()
-          .getSnapshot()
-          .map(t => t.name)
-      ).toContain('Offline')
-    );
-
-    // Late wallets are not a failure: no 60 s wait before signing in and importing.
-    auth.walletsReady = true;
-    auth.wallets = wallets;
-    rerender(<Harness into={hooks} />);
-    await waitFor(async () => expect((await remoteTrips()).map(t => t.name).sort()).toEqual(['Mine', 'Offline']));
-    await waitFor(() => expect(hooks.trips?.map(t => t.name).sort()).toEqual(['Mine', 'Offline']));
-    expect(
-      createLocalTripStore()
-        .getSnapshot()
-        .map(t => t.name)
-    ).toEqual(['Bob trip']);
-  });
-
-  it('a save in the first seconds waits for the wallets and goes to the workspace', async () => {
-    const { calls } = browser();
-    signInToGeo();
-    auth.walletsReady = false;
-    const wallets = auth.wallets;
-    auth.wallets = [];
-    const hooks: Parameters<typeof Harness>[0]['into'] = {};
-    const { rerender } = renderWithQuery(<Harness into={hooks} />);
-    await waitFor(() => expect(hooks.actions).toBeDefined());
-    act(() => void hooks.actions!.createTrip({ name: 'Early' }));
-    await new Promise(resolve => setTimeout(resolve, 200));
-    auth.walletsReady = true;
-    auth.wallets = wallets;
-    rerender(<Harness into={hooks} />);
-    await waitFor(async () => expect((await remoteTrips()).map(t => t.name)).toEqual(['Early']));
-    expect(createLocalTripStore().getSnapshot()).toEqual([]);
-    expect(calls.filter(c => c === 'POST /api/geodb-auth/siwe/start')).toHaveLength(1);
-    expect(hooks.actions!.error).toBeNull();
   });
 });

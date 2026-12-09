@@ -1,11 +1,12 @@
 'use client';
 
-import cx from 'classnames';
 import * as React from 'react';
+
+import cx from 'classnames';
 
 import { TEMPLATE_CARD_SURFACE } from '~/core/templates/primitives/template-shell';
 
-import { useTripActions, type TravelTrip, type TravelTripItem } from '../trips-store';
+import { type TravelTrip, type TravelTripItem, useTripActions } from '../trips-store';
 import { TRIP_NAME_MAX } from './trip-model';
 
 export interface CreateTripDialogProps {
@@ -18,12 +19,7 @@ export interface CreateTripDialogProps {
   onSaved?: (trip: TravelTrip) => void;
 }
 
-const SUGGESTED_NAMES = [
-  'Summer in Italy',
-  'Tokyo Food & Design Week',
-  'Long Weekend in Paris',
-  'European Grand Tour',
-];
+const SUGGESTED_NAMES = ['Summer in Italy', 'Tokyo Food & Design Week', 'Long Weekend in Paris', 'European Grand Tour'];
 
 /**
  * Consumer-friendly modal for naming a new Travel trip (or editing an existing trip).
@@ -36,7 +32,7 @@ export function CreateTripDialog({
   onSaved,
 }: CreateTripDialogProps) {
   const [name, setName] = React.useState('');
-  const { createTrip, renameTrip } = useTripActions();
+  const { createTrip, renameTrip, error } = useTripActions();
   const inputRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
@@ -124,7 +120,7 @@ export function CreateTripDialog({
               value={name}
               onChange={event => setName(event.target.value)}
               placeholder="e.g. Summer in Italy"
-              className="mt-1.5 h-10 w-full rounded-lg border border-grey-02 bg-white px-3.5 text-[14px] text-text outline-none transition-colors focus:border-ctaPrimary focus:ring-2 focus:ring-ctaPrimary/15"
+              className="mt-1.5 h-10 w-full rounded-lg border border-grey-02 bg-white px-3.5 text-[14px] text-text transition-colors outline-none focus:border-ctaPrimary focus:ring-2 focus:ring-ctaPrimary/15"
             />
 
             {!isEditing && !name && (
@@ -142,6 +138,12 @@ export function CreateTripDialog({
               </div>
             )}
           </div>
+
+          {error && (
+            <p role="alert" className="m-0 text-[12.5px] text-red-01">
+              {error.message}
+            </p>
+          )}
 
           <div className="flex items-center justify-end gap-2 pt-2">
             <button

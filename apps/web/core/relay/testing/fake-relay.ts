@@ -84,6 +84,10 @@ export class FakeRelay {
     this.injected.set(path, queue);
   }
 
+  clearInjected(): void {
+    this.injected.clear();
+  }
+
   /** Ends every person session, as a revoke or Relay restart would. */
   expireSessions(): void {
     for (const session of this.people.values()) session.revoked = true;

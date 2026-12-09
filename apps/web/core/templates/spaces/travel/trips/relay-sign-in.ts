@@ -22,7 +22,8 @@ export class RelaySignInError extends Error {
 
 export async function fetchRelaySession(send: typeof fetch = fetch): Promise<RelaySessionStatus> {
   const response = await send(RELAY_SESSION_ROUTE, { credentials: 'same-origin', cache: 'no-store' });
-  if (!response.ok) return { enabled: false, signedIn: false, chains: [] };
+  // A failing route is an error to retry, never Relay off: that would show this browser's trips instead.
+  if (!response.ok) throw new RelaySignInError(`http_${response.status}`);
   const value = (await response.json().catch(() => null)) as Partial<RelaySessionStatus> | null;
   return {
     enabled: value?.enabled === true,
