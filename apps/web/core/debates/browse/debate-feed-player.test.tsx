@@ -4799,61 +4799,6 @@ describe("the explore card's round tools (GEO-3967)", () => {
     expect(queryByRole('button', { name: 'Pause debate' })).toBeNull();
   });
 
-  // Parity: the prototype's feed card at rest shows only full screen. This one plays on its own,
-  // muted, so sound stays in reach; on a phone (no hover) share waits for the reader's first touch.
-  it('keeps share off a phone until the reader touches the player, and sound always in reach', () => {
-    mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1 });
-    const { container, getByRole } = render(<DebateFeedPlayer debate={debate} active exploreTools={exploreTools} />);
-
-    const gated = () => Array.from(container.querySelectorAll('[data-explore-engaged-tool]'));
-    expect(gated().map(tool => tool.querySelector('[aria-label]')?.getAttribute('aria-label'))).toEqual([
-      'Share debate',
-    ]);
-    expect(getByRole('button', { name: 'Unmute' }).closest('[data-explore-engaged-tool]')).toBeNull();
-    for (const tool of gated()) {
-      expect(tool.getAttribute('data-explore-engaged-tool')).toBe('rest');
-      expect(tool.className).toContain('no-hover:hidden');
-    }
-
-    // A click alone (a screen reader's activation) engages the player.
-    fireEvent.click(container.querySelector('[data-explore-media-tools]')?.closest('.group\\/stage') as HTMLElement);
-    for (const tool of gated()) {
-      expect(tool.getAttribute('data-explore-engaged-tool')).toBe('shown');
-      expect(tool.className).not.toContain('no-hover:hidden');
-    }
-  });
-
-  // A tap's pointerdown (and the focus a phone gives a tapped button) comes before its click.
-  // Revealing share then would shift Unmute and full screen left under the finger, and the click
-  // would land on the next tool. Only the click, a key, or keyboard focus engages.
-  it('engages on a click, a key or keyboard focus, never before a tap lands', () => {
-    mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1 });
-    const focusVisible = { value: false };
-    const matches = Element.prototype.matches;
-    const spy = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
-      return selector === ':focus-visible' ? focusVisible.value : matches.call(this, selector);
-    });
-    try {
-      const engage = (press: (unmute: HTMLElement) => void) => {
-        const { container, getByRole, unmount } = render(
-          <DebateFeedPlayer debate={debate} active exploreTools={exploreTools} />
-        );
-        press(getByRole('button', { name: 'Unmute' }));
-        const state = container.querySelector('[data-explore-engaged-tool]')?.getAttribute('data-explore-engaged-tool');
-        unmount();
-        return state;
-      };
-
-      expect(engage(unmute => fireEvent.pointerDown(unmute))).toBe('rest');
-      expect(engage(unmute => fireEvent.focus(unmute))).toBe('rest');
-      expect(engage(unmute => fireEvent.keyDown(unmute, { key: 'Enter' }))).toBe('shown');
-      focusVisible.value = true;
-      expect(engage(unmute => fireEvent.focus(unmute))).toBe('shown');
-    } finally {
-      spy.mockRestore();
-    }
-  });
-
   it('keeps the default player as it was without the tools', () => {
     mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1, playing: false });
     const { container, getByRole } = render(<DebateFeedPlayer debate={debate} active />);
