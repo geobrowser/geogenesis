@@ -3,6 +3,7 @@
 import * as React from 'react';
 
 import { TopicFollowControl } from '~/core/follows/follow-control';
+import { TopicClaimsShadowGate } from '~/core/templates/adapters/topic-claims-shadow-gate';
 import { useLiveTopicTemplate } from '~/core/templates/adapters/use-live-topic-template';
 import { useEntityTemplatePageOnScreen } from '~/core/templates/primitives/template-shell';
 import { TopicTemplate } from '~/core/templates/views/topic-template';
@@ -37,7 +38,7 @@ export function LiveTopicTemplateView({
   topicsSection,
 }: LiveTopicTemplateViewProps) {
   useEntityTemplatePageOnScreen(!compact && !embedded);
-  const { data, isLoading, isSectionsLoading, actionCallbacks } = useLiveTopicTemplate({
+  const { data, isLoading, isSectionsLoading, actionCallbacks, shadowInputs } = useLiveTopicTemplate({
     entityId,
     spaceId,
     serverCoverUrl,
@@ -62,26 +63,41 @@ export function LiveTopicTemplateView({
 
   if (!data) return null;
 
+  // The shadow compare against gaia (GEO-3940) runs on the Topic page only: not on the space homepage
+  // (gaia has no space-feed variant), not in the side panel, not in the streaming fallback.
+  const shadowGate =
+    embedded || compact || awaitingSeed ? null : (
+      <TopicClaimsShadowGate
+        topicId={entityId}
+        spaceId={spaceId}
+        isSectionsLoading={isSectionsLoading}
+        inputs={shadowInputs}
+      />
+    );
+
   return (
-    <TopicTemplate
-      model={data}
-      actionCallbacks={actionCallbacks}
-      compact={compact}
-      embedded={embedded}
-      isLoadingSections={isSectionsLoading}
-      topicsSection={topicsSection}
-      headerActions={
-        embedded ? undefined : (
-          <EntityPageActions
-            entityId={entityId}
-            spaceId={spaceId}
-            compact={compact}
-            variant="template"
-            graphEntryPoint="topic_page"
-            leading={<TopicFollowControl topic={{ id: entityId, name: data.title }} />}
-          />
-        )
-      }
-    />
+    <>
+      <TopicTemplate
+        model={data}
+        actionCallbacks={actionCallbacks}
+        compact={compact}
+        embedded={embedded}
+        isLoadingSections={isSectionsLoading}
+        topicsSection={topicsSection}
+        headerActions={
+          embedded ? undefined : (
+            <EntityPageActions
+              entityId={entityId}
+              spaceId={spaceId}
+              compact={compact}
+              variant="template"
+              graphEntryPoint="topic_page"
+              leading={<TopicFollowControl topic={{ id: entityId, name: data.title }} />}
+            />
+          )
+        }
+      />
+      {shadowGate}
+    </>
   );
 }

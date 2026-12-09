@@ -121,6 +121,13 @@ export const featureFlagDefinitions = [
     enabledByDefault: true,
   },
   {
+    id: 'topicClaimsShadow',
+    label: 'Topic claims: shadow compare',
+    description:
+      'On Featured topic pages, also read the gaia order in the background and log where it differs from the top 10 on screen (GEO-3940). Does not change the page.',
+    enabledByDefault: false,
+  },
+  {
     id: 'templateListRanking',
     label: 'Rank template lists',
     description:
