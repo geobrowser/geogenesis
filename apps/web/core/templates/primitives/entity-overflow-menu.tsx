@@ -338,16 +338,17 @@ const stopPropagation = (event: React.SyntheticEvent) => event.stopPropagation()
 /**
  * A template "+" form's analytics names, from its (code-defined) label: `surface` is the `add_surface`
  * its publish records (`add_supporting_claim`), `label` the `data-geo-analytics-label` stem of its
- * trigger, form and buttons (`Template add supporting claim`).
+ * trigger, form and buttons (`Template add supporting claim`), or `labelStem` when a page outside
+ * the template reuses the form (the redesigned claim page's `Claim page add source`, GEO-3993).
  */
-export function addFormAnalytics(label: string): { surface: string; label: string } {
+export function addFormAnalytics(label: string, labelStem?: string): { surface: string; label: string } {
   const words = label.trim().toLowerCase();
   return {
     surface: words
       .replace(/[^a-z0-9]+/g, '_')
       .replace(/^_+|_+$/g, '')
       .slice(0, 64),
-    label: `Template ${words}`,
+    label: labelStem ?? `Template ${words}`,
   };
 }
 
@@ -375,6 +376,7 @@ export function AddFormSurface({
   onClose,
   align = 'end',
   triggerClassName,
+  analyticsLabel,
   children,
 }: {
   /** The trigger's accessible name and the surface's title. */
@@ -384,6 +386,8 @@ export function AddFormSurface({
    * redesigned claim page's Sources, GEO-3993).
    */
   triggerClassName?: string;
+  /** The trigger's `data-geo-analytics-label`, when a page names itself (default `Template {label}`). */
+  analyticsLabel?: string;
   /** The visible title, when it is more than `label` (an icon beside it). */
   heading?: React.ReactNode;
   open: boolean;
@@ -395,7 +399,7 @@ export function AddFormSurface({
 }) {
   const phone = useIsPhoneLayout();
   const popoverContainer = useTemplatePopoverContainer();
-  const analytics = addFormAnalytics(label);
+  const analytics = addFormAnalytics(label, analyticsLabel);
 
   const trigger = (
     <button
