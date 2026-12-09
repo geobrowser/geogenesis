@@ -14,7 +14,6 @@ import { getAllEntities, getEntity, getEntityPage, getRelationsByToEntityIds } f
 import { fetchProfileBySpaceId } from '~/core/io/subgraph/fetch-profile';
 import { RANK_POSITION_PROPERTY_ID, RANK_TYPE_ID } from '~/core/ranking-block-ids';
 import type { Entity, Profile, Relation } from '~/core/types';
-import { Entities } from '~/core/utils/entity';
 
 import { getMyRankingOrderedEntityIds, getSubmittedBlockIdFromRank } from './my-ranking-entity';
 import { RANKING_END_PROPERTY_IDS, RANKING_START_PROPERTY_IDS, resolveRankingDate } from './ranking-block-dates';
@@ -24,6 +23,7 @@ import {
   type RankingOgEntryData,
   getGlobalRankingOgCardData,
   getRankingOgCardData,
+  toRankingOgEntry,
 } from './ranking-og-data';
 import { buildGlobalRankingOgVersion, buildRankingOgVersion } from './ranking-og-version';
 
@@ -70,7 +70,8 @@ export type ResolveRankingShareDeps = {
   fetchEntityPage: (entityId: string, spaceId?: string) => Promise<{ entity: Entity; relations: Relation[] } | null>;
   fetchRelationsByToEntity: (blockEntityId: string, typeId: string, spaceId: string) => Promise<BlockParentRelation[]>;
   fetchProfile: (spaceId: string) => Promise<Profile | null>;
-  fetchEntities: (entityIds: string[], spaceId?: string) => Promise<Entity[]>;
+  /** Unscoped: ranked entries can live in any space. */
+  fetchEntities: (entityIds: string[]) => Promise<Entity[]>;
   fetchPersonalCardData: typeof getRankingOgCardData;
   fetchGlobalCardData: typeof getGlobalRankingOgCardData;
 };
@@ -91,10 +92,10 @@ const defaultDeps: ResolveRankingShareDeps = {
       return null;
     }
   },
-  fetchEntities: async (entityIds, spaceId) => {
+  fetchEntities: async entityIds => {
     if (entityIds.length === 0) return [];
     const { entities } = await Effect.runPromise(
-      getAllEntities({ filter: { id: { in: entityIds } }, spaceId, limit: entityIds.length })
+      getAllEntities({ filter: { id: { in: entityIds } }, limit: entityIds.length })
     );
     return entities;
   },
@@ -211,17 +212,11 @@ export async function resolvePersonalRankingShareImpl(
   //    "loading" -> "empty" -> "Untitled" -> resolved on the client. Shape
   //    matches the client's RankingEntryDisplay so seeded rows reconcile against
   //    the live query without a swap (mirrors the global resolver).
-  const rankedEntities = await deps.fetchEntities(orderedEntityIds, blockEntitySpaceId);
+  const rankedEntities = await deps.fetchEntities(orderedEntityIds);
   const rankedEntityById = new Map(rankedEntities.map(e => [e.id, e]));
-  const entries: RankingOgEntryData[] = orderedEntityIds.map(id => {
-    const entity = rankedEntityById.get(id);
-    return {
-      entityId: id,
-      name: entity?.name?.trim() || 'Untitled',
-      description: entity?.description?.trim() || null,
-      image: Entities.avatar(entity?.relations) ?? Entities.cover(entity?.relations) ?? null,
-    };
-  });
+  const entries: RankingOgEntryData[] = orderedEntityIds.map(id =>
+    toRankingOgEntry(rankedEntityById.get(id), id, blockEntitySpaceId)
+  );
 
   return {
     kind: 'personal',
@@ -285,19 +280,13 @@ export async function resolveGlobalRankingShareImpl(
     rankingEndDate,
   });
 
-  // Shape matches the client's RankingEntryDisplay (avatar before cover, plain
-  // description) so the seeded rows reconcile against the live query without a swap.
-  const rankedEntities = await deps.fetchEntities(orderedEntityIds, blockEntitySpaceId);
+  // Same display rules as the client's RankingEntryDisplay so the seeded rows
+  // reconcile against the live query without a swap.
+  const rankedEntities = await deps.fetchEntities(orderedEntityIds);
   const rankedEntityById = new Map(rankedEntities.map(e => [e.id, e]));
-  const entries: RankingOgEntryData[] = orderedEntityIds.map(id => {
-    const entity = rankedEntityById.get(id);
-    return {
-      entityId: id,
-      name: entity?.name?.trim() || 'Untitled',
-      description: entity?.description?.trim() || null,
-      image: Entities.avatar(entity?.relations) ?? Entities.cover(entity?.relations) ?? null,
-    };
-  });
+  const entries: RankingOgEntryData[] = orderedEntityIds.map(id =>
+    toRankingOgEntry(rankedEntityById.get(id), id, blockEntitySpaceId)
+  );
 
   const { parentEntityId, relationId } = await resolveBlockPlacementViaDeps(deps, blockEntityId, blockEntitySpaceId);
 

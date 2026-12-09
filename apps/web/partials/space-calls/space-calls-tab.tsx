@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 
+import cx from 'classnames';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 
@@ -13,6 +14,7 @@ import { rowReminders, splitCallList } from '~/core/space-calls/series/call-list
 import { isSeriesRemoved, useRemovedCallSeries } from '~/core/space-calls/series/removed-series';
 import { useFeatureFlag } from '~/core/state/feature-flags';
 
+import { Plus } from '~/design-system/icons/plus';
 import { Text } from '~/design-system/text';
 
 import { CallRemind } from './call-remind';
@@ -25,9 +27,10 @@ import { ScheduledNotice } from './scheduled-notice';
 
 export const CALLS_TAB_COPY = {
   noUpcoming: 'No calls scheduled.',
-  schedule: 'Schedule a call',
+  schedule: 'New call',
   list: 'List',
   calendar: 'Calendar',
+  all: 'Show all',
   unsupported: 'This space does not have calls.',
   loadFailed: 'Could not load calls.',
   off: 'Calls are not available yet.',
@@ -49,6 +52,9 @@ export function SpaceCallsTab({ spaceId }: { spaceId: string }) {
 /** Recurring series linked beside the view toggle; the rest are reached from their cards. */
 const SERIES_LINKS_SHOWN = 3;
 
+/** Live and upcoming cards shown before Show all: one row at the widest. */
+export const CALL_CARDS_FOLDED = 4;
+
 function SpaceCallsTabInner({ spaceId }: { spaceId: string }) {
   const callsQuery = useSpaceCalls(spaceId);
   const searchParams = useSearchParams();
@@ -60,6 +66,10 @@ function SpaceCallsTabInner({ spaceId }: { spaceId: string }) {
   const removed = useRemovedCallSeries();
   const [deleting, setDeleting] = React.useState<DeleteTarget | null>(null);
   const [view, setView] = React.useState<'list' | 'calendar'>('list');
+  const [unfolded, setUnfolded] = React.useState(false);
+  const listed = live.length + upcoming.length;
+  const folded = !unfolded && listed > CALL_CARDS_FOLDED;
+  const shownUpcoming = folded ? upcoming.slice(0, Math.max(0, CALL_CARDS_FOLDED - live.length)) : upcoming;
   const showScheduled =
     scheduled !== null &&
     !isSeriesRemoved(removed, data, { spaceId, seriesId: scheduled.seriesId, now: Date.now() }) &&
@@ -76,18 +86,28 @@ function SpaceCallsTabInner({ spaceId }: { spaceId: string }) {
   return (
     <div className="flex min-w-0 flex-col gap-8 pb-8" data-testid="space-calls-tab">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5" role="group" aria-label="View">
+        <div
+          className="inline-flex items-center rounded-full border border-grey-02 p-0.5"
+          role="group"
+          aria-label="View"
+        >
           {(['list', 'calendar'] as const).map(option => (
-            <HubPillButton
+            <button
               key={option}
-              analyticsLabel={`Calls tab ${option}`}
-              variant={view === option ? 'primary' : 'secondary'}
+              type="button"
+              data-geo-analytics-label={`Calls tab ${option}`}
               aria-pressed={view === option}
               onClick={() => setView(option)}
+              className={cx(
+                'h-6 rounded-full px-2.5 text-metadata transition-colors',
+                view === option ? 'bg-grey-01 text-text' : 'text-grey-04 hover:text-text'
+              )}
             >
               {CALLS_TAB_COPY[option]}
-            </HubPillButton>
+            </button>
           ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
           {(data?.series ?? [])
             .filter(series => !series.one_off)
             .slice(0, SERIES_LINKS_SHOWN)
@@ -101,16 +121,19 @@ function SpaceCallsTabInner({ spaceId }: { spaceId: string }) {
                 {`${series.name} series`}
               </Link>
             ))}
+          {data?.viewer_can_start ? (
+            <Link
+              href={spaceCallScheduleNewPath(spaceId)}
+              className={hubPillClassName('primary', 'gap-1')}
+              data-geo-analytics-label="Calls tab schedule"
+            >
+              <span aria-hidden className="inline-flex">
+                <Plus />
+              </span>
+              {CALLS_TAB_COPY.schedule}
+            </Link>
+          ) : null}
         </div>
-        {data?.viewer_can_start ? (
-          <Link
-            href={spaceCallScheduleNewPath(spaceId)}
-            className={hubPillClassName('primary')}
-            data-geo-analytics-label="Calls tab schedule"
-          >
-            {CALLS_TAB_COPY.schedule}
-          </Link>
-        ) : null}
       </div>
 
       {showScheduled ? <ScheduledNotice spaceId={spaceId} outcome={scheduled.outcome} /> : null}
@@ -128,14 +151,21 @@ function SpaceCallsTabInner({ spaceId }: { spaceId: string }) {
           <CallsSection
             title={liveAndUpcomingTitle(live.length)}
             empty={CALLS_TAB_COPY.noUpcoming}
-            count={live.length + upcoming.length}
+            count={listed}
             testId="calls-tab-upcoming"
             cards
+            action={
+              folded ? (
+                <HubPillButton analyticsLabel="Calls tab upcoming all" onClick={() => setUnfolded(true)}>
+                  {`${CALLS_TAB_COPY.all} ${listed}`}
+                </HubPillButton>
+              ) : null
+            }
           >
             {live.map(call => (
               <CallCard key={call.callId} spaceId={spaceId} call={call} />
             ))}
-            {upcoming.map(call => {
+            {shownUpcoming.map(call => {
               const reminded = rowReminders(data.viewer, call);
               return (
                 <CallCard

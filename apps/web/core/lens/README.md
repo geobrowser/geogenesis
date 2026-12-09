@@ -2,9 +2,47 @@
 
 The `/lens/publish` window publishes a Geo Lens flag to the reader's personal space. It is hidden unless `NEXT_PUBLIC_GEO_LENS_PUBLISH_ENABLED` is `true`, and it can't publish until `LENS_ONTOLOGY_READY` in `ontology.ts` is true. The handoff with the extension is in `handoff-protocol.md`.
 
-A flag is a Comment entity. It holds the page's Web URL, the quote and its context, the stance, Sources, and a Reply to relation to the claim, or to the page's Article when there is no claim.
+A flag is a Comment entity. It holds:
 
-The page and source Articles live in the reader's personal space, with ids from the reader's space and the normalised link (`ids.ts`). There is no lookup at publish time: gaia keeps a relation's first target when the same relation id is written again, so a target found by lookup could leave a retry pointing at the wrong entity. One reader shares one Article per link across all their flags. The cost:
+- the page's Web URL and title
+- the quote and its context
+- a Stance relation to the Context or Dispute entity
+- Sources
+- a Reply to relation to the claim, or to the page's Article when there is no claim
+
+Quote, Text before and Text after are the page's exact words (dashes, curly quotes and ligatures kept); the extension folds them only when matching.
+
+## Rebuilding the anchor
+
+Text anchor holds only the version and the raised spans, so the words are stored once:
+
+```json
+{ "v": 1, "quote": { "raised": [[27, 29, "sup"]] }, "prefix": { "raised": [] }, "suffix": { "raised": [] } }
+```
+
+The extension's StoredAnchor is those four values put back together:
+
+```ts
+{
+  v: textAnchor.v,
+  quote: { text: Quote, raised: textAnchor.quote.raised },
+  prefix: { text: TextBefore, raised: textAnchor.prefix.raised },
+  suffix: { text: TextAfter, raised: textAnchor.suffix.raised },
+}
+```
+
+`readStoredAnchor` in `draft.ts` does this and checks the result as the window checks a draft's anchor: spans in order and inside their text. It returns null for values that don't fit.
+
+## Ontology the governance proposal adds
+
+`LENS_ONTOLOGY_READY` stays false until all of these exist in the root space and `ontology.ts` has their ids:
+
+- Properties: Quote, Text before, Text after, Page title and Text anchor (text), and Stance (a relation).
+- Entities: Context and Dispute, the targets of Stance.
+
+## Articles
+
+Each link a flag uses, as its page or as a source, has one Article in the reader's personal space. Its id comes from the reader's space and the normalised link (`ids.ts`), and its Web URL is that normalised link. A link that is both a flag's page and its source is one Article; it is named after the page's title, and after the link's host when used only as a source. The flag's own Web URL is the page address as sent. There is no lookup at publish time: gaia keeps a relation's first target when the same relation id is written again, so a target found by lookup could leave a retry pointing at the wrong entity. One reader shares one Article per link across all their flags. The cost:
 
 - A flag never reuses an Article from a DAO space.
 - It never reuses one the reader made with Sources "+", whose ids are random.
