@@ -81,11 +81,17 @@ export function topicDebatesFilters(
  * its claim's page, as the redesigned Explore opens a debate: on this claim that swaps the debate the
  * page leads with. A debate with no claim opens its own page, as the Topic card does.
  */
+/**
+ * A Related debates card, with the space its debate lives in: the claim page's full screen steps on
+ * through these debates, and plays each in its own space.
+ */
+export type RelatedDebateModel = TopicRecentDebateModel & { spaceId: string };
+
 export function toRelatedDebateModel(
   row: ExploreFeedRow,
   participants: Parameters<typeof toDebateGalleryModel>[1]
-): TopicRecentDebateModel {
-  const model = toDebateGalleryModel(row, participants);
+): RelatedDebateModel {
+  const model = { ...toDebateGalleryModel(row, participants), spaceId: row.spaceId };
   if (!row.debateClaim) return model;
   return {
     ...model,
@@ -116,7 +122,7 @@ export function useRelatedDebates({
   sameClaimRows: readonly ExploreFeedRow[];
   sameClaimSettled: boolean;
   leadDebateId: string | null;
-}): TopicRecentDebateModel[] {
+}): RelatedDebateModel[] {
   const topicKey = React.useMemo(() => [...new Set(topicIds.map(normId))].sort(), [topicIds]);
 
   const topicDebates = useQuery({
