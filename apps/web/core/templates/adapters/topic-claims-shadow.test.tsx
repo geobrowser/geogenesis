@@ -553,6 +553,25 @@ describe('TopicClaimsShadow', () => {
     });
   });
 
+  it('a compare fault before the read logs once, not again on each later change to the list', async () => {
+    localEdits.values = [null];
+    const io = makeIo(async () => gaia([{ n: 1, votes: 9 }]));
+    const ui = (order: number[]) => (
+      <TopicClaimsShadow topicId={TOPIC} spaceId={SPACE} inputs={inputsFor({ order, counts: BASE_COUNTS })} io={io} />
+    );
+    const view = render(ui(PAGE));
+    await settle();
+    view.rerender(ui([1, 2]));
+    await settle();
+    view.rerender(ui([2, 1, 3]));
+    await settle();
+    const failed = captureExperimental.mock.calls.filter(
+      call => call[0] === SHADOW_EVENT && (call[1] as Record<string, unknown>).error_code === 'compare_failed'
+    );
+    expect(failed).toHaveLength(1);
+    expect(io.topicClaims).not.toHaveBeenCalled();
+  });
+
   it('logs nothing when the page is left before the read lands', async () => {
     let resolve: (rows: GaiaTopicClaim[]) => void = () => {};
     const io = makeIo(

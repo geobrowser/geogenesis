@@ -45,6 +45,18 @@ are printed to the console as `[topic-claims-shadow]`, which is the way to read 
 | `page_votes_age_ms`, `votes_refetched_before_read`, `gaia_ms` | How old the page's counts were, whether they refetched before the read, and how long the `topicClaims` read took (the cache read is not counted). |
 | `signed_in`, `feature_version`, `build_id` | `feature_version` is `geo-3940-v1`. |
 
+An `error` / `compare_failed` event carries only `outcome`, `error_code`, `compared_topic_id`,
+`compared_space_id`, `feature_version` and `build_id`: the compare broke before it could fill the
+rest, possibly on a real mismatch. It has no `page_order` or `slot_in_cache`, so the queries below
+leave it out. Count it on its own, and treat any as a bug in the compare:
+
+```sql
+SELECT count() FROM analytics.events_canonical
+WHERE event_name = 'experimental.topic_claims_shadow'
+  AND JSONExtractString(properties_json, 'error_code') = 'compare_failed'
+  AND event_time > now() - INTERVAL 3 DAY;
+```
+
 ## Reading it
 
 ```sql
