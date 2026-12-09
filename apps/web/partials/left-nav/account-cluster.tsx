@@ -86,11 +86,12 @@ export function AccountCluster({ hidden = false }: { hidden?: boolean }) {
         'fixed bottom-0 left-0 z-[51] flex flex-col border-r bg-[#f9f9f9] pt-3 pb-4 transition-[width,padding] duration-300 motion-reduce:transition-none',
         rail ? 'px-2' : 'px-4',
         framed ? 'border-transparent' : 'border-divider',
-        // Phones: the head's top right, over the navbar's empty right side (on /explore, centered in
-        // the feed head's 60px row under the panel's 4px gutter, GEO-3966). Above the sticky head
+        // Phones: the head's top right, over the navbar's empty right side, level with the navbar,
+        // which a framed page (Explore's panel) holds below its top gutter. On /explore it is centered
+        // in the feed head's 60px row under the panel's 4px gutter (GEO-3966). Above the sticky head
         // (z-60) it sits on. Signed out there is nothing here on a phone: sign-in is in the drawer.
-        'mobile:top-0 mobile:right-0 mobile:bottom-auto mobile:left-auto mobile:z-[61] mobile:h-11 mobile:w-auto! mobile:flex-row mobile:items-center mobile:border-0 mobile:bg-transparent mobile:p-0 mobile:pr-4',
-        framed && 'mobile:top-3',
+        'mobile:right-0 mobile:bottom-auto mobile:left-auto mobile:z-[61] mobile:h-11 mobile:w-auto! mobile:flex-row mobile:items-center mobile:border-0 mobile:bg-transparent mobile:p-0 mobile:pr-4',
+        framed ? 'mobile:top-3' : 'mobile:top-[var(--app-frame-top,0px)]',
         !authenticated && 'mobile:hidden',
         hidden && 'hidden'
       )}

@@ -90,6 +90,15 @@ describe('AccountCluster', () => {
 
   // A profile save or an open menu lives in the account actions. Fullscreen, the rail and the
   // breakpoint only restyle the cluster; none of them may remount what is inside it.
+  it('sits level with the navbar on a phone, below a framed page’s top gutter', () => {
+    const { container } = renderCluster();
+    const cluster = container.querySelector('[data-account-cluster]');
+    // The navbar sticks at `--app-frame-top` (4px on Explore's phone panel); at top-0 the cluster's
+    // controls sat 4px above the ☰ beside them.
+    expect(cluster).toHaveClass('mobile:top-[var(--app-frame-top,0px)]');
+    expect(cluster).not.toHaveClass('mobile:top-0');
+  });
+
   it('hides with CSS in fullscreen and never remounts the account controls', () => {
     mocks.authenticated = true;
     const { rerender, store, container } = renderCluster();
