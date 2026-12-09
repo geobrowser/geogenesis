@@ -32,6 +32,7 @@ import { fakeCodec, fakeReader } from './workspace/testing/fake-trips';
 const auth = vi.hoisted(() => ({
   privy: { ready: true, authenticated: false, user: null as unknown },
   wallets: [] as unknown[],
+  walletsReady: true,
 }));
 
 /** The server side: the real routes, over a fake Relay, with this browser's cookie jar. */
@@ -45,7 +46,7 @@ const server = vi.hoisted(() => ({
 
 vi.mock('~/core/wallet/auth-hooks', () => ({
   usePrivy: () => auth.privy,
-  useWallets: () => ({ ready: true, wallets: auth.wallets }),
+  useWallets: () => ({ ready: auth.walletsReady, wallets: auth.wallets }),
 }));
 vi.mock('~/core/relay/runtime', async importOriginal => ({
   ...(await importOriginal<typeof import('~/core/relay/runtime')>()),
@@ -242,12 +243,14 @@ describe('Travel Trips workflow', () => {
     server.relay = fixture.relay;
     server.jar = memoryJar();
     server.relayOff = false;
+    auth.walletsReady = true;
     signOutOfGeo();
     resetTravelTripsForTests(queryClient);
     window.localStorage.removeItem(RELAY_SESSION_HINT);
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     cleanup();
     resetTravelTripsForTests(queryClient);
     vi.unstubAllGlobals();
@@ -612,5 +615,44 @@ describe('Travel Trips workflow', () => {
         .map(t => t.name)
         .sort()
     ).toEqual(['Bob trip', 'Legacy']);
+  });
+
+  it('shows this device’s trips when the wallets are not ready in time, and tries the workspace again later', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    seedLocalTrip('Mine', [], WALLET);
+    seedLocalTrip('Bob trip', [], BOB);
+    const { calls } = browser();
+    signInToGeo();
+    auth.walletsReady = false;
+    auth.wallets = [];
+    const hooks: Parameters<typeof Harness>[0]['into'] = {};
+    const { unmount } = renderWithQuery(<Harness into={hooks} />);
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    await waitFor(() => expect(hooks.trips?.map(t => t.name)).toEqual(['Mine']));
+    expect(calls).not.toContain('POST /api/geodb-auth/siwe/start');
+
+    // A save meanwhile stays on this device.
+    act(() => void hooks.actions!.createTrip({ name: 'Offline' }));
+    await waitFor(() =>
+      expect(
+        createLocalTripStore()
+          .getSnapshot()
+          .map(t => t.name)
+      ).toContain('Offline')
+    );
+    unmount();
+
+    // Past the throttle, the next mount signs in and imports.
+    await act(() => vi.advanceTimersByTimeAsync(61_000));
+    signInToGeo();
+    auth.walletsReady = true;
+    renderWithQuery(<Harness into={hooks} />);
+    await waitFor(async () => expect((await remoteTrips()).map(t => t.name).sort()).toEqual(['Mine', 'Offline']));
+    await waitFor(() => expect(hooks.trips?.map(t => t.name).sort()).toEqual(['Mine', 'Offline']));
+    expect(
+      createLocalTripStore()
+        .getSnapshot()
+        .map(t => t.name)
+    ).toEqual(['Bob trip']);
   });
 });

@@ -102,6 +102,8 @@ const listKey = (source: Source, geoWallet: string | null): QueryKey =>
 
 /** After a failed Relay sign-in, the workspace is not tried again for this long. */
 const SIGN_IN_RETRY_MS = 60_000;
+/** How long the list waits for the wallets before showing this device's trips. */
+const WALLETS_WAIT_MS = 5_000;
 
 type RelayContext = {
   readonly geoWallet: string;
@@ -207,12 +209,22 @@ function useTripsSource() {
     geoWallet && relay.data?.enabled ? { geoWallet, relay: relay.data, wallets, queryClient } : null;
   const ctxRef = React.useRef(ctx);
   ctxRef.current = ctx;
+  const waitForWallets = Boolean(ctx) && !relay.data?.signedIn && !walletsReady;
+  const [walletsLate, setWalletsLate] = React.useState(false);
+  React.useEffect(() => {
+    setWalletsLate(false);
+    if (!waitForWallets) return;
+    const timer = setTimeout(() => setWalletsLate(true), WALLETS_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [waitForWallets]);
   // Signs in on mount (no prompt with the embedded wallet), so the workspace trips show on any device.
+  // A failure is tried again on the next mount or save, under the throttle.
   const workspace = useQuery({
     queryKey: workspaceKey(geoWallet),
     queryFn: () => (ctxRef.current ? ensureWorkspace(ctxRef.current) : false),
-    enabled: Boolean(ctx) && (relay.data?.signedIn || walletsReady),
-    staleTime: Infinity,
+    enabled: Boolean(ctx) && !waitForWallets,
+    staleTime: query => (query.state.data === true ? Infinity : 0),
+    refetchOnWindowFocus: false,
     retry: false,
   });
   const source: Source = ctx && workspace.data === true ? 'relay' : 'local';
@@ -220,8 +232,9 @@ function useTripsSource() {
     geoWallet,
     ctxRef,
     source,
-    // A signed-in person's list waits for the workspace rather than flash this device's trips.
-    settled: !geoWallet || (relay.isFetched && (!relay.data?.enabled || workspace.isFetched)),
+    // A signed-in person's list waits for the workspace rather than flash this device's trips, unless
+    // the wallets are late; then this device's trips show.
+    settled: !geoWallet || (relay.isFetched && (!relay.data?.enabled || workspace.isFetched || walletsLate)),
     key: listKey(source, geoWallet),
   };
 }
