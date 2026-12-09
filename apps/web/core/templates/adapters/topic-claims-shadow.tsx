@@ -386,11 +386,13 @@ export default function TopicClaimsShadow({ topicId, spaceId, inputs, io = liveI
     };
 
     // Held still for the settle wait, then the page is visible (a background tab waits to be shown),
-    // then the browser is idle.
-    let cancelWait = () => {};
+    // then the browser is idle. Each step keeps its own cancel: a visible tab runs the idle step inside
+    // `whenVisible`, before its no-op cancel is returned, so one shared variable would lose the idle one.
+    let cancelVisible = () => {};
+    let cancelIdle = () => {};
     const settleTimer = setTimeout(() => {
-      cancelWait = whenVisible(() => {
-        cancelWait = whenIdle(() => {
+      cancelVisible = whenVisible(() => {
+        cancelIdle = whenIdle(() => {
           void compare();
         });
       });
@@ -398,7 +400,8 @@ export default function TopicClaimsShadow({ topicId, spaceId, inputs, io = liveI
 
     return () => {
       clearTimeout(settleTimer);
-      cancelWait();
+      cancelVisible();
+      cancelIdle();
     };
   }, [contentKey, io, spaceId, topicId]);
 

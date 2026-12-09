@@ -484,6 +484,61 @@ describe('TopicClaimsShadow', () => {
     expect(lastEvent()).toBeUndefined();
   });
 
+  it('leaving during the idle wait (visible tab) starts no read', async () => {
+    const io = makeIo(async () => gaia([{ n: 1, votes: 9 }]));
+    const view = render(
+      <TopicClaimsShadow
+        topicId={TOPIC}
+        spaceId={SPACE}
+        inputs={inputsFor({ order: PAGE, counts: BASE_COUNTS })}
+        io={io}
+      />
+    );
+    // Past the settle wait, inside the idle step (jsdom's 1 s fallback).
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SHADOW_SETTLE_MS + 500);
+    });
+    view.unmount();
+    await settle();
+    expect(io.topicClaims).not.toHaveBeenCalled();
+    expect(lastEvent()).toBeUndefined();
+  });
+
+  it('a change during the idle wait restarts the settle wait', async () => {
+    const io = makeIo(async () =>
+      gaia([
+        { n: 1, votes: 9 },
+        { n: 2, votes: 5 },
+        { n: 3, votes: 1 },
+      ])
+    );
+    const view = render(
+      <TopicClaimsShadow
+        topicId={TOPIC}
+        spaceId={SPACE}
+        inputs={inputsFor({ order: [1, 2], counts: BASE_COUNTS })}
+        io={io}
+      />
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SHADOW_SETTLE_MS + 500);
+    });
+    view.rerender(
+      <TopicClaimsShadow
+        topicId={TOPIC}
+        spaceId={SPACE}
+        inputs={inputsFor({ order: PAGE, counts: BASE_COUNTS })}
+        io={io}
+      />
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    expect(io.topicClaims).not.toHaveBeenCalled();
+    await settle();
+    expect(io.topicClaims).toHaveBeenCalledTimes(1);
+  });
+
   it('a hidden tab waits until it is shown', async () => {
     const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     const io = makeIo(async () =>
