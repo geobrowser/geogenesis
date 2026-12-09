@@ -22,31 +22,30 @@ const TAB_LABEL: Record<ClaimStanceSide, string> = { supporting: 'Supporting cla
 const NOTHING_LISTED: readonly string[] = [];
 
 /**
- * The element the list scrolls in: the list itself while it scrolls inside the panel (it does on
- * desktop and phones), else the viewport (null). An observer rooted on the viewport while the list
- * scrolls inside the panel would see the sentinel only at the very end, so its look-ahead margin
- * would never apply.
- */
-export function listScrollRoot(list: HTMLElement | null): HTMLElement | null {
-  if (!list || typeof window === 'undefined') return null;
-  const overflowY = window.getComputedStyle(list).overflowY;
-  return overflowY === 'auto' || overflowY === 'scroll' ? list : null;
-}
-
-/**
- * How far to scroll so the opened composer is in view, or null when enough of the panel already
- * shows (the prototype's `openComposer` rule): when less than min(430px, the panel, the room under
- * the sticky header) shows, the panel's top goes to the header's bottom. Without this, "+" on a
- * phone opened the form at the bottom of a panel that was mostly below the fold.
+ * How far to scroll so the opened composer is in view, or null when it already is. First the
+ * prototype's `openComposer` rule: when less than min(430px, the panel, the room under the sticky
+ * header) shows, the panel's top goes to the header's bottom. Then the form itself (`form`: the
+ * composer's form and close button), which sits at the panel's foot: a panel taller than the window
+ * (a laptop window, where the debate fills its column) can leave it past the fold even so, so the
+ * page scrolls on until it ends at the window's bottom, never so far that its top goes under the
+ * header. Without this, "+" on a phone opened the form at the bottom of a panel that was mostly below
+ * the fold, and on a 1366x650 window its submit button sat under the fold.
  */
 export function composerRevealOffset(
   panel: { top: number; bottom: number; height: number },
   headerBottom: number,
-  viewportHeight: number
+  viewportHeight: number,
+  form?: { top: number; bottom: number }
 ): number | null {
   const visible = Math.max(0, Math.min(panel.bottom, viewportHeight) - Math.max(panel.top, headerBottom));
   const wanted = Math.min(430, panel.height, viewportHeight - headerBottom) - 1;
-  return visible < wanted ? panel.top - headerBottom : null;
+  let offset = visible < wanted ? panel.top - headerBottom : 0;
+  if (form) {
+    const pastFold = form.bottom - offset - viewportHeight;
+    const roomAbove = form.top - offset - headerBottom;
+    if (pastFold > 0) offset += Math.max(0, Math.min(pastFold, roomAbove));
+  }
+  return offset === 0 ? null : offset;
 }
 
 /** The nearest ancestor that scrolls the page around the panel, else the window. */
@@ -142,20 +141,6 @@ export function ClaimArgumentPanel({
     [list.groups, pinnedIds]
   );
 
-  // Whether the list scrolls inside the panel, kept current across the 840px container breakpoint
-  // (a rotated tablet, a resized window) so the observer below is rooted where the list scrolls.
-  const [listScrolls, setListScrolls] = React.useState(false);
-  React.useLayoutEffect(() => {
-    const element = listRef.current;
-    if (!element) return;
-    const measure = () => setListScrolls(listScrollRoot(element) !== null);
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-
   const sentinelRef = React.useRef<HTMLDivElement>(null);
   const { hasNextPage, isFetchingNextPage, fetchNextPage, isFetchNextPageError } = list;
   React.useEffect(() => {
@@ -165,11 +150,13 @@ export function ClaimArgumentPanel({
       entries => {
         if (entries.some(entry => entry.isIntersecting)) fetchNextPage();
       },
-      { root: listScrolls ? listRef.current : null, rootMargin: '0px 0px 400px 0px' }
+      // Rooted on the list, which scrolls inside the panel at every width: rooted on the viewport, the
+      // sentinel would show only at the list's very end and the look-ahead margin would never apply.
+      { root: listRef.current, rootMargin: '0px 0px 400px 0px' }
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [fetchNextPage, hasNextPage, isFetchNextPageError, isFetchingNextPage, listScrolls]);
+  }, [fetchNextPage, hasNextPage, isFetchNextPageError, isFetchingNextPage]);
 
   // Bring the panel into view when the composer opens ("+", or a draft restored after sign-in), so
   // the form shows. Runs before the composer's own effect focuses the claim field.
@@ -178,7 +165,13 @@ export function ClaimArgumentPanel({
     if (!composer.open || !panel) return;
     const header = panel.closest('[data-claim-page]')?.querySelector('[data-claim-back-header]');
     const headerBottom = header?.getBoundingClientRect().bottom ?? 0;
-    const offset = composerRevealOffset(panel.getBoundingClientRect(), headerBottom, window.innerHeight);
+    // The form and its close button: the composer dialog's children.
+    const parts = [...(panel.querySelector('[role="dialog"]')?.children ?? [])].map(el => el.getBoundingClientRect());
+    const form =
+      parts.length > 0
+        ? { top: Math.min(...parts.map(r => r.top)), bottom: Math.max(...parts.map(r => r.bottom)) }
+        : undefined;
+    const offset = composerRevealOffset(panel.getBoundingClientRect(), headerBottom, window.innerHeight, form);
     if (offset !== null) pageScroller(panel).scrollBy({ top: offset, behavior: 'instant' });
   }, [composer.open]);
 

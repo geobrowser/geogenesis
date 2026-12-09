@@ -333,7 +333,10 @@ function AppChrome({
   return (
     <>
       <div className="mobile:hidden">{!fullscreenActive && <BrowseSidebar />}</div>
-      <div className="flex min-w-0 flex-1 flex-col">
+      {/* The claim page's head takes the navbar's place (see `claimPageOwnsHeadAtom`). The atom is set
+          in an effect, after hydration; the :has rule hides the navbar in the server HTML too, so a
+          cold load doesn't paint it and then drop the page 44px. */}
+      <div className="flex min-w-0 flex-1 flex-col [&:has([data-claim-page])_[data-app-navbar]]:hidden">
         {!graphExplorerActive && !claimPageOwnsHead && (
           <Navbar
             browseOpen={mobileBrowseOpen && !fullscreenActive}

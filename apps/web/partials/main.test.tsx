@@ -61,6 +61,11 @@ describe('Main', () => {
     expect(main).not.toHaveClass('pt-8');
   });
 
+  // The atom is set after hydration; the server HTML drops the padding by the page's own marker.
+  it('drops the top padding for a claim page in the server HTML, before the atom is set', () => {
+    expect(renderMain()).toHaveClass('has-[[data-claim-page]]:pt-0');
+  });
+
   // By path, so the server render and every hydration order agree: the first paint is the explorer.
   it('drops the chrome on the graph route', () => {
     mocks.pathname = '/explore/graph/entity-1';
