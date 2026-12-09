@@ -11,6 +11,14 @@ import { pendingActionsAtom } from '~/core/state/pending-actions';
 
 import { DebateClaimControls } from './debate-claim-controls';
 
+// "See arguments" (GEO-3975) reads the claim's stance counts; here only whether it may ask.
+const stanceCounts = vi.hoisted(() => vi.fn());
+vi.mock('~/core/claims/stance/use-claim-stance-claims', () => ({
+  useClaimStanceCounts: stanceCounts,
+  useClaimStanceClaims: () => ({ rows: [], totalCount: null, status: 'pending', refetch: () => {} }),
+}));
+stanceCounts.mockImplementation(() => ({ supporting: null, opposing: null }));
+
 // GEO-3963. The explore card's results band: when it opens, what it says, and that it never folds
 // shut and springs back while a signed-out vote is handed to a new account.
 
@@ -268,5 +276,44 @@ describe('DebateClaimControls default and app looks', () => {
     expect(container.querySelector('[data-claim-results]')).toHaveClass('pt-5');
     expect(screen.getByText(/^Not counted yet/)).toBeInTheDocument();
     expect(container.querySelectorAll('[data-app-vote-icon]')).toHaveLength(2);
+  });
+});
+
+describe('DebateClaimControls explore See arguments', () => {
+  const countsAsked = () => stanceCounts.mock.calls.some(([args]) => (args as { enabled: boolean }).enabled);
+
+  it('asks for no counts for results open on mount, and offers the row', () => {
+    stanceCounts.mockClear();
+    const { container } = render(
+      <Controls response={makeResponse({ control: { viewerPosition: true } })} jotai={store()} />
+    );
+
+    expect(screen.getByRole('button', { name: 'See arguments' })).toBeInTheDocument();
+    expect(reveal(container).className).toContain('-mb-[var(--card-pad,20px)]');
+    expect(countsAsked()).toBe(false);
+  });
+
+  it('asks for the counts once a vote is cast on this card', () => {
+    stanceCounts.mockClear();
+    const respond = vi.fn();
+    const jotai = store();
+    const { rerender } = render(<Controls response={makeResponse({ control: { respond } })} jotai={jotai} />);
+    expect(screen.queryByRole('button', { name: 'See arguments' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Agree/ }));
+    rerender(<Controls response={makeResponse({ control: { respond, localVoteSide: true } })} jotai={jotai} />);
+
+    expect(countsAsked()).toBe(true);
+  });
+
+  it('leaves the band unflushed when the claim has no arguments', () => {
+    stanceCounts.mockImplementation(() => ({ supporting: 0, opposing: 0 }));
+    const { container } = render(
+      <Controls response={makeResponse({ control: { viewerPosition: false } })} jotai={store()} />
+    );
+
+    expect(screen.queryByRole('button', { name: 'See arguments' })).toBeNull();
+    expect(reveal(container).className).not.toContain('-mb-');
+    stanceCounts.mockImplementation(() => ({ supporting: null, opposing: null }));
   });
 });

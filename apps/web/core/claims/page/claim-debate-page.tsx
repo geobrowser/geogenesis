@@ -12,6 +12,7 @@ import { normId } from '~/core/utils/norm-id';
 
 import { Skeleton } from '~/design-system/skeleton';
 
+import { HideExploreArguments } from '~/partials/explore/explore-card/explore-arguments';
 import { ExploreFeedCard } from '~/partials/explore/explore-feed-card';
 
 import { ClaimArgumentPanel } from './claim-argument-panel';
@@ -71,105 +72,107 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
   const showRail = data.left !== null && railRows.length > 0;
   const startAtSec = arrivalStartAt(data.left, requestedDebateId, arrival.startAtSec);
 
+  // The panel lists every argument, so the cards here leave out "See arguments" (GEO-3975).
   return (
-    <section
-      aria-label={claimName || 'Claim'}
-      data-claim-page=""
-      // No navbar above this page (see `claimPageOwnsHeadAtom`), so the app head is 0 tall here. The
-      // phone back row's 46px is set on the header and the columns below, as the prototype does: this
-      // section is the container, and a container query can't restyle the container itself.
-      className={cx(
-        // No w-full: the panel's side gutters are margins, so its width is what they leave.
-        '@container/claimpage [--app-head-height:0px] [--claim-back-height:54px]',
-        // The prototype's white panel (guest.css `main`), which Explore and this page share: 16px of
-        // the nav's gray above and to the right (4px all round on phones), 20px top corners.
-        'mt-[var(--claim-frame-top)] mr-[var(--claim-frame-right)] ml-[var(--claim-frame-left)] min-h-[calc(100dvh-var(--claim-frame-top))] bg-white',
-        '[--claim-frame-left:0px] [--claim-frame-radius:20px] [--claim-frame-right:16px] [--claim-frame-top:16px]',
-        'max-[700px]:[--claim-frame-left:4px] max-[700px]:[--claim-frame-radius:17px] max-[700px]:[--claim-frame-right:4px] max-[700px]:[--claim-frame-top:4px]',
-        // When the app frame draws that panel around the page column (`AppFrameMat`, GEO-3965), the
-        // column already sits inside the gutters: this page adds none and draws no mat of its own,
-        // and its header sticks at the frame's top.
-        '[:root:has([data-app-frame])_&]:m-0 [:root:has([data-app-frame])_&]:[--claim-frame-top:var(--app-frame-top,16px)]'
-      )}
-    >
-      <ClaimPageFrame />
-      <header
-        data-claim-back-header=""
-        // Sticks at the panel's top edge, under the app's head: none on this page (the var is 0).
-        className="sticky top-[calc(var(--app-head-height,44px)+var(--claim-frame-top,0px))] z-[5] flex h-[var(--claim-back-height)] items-center border-b border-[#ececec] bg-white px-6 @max-[840px]/claimpage:px-4 @max-[840px]/claimpage:[--claim-back-height:46px]"
-      >
-        <button
-          type="button"
-          onClick={() => goBackToExplorer(router)}
-          aria-label="Back to Explorer"
-          data-geo-analytics-label="Back to Explorer"
-          data-geo-analytics-intent="back_to_explore"
-          className="group/back inline-flex min-h-11 items-center gap-1 text-[16px] font-[450] tracking-[-0.35px] text-[#565656] hover:text-[#151515]"
-        >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 20 20"
-            className="size-[19px] transition-transform duration-[160ms] group-hover/back:-translate-x-0.5 motion-reduce:transition-none"
-          >
-            <path
-              d="m12 4-6 6 6 6"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          Explorer
-        </button>
-      </header>
-
-      <div
+    <HideExploreArguments>
+      <section
+        aria-label={claimName || 'Claim'}
+        data-claim-page=""
+        // No navbar above this page (see `claimPageOwnsHeadAtom`), so the app head is 0 tall here. The
+        // phone back row's 46px is set on the header and the columns below, as the prototype does: this
+        // section is the container, and a container query can't restyle the container itself.
         className={cx(
-          'relative mx-auto mt-[var(--gutter)] grid w-[calc(100%-2*var(--gutter))] max-w-[1124px] grid-cols-2 gap-[calc(2*var(--gutter))] border-b border-[#ececec] pb-[var(--gutter)] [--gutter:clamp(18px,3.35cqw,40px)]',
-          "before:absolute before:top-0 before:bottom-[var(--gutter)] before:left-1/2 before:w-px before:bg-[#ececec] before:content-['']",
-          '@max-[840px]/claimpage:max-w-[520px] @max-[840px]/claimpage:grid-cols-1 @max-[840px]/claimpage:gap-[22px] @max-[840px]/claimpage:[--claim-back-height:46px] @max-[840px]/claimpage:[--gutter:16px] @max-[840px]/claimpage:before:hidden',
-          '@max-[380px]/claimpage:[--gutter:9px]',
-          !showRail && 'mb-12'
+          // No w-full: the panel's side gutters are margins, so its width is what they leave.
+          '@container/claimpage [--app-head-height:0px] [--claim-back-height:54px]',
+          // The prototype's white panel (guest.css `main`), which Explore and this page share: 16px of
+          // the nav's gray above and to the right (4px all round on phones), 20px top corners.
+          'mt-[var(--claim-frame-top)] mr-[var(--claim-frame-right)] ml-[var(--claim-frame-left)] min-h-[calc(100dvh-var(--claim-frame-top))] bg-white',
+          '[--claim-frame-left:0px] [--claim-frame-radius:20px] [--claim-frame-right:16px] [--claim-frame-top:16px]',
+          'max-[700px]:[--claim-frame-left:4px] max-[700px]:[--claim-frame-radius:17px] max-[700px]:[--claim-frame-right:4px] max-[700px]:[--claim-frame-top:4px]',
+          // When the app frame draws that panel around the page column (`AppFrameMat`, GEO-3965), the
+          // column already sits inside the gutters: this page adds none and draws no mat of its own,
+          // and its header sticks at the frame's top.
+          '[:root:has([data-app-frame])_&]:m-0 [:root:has([data-app-frame])_&]:[--claim-frame-top:var(--app-frame-top,16px)]'
         )}
       >
-        {/* The debate's media fills the card, as the prototype's stage does: the feed's height cap
-            would pillarbox it in a short window, where this page scrolls instead. */}
-        <div className="min-w-0 [&_[data-debate-card-media]]:w-full">
-          {data.left ? (
-            <ExploreFeedCard
-              item={data.left.item}
-              listId="claim_page"
-              itemPosition={1}
-              look="explore"
-              titleAs="h1"
-              titleLinked={false}
-              hideJoinButton
-              debateStartAtSec={startAtSec}
-              debatePlayOnMount={startAtSec !== null}
-            />
-          ) : data.isLeftMissing ? (
-            <h1 className="m-0 text-[22px] leading-[1.25] font-semibold tracking-[-0.5px] text-[#151515]">
-              {claimName}
-            </h1>
-          ) : (
-            <LeftSkeleton />
-          )}
-        </div>
-        <ClaimArgumentPanel claimId={claimId} claimName={claimName} spaceId={spaceId} />
-      </div>
+        <ClaimPageFrame />
+        <header
+          data-claim-back-header=""
+          // Sticks at the panel's top edge, under the app's head: none on this page (the var is 0).
+          className="sticky top-[calc(var(--app-head-height,44px)+var(--claim-frame-top,0px))] z-[5] flex h-[var(--claim-back-height)] items-center border-b border-[#ececec] bg-white px-6 @max-[840px]/claimpage:px-4 @max-[840px]/claimpage:[--claim-back-height:46px]"
+        >
+          <button
+            type="button"
+            onClick={() => goBackToExplorer(router)}
+            aria-label="Back to Explorer"
+            data-geo-analytics-label="Back to Explorer"
+            data-geo-analytics-intent="back_to_explore"
+            className="group/back inline-flex min-h-11 items-center gap-1 text-[16px] font-[450] tracking-[-0.35px] text-[#565656] hover:text-[#151515]"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 20 20"
+              className="size-[19px] transition-transform duration-[160ms] group-hover/back:-translate-x-0.5 motion-reduce:transition-none"
+            >
+              <path
+                d="m12 4-6 6 6 6"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            Explorer
+          </button>
+        </header>
 
-      {showRail ? (
-        <ClaimDebatesRail
-          claimName={claimName}
-          rows={railRows}
-          hasNextPage={data.debatesHasNextPage}
-          isFetchingNextPage={data.debatesFetchingNextPage}
-          loadError={data.debatesError}
-          fetchNextPage={data.fetchNextDebatesPage}
-        />
-      ) : null}
-    </section>
+        <div
+          className={cx(
+            'relative mx-auto mt-[var(--gutter)] grid w-[calc(100%-2*var(--gutter))] max-w-[1124px] grid-cols-2 gap-[calc(2*var(--gutter))] border-b border-[#ececec] pb-[var(--gutter)] [--gutter:clamp(18px,3.35cqw,40px)]',
+            "before:absolute before:top-0 before:bottom-[var(--gutter)] before:left-1/2 before:w-px before:bg-[#ececec] before:content-['']",
+            '@max-[840px]/claimpage:max-w-[520px] @max-[840px]/claimpage:grid-cols-1 @max-[840px]/claimpage:gap-[22px] @max-[840px]/claimpage:[--claim-back-height:46px] @max-[840px]/claimpage:[--gutter:16px] @max-[840px]/claimpage:before:hidden',
+            '@max-[380px]/claimpage:[--gutter:9px]',
+            !showRail && 'mb-12'
+          )}
+        >
+          {/* The debate's media fills the card, as the prototype's stage does: the feed's height cap
+              would pillarbox it in a short window, where this page scrolls instead. */}
+          <div className="min-w-0 [&_[data-debate-card-media]]:w-full">
+            {data.left ? (
+              <ExploreFeedCard
+                item={data.left.item}
+                listId="claim_page"
+                itemPosition={1}
+                look="explore"
+                titleAs="h1"
+                titleLinked={false}
+                hideJoinButton
+                debateStartAtSec={startAtSec}
+                debatePlayOnMount={startAtSec !== null}
+              />
+            ) : data.isLeftMissing ? (
+              <h1 className="m-0 text-[22px] leading-[1.25] font-semibold tracking-[-0.5px] text-[#151515]">
+                {claimName}
+              </h1>
+            ) : (
+              <LeftSkeleton />
+            )}
+          </div>
+          <ClaimArgumentPanel claimId={claimId} claimName={claimName} spaceId={spaceId} />
+        </div>
+        {showRail ? (
+          <ClaimDebatesRail
+            claimName={claimName}
+            rows={railRows}
+            hasNextPage={data.debatesHasNextPage}
+            isFetchingNextPage={data.debatesFetchingNextPage}
+            loadError={data.debatesError}
+            fetchNextPage={data.fetchNextDebatesPage}
+          />
+        ) : null}
+      </section>
+    </HideExploreArguments>
   );
 }
 
