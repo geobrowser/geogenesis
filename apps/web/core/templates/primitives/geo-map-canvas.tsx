@@ -133,6 +133,8 @@ export function GeoMapCanvas({
   const containerRef = React.useRef<HTMLDivElement>(null);
   const [active, setActive] = React.useState(loadOnMount);
   const handleRef = React.useRef<GeoMapHandle | null>(null);
+  // The last camera command issued before the map mounted, replayed once it has.
+  const pendingCameraRef = React.useRef<((handle: GeoMapHandle) => void) | null>(null);
   const lastSigRef = React.useRef<string>('');
   const latestPinsRef = React.useRef(pins);
   latestPinsRef.current = pins;
@@ -152,23 +154,34 @@ export function GeoMapCanvas({
     if (active) onActivateRef.current?.();
   }, [active]);
 
-  React.useImperativeHandle(
-    mapRef,
-    () => ({
-      flyTo: (lonDeg, latDeg, rangeM = 35_000, headingDeg, tiltDeg) => {
-        handleRef.current?.flyTo(lonDeg, latDeg, rangeM, headingDeg, tiltDeg);
-      },
-      fitPins: () => handleRef.current?.fitPins(),
-      fitBounds: bounds => handleRef.current?.fitBounds(bounds),
-      zoomByFactor: factor => handleRef.current?.zoomByFactor(factor),
-      resetView: () => {
-        handleRef.current?.resetElevation();
-        handleRef.current?.resetNorth();
-        handleRef.current?.fitPins();
-      },
-    }),
-    []
-  );
+  React.useImperativeHandle(mapRef, () => {
+    const camera = (command: (handle: GeoMapHandle) => void) => {
+      if (handleRef.current) command(handleRef.current);
+      else pendingCameraRef.current = command;
+    };
+    return {
+      flyTo: (lonDeg, latDeg, rangeM = 35_000, headingDeg, tiltDeg) =>
+        camera(handle => handle.flyTo(lonDeg, latDeg, rangeM, headingDeg, tiltDeg)),
+      fitPins: () => camera(handle => handle.fitPins()),
+      fitBounds: bounds => camera(handle => handle.fitBounds(bounds)),
+      zoomByFactor: factor => camera(handle => handle.zoomByFactor(factor)),
+      resetView: () =>
+        camera(handle => {
+          handle.resetElevation();
+          handle.resetNorth();
+          handle.fitPins();
+        }),
+    };
+  }, []);
+
+  /** Sends the latest pins to the map unless it already shows them. */
+  const syncPins = React.useCallback((handle: GeoMapHandle) => {
+    const latest = latestPinsRef.current;
+    const nextSig = computePinsSignature(latest);
+    if (nextSig === lastSigRef.current) return;
+    lastSigRef.current = nextSig;
+    handle.setPins(latest, latest.length > 0);
+  }, []);
 
   const viewModeRef = React.useRef<MapViewMode>(viewMode);
   viewModeRef.current = viewMode;
@@ -220,9 +233,10 @@ export function GeoMapCanvas({
         }
         const initialPins = latestPinsRef.current;
         const mountBounds = initialBoundsRef.current;
+        const mountViewMode = viewModeRef.current;
         const handle = await mountGeoMap(mountSlot, {
           pins: initialPins,
-          initialViewMode: viewModeRef.current,
+          initialViewMode: mountViewMode,
           showModeSwitch: false,
           // Pinned with the module, else it fetches the tiles host's latest. Absolute: the decode
           // workers run from blob: URLs, where a relative path can't resolve.
@@ -240,7 +254,12 @@ export function GeoMapCanvas({
           return;
         }
         handleRef.current = handle;
+        // Props that changed while the mount was pending: their effects found no handle.
         lastSigRef.current = computePinsSignature(initialPins);
+        syncPins(handle);
+        if (viewModeRef.current !== mountViewMode) handle.setViewMode(viewModeRef.current);
+        pendingCameraRef.current?.(handle);
+        pendingCameraRef.current = null;
         setStatus('ready');
       })
       .catch(err => {
@@ -257,20 +276,15 @@ export function GeoMapCanvas({
       handleRef.current = null;
       mountSlot.remove();
     };
-  }, [active]);
+  }, [active, syncPins]);
 
   React.useEffect(() => {
     handleRef.current?.setViewMode(viewMode);
   }, [viewMode]);
 
   React.useEffect(() => {
-    const handle = handleRef.current;
-    if (!handle) return;
-    const nextSig = computePinsSignature(pins);
-    if (nextSig === lastSigRef.current) return;
-    lastSigRef.current = nextSig;
-    handle.setPins(pins, pins.length > 0);
-  }, [pins]);
+    if (handleRef.current) syncPins(handleRef.current);
+  }, [pins, syncPins]);
 
   return (
     <div
