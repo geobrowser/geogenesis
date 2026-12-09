@@ -20,6 +20,7 @@ import { EntityPageSidebarLayout } from '~/partials/entity-page/entity-page-side
 import { EntityFeed } from '~/partials/feed/entity-feed';
 
 import { ExploreEmailCapturePopup } from './email-capture-popup';
+import type { ExploreCardLook } from './explore-card/explore-card-shell';
 import { type ExploreCategoryTab, ExploreCategoryTabs } from './explore-category-tabs';
 import { EXPLORE_HEAD_SCOPE_CLASS, ExploreFeedHead } from './explore-feed-head';
 import { ExploreFeedOptions } from './explore-feed-options';
@@ -56,6 +57,7 @@ const EXPLORE_FEED_PROPS = {
   feedTopSpacingClassName: '',
   sendIdentityToken: true,
   cdnFirstPage: true,
+  snapCards: true,
 } satisfies React.ComponentProps<typeof EntityFeed>;
 
 /**
@@ -76,7 +78,9 @@ function ExploreForYouFeed({
   sortOptions = FOR_YOU_SORT_OPTIONS,
   view,
   onResetView,
+  cardLook,
 }: {
+  cardLook: ExploreCardLook;
   walletAddress: string | null;
   entryEntityId: string | null;
   interleave: React.ComponentProps<typeof EntityFeed>['interleave'];
@@ -114,6 +118,7 @@ function ExploreForYouFeed({
       mix={mix}
       view={view}
       onResetView={onResetView}
+      cardLook={cardLook}
     />
   );
 }
@@ -143,8 +148,10 @@ export function ExplorePage({ sidePanel, walletAddress = null, entryEntityId = n
   // GEO-3083. Off, Explore is unchanged: Best, New, Top, opening on Best.
   const forYouFlag = useFeatureFlag('forYouFeed');
   const forYouEnabled = FOR_YOU_ENABLED_FOR_EVERYONE || forYouFlag;
+  // GEO-3963. Off, every card is today's; on, Explore draws the redesigned cards.
+  const cardLook: ExploreCardLook = useFeatureFlag('exploreRedesign') ? 'explore' : 'default';
   // GEO-3421. Published past calls between the cards; off, nothing is fetched or drawn.
-  const pastCalls = usePastCallInterleave(useFeatureFlag('spaceCalls'));
+  const pastCalls = usePastCallInterleave(useFeatureFlag('spaceCalls'), { look: cardLook });
   // GEO-3964. Claims and topics between the debates, behind the Explore redesign flag.
   const mix = useFeatureFlag('exploreRedesign');
 
@@ -157,6 +164,7 @@ export function ExplorePage({ sidePanel, walletAddress = null, entryEntityId = n
         feedSearch={feedSearch}
         forYouEnabled={forYouEnabled}
         interleave={pastCalls}
+        cardLook={cardLook}
       />
     );
   }
@@ -183,6 +191,7 @@ export function ExplorePage({ sidePanel, walletAddress = null, entryEntityId = n
             interleave={pastCalls}
             entryEntityId={entryEntityId}
             mix={mix}
+            cardLook={cardLook}
           />
         ) : (
           <EntityFeed
@@ -193,6 +202,7 @@ export function ExplorePage({ sidePanel, walletAddress = null, entryEntityId = n
             walletAddress={walletAddress}
             interleave={pastCalls}
             mix={mix}
+            cardLook={cardLook}
           />
         )}
       </main>
@@ -213,6 +223,7 @@ function ExploreRedesignPage({
   feedSearch,
   forYouEnabled,
   interleave,
+  cardLook,
 }: {
   sidePanel: React.ReactNode;
   walletAddress: string | null;
@@ -220,6 +231,7 @@ function ExploreRedesignPage({
   feedSearch: string;
   forYouEnabled: boolean;
   interleave: React.ComponentProps<typeof EntityFeed>['interleave'];
+  cardLook: ExploreCardLook;
 }) {
   const sortOptions = forYouEnabled ? REDESIGN_FOR_YOU_SORT_OPTIONS : REDESIGN_SORT_OPTIONS;
   // A marketing card (`?entry=`) opens on Best, where it is pinned.
@@ -288,6 +300,7 @@ function ExploreRedesignPage({
               interleave={interleave}
               entryEntityId={entryEntityId}
               mix
+              cardLook={cardLook}
               sortOptions={sortOptions}
               view={feedView}
               onResetView={resetView}
@@ -302,6 +315,7 @@ function ExploreRedesignPage({
               walletAddress={walletAddress}
               interleave={interleave}
               mix
+              cardLook={cardLook}
               view={feedView}
               onResetView={resetView}
             />

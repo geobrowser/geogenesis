@@ -152,7 +152,30 @@ const VOTE_COUNT_FORMAT = new Intl.NumberFormat('en-US');
  * vote on a claim nobody else has answered — shows nothing; the "Not counted yet" note under it is
  * the honest reading there.
  */
-function ClaimResultsRow({ summary, className }: { summary: ClaimResponseSummary; className?: string }) {
+export function ClaimResultsRow({
+  summary,
+  className,
+  look = 'app',
+  viewerSide = null,
+  open = true,
+}: {
+  summary: ClaimResponseSummary;
+  className?: string;
+  /**
+   * `'explore'` is the Explore redesign's band (GEO-3963, the prototype's `.result-body`): a rule
+   * across the whole card above it, 14px labels and a 7px bar, drawn inside `ClaimResultsReveal`. It
+   * is never empty — a vote nobody else has counted yet reads "Your vote / Agree" — because it only
+   * opens as the answer to a vote, and an empty band under a vote reads as the vote having failed.
+   */
+  look?: 'app' | 'explore';
+  /** The side the viewer holds, for the explore band's "Your vote" reading. */
+  viewerSide?: boolean | null;
+  /** The explore band's bar fills only while its reveal is open, so opening it grows the bar. */
+  open?: boolean;
+}) {
+  if (look === 'explore') {
+    return <ExploreResultsBand summary={summary} viewerSide={viewerSide} open={open} className={className} />;
+  }
   const status = summary.isLoading ? 'Loading results…' : !summary.hasCounts ? 'Results unavailable' : null;
   if (!status && summary.total <= 0) return null;
   const percent = summary.percent ?? 0;
@@ -177,6 +200,60 @@ function ClaimResultsRow({ summary, className }: { summary: ClaimResponseSummary
         aria-label={status ? undefined : `${percent}% agree`}
       >
         <div className="h-full rounded-[9px] bg-[#151515]" style={{ width: `${status ? 0 : percent}%` }} />
+      </div>
+    </div>
+  );
+}
+
+function ExploreResultsBand({
+  summary,
+  viewerSide,
+  open,
+  className,
+}: {
+  summary: ClaimResponseSummary;
+  viewerSide: boolean | null;
+  open: boolean;
+  className?: string;
+}) {
+  const copy = CLAIM_RESPONSE_COPY;
+  const status = summary.isLoading ? 'Loading results…' : !summary.hasCounts ? 'Results unavailable' : null;
+  const counted = !status && summary.total > 0;
+  const percent = counted ? (summary.percent ?? 0) : viewerSide == null ? 0 : viewerSide ? 100 : 0;
+  const left = status ?? (counted ? `${percent}% Agree` : 'Your vote');
+  const right = status
+    ? null
+    : counted
+      ? `${VOTE_COUNT_FORMAT.format(summary.total)} ${summary.total === 1 ? 'Vote' : 'Votes'}`
+      : viewerSide == null
+        ? null
+        : viewerSide
+          ? copy.positiveAction
+          : copy.negativeAction;
+
+  return (
+    <div
+      data-claim-results=""
+      data-claim-results-look="explore"
+      className={cx(
+        'mt-[var(--card-pad,20px)] border-t border-[#dedede] px-[var(--card-pad,20px)] pt-[var(--card-pad,20px)]',
+        className
+      )}
+    >
+      <div className="flex justify-between gap-3 text-[14px] leading-5 font-medium tracking-[-0.15px] text-[#151515] tabular-nums">
+        <span>{left}</span>
+        {right ? <span className="text-[#595959]">{right}</span> : null}
+      </div>
+      <div
+        className="mt-[9px] h-[7px] overflow-hidden rounded-[8px] bg-[#e3e3e3]"
+        role={counted ? 'img' : undefined}
+        aria-label={counted ? `${percent}% agree` : undefined}
+      >
+        <i
+          data-claim-results-fill=""
+          className="block h-full rounded-[inherit] bg-[#151515] transition-[width] delay-[65ms] duration-[330ms] ease-[cubic-bezier(.22,.83,.23,1)] group-data-[still]/reveal:transition-none motion-reduce:transition-none"
+          style={{ width: `${open && !status ? percent : 0}%` }}
+        />
       </div>
     </div>
   );

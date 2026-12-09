@@ -212,6 +212,31 @@ describe('ExplorePage For you sort', () => {
   });
 });
 
+describe('ExplorePage card look (GEO-3963)', () => {
+  it("keeps today's cards with exploreRedesign off, on either feed", () => {
+    const { unmount } = renderExplore();
+    expect(mocks.feedProps.at(-1)?.cardLook).toBe('default');
+    unmount();
+
+    mocks.flags = { forYouFeed: true };
+    mocks.smartAccount = { account: { address: '0xabc' } };
+    renderExplore();
+    expect(mocks.feedProps.at(-1)?.cardLook).toBe('default');
+  });
+
+  it('draws the redesigned cards with exploreRedesign on, on either feed', () => {
+    mocks.flags = { exploreRedesign: true };
+    const { unmount } = renderExplore();
+    expect(mocks.feedProps.at(-1)?.cardLook).toBe('explore');
+    unmount();
+
+    mocks.flags = { exploreRedesign: true, forYouFeed: true };
+    mocks.smartAccount = { account: { address: '0xabc' } };
+    renderExplore();
+    expect(mocks.feedProps.at(-1)?.cardLook).toBe('explore');
+  });
+});
+
 describe('ExplorePage past calls', () => {
   it('hands the feed nothing to interleave with the flag off', () => {
     renderExplore();

@@ -51,6 +51,7 @@ import { Skeleton } from '~/design-system/skeleton';
 import { Text } from '~/design-system/text';
 
 import { ResponseButton } from '~/partials/entity-page/response-button';
+import { ExploreDecisionRow } from '~/partials/explore/explore-card/explore-decision-row';
 
 import type {
   Debate,
@@ -1352,11 +1353,39 @@ export function PositionRow({
    * row at every width, the labels giving way to their thumbs where the row is too narrow for
    * "Disagree" whole. The host shows the "Not counted yet" note under its results instead of under a
    * pill — see `DebateClaimControls`.
+   *
+   * `'explore'` is the Explore redesign's row (GEO-3963): one grey pill split into Agree and Disagree,
+   * the end slot on the same line — `ExploreDecisionRow`. It draws no faces and no per-side notes;
+   * its host puts "Not counted yet" under its results, as the app look does.
    */
   look?: PositionLook;
 }) {
   const copy = CLAIM_RESPONSE_COPY;
-  const appLook = look !== 'default';
+  if (look === 'explore') {
+    return (
+      <ExploreDecisionRow
+        responseKind={responseKind}
+        viewerPosition={viewerPosition}
+        onRespond={onRespond}
+        disabled={disabled}
+        pending={pending}
+        titleFor={titleFor}
+        localSide={localSide}
+        endSlot={endSlot}
+        analyticsFor={
+          analyticsSurface
+            ? position =>
+                debateActionAnalyticsAttributes(
+                  analyticsSurface,
+                  `Claim card ${(position ? copy.positiveAction : copy.negativeAction).toLowerCase()}`
+                )
+            : undefined
+        }
+      />
+    );
+  }
+  // Explicitly the app look, so a look added later never falls into the app's pills by default.
+  const appLook = look === 'app';
   const forSide = showParticipants ? positions.find(position => position.position === true) : undefined;
   const againstSide = showParticipants ? positions.find(position => position.position === false) : undefined;
   const compactMobileActions = Boolean(endSlot && endSlotWraps) && !appLook;
@@ -1543,7 +1572,7 @@ function PositionButton({
   outline?: 'dashed' | 'solid';
   look?: PositionLook;
 }) {
-  if (look !== 'default') {
+  if (look === 'app') {
     return (
       <AppPositionButton
         label={label}
@@ -1622,7 +1651,7 @@ function PositionButton({
   );
 }
 
-export type PositionLook = 'default' | 'app';
+export type PositionLook = 'default' | 'app' | 'explore';
 
 /**
  * One of the debates app's vote pills (debates-react-native `VoteChoice.tsx`): 44px, a 1px #8a8a8a

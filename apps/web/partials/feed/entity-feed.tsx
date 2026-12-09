@@ -12,6 +12,7 @@ import { browseSidebarVisibleSpaces } from '~/core/browse/fetch-browse-sidebar-d
 import { useCachedBrowseSidebarData } from '~/core/browse/use-browse-sidebar-cache';
 import { keepSelectableSpaces } from '~/core/debates/claim-space-allowlist';
 import { DebateFeedAutoplay } from '~/core/debates/debate-playback-gate';
+import { isDebateEntity } from '~/core/debates/is-debate-entity';
 import { type HubFilterOption, HubMultiFilterMenu, pickerLabel } from '~/core/debates/matchmaking/hub-filter-menu';
 import { keepSelectableTopics, orderFacetOptions, toggleId } from '~/core/debates/matchmaking/topic-facets';
 import { FEED_SESSION_GC_MS } from '~/core/explore/explore-constants';
@@ -49,12 +50,20 @@ import { Menu, MenuItem } from '~/design-system/menu';
 import { Skeleton } from '~/design-system/skeleton';
 
 import type { ClaimCardVariant } from '~/partials/explore/claim-explore-feed-card';
+import type { ExploreCardLook } from '~/partials/explore/explore-card/explore-card-shell';
 import { ExploreFeedCard } from '~/partials/explore/explore-feed-card';
 import { ExploreFeedEmpty } from '~/partials/explore/explore-feed-empty';
 import { ExploreTrendingTopics } from '~/partials/explore/explore-trending-topics';
 
 import { ExploreTypeFilterMenu } from './explore-type-filter-menu';
 import { feedEditionKey } from './feed-edition-key';
+import {
+  EXPLORE_DEBATE_SNAP_CLASS_NAME,
+  EXPLORE_INTERLEAVED_SNAP_CLASS_NAME,
+  FEED_SNAP_END_CLASS_NAME,
+  FEED_SNAP_ITEM_CLASS_NAME,
+  useFeedSnap,
+} from './use-feed-snap';
 
 /**
  * Cards drawn in full on the first render, whatever the viewport. The rest wait until they are near
@@ -188,6 +197,12 @@ type EntityFeedProps = {
   /** Presentation used for Claim rows; the main Explore route uses the mobile panel variant. */
   claimCardVariant?: ClaimCardVariant;
   /**
+   * Which rendition of the cards to draw (see `ExploreCardLook`). Explore passes `'explore'` while
+   * `exploreRedesign` is on (GEO-3963); the cards are then separate framed boxes in a column with a
+   * gap between them, rather than rows with a rule under each. Every other feed keeps `'default'`.
+   */
+  cardLook?: ExploreCardLook;
+  /**
    * Whether a card's entity name opens the side panel instead of navigating (GEO-2757). Explore
    * turns this on. Off for the space activity tab, which is a feed inside a space rather than the
    * cross-space browsing surface the panel was asked for.
@@ -227,6 +242,8 @@ type EntityFeedProps = {
   view?: ExploreFeedControlledView;
   /** With `view`: the empty state's "See featured debates". */
   onResetView?: () => void;
+  /** Scroll a card at a time, each resting in the middle of the screen (Explore). See `useFeedSnap`. */
+  snapCards?: boolean;
 };
 
 export type ExploreFeedControlledView = {
@@ -348,6 +365,7 @@ export function EntityFeed({
   dividerBeforeFeed = false,
   titleOpensSidePanel = false,
   claimCardVariant = 'feed',
+  cardLook = 'default',
   sendIdentityToken = false,
   walletAddress = null,
   cdnFirstPage = false,
@@ -356,6 +374,7 @@ export function EntityFeed({
   mix = false,
   view,
   onResetView,
+  snapCards = false,
 }: EntityFeedProps) {
   const controlled = view !== undefined;
   // With the mix on the old topic, type and space menus are hidden; the new top bar replaces them.
@@ -795,6 +814,8 @@ export function EntityFeed({
 
   // Slots follow the unfiltered list, so leaving a replaced card out cannot move them.
   const interleaved = unfiltered ? interleave?.(items.length) : undefined;
+  // Only once there are cards to rest on: with none, mandatory snapping has nowhere but the top.
+  useFeedSnap(snapCards && items.length > 0);
 
   // GEO-3964. Text cards between the debates, from their own query: the debate rows never wait for
   // them, and the debate query's refetches never touch them. Nothing is inserted into a feed narrowed
@@ -1112,65 +1133,90 @@ export function EntityFeed({
               <p className="text-browseMenu text-grey-04">No entities match these filters yet.</p>
             )
           ) : composed ? (
-            composed.rows.map((row, index) => {
-              // A strip is not a card: it takes no item position.
-              const rowIndex = composed.positions[index]!;
-              return row.kind === 'trending' ? (
-                <ExploreTrendingTopics key={`trending-${row.afterIndex}`} topics={row.topics} />
-              ) : row.kind === 'text' ? (
-                <ExploreFeedCard
-                  key={`text-${row.item.entityId}`}
-                  itemPosition={rowIndex + 1}
-                  item={row.item}
-                  hideSpaceLink={lockedSpaceId != null}
-                  hideJoinButton={lockedSpaceId != null}
-                  titleOpensSidePanel={titleOpensSidePanel}
-                  claimCardVariant={claimCardVariant}
-                  deferUntilNearViewport={rowIndex >= EAGER_CARD_COUNT}
-                />
-              ) : (
-                <React.Fragment key={`${row.item.entityId}-${row.item.spaceId}`}>
-                  {interleaved?.replaces.has(feedEditionKey(row.item.spaceId, row.item.entityId)) ? null : (
-                    <DebateFeedAutoplay>
-                      <ExploreFeedCard
-                        itemPosition={rowIndex + 1}
-                        item={row.item}
-                        mixed={row.mixed}
-                        hideSpaceLink={lockedSpaceId != null}
-                        hideJoinButton={lockedSpaceId != null}
-                        titleOpensSidePanel={titleOpensSidePanel}
-                        claimCardVariant={claimCardVariant}
-                        deferUntilNearViewport={rowIndex >= EAGER_CARD_COUNT}
-                      />
-                    </DebateFeedAutoplay>
-                  )}
-                  {interleaved?.cards.get(row.index)}
-                </React.Fragment>
-              );
-            })
-          ) : (
-            items.map((item, index) => (
-              <React.Fragment key={`${item.entityId}-${item.spaceId}`}>
-                {/* A feed, so its debates play as they come into view; nowhere else does (GEO-3812).
-                  Around the card only, not what is interleaved between them. */}
-                {interleaved?.replaces.has(feedEditionKey(item.spaceId, item.entityId)) ? null : (
-                  <DebateFeedAutoplay>
+            <ExploreCardColumn look={cardLook}>
+              {composed.rows.map((row, index) => {
+                // A strip is not a card: it takes no item position.
+                const rowIndex = composed.positions[index]!;
+                return row.kind === 'trending' ? (
+                  <FeedSnapSlot key={`trending-${row.afterIndex}`} snap={null}>
+                    <ExploreTrendingTopics topics={row.topics} />
+                  </FeedSnapSlot>
+                ) : row.kind === 'text' ? (
+                  <FeedSnapSlot
+                    key={`text-${row.item.entityId}`}
+                    snap={snapCards ? feedSnapFor(cardLook, false) : null}
+                  >
                     <ExploreFeedCard
-                      itemPosition={index + 1}
-                      item={item}
+                      itemPosition={rowIndex + 1}
+                      item={row.item}
                       hideSpaceLink={lockedSpaceId != null}
                       hideJoinButton={lockedSpaceId != null}
                       titleOpensSidePanel={titleOpensSidePanel}
                       claimCardVariant={claimCardVariant}
-                      deferUntilNearViewport={index >= EAGER_CARD_COUNT}
+                      deferUntilNearViewport={rowIndex >= EAGER_CARD_COUNT}
+                      look={cardLook}
                     />
-                  </DebateFeedAutoplay>
-                )}
-                {interleaved?.cards.get(index)}
-              </React.Fragment>
-            ))
+                  </FeedSnapSlot>
+                ) : (
+                  <React.Fragment key={`${row.item.entityId}-${row.item.spaceId}`}>
+                    {interleaved?.replaces.has(feedEditionKey(row.item.spaceId, row.item.entityId)) ? null : (
+                      <FeedSnapSlot snap={snapCards ? feedSnapFor(cardLook, isDebateEntity(row.item.types)) : null}>
+                        <DebateFeedAutoplay>
+                          <ExploreFeedCard
+                            itemPosition={rowIndex + 1}
+                            item={row.item}
+                            mixed={row.mixed}
+                            hideSpaceLink={lockedSpaceId != null}
+                            hideJoinButton={lockedSpaceId != null}
+                            titleOpensSidePanel={titleOpensSidePanel}
+                            claimCardVariant={claimCardVariant}
+                            deferUntilNearViewport={rowIndex >= EAGER_CARD_COUNT}
+                            look={cardLook}
+                          />
+                        </DebateFeedAutoplay>
+                      </FeedSnapSlot>
+                    )}
+                    {interleaved?.cards.has(row.index) ? (
+                      <FeedSnapSlot snap={snapCards ? feedSnapForInterleaved(cardLook) : null}>
+                        {interleaved.cards.get(row.index)}
+                      </FeedSnapSlot>
+                    ) : null}
+                  </React.Fragment>
+                );
+              })}
+            </ExploreCardColumn>
+          ) : (
+            <ExploreCardColumn look={cardLook}>
+              {items.map((item, index) => (
+                <React.Fragment key={`${item.entityId}-${item.spaceId}`}>
+                  {/* A feed, so its debates play as they come into view; nowhere else does (GEO-3812).
+                  Around the card only, not what is interleaved between them. */}
+                  {interleaved?.replaces.has(feedEditionKey(item.spaceId, item.entityId)) ? null : (
+                    <FeedSnapSlot snap={snapCards ? feedSnapFor(cardLook, isDebateEntity(item.types)) : null}>
+                      <DebateFeedAutoplay>
+                        <ExploreFeedCard
+                          itemPosition={index + 1}
+                          item={item}
+                          hideSpaceLink={lockedSpaceId != null}
+                          hideJoinButton={lockedSpaceId != null}
+                          titleOpensSidePanel={titleOpensSidePanel}
+                          claimCardVariant={claimCardVariant}
+                          deferUntilNearViewport={index >= EAGER_CARD_COUNT}
+                          look={cardLook}
+                        />
+                      </DebateFeedAutoplay>
+                    </FeedSnapSlot>
+                  )}
+                  {interleaved?.cards.has(index) ? (
+                    <FeedSnapSlot snap={snapCards ? feedSnapForInterleaved(cardLook) : null}>
+                      {interleaved.cards.get(index)}
+                    </FeedSnapSlot>
+                  ) : null}
+                </React.Fragment>
+              ))}
+            </ExploreCardColumn>
           )}
-          <div ref={sentinelRef} className="h-4 w-full" aria-hidden />
+          <div ref={sentinelRef} className={cx('h-4 w-full', snapCards && FEED_SNAP_END_CLASS_NAME)} aria-hidden />
           {isFetchNextPageError && !isFetchingNextPage && items.length > 0 ? (
             <FeedRetry className="mt-4" onRetry={() => void fetchNextPage()} retrying={false}>
               Could not load more.
@@ -1187,4 +1233,46 @@ export function EntityFeed({
       </div>
     </ExploreFormatContext.Provider>
   );
+}
+
+/**
+ * The explore look's cards are framed boxes, so they stand in a column with the prototype's gap
+ * between them (24px, 18px on phones). Today's cards are rows divided by their own rules and get no
+ * wrapper at all, so nothing about their DOM changes.
+ */
+function ExploreCardColumn({ look, children }: { look: ExploreCardLook; children: React.ReactNode }) {
+  if (look !== 'explore') return <>{children}</>;
+  return (
+    <div data-explore-card-column="" className="flex flex-col gap-6 md:gap-[18px]">
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Where a feed card rests when the feed snaps (GEO-3867). Today's look centers every card. The
+ * explore look rests a debate by its top, a column gap under the navbar, and never lets a swipe pass
+ * it, so the vote row that grows under it moves nothing above; claims and topics rest by their top
+ * with the same gap but are stops a fast swipe passes (GEO-3967, Preston's B2 snap decision).
+ */
+function feedSnapFor(look: ExploreCardLook, isDebate: boolean): string {
+  if (look !== 'explore') return FEED_SNAP_ITEM_CLASS_NAME;
+  return isDebate ? EXPLORE_DEBATE_SNAP_CLASS_NAME : EXPLORE_INTERLEAVED_SNAP_CLASS_NAME;
+}
+
+/**
+ * What the feed puts between its cards (past calls). The explore look treats it like a claim or
+ * topic: a stop by its top (with the debate's gap) that a fast swipe passes, so a slow scroll can rest
+ * on a call a tall debate above would otherwise keep off screen. Today's look keeps it a centered stop.
+ */
+function feedSnapForInterleaved(look: ExploreCardLook): string {
+  return look === 'explore' ? EXPLORE_INTERLEAVED_SNAP_CLASS_NAME : FEED_SNAP_ITEM_CLASS_NAME;
+}
+
+/**
+ * A card's place in the feed: a snap target (`snap` = its snap classes) where the feed snaps, and no
+ * element where it does not or where the item is not a stop.
+ */
+function FeedSnapSlot({ snap, children }: { snap: string | null; children: React.ReactNode }) {
+  return snap ? <div className={snap}>{children}</div> : <>{children}</>;
 }

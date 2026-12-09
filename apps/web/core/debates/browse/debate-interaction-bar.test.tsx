@@ -72,3 +72,66 @@ describe('DebateInteractionBar circles', () => {
     expect(screen.getByRole('button', { name: 'Share debate' })).toBeInTheDocument();
   });
 });
+
+// GEO-3963: the Explore cards' share circle and comments pill, named for the card they sit on.
+describe('DebateInteractionBar explore', () => {
+  it('draws share, then comments with its count', () => {
+    render(<DebateInteractionBar variant="explore" commentCount={12} onComment={vi.fn()} onShare={vi.fn()} />);
+
+    const [share, comments] = screen.getAllByRole('button');
+    expect(share).toHaveAccessibleName('Share debate');
+    expect(share).toHaveClass('w-[50px]', 'bg-[#efefef]');
+    expect(comments).toHaveAccessibleName('12 comments');
+    expect(comments).toHaveTextContent('12');
+    // The prototype's curved arrow and rounded bubble, not today's upload arrow and square bubble.
+    expect(share.querySelector('[data-explore-glyph="share"]')).not.toBeNull();
+    expect(comments.querySelector('[data-explore-glyph="comment"]')).not.toBeNull();
+  });
+
+  it('draws no number where the count is unknown', () => {
+    render(<DebateInteractionBar variant="explore" commentCount={null} onComment={vi.fn()} />);
+
+    const comments = screen.getByRole('button', { name: 'Comments' });
+    expect(comments).toHaveTextContent('');
+  });
+
+  it.each([
+    ['debate', 'Debate'],
+    ['claim', 'Claim'],
+    ['topic', 'Topic'],
+  ] as const)('names a %s card’s actions for it', (entityKind, label) => {
+    render(
+      <DebateInteractionBar
+        variant="explore"
+        entityKind={entityKind}
+        commentCount={1}
+        onComment={vi.fn()}
+        onShare={vi.fn()}
+      />
+    );
+
+    const share = screen.getByRole('button', { name: `Share ${entityKind}` });
+    expect(share).toHaveAttribute('data-geo-analytics-label', `${label} share`);
+    expect(screen.getByRole('button', { name: '1 comment' })).toHaveAttribute(
+      'data-geo-analytics-label',
+      `${label} comments`
+    );
+  });
+
+  it('leaves the circles a debate’s, whatever else it is told', () => {
+    render(
+      <DebateInteractionBar
+        variant="circles"
+        entityKind="claim"
+        commentCount={0}
+        onComment={vi.fn()}
+        onShare={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole('button', { name: 'Share claim' })).toHaveAttribute(
+      'data-geo-analytics-label',
+      'Debate share'
+    );
+  });
+});

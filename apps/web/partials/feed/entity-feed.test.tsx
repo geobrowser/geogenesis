@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CLAIM_TYPE_ID as CLAIM_TYPE_ID_FOR_TEST } from '~/core/claims/ontology';
 import { TOPIC_TYPE_ID as TOPIC_TYPE_ID_FOR_TEST } from '~/core/constants';
-import { DEBATE_TYPE_ID as DEBATE_TYPE_ID_FOR_TEST } from '~/core/debates/ontology';
+import { DEBATE_TYPE_ID, DEBATE_TYPE_ID as DEBATE_TYPE_ID_FOR_TEST } from '~/core/debates/ontology';
 import {
   DEFAULT_EXPLORE_TYPE_IDS,
   EXPLORE_ENTITY_TYPES,
@@ -19,6 +19,7 @@ import { resetExploreRowLedgers } from '~/core/explore/explore-rows';
 
 import { EntityFeed, FEED_REQUEST_TIMEOUT_MS, buildFeedQuery, leadFirst } from './entity-feed';
 import { feedEditionKey } from './feed-edition-key';
+import { EXPLORE_DEBATE_SNAP_CLASS_NAME, EXPLORE_INTERLEAVED_SNAP_CLASS_NAME } from './use-feed-snap';
 
 const mocks = vi.hoisted(() => ({
   entryItem: null as Record<string, unknown> | null,
@@ -1142,6 +1143,57 @@ describe('EntityFeed interleave', () => {
   const cards = (feedLength: number) =>
     new Map<number, React.ReactNode>([[1, <p key="extra">{`extra after 2 of ${feedLength}`}</p>]]);
   const interleave = (feedLength: number) => ({ cards: cards(feedLength), replaces: new Set<string>() });
+
+  // GEO-3867: Explore scrolls a card at a time, each card and each extra card its own stop.
+  it('makes every card a snap stop and snaps the page only where asked', () => {
+    mocks.pages = [{ items: [item('a'), item('b'), item('c')] }];
+    const { container, unmount } = render(
+      <EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" interleave={interleave} snapCards />
+    );
+    expect(container.querySelectorAll('.snap-center.snap-always')).toHaveLength(4);
+    expect(screen.getByText('extra after 2 of 3').parentElement?.className).toBe('snap-center snap-always');
+    expect(container.querySelector('.snap-end')).not.toBeNull();
+    expect(document.documentElement.style.scrollSnapType).toBe('y mandatory');
+    unmount();
+    expect(document.documentElement.style.scrollSnapType).toBe('');
+
+    const plain = render(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" interleave={interleave} />);
+    expect(plain.container.querySelector('.snap-center, .snap-end')).toBeNull();
+    expect(document.documentElement.style.scrollSnapType).toBe('');
+  });
+
+  // GEO-3967 (Preston's B2 snap): in the explore look a debate rests by its top and can't be skipped,
+  // other cards are stops a fast swipe passes (with the debate's gap), and so is what sits between cards (past calls), resting
+  // with the debate's gap so a slow scroll can show a call a tall debate above pushes off screen.
+  it('rests explore-look debates by their top and lets other cards and extras pass', () => {
+    mocks.pages = [
+      { items: [{ ...item('a'), types: [{ id: DEBATE_TYPE_ID, name: 'Debate' }] }, item('b'), item('c')] },
+    ];
+    const { container } = render(
+      <EntityFeed
+        apiEndpoint="/api/explore/feed"
+        initialSort="best"
+        interleave={interleave}
+        snapCards
+        cardLook="explore"
+      />
+    );
+    const column = container.querySelector('[data-explore-card-column]')!;
+    const slots = Array.from(column.children).map(node => node.className);
+    expect(slots[0]).toBe(EXPLORE_DEBATE_SNAP_CLASS_NAME);
+    expect(slots[0]).toContain('snap-start snap-always');
+    // A claim or topic rests by its top with the debate's scroll margin, and a fast swipe passes it.
+    expect(slots[1]).toBe(EXPLORE_INTERLEAVED_SNAP_CLASS_NAME);
+    expect(slots[1]).toContain('scroll-mt-6 md:scroll-mt-[18px]');
+    expect(slots[1]).not.toContain('snap-always');
+    // The extra after card 2 is a passable stop by its top, with the debate's scroll margin.
+    const extraSlot = screen.getByText('extra after 2 of 3').parentElement!;
+    expect(extraSlot.parentElement).toBe(column);
+    expect(extraSlot.className).toBe(EXPLORE_INTERLEAVED_SNAP_CLASS_NAME);
+    expect(extraSlot.className).toContain('snap-start scroll-mt-6 md:scroll-mt-[18px]');
+    expect(extraSlot.className).not.toContain('snap-always');
+    expect(container.querySelectorAll('.snap-center')).toHaveLength(0);
+  });
 
   it('draws the extra cards where asked, without touching the request', async () => {
     mocks.pages = [{ items: [item('a'), item('b'), item('c')] }];

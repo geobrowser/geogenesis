@@ -372,6 +372,18 @@
 @custom-variant claim-row-end-inline (@container (width >= 330px));
 @custom-variant claim-row-wide-end-inline (@container (width >= 370px));
 
+/* The Explore redesign (GEO-3963), at the prototype widths and inclusive as its rules are
+   (`max-width`, where the built-in `max-[360px]:` and `@max-[330px]:` compile to `width <`).
+   Declared after `md:` on purpose: a variant declared later sorts later, so where both match on a
+   phone these narrower rules win. The built-in container variants sort before `md:`, so the phone
+   value would beat the narrow one whenever both set the same property.
+
+   `explore-narrow` — a window of 360px or less: the card header tightens its badges and gaps.
+   `reactions-narrow` — a vote row (`@container/reactions`) of 330px or less: the Agree/Disagree
+     pill, share and comments shrink their labels, icons and padding. */
+@custom-variant explore-narrow (@media (max-width: 360px));
+@custom-variant reactions-narrow (@container reactions (max-width: 330px));
+
 /* Shared claim-card chrome.
    The matchmaking card uses these directly; mobile Explore applies the same utilities through the
    max-width `md:` variant. Keeping the declarations here means the two surfaces cannot drift by

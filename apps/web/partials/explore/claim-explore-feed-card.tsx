@@ -29,6 +29,7 @@ import { ENTITY_COMMENTS_ANCHOR_ID } from '~/partials/comments/entity-comments-a
 
 import { ExploreCardEntityLink } from './explore-card-entity-link';
 import { EXPLORE_CARD_TITLE_CLASS_NAME } from './explore-card-title';
+import { EXPLORE_CARD_SHELL_CLASS, type ExploreCardLook } from './explore-card/explore-card-shell';
 import { ExploreCommentsIcon } from './explore-comments-icon';
 import { ExploreMetaRow } from './explore-meta-row';
 
@@ -71,8 +72,20 @@ export function ClaimExploreFeedCard({
   titleOpensSidePanel = false,
   variant = 'feed',
   responseNote,
+  look = 'default',
+  titleAs: TitleTag = 'h2',
+  titleLinked = true,
 }: {
   item: ExploreFeedItem;
+  /**
+   * `'explore'` is the Explore redesign's card (GEO-3963): the card sits in `ExploreCardShell`'s frame.
+   * The rest of its anatomy follows in GEO-3968.
+   */
+  look?: ExploreCardLook;
+  /** See `ExploreCardTitle`'s `as`: `'h1'` where this card heads its page. */
+  titleAs?: 'h2' | 'h1';
+  /** See `ExploreCardTitle`'s `linked`. */
+  titleLinked?: boolean;
   hideSpaceLink?: boolean;
   hideJoinButton?: boolean;
   /**
@@ -223,11 +236,15 @@ export function ClaimExploreFeedCard({
     // card's internal wide/narrow decision remains local to the space it actually has.
     <ActionSurfaceArticle
       ref={setContainer}
-      className={cx(
-        '@container flex flex-col gap-4',
-        'border-b border-divider py-4 last:border-b-0',
-        matchesDebatePanelOnMobile && 'md:my-2 md:claim-card-panel-surface md:last:border-b'
-      )}
+      className={
+        look === 'explore'
+          ? cx('@container gap-4', EXPLORE_CARD_SHELL_CLASS)
+          : cx(
+              '@container flex flex-col gap-4',
+              'border-b border-divider py-4 last:border-b-0',
+              matchesDebatePanelOnMobile && 'md:my-2 md:claim-card-panel-surface md:last:border-b'
+            )
+      }
     >
       {/*
         Two zones, divided by a rule that runs the whole height: everything you can *do* to the claim
@@ -295,21 +312,33 @@ export function ClaimExploreFeedCard({
         {/* No thumbnail: claims carry no image, so the generic card's 60px well is either an empty
             gutter or a placeholder that says nothing. The sentence gets the column instead — it
             runs to a median of 108 characters and needs it. */}
-        <ExploreCardEntityLink
-          item={item}
-          opensSidePanel={titleOpensSidePanel}
-          className="group/title col-start-1 row-start-2 min-w-0"
-        >
-          <h2
+        {titleLinked ? (
+          <ExploreCardEntityLink
+            item={item}
+            opensSidePanel={titleOpensSidePanel}
+            className="group/title col-start-1 row-start-2 min-w-0"
+          >
+            <TitleTag
+              className={cx(
+                EXPLORE_CARD_TITLE_CLASS_NAME,
+                'text-pretty group-hover/title:underline',
+                matchesDebatePanelOnMobile && 'md:claim-card-panel-title!'
+              )}
+            >
+              {item.title}
+            </TitleTag>
+          </ExploreCardEntityLink>
+        ) : (
+          <TitleTag
             className={cx(
               EXPLORE_CARD_TITLE_CLASS_NAME,
-              'text-pretty group-hover/title:underline',
+              'col-start-1 row-start-2 min-w-0 text-pretty',
               matchesDebatePanelOnMobile && 'md:claim-card-panel-title!'
             )}
           >
             {item.title}
-          </h2>
-        </ExploreCardEntityLink>
+          </TitleTag>
+        )}
 
         <div
           className={cx(

@@ -16,6 +16,7 @@ import {
   ExploreCardDefaultBody,
   ExploreCardSurface,
 } from './explore-card-chrome';
+import { EXPLORE_CARD_SHELL_CLASS, type ExploreCardLook } from './explore-card/explore-card-shell';
 import { ExploreMetaRow, META_SEGMENT_CLASS } from './explore-meta-row';
 import { MetaDot } from './meta-dot';
 
@@ -29,6 +30,12 @@ type TopicCardProps = {
   hideSpaceLink?: boolean;
   hideJoinButton?: boolean;
   titleOpensSidePanel?: boolean;
+  /** See `ExploreCardLook`. Under `'explore'` the card sits in `ExploreCardShell`'s frame; GEO-3969 draws the rest. */
+  look?: ExploreCardLook;
+  /** See `ExploreCardTitle`'s `as`. */
+  titleAs?: 'h2' | 'h1';
+  /** See `ExploreCardTitle`'s `linked`. */
+  titleLinked?: boolean;
 };
 
 /**
@@ -65,15 +72,20 @@ export function TopicExploreFeedCardArticle({
   hideSpaceLink = false,
   hideJoinButton = false,
   titleOpensSidePanel = false,
+  look = 'default',
+  titleAs,
+  titleLinked,
 }: TopicCardProps) {
   const followerCount = useTopicFollowerCount(item.entityId);
 
   return (
-    <ActionSurfaceArticle className={EXPLORE_CARD_CLASS}>
+    <ActionSurfaceArticle className={look === 'explore' ? cx(EXPLORE_CARD_SHELL_CLASS, 'gap-2') : EXPLORE_CARD_CLASS}>
       <ExploreMetaRow item={item} hideSpaceLink={hideSpaceLink} hideJoinButton={hideJoinButton} />
       <ExploreCardDefaultBody
         item={item}
         titleOpensSidePanel={titleOpensSidePanel}
+        titleAs={titleAs}
+        titleLinked={titleLinked}
         meta={<TopicConnectionMeta counts={counts} followerCount={followerCount} />}
         actions={<ExploreCardActions item={item} />}
       />

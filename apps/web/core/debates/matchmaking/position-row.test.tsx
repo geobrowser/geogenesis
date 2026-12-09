@@ -353,3 +353,90 @@ describe('PositionRow app look', () => {
     expect(screen.getByRole('button', { name: 'Agree' })).toHaveClass('border-dashed');
   });
 });
+
+// GEO-3963. The Explore redesign's row is one grey pill split into Agree and Disagree. It must not
+// reach the app's pills, and adding it must not move either of the looks that were already here.
+describe('PositionRow explore look', () => {
+  afterEach(cleanup);
+
+  it('draws one split pill, not the app pills, with the end slot on the same line', () => {
+    const { container } = render(
+      <PositionRow
+        positions={[]}
+        responseKind="stance"
+        viewerPosition={null}
+        onRespond={() => {}}
+        endSlot={<button type="button">Share claim</button>}
+        look="explore"
+      />
+    );
+
+    const group = screen.getByRole('group', { name: 'Your position' });
+    expect(group).toHaveClass('bg-[#efefef]', 'h-[50px]', 'grid-cols-[1fr_1.12fr]');
+    expect(group).toContainElement(screen.getByRole('button', { name: 'Agree' }));
+    expect(group).toContainElement(screen.getByRole('button', { name: 'Disagree' }));
+    expect(group).not.toContainElement(screen.getByRole('button', { name: 'Share claim' }));
+    expect(group.parentElement).toContainElement(screen.getByRole('button', { name: 'Share claim' }));
+    expect(container.querySelector('[data-app-vote-icon]')).toBeNull();
+  });
+
+  it('cross-fades the held side to its filled thumb', () => {
+    const { container } = render(
+      <PositionRow positions={[]} responseKind="stance" viewerPosition onRespond={() => {}} look="explore" />
+    );
+
+    const agree = screen.getByRole('button', { name: /^Agree/ });
+    expect(agree).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Disagree' })).toHaveAttribute('aria-pressed', 'false');
+    const [outline, filled] = [...container.querySelectorAll('[data-explore-vote-thumb]')[0]!.children];
+    expect(outline).toHaveClass('opacity-0');
+    expect(filled).toHaveClass('opacity-100');
+    const { container: filledThumb } = render(<ThumbUp filled />);
+    expect(filled!.innerHTML).toBe(filledThumb.innerHTML);
+  });
+
+  it('says a device-only side is not counted yet, and draws no note of its own', () => {
+    render(
+      <PositionRow positions={[]} responseKind="stance" viewerPosition localSide onRespond={() => {}} look="explore" />
+    );
+
+    expect(screen.queryByText(/Not counted yet/)).toBeNull();
+    expect(screen.getByRole('button', { name: /your response, not counted yet/ })).toBeInTheDocument();
+  });
+
+  it('names the halves for analytics the way the other looks do', () => {
+    render(
+      <PositionRow
+        positions={[]}
+        responseKind="stance"
+        viewerPosition={null}
+        onRespond={() => {}}
+        analyticsSurface="debate-card"
+        look="explore"
+      />
+    );
+
+    const label = (name: string) => screen.getByRole('button', { name }).getAttribute('data-geo-analytics-label') ?? '';
+    expect(label('Agree')).toMatch(/Claim card agree$/);
+    expect(label('Disagree')).toMatch(/Claim card disagree$/);
+  });
+
+  it('leaves the app look on its own pills', () => {
+    const { container } = render(
+      <PositionRow positions={[]} responseKind="stance" viewerPosition={null} onRespond={() => {}} look="app" />
+    );
+
+    expect(container.querySelectorAll('[data-app-vote-icon]')).toHaveLength(2);
+    expect(screen.queryByRole('group', { name: 'Your position' })).toBeNull();
+  });
+
+  it('leaves the default look on its own pills', () => {
+    const { container } = render(
+      <PositionRow positions={[]} responseKind="stance" viewerPosition={null} onRespond={() => {}} />
+    );
+
+    expect(screen.getByRole('button', { name: 'Agree' })).toHaveClass('border-dashed');
+    expect(container.querySelector('[data-app-vote-icon]')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Your position' })).toBeNull();
+  });
+});

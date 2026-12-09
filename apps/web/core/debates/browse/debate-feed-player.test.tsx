@@ -4740,3 +4740,187 @@ describe('Agree speaker on top', () => {
     expect(within(top).queryByRole('slider', { name: 'Debate timeline' })).toBeNull();
   });
 });
+
+describe("the explore card's round tools (GEO-3967)", () => {
+  beforeEach(() => {
+    getDefaultStore().set(feedFullPlaybackStartedAtom, false);
+    mocks.mediaAttached = [];
+  });
+  afterEach(() => {
+    getDefaultStore().set(feedFullPlaybackStartedAtom, false);
+  });
+
+  const stills = { slot1: 'https://cdn.test/still-1.jpg', slot2: 'https://cdn.test/still-2.jpg' };
+  const exploreTools = {
+    fullScreen: (
+      <a href="/full" aria-label="Watch this debate full screen">
+        full
+      </a>
+    ),
+    share: (
+      <button type="button" aria-label="Share debate">
+        share
+      </button>
+    ),
+  };
+  const toolNames = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll('[data-explore-media-tools] [aria-label]')).map(tool =>
+      tool.getAttribute('aria-label')
+    );
+
+  it('shows only full screen before the debate is started, over a poster Play that waits for hover', () => {
+    mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1, playing: false, posters: stills });
+    const { container, getByRole } = render(
+      <DebateFeedPlayer debate={debate} active holdFullPlayback exploreTools={exploreTools} />
+    );
+
+    expect(toolNames(container)).toEqual(['Watch this debate full screen']);
+    const play = getByRole('button', { name: 'Play debate' });
+    expect(play.hasAttribute('data-explore-poster-play')).toBe(true);
+    // The prototype's dark 50px circle, shown on hover or keyboard focus — not the white one.
+    expect(play.className).not.toContain('bg-white');
+    expect(play.firstElementChild?.className).toContain('opacity-0');
+    expect(play.firstElementChild?.className).toContain('group-hover/stage:opacity-100');
+    expect(play.firstElementChild?.className).toContain('group-focus-visible/poster:opacity-100');
+  });
+
+  it('puts sound, full screen and share in the corner once it is started, and nothing at top left', () => {
+    mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1, playing: false, posters: stills });
+    const { container, getByRole, getAllByRole, queryByRole } = render(
+      <DebateFeedPlayer debate={debate} active holdFullPlayback exploreTools={exploreTools} />
+    );
+
+    fireEvent.click(getByRole('button', { name: 'Play debate' }));
+
+    expect(toolNames(container)).toEqual(['Unmute', 'Watch this debate full screen', 'Share debate']);
+    // One sound control, and no corner play/pause: a click on the video toggles playback.
+    expect(getAllByRole('button', { name: 'Unmute' })).toHaveLength(1);
+    expect(queryByRole('button', { name: 'Play debate' })).toBeNull();
+    expect(queryByRole('button', { name: 'Pause debate' })).toBeNull();
+  });
+
+  it('keeps the default player as it was without the tools', () => {
+    mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1, playing: false });
+    const { container, getByRole } = render(<DebateFeedPlayer debate={debate} active />);
+
+    expect(container.querySelector('[data-explore-media-tools]')).toBeNull();
+    const unmute = getByRole('button', { name: 'Unmute' });
+    expect(unmute.closest('[data-debate-slot]')).not.toBeNull();
+    expect(getByRole('button', { name: 'Play debate' }).closest('[data-debate-slot]')).not.toBeNull();
+  });
+
+  it('turns the sound on from the round tool, without toggling playback', () => {
+    mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1 });
+    const { container } = render(<DebateFeedPlayer debate={debate} active exploreTools={exploreTools} />);
+    const controller = mocks.controller as ReturnType<typeof controllerFixture>;
+
+    const sound = within(container.querySelector('[data-explore-media-tools]') as HTMLElement).getByRole('button', {
+      name: 'Unmute',
+    });
+    fireEvent.click(sound);
+
+    expect(mocks.control).toHaveBeenCalledWith('unmute');
+    expect(controller.togglePlayback).not.toHaveBeenCalled();
+  });
+
+  it('shows the tools on hover or focus, and always where there is no hover', () => {
+    mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1 });
+    const { container } = render(<DebateFeedPlayer debate={debate} active exploreTools={exploreTools} />);
+
+    const tools = container.querySelector('[data-explore-media-tools]') as HTMLElement;
+    for (const name of [
+      'opacity-0',
+      'pointer-events-none',
+      'group-hover/stage:opacity-100',
+      'group-focus-within/stage:opacity-100',
+      'no-hover:opacity-100',
+      'no-hover:pointer-events-auto',
+    ]) {
+      expect(tools.className).toContain(name);
+    }
+    expect(container.querySelector('[data-debate-ready]')?.className).toContain('group/stage');
+  });
+
+  it('draws the prototype card: no timeline, no side or byline, no claims corner, and a transport once started', () => {
+    mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1, playing: false });
+    const { container, queryByRole, getByRole } = render(
+      <DebateFeedPlayer debate={debate} active exploreTools={exploreTools} />
+    );
+
+    expect(queryByRole('slider', { name: 'Debate timeline' })).toBeNull();
+    expect(container.querySelector('[data-debate-position-chip]')).toBeNull();
+    expect(container.querySelector('[data-debate-byline]')).toBeNull();
+    expect(container.querySelector('[data-claim-corner]')).toBeNull();
+    expect(container.querySelector('[data-turn-timer]')).toBeNull();
+    // Paused: the transport is up, with Play in the middle.
+    expect(container.querySelector('[data-explore-transport]')?.getAttribute('data-explore-transport')).toBe('paused');
+    expect(getByRole('button', { name: 'Rewind 10 seconds' })).toBeTruthy();
+    expect(getByRole('button', { name: 'Forward 10 seconds' })).toBeTruthy();
+  });
+
+  it('puts the Moments / Full debate button top left, beside no sound control of its own', () => {
+    mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1 });
+    const { getByTestId } = render(
+      <DebateFeedPlayer
+        debate={debate}
+        active
+        exploreTools={exploreTools}
+        topRight={
+          <button type="button" data-testid="mode">
+            Moments
+          </button>
+        }
+      />
+    );
+
+    const mode = getByTestId('mode');
+    expect(mode.closest('.absolute.top-3.left-3')).not.toBeNull();
+    expect(mode.closest('.absolute.top-3.right-3')).toBeNull();
+  });
+
+  it("splits the card's box between the two tiles instead of keeping their own ratio", () => {
+    mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1 });
+    const { container } = render(<DebateFeedPlayer debate={debate} active exploreTools={exploreTools} />);
+
+    expect(container.querySelector('[data-debate-ready]')?.className).toContain('size-full');
+    const tiles = Array.from(container.querySelectorAll('[data-debate-slot]'));
+    expect(tiles).toHaveLength(2);
+    for (const tile of tiles) {
+      expect(tile.className).toContain('flex-1');
+      expect(tile.className).not.toContain('aspect-480/289');
+    }
+  });
+});
+
+// GEO-3833: on a ~300px gallery card, Play, Mute and Start over do not fit one row beside the
+// Moments / Full debate button. They stop short of it and wrap instead of running under it.
+describe('DebateFeedPlayer top-left controls beside a top-right button', () => {
+  const controlsRow = () => screen.getByRole('button', { name: 'Unmute' }).parentElement!;
+
+  it('stop short of the button and wrap', () => {
+    mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1 });
+    render(
+      <DebateFeedPlayer
+        debate={debate}
+        active
+        topRight={
+          <button type="button" data-testid="mode">
+            Full debate
+          </button>
+        }
+      />
+    );
+
+    expect(controlsRow().classList.contains('flex-wrap')).toBe(true);
+    expect(controlsRow().parentElement!.className).toContain(
+      'max-w-[calc(100%-var(--debate-top-right-width,7rem)-1.75rem)]'
+    );
+  });
+
+  it('keep the whole row without one', () => {
+    mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1 });
+    render(<DebateFeedPlayer debate={debate} active />);
+
+    expect(controlsRow().parentElement!.className).not.toContain('max-w-');
+  });
+});
