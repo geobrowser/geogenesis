@@ -11,7 +11,7 @@ import { useGraphExplorerActive } from '~/core/graph-explorer/use-graph-explorer
 import { isSpaceCallPath } from '~/core/space-calls/routes';
 import { useDiff } from '~/core/state/diff-store';
 
-import { debateFullscreenActiveAtom } from '~/atoms';
+import { claimPageOwnsHeadAtom, debateFullscreenActiveAtom } from '~/atoms';
 
 type MainProps = {
   children: React.ReactNode;
@@ -26,6 +26,8 @@ export const Main = ({ children }: MainProps) => {
   // knows. Wrapping that takeover in the page chrome below makes the document taller than the
   // viewport, so the feed scrolls up under the sticky navbar.
   const debateFullscreenActive = useAtomValue(debateFullscreenActiveAtom);
+  // The redesigned claim page's own head sits at the very top, as Explore's does.
+  const claimPageOwnsHead = useAtomValue(claimPageOwnsHeadAtom);
   const graphExplorerActive = useGraphExplorerActive();
   const isFullWidth =
     debateFullscreenActive ||
@@ -52,7 +54,7 @@ export const Main = ({ children }: MainProps) => {
           : cx(
               'mx-auto max-w-[1200px] min-w-0 flex-1',
               !fillsViewport && 'pb-16',
-              fillsViewport || pathname === '/explore' ? 'pt-0' : 'pt-8'
+              fillsViewport || claimPageOwnsHead || pathname === '/explore' ? 'pt-0' : 'pt-8'
             )
       }
     >
