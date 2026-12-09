@@ -6,7 +6,7 @@ import * as React from 'react';
 import { Provider, createStore } from 'jotai';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { DebateFeedAutoplay, tappedDebateAtom, useDebateCardPlayback, useFeedLeadCard } from './debate-playback-gate';
+import { DebateFeedAutoplay, tappedDebateAtom, useDebateCardPlayback } from './debate-playback-gate';
 
 /** A card's view of the gate: whether it may play, and its own tap. */
 function Probe({ id, owner }: { id: string; owner: string }) {
@@ -150,89 +150,5 @@ describe('debate playback gate', () => {
     act(() => store.set(tappedDebateAtom, { debateId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', owner: 'card' }));
 
     expect(screen.getByTestId('card')).toHaveTextContent('allowed');
-  });
-});
-
-/** A feed card's view of the lead: whether it may play, and a press that asks it to. */
-function LeadProbe({ owner, active, enabled = true }: { owner: string; active: boolean; enabled?: boolean }) {
-  const { leads, take } = useFeedLeadCard(owner, active, enabled);
-  return (
-    <button type="button" data-testid={owner} onClick={take}>
-      {active && leads ? 'playing' : 'waiting'}
-    </button>
-  );
-}
-
-// GEO-3967: two explore feed cards can both be active mid-scroll (60% in, held down to 40%).
-describe('feed lead card', () => {
-  afterEach(cleanup);
-
-  function Feed({ a, b, enabled }: { a: boolean; b: boolean; enabled?: boolean }) {
-    return (
-      <>
-        <LeadProbe owner="a" active={a} enabled={enabled} />
-        <LeadProbe owner="b" active={b} enabled={enabled} />
-      </>
-    );
-  }
-
-  it('plays one active card at a time, handing over when the first gives up its activation', () => {
-    const store = createStore();
-    const view = render(
-      <Provider store={store}>
-        <Feed a b={false} />
-      </Provider>
-    );
-    expect(screen.getByTestId('a')).toHaveTextContent('playing');
-
-    // Scrolling down: the next card reaches 60% while the first is still above 40%.
-    view.rerender(
-      <Provider store={store}>
-        <Feed a b />
-      </Provider>
-    );
-    expect(screen.getByTestId('a')).toHaveTextContent('playing');
-    expect(screen.getByTestId('b')).toHaveTextContent('waiting');
-
-    view.rerender(
-      <Provider store={store}>
-        <Feed a={false} b />
-      </Provider>
-    );
-    expect(screen.getByTestId('a')).toHaveTextContent('waiting');
-    expect(screen.getByTestId('b')).toHaveTextContent('playing');
-  });
-
-  it('lets a press on the waiting card make it the one playing', () => {
-    renderWith(<Feed a b />);
-    expect(screen.getByTestId('b')).toHaveTextContent('waiting');
-
-    fireEvent.click(screen.getByTestId('b'));
-    expect(screen.getByTestId('a')).toHaveTextContent('waiting');
-    expect(screen.getByTestId('b')).toHaveTextContent('playing');
-  });
-
-  it('lets go of the lead when a card stops taking part', () => {
-    const store = createStore();
-    const view = render(
-      <Provider store={store}>
-        <LeadProbe owner="a" active />
-        <LeadProbe owner="b" active />
-      </Provider>
-    );
-    expect(screen.getByTestId('b')).toHaveTextContent('waiting');
-    view.rerender(
-      <Provider store={store}>
-        <LeadProbe owner="a" active enabled={false} />
-        <LeadProbe owner="b" active />
-      </Provider>
-    );
-    expect(screen.getByTestId('b')).toHaveTextContent('playing');
-  });
-
-  it("leaves every active card playing where it is not enabled (today's look)", () => {
-    renderWith(<Feed a b enabled={false} />);
-    expect(screen.getByTestId('a')).toHaveTextContent('playing');
-    expect(screen.getByTestId('b')).toHaveTextContent('playing');
   });
 });

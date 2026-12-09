@@ -17,7 +17,8 @@ import { useInlinePlaybackUnavailable } from '~/core/debates/browse/inline-playb
 import { DebateShareDialog } from '~/core/debates/browse/lazy-share-dialog';
 import { useDebateShareAction } from '~/core/debates/browse/use-debate-share-action';
 import { compositeTopSlot } from '~/core/debates/composite-top-slot';
-import { clickAsksToPlay, useDebateCardPlayback, useFeedLeadCard } from '~/core/debates/debate-playback-gate';
+import { clickAsksToPlay, useDebateCardPlayback } from '~/core/debates/debate-playback-gate';
+import { requestFeedPlayback, useFeedPlayingCard } from '~/core/debates/feed-playing-card';
 import { useDebate, useDebateMedia } from '~/core/debates/hooks';
 import { MomentsCardPlayer } from '~/core/debates/moments-player/moments-card-player';
 import { hasProcessedVideo, isWatchableDebate } from '~/core/debates/playback-utils';
@@ -328,23 +329,12 @@ export function DebateExploreFeedCard({
    * less than 60% of it is showing yet: the tap started its elements, and holding them for the
    * scroll that brings it into view would stop them again under the viewer's finger.
    */
-  // The explore look's feed plays one card at a time: a card coming into view waits for the one
-  // playing above or below it to give up its activation (GEO-3967). Today's look keeps its own.
-  const { leads: leadsFeed, take: takeFeedLead } = useFeedLeadCard(owner, active, exploreLook && !tapToPlay);
-  const playerActive = tapToPlay
-    ? playbackAllowed && onScreen && !coveredBySheet
-    : active && leadsFeed && playbackAllowed && !coveredBySheet;
-  // A press on a card that is not active yet scrolls it in (below) and asks it to play once it gets
-  // there, even if the card playing now is still in its held range: on a phone two cards fit on screen,
-  // and the scroll that brings this one in can leave the other above 40%.
-  const wantsFeedLeadRef = React.useRef(false);
-  React.useEffect(() => {
-    if (!onScreen) wantsFeedLeadRef.current = false;
-    else if (active && wantsFeedLeadRef.current) {
-      wantsFeedLeadRef.current = false;
-      takeFeedLead();
-    }
-  }, [active, onScreen, takeFeedLead]);
+  // A feed card in view enough to play is a candidate; of the candidates, the one last pressed plays,
+  // else the one nearest the middle, so two cards never play at once (GEO-3867 / GEO-3967,
+  // `useFeedPlayingCard`). Every look, so today's feed gets one-at-a-time too.
+  const feedCandidate = !tapToPlay && active && playbackAllowed && !coveredBySheet;
+  const playingHere = useFeedPlayingCard(owner, container, feedCandidate, onScreen);
+  const playerActive = tapToPlay ? playbackAllowed && onScreen && !coveredBySheet : playingHere;
 
   // A tap lasts as long as the viewer is watching this card: it is given up once the card leaves
   // the screen, goes behind a sheet, or scrolls back out of the active range it reached — so it
@@ -435,16 +425,18 @@ export function DebateExploreFeedCard({
     // A feed card yielding to a debate tapped outside the feed takes playback back in this same
     // click, so the press reaches a player that may run rather than one held a render later.
     if (!playbackAllowed) reclaimPlayback();
-    // Waiting behind the card that holds the feed: the press makes this one the card playing, now if
-    // it is active, else once its scroll into view activates it.
-    if (!leadsFeed) {
-      if (active) takeFeedLead();
-      else wantsFeedLeadRef.current = true;
-    }
+    // The press makes this card the one playing: now if it is a candidate, else as soon as its scroll
+    // into view makes it one, even if the card playing now is still nearer the middle (on a phone two
+    // cards fit on screen, and the end of the feed can't be centered).
+    // Not on the card already playing: a request holds its card, and the next card should take over
+    // from it by the middle-of-the-screen rule as usual.
+    if (!playingHere) requestFeedPlayback(owner);
     // Let the player's handler keep the play request, but leave activation to visibility. Forcing
     // this card active in place could play it over the previous card, and a toolbar resize would
     // immediately undo that activation while it was still below the lower threshold.
-    if (!active) container?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    if (!playingHere) {
+      container?.scrollIntoView({ behavior: 'smooth', block: exploreLook ? 'start' : 'center', inline: 'center' });
+    }
   };
 
   /*
@@ -621,7 +613,7 @@ export function DebateExploreFeedCard({
               // until tapped, outside a feed, so the tap that plays it gives sound), and in a feed
               // the one up next. Further cards show their stills and download nothing.
               mountMedia={!coveredBySheet && (tapToPlay ? onScreen : onScreen || upNext || active)}
-              upNext={!tapToPlay && upNext && !(active && leadsFeed) && !coveredBySheet}
+              upNext={!tapToPlay && upNext && !playingHere && !coveredBySheet}
               tapToPlay={tapToPlay}
               onPlaybackRequest={tapToPlay ? tapToPlayNow : undefined}
               onShowFullDebate={showFullDebate}
@@ -637,7 +629,7 @@ export function DebateExploreFeedCard({
               debate={readyDebate}
               stills={stills}
               active={playerActive}
-              upNext={!tapToPlay && upNext && !(active && leadsFeed) && !coveredBySheet}
+              upNext={!tapToPlay && upNext && !playingHere && !coveredBySheet}
               releaseMedia={releaseMedia}
               reducedOverlays={compactChrome}
               onOpenClaims={openClaims}

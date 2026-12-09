@@ -614,7 +614,7 @@ describe('DebateExploreFeedCard', () => {
       Object.defineProperty(player().closest('article'), 'scrollIntoView', { value: scrollIntoView });
       expect(player()).toHaveAttribute('data-active', 'false');
       fireEvent.click(player());
-      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center', inline: 'center' });
       expect(player()).toHaveAttribute('data-active', 'false');
       // The player keeps the tap, but visibility decides when it may start.
       expect(mocks.playerToggle).toHaveBeenCalledOnce();
@@ -658,7 +658,7 @@ describe('DebateExploreFeedCard', () => {
     expect(secondPlayer).toHaveAttribute('data-active', 'false');
 
     fireEvent.click(secondPlayer);
-    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center', inline: 'center' });
     expect(firstPlayer).toHaveAttribute('data-active', 'true');
     expect(secondPlayer).toHaveAttribute('data-active', 'false');
     expect(mocks.playerToggle).toHaveBeenCalledOnce();
@@ -667,6 +667,48 @@ describe('DebateExploreFeedCard', () => {
     intersectOnScreen(0.6, secondCard);
     expect(firstPlayer).toHaveAttribute('data-active', 'false');
     expect(secondPlayer).toHaveAttribute('data-active', 'true');
+  });
+
+  // GEO-3867: the card leaving still holds between its thresholds when the next reaches its own, so
+  // both qualified at once and, with sound on, played over each other.
+  it('plays only the card nearer the middle when two Explore cards are both in view enough', async () => {
+    mocks.debateQuery = { data: watchableDebate(), isError: false };
+    mocks.mediaQuery = { data: { artifacts: [{ kind: 'final_video' }] }, isError: false };
+    const { container } = render(
+      <QueryClientProvider client={client}>
+        <Provider>
+          <DebateFeedAutoplay>
+            <DebateExploreFeedCard item={item} fallback={<div />} />
+            <DebateExploreFeedCard item={{ ...item, entityId: 'debate-two' }} fallback={<div />} />
+          </DebateFeedAutoplay>
+        </Provider>
+      </QueryClientProvider>
+    );
+    intersectAll(0.1);
+    const [firstCard, secondCard] = container.querySelectorAll('article');
+    const [firstPlayer, secondPlayer] = screen.getAllByTestId('player');
+    const at = (card: Element, top: number) =>
+      Object.defineProperty(card, 'getBoundingClientRect', {
+        configurable: true,
+        value: () => ({ top, height: 600, bottom: top + 600 }) as DOMRect,
+      });
+
+    at(firstCard!, 44);
+    at(secondCard!, 700);
+    intersectOnScreen(0.7, firstCard);
+    expect(firstPlayer).toHaveAttribute('data-active', 'true');
+
+    // Scrolled on: the first is half out and still holding, the second most of the way in.
+    at(firstCard!, -300);
+    at(secondCard!, 320);
+    intersectOnScreen(0.5, firstCard);
+    intersectOnScreen(0.7, secondCard);
+    act(() => {
+      fireEvent.scroll(window);
+    });
+    await act(async () => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+    expect(secondPlayer).toHaveAttribute('data-active', 'true');
+    expect(firstPlayer).toHaveAttribute('data-active', 'false');
   });
 
   // The lead card used to stream both full recordings on arrival: 76.5 MB of an idle visit's 84 MB.
@@ -1588,56 +1630,143 @@ describe("DebateExploreFeedCard's explore look (GEO-3967)", () => {
   };
   const media = (container: HTMLElement) => container.querySelector('[data-debate-card-media]') as HTMLElement;
 
-  // One card at a time (GEO-3967): a card pressed before it is active plays once its scroll brings
-  // it in, even if the card playing above is still held (on a phone both fit on screen).
+  // One card at a time (GEO-3867's single feed owner, with GEO-3967's press). jsdom measures every card
+  // at 0,0, so two candidates tie and the card first in the page is the one nearer "the middle".
+  function renderFeed(store = createStore(), extra?: React.ReactNode) {
+    const view = render(
+      <QueryClientProvider client={client}>
+        <Provider store={store}>
+          {extra}
+          <DebateFeedAutoplay>
+            <DebateExploreFeedCard item={item} fallback={<div />} look="explore" />
+            <DebateExploreFeedCard item={{ ...item, entityId: 'debate-two' }} fallback={<div />} look="explore" />
+          </DebateFeedAutoplay>
+        </Provider>
+      </QueryClientProvider>
+    );
+    // In the media window, short of the active range: the players mount.
+    intersectAll(0.1);
+    const articles = view.container.querySelectorAll('article');
+    const cards = extra ? [articles[1]!, articles[2]!] : [articles[0]!, articles[1]!];
+    const players = screen.getAllByTestId('player');
+    const feedPlayers = extra ? [players[1]!, players[2]!] : [players[0]!, players[1]!];
+    for (const card of cards) Object.defineProperty(card, 'scrollIntoView', { configurable: true, value: vi.fn() });
+    return { view, cards, players: feedPlayers };
+  }
+
+  // Scenario 3: a card pressed before it is active plays once its scroll brings it in, even if the
+  // card above is still held (on a phone both fit on screen).
   it('plays a pressed card once it scrolls in, though the card above is still in its held range', () => {
     ready();
-    const { container } = render(
-      <QueryClientProvider client={client}>
-        <Provider>
-          <DebateFeedAutoplay>
-            <DebateExploreFeedCard item={item} fallback={<div />} look="explore" />
-            <DebateExploreFeedCard item={{ ...item, entityId: 'debate-two' }} fallback={<div />} look="explore" />
-          </DebateFeedAutoplay>
-        </Provider>
-      </QueryClientProvider>
-    );
+    const { cards, players } = renderFeed();
     intersectAll(0.1);
-    const [firstCard, secondCard] = container.querySelectorAll('article');
-    const [firstPlayer, secondPlayer] = screen.getAllByTestId('player');
-    Object.defineProperty(secondCard, 'scrollIntoView', { value: vi.fn() });
-    intersectOnScreen(0.7, firstCard);
-    intersectOnScreen(0.5, secondCard);
-    expect(firstPlayer).toHaveAttribute('data-active', 'true');
-    expect(secondPlayer).toHaveAttribute('data-active', 'false');
+    intersectOnScreen(0.7, cards[0]);
+    intersectOnScreen(0.5, cards[1]);
+    expect(players[0]).toHaveAttribute('data-active', 'true');
+    expect(players[1]).toHaveAttribute('data-active', 'false');
 
-    fireEvent.click(secondPlayer);
-    intersectOnScreen(0.5, firstCard);
-    intersectOnScreen(1, secondCard);
-    expect(firstPlayer).toHaveAttribute('data-active', 'false');
-    expect(secondPlayer).toHaveAttribute('data-active', 'true');
+    fireEvent.click(players[1]!);
+    // Resting by its top, as the explore look's debates snap.
+    expect(cards[1]!.scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start', inline: 'center' });
+    intersectOnScreen(0.5, cards[0]);
+    intersectOnScreen(1, cards[1]);
+    expect(players[0]).toHaveAttribute('data-active', 'false');
+    expect(players[1]).toHaveAttribute('data-active', 'true');
   });
 
-  it('keeps the card above playing when a card scrolls in without a press', () => {
+  // Scenario 2: the end of the feed, both cards on screen and neither can be centred.
+  it('plays a pressed lower card in the same click while both are in view enough, and stops the one above', () => {
     ready();
-    const { container } = render(
+    const { players } = renderFeed();
+    intersectAll(0.7);
+    expect(players[0]).toHaveAttribute('data-active', 'true');
+    expect(players[1]).toHaveAttribute('data-active', 'false');
+
+    fireEvent.click(players[1]!);
+    expect(players[0]).toHaveAttribute('data-active', 'false');
+    expect(players[1]).toHaveAttribute('data-active', 'true');
+  });
+
+  it('keeps the card nearer the middle playing when a card scrolls in without a press', () => {
+    ready();
+    const { cards, players } = renderFeed();
+    intersectAll(0.1);
+    intersectOnScreen(0.7, cards[0]);
+    intersectOnScreen(0.5, cards[0]);
+    intersectOnScreen(1, cards[1]);
+    expect(players[0]).toHaveAttribute('data-active', 'true');
+    expect(players[1]).toHaveAttribute('data-active', 'false');
+  });
+
+  // Scenarios 5 and 6: the playing card goes away (feed refetch, or the feed unmounting for /debates).
+  it('plays the other card when the playing one unmounts, and nothing once both are gone', () => {
+    ready();
+    const tree = (cards: string[]) => (
       <QueryClientProvider client={client}>
         <Provider>
           <DebateFeedAutoplay>
-            <DebateExploreFeedCard item={item} fallback={<div />} look="explore" />
-            <DebateExploreFeedCard item={{ ...item, entityId: 'debate-two' }} fallback={<div />} look="explore" />
+            {cards.map(id => (
+              <DebateExploreFeedCard key={id} item={{ ...item, entityId: id }} fallback={<div />} look="explore" />
+            ))}
           </DebateFeedAutoplay>
         </Provider>
       </QueryClientProvider>
     );
-    intersectAll(0.1);
-    const [firstCard, secondCard] = container.querySelectorAll('article');
-    const [firstPlayer, secondPlayer] = screen.getAllByTestId('player');
-    intersectOnScreen(0.7, firstCard);
-    intersectOnScreen(0.5, firstCard);
-    intersectOnScreen(1, secondCard);
-    expect(firstPlayer).toHaveAttribute('data-active', 'true');
-    expect(secondPlayer).toHaveAttribute('data-active', 'false');
+    const view = render(tree(['debate-one', 'debate-two']));
+    intersectAll(0.7);
+    const active = () => screen.queryAllByTestId('player').map(node => node.getAttribute('data-active'));
+    expect(active()).toEqual(['true', 'false']);
+
+    view.rerender(tree(['debate-two']));
+    expect(active()).toEqual(['true']);
+    view.rerender(tree([]));
+    expect(active()).toEqual([]);
+  });
+
+  // Scenario 7: a debate tapped in the side panel over Explore.
+  it('stops the feed for a debate tapped outside it, and a press plays the pressed feed card in one click', () => {
+    ready();
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+    try {
+      const { players } = renderFeed(
+        createStore(),
+        <DebateExploreFeedCard item={{ ...item, entityId: 'panel-debate' }} fallback={<div />} />
+      );
+      intersectAll(0.7);
+      expect(players[0]).toHaveAttribute('data-active', 'true');
+
+      fireEvent.click(screen.getByTestId('player-play'));
+      const panelPlayer = screen.getAllByTestId('player')[0]!;
+      expect(panelPlayer).toHaveAttribute('data-active', 'true');
+      expect(players[0]).toHaveAttribute('data-active', 'false');
+      expect(players[1]).toHaveAttribute('data-active', 'false');
+
+      fireEvent.click(players[1]!);
+      expect(players[1]).toHaveAttribute('data-active', 'true');
+      expect(players[0]).toHaveAttribute('data-active', 'false');
+      expect(panelPlayer).toHaveAttribute('data-active', 'false');
+    } finally {
+      delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+    }
+  });
+
+  // Scenario 10: a card behind a mobile sheet is not a candidate; when the sheet closes, the feed
+  // elects again rather than restarting every card that was in view.
+  it('stops both cards behind a sheet and plays only one when it closes', () => {
+    ready();
+    const { players } = renderFeed();
+    intersectAll(0.7);
+    let closeSheet = () => {};
+    act(() => {
+      closeSheet = lockMobileSheetDocumentOverscroll();
+    });
+    try {
+      expect(players[0]).toHaveAttribute('data-active', 'false');
+      expect(players[1]).toHaveAttribute('data-active', 'false');
+    } finally {
+      act(() => closeSheet());
+    }
+    expect(players.filter(node => node.getAttribute('data-active') === 'true')).toHaveLength(1);
   });
 
   it('has no meta row: no space, no Join, and full screen sits in the media with share', () => {
