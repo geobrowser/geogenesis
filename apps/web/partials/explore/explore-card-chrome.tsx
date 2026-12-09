@@ -16,6 +16,7 @@ import { EntityRowActions } from '~/partials/entity-page/entity-row-actions';
 
 import { ExploreCardTitle } from './explore-card-title';
 import { DEBATE_ORDINAL_ATTRIBUTE } from './explore-debate-ordinal';
+import type { ExploreClaimPageTarget } from './explore-claim-page-link';
 import { ExploreFeedCommentLink } from './explore-feed-comment-link';
 
 /**
@@ -108,6 +109,7 @@ export function ExploreCardDefaultBody({
   meta,
   titleAs,
   titleLinked,
+  claimPage,
 }: {
   item: ExploreFeedItem;
   /** The vote / comment row, owned by the card so bodies render it identically. */
@@ -127,6 +129,8 @@ export function ExploreCardDefaultBody({
   titleAs?: 'h2' | 'h1';
   /** See `ExploreCardTitle`'s `linked`. */
   titleLinked?: boolean;
+  /** See `ExploreCardTitle`'s `claimPage`. */
+  claimPage?: ExploreClaimPageTarget;
 }) {
   return (
     <div className="flex items-start gap-4">
@@ -147,6 +151,7 @@ export function ExploreCardDefaultBody({
             showFullTextOnHover={compactTitle}
             as={titleAs}
             linked={titleLinked}
+            claimPage={claimPage}
           />
           {item.description ? (
             <p className="mt-1 line-clamp-2 text-[16px]! leading-[20px]! font-normal! tracking-[-0.03em] text-grey-04">

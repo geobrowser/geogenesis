@@ -1,0 +1,209 @@
+'use client';
+
+import * as React from 'react';
+
+import cx from 'classnames';
+import { useSetAtom } from 'jotai';
+import { useRouter, useSearchParams } from 'next/navigation';
+
+import { DEBATE_FEED_PARAM } from '~/core/debates/browse/debate-feed-url';
+import { DEBATE_TIME_PARAM, parseDebateTimeParam } from '~/core/debates/debate-timecode';
+import { normId } from '~/core/utils/norm-id';
+
+import { Skeleton } from '~/design-system/skeleton';
+
+import { ExploreFeedCard } from '~/partials/explore/explore-feed-card';
+
+import { ClaimArgumentPanel } from './claim-argument-panel';
+import { ClaimDebatesRail } from './claim-debates-rail';
+import { RETURN_NONCE_PARAM, goBackToExplorer, tagReturnEntry } from './claim-page-return';
+import { arrivalStartAt, useClaimDebatePageData } from './use-claim-debate-page-data';
+import { claimPageOwnsHeadAtom } from '~/atoms';
+
+/** The URL without the one-shot arrival params, or null when it carries none. */
+export function strippedArrivalHref(href: string): string | null {
+  const url = new URL(href);
+  if (!url.searchParams.has(DEBATE_TIME_PARAM) && !url.searchParams.has(RETURN_NONCE_PARAM)) return null;
+  url.searchParams.delete(DEBATE_TIME_PARAM);
+  url.searchParams.delete(RETURN_NONCE_PARAM);
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
+/**
+ * The redesigned claim page (GEO-3974), behind `exploreRedesign`: a debate on this claim on the left
+ * — the `?debate=` one, else the best-ranked, else the claim's own card — and the Supporting /
+ * Opposing claims panel on the right. One column on phones, the panel under the debate.
+ *
+ * `t=` and `rt=` are read once on arrival and stripped: `t` opens the debate at that second and
+ * plays it (the Explore card it came from was playing), `rt` tags this entry so "← Explorer" can go
+ * back to the feed (see `claim-page-return.ts`).
+ */
+export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId: string }) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedDebateId = searchParams?.get(DEBATE_FEED_PARAM) || null;
+  const [arrival] = React.useState(() => ({
+    startAtSec: parseDebateTimeParam(searchParams?.get(DEBATE_TIME_PARAM)),
+    nonce: searchParams?.get(RETURN_NONCE_PARAM) ?? null,
+  }));
+
+  React.useLayoutEffect(() => {
+    tagReturnEntry(arrival.nonce, strippedArrivalHref(window.location.href));
+  }, [arrival.nonce]);
+
+  // The page's "← Explorer" head replaces the app's navbar, as the prototype's detail view has one
+  // head and no space breadcrumb. A layout effect, so the navbar is never painted above it.
+  const setOwnsHead = useSetAtom(claimPageOwnsHeadAtom);
+  React.useLayoutEffect(() => {
+    setOwnsHead(true);
+    return () => setOwnsHead(false);
+  }, [setOwnsHead]);
+
+  const data = useClaimDebatePageData({ claimId, spaceId, requestedDebateId });
+  const claimName = data.title ?? '';
+  const leftDebateId = data.leftDebateId;
+  const railRows = React.useMemo(
+    () =>
+      leftDebateId ? data.debateRows.filter(row => normId(row.entityId) !== normId(leftDebateId)) : data.debateRows,
+    [data.debateRows, leftDebateId]
+  );
+  // The rail only once the left side is settled, so the debate it leads with is never a tile too.
+  const showRail = data.left !== null && railRows.length > 0;
+  const startAtSec = arrivalStartAt(data.left, requestedDebateId, arrival.startAtSec);
+
+  return (
+    <section
+      aria-label={claimName || 'Claim'}
+      data-claim-page=""
+      // No navbar above this page (see `claimPageOwnsHeadAtom`), so the app head is 0 tall here. The
+      // phone back row's 46px is set on the header and the columns below, as the prototype does: this
+      // section is the container, and a container query can't restyle the container itself.
+      className={cx(
+        // No w-full: the panel's side gutters are margins, so its width is what they leave.
+        '@container/claimpage [--app-head-height:0px] [--claim-back-height:54px]',
+        // The prototype's white panel (guest.css `main`), which Explore and this page share: 16px of
+        // the nav's gray above and to the right (4px all round on phones), 20px top corners.
+        'mt-[var(--claim-frame-top)] mr-[var(--claim-frame-right)] ml-[var(--claim-frame-left)] min-h-[calc(100dvh-var(--claim-frame-top))] bg-white',
+        '[--claim-frame-left:0px] [--claim-frame-radius:20px] [--claim-frame-right:16px] [--claim-frame-top:16px]',
+        'max-[700px]:[--claim-frame-left:4px] max-[700px]:[--claim-frame-radius:17px] max-[700px]:[--claim-frame-right:4px] max-[700px]:[--claim-frame-top:4px]',
+        // When the app frame draws that panel around the page column (`AppFrameMat`, GEO-3965), the
+        // column already sits inside the gutters: this page adds none and draws no mat of its own,
+        // and its header sticks at the frame's top.
+        '[:root:has([data-app-frame])_&]:m-0 [:root:has([data-app-frame])_&]:[--claim-frame-top:var(--app-frame-top,16px)]'
+      )}
+    >
+      <ClaimPageFrame />
+      <header
+        data-claim-back-header=""
+        // Sticks at the panel's top edge, under the app's head: none on this page (the var is 0).
+        className="sticky top-[calc(var(--app-head-height,44px)+var(--claim-frame-top,0px))] z-[5] flex h-[var(--claim-back-height)] items-center border-b border-[#ececec] bg-white px-6 @max-[840px]/claimpage:px-4 @max-[840px]/claimpage:[--claim-back-height:46px]"
+      >
+        <button
+          type="button"
+          onClick={() => goBackToExplorer(router)}
+          aria-label="Back to Explorer"
+          data-geo-analytics-label="Back to Explorer"
+          data-geo-analytics-intent="back_to_explore"
+          className="group/back inline-flex min-h-11 items-center gap-1 text-[16px] font-[450] tracking-[-0.35px] text-[#565656] hover:text-[#151515]"
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 20 20"
+            className="size-[19px] transition-transform duration-[160ms] group-hover/back:-translate-x-0.5 motion-reduce:transition-none"
+          >
+            <path
+              d="m12 4-6 6 6 6"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          Explorer
+        </button>
+      </header>
+
+      <div
+        className={cx(
+          'relative mx-auto mt-[var(--gutter)] grid w-[calc(100%-2*var(--gutter))] max-w-[1124px] grid-cols-2 gap-[calc(2*var(--gutter))] border-b border-[#ececec] pb-[var(--gutter)] [--gutter:clamp(18px,3.35cqw,40px)]',
+          "before:absolute before:top-0 before:bottom-[var(--gutter)] before:left-1/2 before:w-px before:bg-[#ececec] before:content-['']",
+          '@max-[840px]/claimpage:max-w-[520px] @max-[840px]/claimpage:grid-cols-1 @max-[840px]/claimpage:gap-[22px] @max-[840px]/claimpage:[--claim-back-height:46px] @max-[840px]/claimpage:[--gutter:16px] @max-[840px]/claimpage:before:hidden',
+          '@max-[380px]/claimpage:[--gutter:9px]',
+          !showRail && 'mb-12'
+        )}
+      >
+        {/* The debate's media fills the card, as the prototype's stage does: the feed's height cap
+            would pillarbox it in a short window, where this page scrolls instead. */}
+        <div className="min-w-0 [&_[data-debate-card-media]]:w-full">
+          {data.left ? (
+            <ExploreFeedCard
+              item={data.left.item}
+              listId="claim_page"
+              itemPosition={1}
+              look="explore"
+              titleAs="h1"
+              titleLinked={false}
+              hideJoinButton
+              debateStartAtSec={startAtSec}
+              debatePlayOnMount={startAtSec !== null}
+            />
+          ) : data.isLeftMissing ? (
+            <h1 className="m-0 text-[22px] leading-[1.25] font-semibold tracking-[-0.5px] text-[#151515]">
+              {claimName}
+            </h1>
+          ) : (
+            <LeftSkeleton />
+          )}
+        </div>
+        <ClaimArgumentPanel claimId={claimId} claimName={claimName} spaceId={spaceId} />
+      </div>
+
+      {showRail ? (
+        <ClaimDebatesRail
+          claimName={claimName}
+          rows={railRows}
+          hasNextPage={data.debatesHasNextPage}
+          isFetchingNextPage={data.debatesFetchingNextPage}
+          loadError={data.debatesError}
+          fetchNextPage={data.fetchNextDebatesPage}
+        />
+      ) : null}
+    </section>
+  );
+}
+
+/**
+ * The panel's edge. The page scrolls the window, not a fixed panel as the prototype's `main` does,
+ * so the edge is drawn by an overlay that sticks at the panel's top: a transparent box with the
+ * panel's border and top corners whose spread shadow paints the gutters around it in the nav's
+ * gray, clipped to the gutters so it never covers the nav. Content scrolls under the top gutter as
+ * it would under the prototype's panel edge. It takes no pointer events. `AppFrameMat` (GEO-3965)
+ * draws the same edge for the whole column; under it this one is hidden.
+ */
+function ClaimPageFrame() {
+  return (
+    <div
+      aria-hidden="true"
+      data-claim-page-frame=""
+      className="pointer-events-none sticky top-[var(--claim-frame-top)] z-[62] h-0 [:root:has([data-app-frame])_&]:hidden"
+    >
+      <div
+        className={cx(
+          'absolute inset-x-0 top-0 h-[100dvh] rounded-t-[var(--claim-frame-radius)] border border-b-0 border-[#ececec] shadow-[0_0_0_100vmax_#f9f9f9]',
+          '[clip-path:inset(calc(-1*var(--claim-frame-top))_calc(-1*var(--claim-frame-right))_0_calc(-1*var(--claim-frame-left)))]'
+        )}
+      />
+    </div>
+  );
+}
+
+function LeftSkeleton() {
+  return (
+    <div aria-busy="true" className="flex flex-col gap-4">
+      <Skeleton className="aspect-[4/5] w-full rounded-[20px]" />
+      <Skeleton className="h-6 w-3/4 rounded" />
+      <Skeleton className="h-[50px] w-full rounded-[32px]" />
+    </div>
+  );
+}

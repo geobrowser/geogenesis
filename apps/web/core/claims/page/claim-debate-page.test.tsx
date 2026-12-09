@@ -1,0 +1,84 @@
+import '@testing-library/jest-dom/vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+
+import * as React from 'react';
+
+import { Provider, createStore } from 'jotai';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { ClaimDebatePage } from './claim-debate-page';
+import { claimPageOwnsHeadAtom } from '~/atoms';
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: () => {}, back: () => {} }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock('./use-claim-debate-page-data', () => ({
+  useClaimDebatePageData: () => ({ title: 'A claim', left: null, isLeftMissing: true }),
+  arrivalStartAt: () => null,
+}));
+vi.mock('./claim-argument-panel', () => ({ ClaimArgumentPanel: () => null }));
+vi.mock('~/partials/explore/explore-feed-card', () => ({ ExploreFeedCard: () => null }));
+
+afterEach(cleanup);
+
+describe('ClaimDebatePage', () => {
+  it('sticks the "← Explorer" header at the panel top, under the app head this page sets to 0', () => {
+    render(<ClaimDebatePage claimId="c" spaceId="s" />);
+    const header = screen.getByRole('button', { name: 'Back to Explorer' }).closest('header') as HTMLElement;
+    expect(header).toHaveClass('sticky', 'top-[calc(var(--app-head-height,44px)+var(--claim-frame-top,0px))]');
+    expect(header.closest('[data-claim-page]')).toHaveClass('[--app-head-height:0px]', '[--claim-frame-top:16px]');
+  });
+
+  // The prototype draws the claim page in Explore's white panel (guest.css `main`): gutters, a
+  // rounded top edge, the back row inside it.
+  it('sits in a rounded white panel inside the gutters, with the back row inside it', () => {
+    const { container } = render(<ClaimDebatePage claimId="c" spaceId="s" />);
+    const section = container.querySelector('[data-claim-page]') as HTMLElement;
+    expect(section).toHaveClass(
+      'mt-[var(--claim-frame-top)]',
+      'mr-[var(--claim-frame-right)]',
+      'bg-white',
+      'max-[700px]:[--claim-frame-top:4px]'
+    );
+    // Its side gutters are margins: a full width on top would push it past the window's right edge.
+    expect(section).not.toHaveClass('w-full');
+    const frame = section.firstElementChild as HTMLElement;
+    expect(frame).toHaveAttribute('data-claim-page-frame');
+    expect(frame).toHaveClass('sticky', 'top-[var(--claim-frame-top)]', 'pointer-events-none');
+    expect(frame.firstElementChild).toHaveClass('rounded-t-[var(--claim-frame-radius)]', 'border', 'border-b-0');
+    // The header comes after the edge, inside the same panel.
+    expect(frame.nextElementSibling).toHaveAttribute('data-claim-back-header');
+  });
+
+  // Under GEO-3965's app frame, the column is already framed: no second gutter or edge.
+  it('adds no gutter or edge of its own inside the app frame', () => {
+    const { container } = render(<ClaimDebatePage claimId="c" spaceId="s" />);
+    const section = container.querySelector('[data-claim-page]') as HTMLElement;
+    expect(section).toHaveClass('[:root:has([data-app-frame])_&]:m-0');
+    expect(section.querySelector('[data-claim-page-frame]')).toHaveClass('[:root:has([data-app-frame])_&]:hidden');
+  });
+
+  // The section is the @container, which its own container query can't restyle: the 46px phone row
+  // has to be set below it, on the header and the columns (the panel's phone height reads it too).
+  it('sets the phone back row height below the container, where its query applies', () => {
+    render(<ClaimDebatePage claimId="c" spaceId="s" />);
+    const header = screen.getByRole('button', { name: 'Back to Explorer' }).closest('header') as HTMLElement;
+    const phoneRow = '@max-[840px]/claimpage:[--claim-back-height:46px]';
+    expect(header).toHaveClass(phoneRow);
+    expect(header.nextElementSibling).toHaveClass(phoneRow);
+    expect(header.closest('[data-claim-page]')).not.toHaveClass(phoneRow);
+  });
+
+  it("takes the navbar's place while mounted, so the page has one head", () => {
+    const store = createStore();
+    const view = render(
+      <Provider store={store}>
+        <ClaimDebatePage claimId="c" spaceId="s" />
+      </Provider>
+    );
+    expect(store.get(claimPageOwnsHeadAtom)).toBe(true);
+    view.unmount();
+    expect(store.get(claimPageOwnsHeadAtom)).toBe(false);
+  });
+});

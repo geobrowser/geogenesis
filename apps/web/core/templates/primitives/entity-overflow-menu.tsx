@@ -37,6 +37,7 @@ import {
   NetworkIcon,
   PlusIcon,
 } from './icons';
+import { useAddClaimDraft } from './use-add-claim-draft';
 
 export type EntityActionKind = 'flag' | 'add-context';
 
@@ -713,29 +714,13 @@ export function AddClaimPopover({
   holdDraft?: (restore: () => void, surface?: string) => void;
   align?: 'start' | 'center' | 'end';
 }) {
-  const [open, setOpen] = React.useState(false);
   const autoFocus = useAddFormAutoFocus();
-  const [title, setTitle] = React.useState('');
-  const [kind, setKind] = React.useState<ClaimKind>('fact');
-  const [note, setNote] = React.useState('');
   const analytics = addFormAnalytics(label);
-
-  const handleSubmit = (event: React.FormEvent) => {
-    event.preventDefault();
-    if (title.trim().length < 4) return;
-    const draft = { title, kind, note };
-    holdDraft?.(() => {
-      setTitle(draft.title);
-      setKind(draft.kind);
-      setNote(draft.note);
-      setOpen(true);
-    }, analytics.surface);
-    onSubmit({ title: title.trim(), kind, note: note.trim() || undefined });
-    setTitle('');
-    setKind('fact');
-    setNote('');
-    setOpen(false);
-  };
+  const { open, setOpen, title, setTitle, kind, setKind, note, setNote, canSubmit, submit, reset } = useAddClaimDraft({
+    onSubmit,
+    holdDraft,
+    surface: analytics.surface,
+  });
 
   return (
     <AddFormSurface
@@ -745,15 +730,11 @@ export function AddClaimPopover({
       onClose={() => setOpen(false)}
       onOpenChange={next => {
         setOpen(next);
-        if (!next) {
-          setTitle('');
-          setKind('fact');
-          setNote('');
-        }
+        if (!next) reset();
       }}
     >
       <form
-        onSubmit={handleSubmit}
+        onSubmit={submit}
         className="flex flex-col gap-2.5"
         data-geo-analytics-label={analytics.label}
         data-geo-analytics-intent="submit_add"
@@ -817,7 +798,7 @@ export function AddClaimPopover({
           </button>
           <button
             type="submit"
-            disabled={title.trim().length < 4}
+            disabled={!canSubmit}
             data-geo-analytics-label={`${analytics.label} submit`}
             data-geo-analytics-intent="submit_add"
             className="inline-flex h-8 cursor-pointer items-center rounded-full border border-text bg-text px-3.5 text-[13px] font-medium text-white disabled:opacity-40"

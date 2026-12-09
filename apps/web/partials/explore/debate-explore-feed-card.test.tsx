@@ -74,7 +74,7 @@ let observers: ObserverRecord[] = [];
 
 vi.mock('~/core/state/feature-flags', () => ({}));
 
-vi.mock('next/navigation', () => ({ usePathname: () => '/root/explore' }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/root/explore', useRouter: () => ({ push: vi.fn() }) }));
 
 vi.mock('~/core/debates/hooks', () => ({
   useDebate: () => mocks.debateQuery,
@@ -461,6 +461,18 @@ describe('DebateExploreFeedCard', () => {
     intersectAll(0.7);
     expect(screen.getByTestId('player')).toBeDefined();
     expect(container.querySelector('img[data-debate-poster]')).toBeNull();
+  });
+
+  // GEO-3974. The claim page's rail hands off-screen tiles their stills ahead of arrival; they must
+  // not queue ahead of the page's own debate.
+  it('fetches stills at low priority when asked, still eagerly', () => {
+    const posters = { slot1: 'https://chat.test/still-1', slot2: 'https://chat.test/still-2' };
+    const { container } = renderCard({ item: { ...item, debatePosters: posters }, posterPriority: 'low' });
+
+    const stills = [...container.querySelectorAll<HTMLImageElement>('img[data-debate-poster]')];
+    expect(stills).toHaveLength(2);
+    expect(stills.every(img => img.getAttribute('fetchpriority') === 'low')).toBe(true);
+    expect(stills.every(img => img.getAttribute('loading') === 'eager')).toBe(true);
   });
 
   // GEO-3833: a profile's Activity gallery shows the same card as every other surface, fitted to
@@ -1242,6 +1254,20 @@ describe('DebateExploreFeedCard', () => {
       // `ExploreCardColumn` spaces every card 24px apart (18px on phones); padding here would put
       // 40px between two debates and 32px between a debate and a claim.
       expect(container.querySelector('article')).not.toHaveClass('py-2');
+    });
+
+    it('links the claim title to the claim page, leading with this debate, under the explore look (GEO-3963 C1)', () => {
+      renderCard({ look: 'explore' });
+      const anchor = screen.getByRole('link', { name: CLAIM_NAME });
+      expect(anchor).toHaveAttribute('href', `/space/space-1/claim-entity-1?debate=${item.entityId}`);
+      // It leaves the card, so a tap on it must not also start the debate.
+      expect(anchor).not.toHaveAttribute('data-debate-claim-title');
+    });
+
+    it('draws no claim heading for a rail tile', () => {
+      renderCard({ look: 'explore', hideTitle: true });
+      expect(screen.queryByRole('link', { name: CLAIM_NAME })).toBeNull();
+      expect(screen.queryByRole('heading', { name: CLAIM_NAME })).toBeNull();
     });
 
     it('paints the stills with the Agree speaker on top once the debate says which slot that is', () => {

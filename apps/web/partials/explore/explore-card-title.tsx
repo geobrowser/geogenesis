@@ -9,6 +9,7 @@ import { useLineClampOverflow } from '~/core/debates/browse/line-clamp-overflow'
 import type { ExploreFeedItem } from '~/core/explore/fetch-explore-feed';
 
 import { ExploreCardEntityLink } from './explore-card-entity-link';
+import { ExploreClaimPageLink, type ExploreClaimPageTarget } from './explore-claim-page-link';
 
 /**
  * The type an Explore card's heading is set in, shared with the debate card's claim (GEO-3454) so a
@@ -70,6 +71,7 @@ export function ExploreCardTitle({
   debateClaimTitle = false,
   as: HeadingTag = 'h2',
   linked = true,
+  claimPage,
   className,
   text: textOverride,
 }: {
@@ -95,6 +97,11 @@ export function ExploreCardTitle({
   as?: 'h2' | 'h1';
   /** False to draw the heading without its link — on the page the heading would link to. */
   linked?: boolean;
+  /**
+   * Link the heading to the claim page instead of the entity it names (the redesigned Explore cards,
+   * GEO-3963). It leaves the card, so a tap on it does not also start the debate.
+   */
+  claimPage?: ExploreClaimPageTarget;
   /** Replaces the default heading type, for a card look with its own (GEO-3963). */
   className?: string;
   /** Words to show instead of the item's own heading; the link target stays the item's. */
@@ -121,6 +128,7 @@ export function ExploreCardTitle({
   );
 
   if (!linked) return heading;
+  if (claimPage) return <ExploreClaimPageLink claimPage={claimPage}>{heading}</ExploreClaimPageLink>;
 
   return (
     <ExploreCardEntityLink

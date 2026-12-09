@@ -66,6 +66,7 @@ import { AskEditorDialog } from '~/partials/space-page/ask-editor-dialog';
 
 import { PageViewTracker } from '~/app/page-view-tracker';
 import {
+  claimPageOwnsHeadAtom,
   entitySidePanelWantsEditAtom,
   exploreDebateClaimsPanelAtom,
   rankingFullscreenActiveAtom,
@@ -325,12 +326,15 @@ function AppChrome({
   const rankingFullscreenFocusTarget = useAtomValue(rankingFullscreenFocusTargetAtom);
 
   const lensWindow = useLensWindowActive();
+  // The redesigned claim page draws its own head (GEO-3974).
+  const claimPageOwnsHead = useAtomValue(claimPageOwnsHeadAtom);
   // GEO-3965: the left nav, its phone drawer and the account cluster replace the browse sidebar and
   // the navbar's controls. Off, everything below renders exactly as before.
   const redesign = useFeatureFlag('exploreRedesign');
   // GEO-3966: Explore's feed head (tabs, sort, filter, and ☰ on phones) takes the navbar's place there.
   const pathname = usePathname();
-  const pageOwnsHead = redesign && pathname === '/explore';
+  // The redesigned claim page draws its own head too (GEO-3974); neither gets the navbar or the gutter.
+  const pageOwnsHead = (redesign && pathname === '/explore') || claimPageOwnsHead;
   const drawerControl = React.useMemo<LeftNavDrawerControl | null>(
     () =>
       redesign ? { open: mobileBrowseOpen, setOpen: setMobileBrowseOpen, triggerRef: mobileBrowseButtonRef } : null,
@@ -351,7 +355,15 @@ function AppChrome({
       <div className="mobile:hidden">
         {!fullscreenActive && (redesign ? <LeftNav onSearch={openSearch} /> : <BrowseSidebar />)}
       </div>
-      <div className={cx('flex min-w-0 flex-1 flex-col', framed && APP_FRAME_COLUMN_CLASS)}>
+      {/* The claim page's head takes the navbar's place (see `claimPageOwnsHeadAtom`). The atom is set
+          in an effect, after hydration; the :has rule hides the navbar in the server HTML too, so a
+          cold load doesn't paint it and then drop the page 44px. */}
+      <div
+        className={cx(
+          'flex min-w-0 flex-1 flex-col [&:has([data-claim-page])_[data-app-navbar]]:hidden',
+          framed && APP_FRAME_COLUMN_CLASS
+        )}
+      >
         {!graphExplorerActive && !pageOwnsHead && (
           <Navbar
             browseOpen={mobileBrowseOpen && !fullscreenActive}
@@ -365,7 +377,7 @@ function AppChrome({
           />
         )}
         {/* After the head and before the page, so focus order matches where it sits on a phone. */}
-        {redesign ? <AccountCluster hidden={fullscreenActive} /> : null}
+        {redesign ? <AccountCluster hidden={fullscreenActive || claimPageOwnsHead} /> : null}
         {redesign ? (
           <LeftNavDrawer
             open={mobileBrowseOpen && !fullscreenActive}
@@ -391,7 +403,15 @@ function AppChrome({
           condition that draws it below. */}
         {/* The redesign's rail takes its own 64px, so there is no line across this column to clear. */}
         <EntityStickyHeaderHost railInset={!redesign && !sidebarOpen && !fullscreenActive} />
-        <div className={cx('min-w-0 flex-1', appShellGutterClass({ graphExplorerActive, pageOwnsHead }))}>
+        {/* The claim page's white panel runs to the nav and to its own right gutter, as Explore's does:
+            `has-[[data-claim-page]]:px-0` also covers the frame before the atom is set after hydration. */}
+        <div
+          className={cx(
+            'min-w-0 flex-1',
+            appShellGutterClass({ graphExplorerActive, pageOwnsHead }),
+            !graphExplorerActive && 'has-[[data-claim-page]]:px-0'
+          )}
+        >
           <Main>
             {/* Always the same element, so the flag turning on after hydration never remounts the page. */}
             <LeftNavDrawerContext.Provider value={drawerControl}>{children}</LeftNavDrawerContext.Provider>

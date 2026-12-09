@@ -8,7 +8,7 @@ import { useSetAtom } from 'jotai';
 import { ActionSurfaceArticle, useActionScope } from '~/core/action-context-provider';
 import type { Debate } from '~/core/debates/api';
 import { DebateClaimFooter } from '~/core/debates/browse/debate-claim-footer';
-import { DebateFeedPlayer } from '~/core/debates/browse/debate-feed-player';
+import { DebateFeedPlayer, type DebateFeedPlayerHandle } from '~/core/debates/browse/debate-feed-player';
 import { DebateInteractionBar } from '~/core/debates/browse/debate-interaction-bar';
 import { DebateMediaModeToggle, useDebateMediaMode } from '~/core/debates/browse/debate-media-mode';
 import { type ExploreMediaTools, ExploreRoundTool, ExploreShareGlyph } from '~/core/debates/browse/explore-media-tools';
@@ -17,6 +17,7 @@ import { useInlinePlaybackUnavailable } from '~/core/debates/browse/inline-playb
 import { DebateShareDialog } from '~/core/debates/browse/lazy-share-dialog';
 import { useDebateShareAction } from '~/core/debates/browse/use-debate-share-action';
 import { compositeTopSlot } from '~/core/debates/composite-top-slot';
+import type { DebatePagePlayerState } from '~/core/debates/debate-page-outcome';
 import { clickAsksToPlay, useDebateCardPlayback } from '~/core/debates/debate-playback-gate';
 import { requestFeedPlayback, useFeedPlayingCard } from '~/core/debates/feed-playing-card';
 import { useDebate, useDebateMedia } from '~/core/debates/hooks';
@@ -37,6 +38,7 @@ import { FullscreenLink } from '~/design-system/fullscreen-link';
 import { DebateExploreMetaRow } from './debate-explore-meta-row';
 import { ExploreCardTitle } from './explore-card-title';
 import { EXPLORE_CARD_SHELL_CLASS, type ExploreCardLook } from './explore-card/explore-card-shell';
+import { type ExploreClaimPageTarget, claimPageStartSecond } from './explore-claim-page-link';
 import { openExploreDebateClaimsPanelAtom } from '~/atoms';
 
 /** Visibility thresholds, relative to the viewport height when the card is taller than it.
@@ -177,6 +179,29 @@ type DebateExploreFeedCardProps = {
   titleAs?: 'h2' | 'h1';
   /** See `ExploreCardTitle`'s `linked`. */
   titleLinked?: boolean;
+  /**
+   * Where the debate opens, in debate seconds (the claim page's `t=`, GEO-3974). Applied once, by the
+   * player, when its media is ready.
+   */
+  startAtSec?: number | null;
+  /**
+   * Start this card as if it had been tapped, once its media is mounted (the claim page's arrival
+   * from a playing Explore card). The card takes the tap itself, with its own owner id, so the one
+   * debate playing in the app is still decided in one place (`useDebateCardPlayback`). If the
+   * browser refuses sound without a gesture the player starts muted with its unmute control.
+   */
+  playOnMount?: boolean;
+  /**
+   * Draw no claim heading: the claim page's rail of other debates on its claim (GEO-3974), every one
+   * of which would repeat the claim its section is already headed with.
+   */
+  hideTitle?: boolean;
+  /**
+   * How hard `item.debatePosters` are fetched before the player mounts. `high` (default) is the
+   * feed's lead card, the page's largest paint; `low` is the claim page's rail, whose tiles get them
+   * ahead of arriving on screen and must not queue ahead of the page's own debate (GEO-3974).
+   */
+  posterPriority?: 'high' | 'low';
 };
 
 /**
@@ -203,6 +228,10 @@ export function DebateExploreFeedCard({
   look = 'default',
   titleAs,
   titleLinked,
+  startAtSec = null,
+  playOnMount = false,
+  hideTitle = false,
+  posterPriority = 'high',
 }: DebateExploreFeedCardProps) {
   const exploreLook = look === 'explore';
   // A Debate entity's id is its geo-chat debate id (see useDebateVotes), modulo hyphenation.
@@ -483,6 +512,40 @@ export function DebateExploreFeedCard({
     if (tapToPlay) tapToPlayNow();
   }, [showMomentsMode, tapToPlay, tapToPlayNow]);
 
+  // Where the reader is in this debate, for the claim title's link to the claim page (GEO-3963 C1):
+  // the page opens the debate at that second when the card was playing. Refs, read at the click.
+  const playerRef = React.useRef<DebateFeedPlayerHandle | null>(null);
+  const playingRef = React.useRef(false);
+  const onPlaybackState = React.useCallback((state: DebatePagePlayerState) => {
+    playingRef.current = state.playing;
+  }, []);
+  const claimPageStartSec = React.useCallback(
+    () => claimPageStartSecond(playingRef.current, playerRef.current?.livePositionMs()),
+    []
+  );
+  const debateClaim = item.debateClaim;
+  const claimPage = React.useMemo<ExploreClaimPageTarget | undefined>(
+    () =>
+      exploreLook && debateClaim
+        ? {
+            claimId: debateClaim.entityId,
+            spaceId: item.spaceId,
+            debateId: item.entityId,
+            sourceEntityId: item.entityId,
+            startSec: claimPageStartSec,
+          }
+        : undefined,
+    [claimPageStartSec, debateClaim, exploreLook, item.entityId, item.spaceId]
+  );
+
+  // Arrival playback: one tap of this card's own, the first time its media is mounted.
+  const playedOnMountRef = React.useRef(false);
+  React.useEffect(() => {
+    if (!playOnMount || !mediaMounted || playedOnMountRef.current) return;
+    playedOnMountRef.current = true;
+    if (tapToPlay) tap();
+  }, [mediaMounted, playOnMount, tap, tapToPlay]);
+
   // The panel is drawn by `ExploreDebateClaimsPanelHost`, so the app has one of it and a card that
   // unmounts (paging, or sitting inside the entity side panel this replaces) doesn't take it along.
   // A ref: the merged scope is a fresh object each render.
@@ -653,8 +716,10 @@ export function DebateExploreFeedCard({
               // moment the viewer was on and without the feeds' hold, since they asked for it.
               // The explore card has no switch: it is full screen's (Preston, GEO-3967).
               onShowMoments={reelMoments && !exploreLook ? showMoments : undefined}
-              initialSeekSeconds={media.fullStartSeconds}
+              initialSeekSeconds={media.fullStartSeconds ?? startAtSec}
               holdFullPlayback={DEBATE_FEED_HOLDS_FULL_PLAYBACK && !media.fullChosen}
+              playerRef={playerRef}
+              onPlaybackState={onPlaybackState}
             />
           ) : stills ? (
             <DebatePosterSkeleton
@@ -665,6 +730,7 @@ export function DebateExploreFeedCard({
               lazy={!item.debatePosters}
               topSlot={topSlot}
               fill={exploreLook}
+              priority={posterPriority}
             />
           ) : (
             <DebateVideoSkeleton fill={exploreLook} />
@@ -708,18 +774,21 @@ export function DebateExploreFeedCard({
           // height budget is calculated against — a third line is 23px the viewport was not
           // promised.
           title={
-            <ExploreCardTitle
-              item={item}
-              opensSidePanel={titleOpensSidePanel}
-              clamped
-              showFullTextOnHover={compactChrome}
-              debateClaimTitle
-              as={titleAs}
-              linked={titleLinked}
-              // While its moments play, the explore card is headed by the claim of the one on screen,
-              // still linked to the debate's claim (GEO-3963, Preston's round 5).
-              text={exploreLook && showReel ? (momentClaim ?? undefined) : undefined}
-            />
+            hideTitle ? null : (
+              <ExploreCardTitle
+                item={item}
+                opensSidePanel={titleOpensSidePanel}
+                clamped
+                showFullTextOnHover={compactChrome}
+                debateClaimTitle
+                as={titleAs}
+                linked={titleLinked}
+                // While its moments play, the explore card is headed by the claim of the one on screen,
+                // still linked to the debate's claim (GEO-3963, Preston's round 5).
+                text={exploreLook && showReel ? (momentClaim ?? undefined) : undefined}
+                claimPage={claimPage}
+              />
+            )
           }
           actions={actions}
           look={exploreLook ? 'explore' : 'default'}
@@ -765,6 +834,8 @@ const DebateCardVideos = React.memo(function DebateCardVideos({
   onShowMoments,
   initialSeekSeconds,
   holdFullPlayback,
+  playerRef,
+  onPlaybackState,
 }: {
   debate: Debate;
   stills: ExploreFeedItem['debatePosters'];
@@ -780,6 +851,9 @@ const DebateCardVideos = React.memo(function DebateCardVideos({
   onShowMoments?: () => void;
   initialSeekSeconds: number | null;
   holdFullPlayback: boolean;
+  /** The player's handle and state, for where the card had got to (`claimPageStartSec`). */
+  playerRef: React.Ref<DebateFeedPlayerHandle>;
+  onPlaybackState: (state: DebatePagePlayerState) => void;
 }) {
   return (
     <DebateFeedPlayer
@@ -807,6 +881,8 @@ const DebateCardVideos = React.memo(function DebateCardVideos({
           />
         ) : undefined
       }
+      ref={playerRef}
+      onPlaybackState={onPlaybackState}
     />
   );
 });
@@ -823,6 +899,7 @@ function DebatePosterSkeleton({
   topSlot,
   fill = false,
   lazy = false,
+  priority,
 }: {
   debateId: string;
   posters: NonNullable<ExploreFeedItem['debatePosters']>;
@@ -832,6 +909,7 @@ function DebatePosterSkeleton({
   fill?: boolean;
   /** Load the stills as they near the viewport rather than ahead of everything else. */
   lazy?: boolean;
+  priority: 'high' | 'low';
 }) {
   return (
     <div className={cx('flex flex-col overflow-hidden', fill && 'size-full')} aria-hidden="true">
@@ -854,9 +932,9 @@ function DebatePosterSkeleton({
               data-debate-poster=""
               draggable={false}
               // The lead card's stills are the page's largest paint, so they go out eagerly and ahead
-              // of the other images.
+              // of the other images; the claim page's rail asks for its off-screen tiles' at low priority.
               loading={lazy ? 'lazy' : 'eager'}
-              fetchPriority={lazy ? 'auto' : 'high'}
+              fetchPriority={lazy ? 'auto' : priority}
               decoding="async"
               className="pointer-events-none absolute inset-0 h-full w-full object-cover"
             />
