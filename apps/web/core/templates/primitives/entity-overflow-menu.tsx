@@ -374,10 +374,16 @@ export function AddFormSurface({
   onOpenChange,
   onClose,
   align = 'end',
+  triggerClassName,
   children,
 }: {
   /** The trigger's accessible name and the surface's title. */
   label: string;
+  /**
+   * Draws the trigger as "+ {label}" with these classes instead of the bare "+" icon (the
+   * redesigned claim page's Sources, GEO-3993).
+   */
+  triggerClassName?: string;
   /** The visible title, when it is more than `label` (an icon beside it). */
   heading?: React.ReactNode;
   open: boolean;
@@ -399,12 +405,16 @@ export function AddFormSurface({
       data-geo-analytics-label={analytics.label}
       data-geo-analytics-intent="open_add_form"
       onClick={stopPropagation}
-      className={cx(
-        'inline-grid size-7 cursor-pointer place-items-center border-0 bg-transparent text-grey-04 transition-colors hover:text-text',
-        open && 'text-text'
-      )}
+      className={
+        triggerClassName ??
+        cx(
+          'inline-grid size-7 cursor-pointer place-items-center border-0 bg-transparent text-grey-04 transition-colors hover:text-text',
+          open && 'text-text'
+        )
+      }
     >
       <PlusIcon className="size-4" />
+      {triggerClassName ? <span>{label}</span> : null}
     </button>
   );
 
