@@ -4,8 +4,10 @@ import * as React from 'react';
 
 import cx from 'classnames';
 
-import { type ExploreFeedRow, toExploreFeedItem } from '~/core/explore/explore-card-item';
+import { speakerStillContentUrl } from '~/core/debates/speaker-still';
+import { type ExploreFeedItem, type ExploreFeedRow, toExploreFeedItem } from '~/core/explore/explore-card-item';
 import { spaceLabel, useSpaceLabels } from '~/core/hooks/use-space-labels';
+import { ID } from '~/core/id';
 
 import { ExploreFeedCard } from '~/partials/explore/explore-feed-card';
 
@@ -55,6 +57,30 @@ export function railNearEnd({
 const TILE_SELECTOR = '[data-claim-rail-tile]';
 
 /**
+ * A tile's stills by their durable routes — the very URLs its player paints once the debate loads,
+ * so they are one fetch either way. The rail is below the fold: a tile only mounts its player once
+ * it is on screen, and waiting for the debate to resolve its stills left it a grey box while the
+ * reader looked at it (the prototype's tiles show their stills at once). A debate cut before stills
+ * existed 404s here and stays the grey it would have been anyway.
+ */
+export function withRailStills(item: ExploreFeedItem): ExploreFeedItem {
+  if (item.debatePosters) return item;
+  const debateId = ID.hexToUuid(item.entityId);
+  return {
+    ...item,
+    debatePosters: { slot1: speakerStillContentUrl(debateId, 1), slot2: speakerStillContentUrl(debateId, 2) },
+  };
+}
+
+/** How many tiles, from the first, start at most one rail-width past the visible end. */
+export function railStillsReach(tileLefts: readonly number[], scrollLeft: number, clientWidth: number): number {
+  const limit = scrollLeft + 2 * clientWidth;
+  let reach = 0;
+  while (reach < tileLefts.length && tileLefts[reach] < limit) reach += 1;
+  return reach;
+}
+
+/**
  * "Debates “<claim>”": the claim's other debates under the claim page (GEO-3974), as the Explore
  * debate card without its meta row or heading — the section's heading names the claim once. A row
  * that scrolls sideways with arrows that step a tile at a time (hidden when nothing overflows,
@@ -90,9 +116,34 @@ export function ClaimDebatesRail({
 
   const spaceIds = React.useMemo(() => [...new Set(rows.map(row => row.spaceId))], [rows]);
   const { labelsById } = useSpaceLabels(spaceIds);
+  // Tiles whose stills load ahead of their player: none until the rail is within a screen of the
+  // window, then those up to a rail-width past what shows (growing as the rail scrolls), so the
+  // stills are in hand when a tile arrives without the whole row competing with the page above.
+  const hasRows = rows.length > 0;
+  const sectionRef = React.useRef<HTMLElement | null>(null);
+  const [railNear, setRailNear] = React.useState(false);
+  const [stillsReach, setStillsReach] = React.useState(0);
+  React.useEffect(() => {
+    const section = sectionRef.current;
+    if (!section || railNear || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      entries => {
+        if (entries.some(entry => entry.isIntersecting)) setRailNear(true);
+      },
+      { rootMargin: '0px 0px 100% 0px' }
+    );
+    observer.observe(section);
+    return () => observer.disconnect();
+    // `hasRows`: the section only mounts with rows.
+  }, [railNear, hasRows]);
+
   const items = React.useMemo(
-    () => rows.map(row => toExploreFeedItem(row, spaceLabel(labelsById, row.spaceId))),
-    [labelsById, rows]
+    () =>
+      rows.map((row, index) => {
+        const item = toExploreFeedItem(row, spaceLabel(labelsById, row.spaceId));
+        return railNear && index < stillsReach ? withRailStills(item) : item;
+      }),
+    [labelsById, rows, railNear, stillsReach]
   );
 
   // Read in the scroll handler, which is attached once.
@@ -101,7 +152,6 @@ export function ClaimDebatesRail({
     loadMoreRef.current = { hasNextPage, isFetchingNextPage, loadError, fetchNextPage };
   });
 
-  const hasRows = rows.length > 0;
   React.useEffect(() => {
     const scroller = scrollerRef.current;
     if (!scroller) return;
@@ -114,6 +164,12 @@ export function ClaimDebatesRail({
         scrollWidth: scroller.scrollWidth,
         clientWidth: scroller.clientWidth,
       };
+      const reach = railStillsReach(
+        Array.from(scroller.querySelectorAll<HTMLElement>(TILE_SELECTOR), tile => tile.offsetLeft),
+        scroller.scrollLeft,
+        scroller.clientWidth
+      );
+      setStillsReach(current => Math.max(current, reach));
       const next = railArrows(geometry);
       setArrows(current =>
         current.overflows === next.overflows && current.atStart === next.atStart && current.atEnd === next.atEnd
@@ -170,6 +226,7 @@ export function ClaimDebatesRail({
 
   return (
     <section
+      ref={sectionRef}
       aria-labelledby={headingId}
       className={cx(
         'mx-auto w-[calc(100%-2*var(--gutter))] max-w-[1124px] pt-8 pb-[clamp(48px,7cqw,100px)] [--gutter:clamp(18px,3.35cqw,40px)]',

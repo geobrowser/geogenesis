@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEBATE_TYPE_ID } from '~/core/debates/ontology';
 import type { ExploreFeedRow } from '~/core/explore/explore-card-item';
 
-import { ClaimDebatesRail, railArrows, railNearEnd, railStop } from './claim-debates-rail';
+import { ClaimDebatesRail, railArrows, railNearEnd, railStillsReach, railStop } from './claim-debates-rail';
 
 const cardProps = vi.fn();
 vi.mock('~/partials/explore/explore-feed-card', () => ({
@@ -81,6 +81,14 @@ describe('railNearEnd', () => {
   });
 });
 
+describe('railStillsReach', () => {
+  it('counts the tiles starting within one rail width past the visible end', () => {
+    expect(railStillsReach([0, 420, 840, 1260, 1680], 0, 600)).toBe(3);
+    expect(railStillsReach([0, 420, 840, 1260, 1680], 420, 600)).toBe(4);
+    expect(railStillsReach([], 0, 600)).toBe(0);
+  });
+});
+
 describe('ClaimDebatesRail', () => {
   let geometry = { scrollWidth: 0, clientWidth: 0 };
   beforeEach(() => {
@@ -117,6 +125,29 @@ describe('ClaimDebatesRail', () => {
     );
     // jsdom lays nothing out, so nothing overflows: no arrows.
     expect(screen.queryByRole('button', { name: 'Next debates' })).toBeNull();
+  });
+
+  it('hands tiles their stills once the rail nears the window, so they are not grey on arrival', () => {
+    let near: IntersectionObserverCallback = () => {};
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: IntersectionObserverCallback) {
+          near = callback;
+        }
+        observe() {}
+        disconnect() {}
+      }
+    );
+    geometry = { scrollWidth: 2000, clientWidth: 800 };
+    const id = 'ab'.repeat(16);
+    const posters = () =>
+      (cardProps.mock.lastCall?.[0] as { item: { debatePosters?: { slot1: string } } }).item.debatePosters;
+    render(<ClaimDebatesRail claimName="C" rows={[row(id)]} {...props} />);
+    expect(posters()).toBeUndefined();
+
+    act(() => near([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver));
+    expect(posters()?.slot1).toMatch(/\/debates\/abab[0-9a-f]+\/media\/artifacts\/speaker_still_slot_1\/content$/);
   });
 
   it('shows the arrows when the row overflows, Previous disabled at the start', () => {
