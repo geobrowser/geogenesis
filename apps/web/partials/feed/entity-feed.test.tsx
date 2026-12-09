@@ -1346,6 +1346,17 @@ describe('EntityFeed full screen from Explore (GEO-3973)', () => {
     expect(document.querySelector('[data-feed-anchor]')).toBeNull();
   });
 
+  it('keeps the cards mounted when the flag settles on after the first render', () => {
+    const { rerender } = render(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" />);
+    const before = screen.getByText('Full screen d1');
+
+    rerender(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" fullscreenQueue />);
+
+    expect(screen.getByText('Full screen d1')).toBe(before);
+    fireEvent.click(before);
+    expect(mocks.routerPush).toHaveBeenCalledTimes(1);
+  });
+
   it('brings the card of the debate last watched in full screen into view on return', async () => {
     const nonce = writeFullscreenQueue({ source: 'explore', returnHref: '/explore', feed: null, entries: [] })!;
     noteFullscreenDebate(nonce, 'd3');

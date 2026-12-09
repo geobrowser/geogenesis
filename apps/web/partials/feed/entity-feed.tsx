@@ -1000,9 +1000,10 @@ export function EntityFeed({
     </div>
   );
 
-  return fullscreenQueue ? (
-    <ExploreFullscreenQueueProvider snapshot={readFullscreenSnapshot}>{feed}</ExploreFullscreenQueueProvider>
-  ) : (
-    feed
+  // Always the same tree: `fullscreenQueue` reads a flag that settles after mount.
+  return (
+    <ExploreFullscreenQueueProvider enabled={fullscreenQueue} snapshot={readFullscreenSnapshot}>
+      {feed}
+    </ExploreFullscreenQueueProvider>
   );
 }

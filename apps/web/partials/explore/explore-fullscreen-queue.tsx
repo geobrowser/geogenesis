@@ -32,19 +32,42 @@ type ExploreFullscreenQueueValue = {
 const ExploreFullscreenQueueContext = React.createContext<ExploreFullscreenQueueValue | null>(null);
 
 /**
- * Mounted by Explore's feed with `exploreRedesign` on; nothing else provides it. It holds the router
- * so the cards, which render on many surfaces, never need one unless they are on Explore.
+ * Wraps every `EntityFeed`, and is live only on Explore with `exploreRedesign` on (`enabled`). Always
+ * mounted, so the flag settling after hydration never changes the feed's tree and remounts its cards.
+ * The router is read only while live, so the cards, which render on many surfaces, never need one
+ * off Explore.
  */
 export function ExploreFullscreenQueueProvider({
+  enabled,
   snapshot,
   children,
 }: {
+  enabled: boolean;
   snapshot: () => ExploreFullscreenQueueSnapshot;
   children: React.ReactNode;
 }) {
+  const push = React.useRef<((href: string) => void) | null>(null);
+  const value = React.useMemo(
+    () => (enabled ? { snapshot, push: (href: string) => push.current?.(href) } : null),
+    [enabled, snapshot]
+  );
+  return (
+    <ExploreFullscreenQueueContext.Provider value={value}>
+      {enabled ? <RouterPush target={push} /> : null}
+      {children}
+    </ExploreFullscreenQueueContext.Provider>
+  );
+}
+
+function RouterPush({ target }: { target: React.RefObject<((href: string) => void) | null> }) {
   const router = useRouter();
-  const value = React.useMemo(() => ({ snapshot, push: (href: string) => router.push(href) }), [snapshot, router]);
-  return <ExploreFullscreenQueueContext.Provider value={value}>{children}</ExploreFullscreenQueueContext.Provider>;
+  React.useEffect(() => {
+    target.current = href => router.push(href);
+    return () => {
+      target.current = null;
+    };
+  }, [router, target]);
+  return null;
 }
 
 /**

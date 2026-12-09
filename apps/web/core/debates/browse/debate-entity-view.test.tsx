@@ -186,6 +186,23 @@ describe('DebateEntityView opened from Explore (GEO-3973)', () => {
     expect(mocks.replace).not.toHaveBeenCalled();
   });
 
+  it("does not open the opened debate's value sheet once the queue has moved into another space", async () => {
+    const nonce = writeFullscreenQueue({ source: 'explore', returnHref: '/explore', feed: null, entries })!;
+    mocks.search = `fq=${nonce}`;
+    mocks.editing = true;
+    // Stepped from space-1's debate-1 to space-2's debate-3, then edit mode was turned on.
+    mocks.pathname = '/space/space-2/debate-3';
+    window.history.replaceState(null, '', `/space/space-2/debate-3?fq=${nonce}`);
+    render(
+      <DebateEntityView spaceId="space-1" debateId="debate-1" editView={<div>Debate 1 value sheet</div>} />
+    );
+
+    expect(screen.queryByText('Debate 1 value sheet')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(mocks.replace).toHaveBeenCalledWith(`/space/space-2/debate-3?fq=${nonce}`, { scroll: false })
+    );
+  });
+
   it("re-renders the route for another space's URL when this tab no longer has its queue", async () => {
     mocks.search = 'fq=pruned';
     // Forward to an entry the queue had moved into space-2; the route still says space-1.
