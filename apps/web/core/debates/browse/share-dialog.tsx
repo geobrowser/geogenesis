@@ -10,6 +10,7 @@ import { observeOperation } from '~/core/analytics-operations';
 import type { Debate } from '~/core/debates/api';
 import { debatesAppDebateUrl } from '~/core/debates/debates-app-url';
 import { useDebateMedia } from '~/core/debates/hooks';
+import { useMomentExportOnOpen } from '~/core/debates/use-moment-export-on-open';
 import { useToast } from '~/core/hooks/use-toast';
 import { pushMarketingEvent } from '~/core/marketing-events';
 import { observeShareLinkHandoff } from '~/core/sharing/share-handoff';
@@ -29,7 +30,7 @@ import { SocialVideoCaptionChoiceRows, useSocialVideoCaptionChoice } from '../so
 import {
   type PreparedSocialVideo,
   SOCIAL_VIDEO_VARIANTS,
-  type SocialVideoCaptions,
+  type SocialVideoVariant,
   downloadPreparedVideo,
   getPreparedSocialVideoHandoffMethod,
   handoffPreparedSocialVideo,
@@ -56,15 +57,18 @@ const LINKEDIN_TEXT_MAX = 700;
 
 /**
  * The Share sheet for a debate: one-tap social hand-offs (Reddit, X, LinkedIn), a copy-link button,
- * and the prepared debate video, with or without captions (GEO-3442). The video goes to the system
- * share sheet where the device accepts the file, and downloads everywhere else.
+ * and the prepared debate video, with or without captions (GEO-3442), plus the moments reel files
+ * (GEO-3925). A file goes to the system share sheet where the device accepts it, and downloads
+ * everywhere else.
  */
 export function DebateShareDialog({ open, onOpenChange, debate, spaceId, openerRef }: Props) {
   const shareScope = { overlay: 'modal', overlay_entity_id: debate.id, overlay_entity_type: 'debate' } as const;
   const getContext = useActionContext('share_dialog', 'debate', debate.id, shareScope);
-  const media = useDebateMedia(debate.id, open);
-  const socialVideoReady = hasSocialVideo(media.data);
   const [step, setStep] = React.useState<'share' | 'captions'>('share');
+  const downloadStepOpen = open && step === 'captions';
+  // While the download step is open and the moments files are being made, ask every 10 s (GEO-3925).
+  const media = useDebateMedia(debate.id, open, { pollMomentExport: downloadStepOpen });
+  const socialVideoReady = hasSocialVideo(media.data);
   const [, setToast] = useToast();
 
   const [isTouchDevice, setIsTouchDevice] = React.useState(false);
@@ -75,6 +79,12 @@ export function DebateShareDialog({ open, onOpenChange, debate, spaceId, openerR
   React.useEffect(() => {
     if (!open) setStep('share');
   }, [open]);
+
+  // The moment files follow the reel, which an editor can change after the sheet loaded, and a
+  // signed-out viewer gets no live invalidation. Ask again whenever the download step opens, and
+  // if that read says an older debate has no moments files, ask geo-chat to make them.
+  const refetchMedia = media.refetch;
+  useMomentExportOnOpen(debate.id, downloadStepOpen, refetchMedia);
 
   React.useEffect(() => {
     if (open) pushMarketingEvent('geo_share_open', { debate_id: debate.id, space_id: spaceId });
@@ -180,16 +190,19 @@ export function DebateShareDialog({ open, onOpenChange, debate, spaceId, openerR
       ? getPreparedSocialVideoHandoffMethod(videoShareData(file, debatesAppDebateUrl(debate.id)))
       : 'download';
 
-  const downloadVideo = (video: PreparedSocialVideo, captions: SocialVideoCaptions) => {
+  const downloadVideo = (video: PreparedSocialVideo, variant: SocialVideoVariant) => {
     const { downloadUrl, file } = video;
     if (!downloadUrl || !file) return;
-    handoffShare('download', () => downloadPreparedVideo(downloadUrl, file.name), undefined, {
-      captions: SOCIAL_VIDEO_VARIANTS[captions].captions,
-    });
+    handoffShare(
+      'download',
+      () => downloadPreparedVideo(downloadUrl, file.name),
+      undefined,
+      SOCIAL_VIDEO_VARIANTS[variant].analytics
+    );
     setStep('share');
   };
 
-  const shareVideo = async (video: PreparedSocialVideo, captions: SocialVideoCaptions) => {
+  const shareVideo = async (video: PreparedSocialVideo, variant: SocialVideoVariant) => {
     const { downloadUrl, file } = video;
     if (!downloadUrl || !file) return;
     if (sharingRef.current) return;
@@ -199,7 +212,7 @@ export function DebateShareDialog({ open, onOpenChange, debate, spaceId, openerR
     const context = getContext();
     const recordHandoff = observeShareLinkHandoff(link, { ...context, space_id: spaceId }, participants);
     const operation = observeOperation('share', 'debate', debate.id, undefined, context);
-    const { captions: captioned } = SOCIAL_VIDEO_VARIANTS[captions];
+    const { analytics, noun } = SOCIAL_VIDEO_VARIANTS[variant];
     try {
       const { text } = videoShareData(file, link.url);
 
@@ -209,17 +222,17 @@ export function DebateShareDialog({ open, onOpenChange, debate, spaceId, openerR
         text,
         file,
         downloadUrl,
-        captions,
+        variant,
       });
       if (method === 'native_share') recordHandoff('composer_requested');
       operation.succeeded({ method });
-      capture('debate_share_action', { debate_id: debate.id, space_id: spaceId, method, captions: captioned });
+      capture('debate_share_action', { debate_id: debate.id, space_id: spaceId, method, ...analytics });
       pushMarketingEvent('geo_share', { debate_id: debate.id, space_id: spaceId, share_method: method });
       setStep('share');
     } catch (error) {
       if (isAbortError(error)) return;
       operation.failed('unavailable');
-      setToast(<span>Could not share the video.</span>);
+      setToast(<span>Could not share the {noun}.</span>);
     } finally {
       sharingRef.current = false;
     }
@@ -231,18 +244,19 @@ export function DebateShareDialog({ open, onOpenChange, debate, spaceId, openerR
     media: media.data,
     enabled: open && socialVideoReady,
     includePreview: false,
-    handoff: (video, captions) => {
+    handoff: (video, variant) => {
       if (video.file && videoHandoffMethod(video.file) === 'native_share') {
-        void shareVideo(video, captions);
+        void shareVideo(video, variant);
         return;
       }
       try {
-        downloadVideo(video, captions);
+        downloadVideo(video, variant);
       } catch {
-        // Only reached when the clean file finishes after the click, outside any handler.
-        setToast(<span>Could not download the video.</span>);
+        // Only reached when a file fetched on demand finishes after the click, outside any handler.
+        setToast(<span>Could not download the {SOCIAL_VIDEO_VARIANTS[variant].noun}.</span>);
       }
     },
+    refetchMedia: () => void refetchMedia(),
     // A download can start on its own once the file is ready; the share sheet only opens from a tap.
     canHandoffWithoutGesture: video => video.file !== null && videoHandoffMethod(video.file) === 'download',
   });
@@ -297,6 +311,7 @@ export function DebateShareDialog({ open, onOpenChange, debate, spaceId, openerR
               <div className="mt-5">
                 <SocialVideoCaptionChoiceRows
                   options={captionChoice.options}
+                  moments={captionChoice.moments}
                   onChoose={captionChoice.choose}
                   readyAction={sharesVideo ? 'share' : 'download'}
                 />
