@@ -288,6 +288,19 @@ describe('LeftNav', () => {
     ).toEqual(['Crypto']);
   });
 
+  it('caps the More menu by the room on the side it opens, so Links stay reachable on short screens', async () => {
+    const user = userEvent.setup();
+    renderNav();
+
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    const spaces = await screen.findByRole('group', { name: 'Spaces' });
+    const viewport = spaces.parentElement as HTMLElement;
+    expect(viewport).toContainElement(screen.getByRole('group', { name: 'Links' }));
+    expect(viewport).toHaveClass('overflow-y-auto');
+    expect(viewport.className).toContain('var(--radix-popover-content-available-height)');
+    expect(viewport.className).not.toMatch(/vh\)/);
+  });
+
   it('scrolls a long spaces list on its own, so the Links group stays in reach', async () => {
     const user = userEvent.setup();
     const many = Array.from({ length: 60 }, (_, index) => space(`f${index}`, `Space ${index}`));
