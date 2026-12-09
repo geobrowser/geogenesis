@@ -60,6 +60,7 @@ import { AskEditorDialog } from '~/partials/space-page/ask-editor-dialog';
 
 import { PageViewTracker } from '~/app/page-view-tracker';
 import {
+  claimPageOwnsHeadAtom,
   entitySidePanelWantsEditAtom,
   exploreDebateClaimsPanelAtom,
   rankingFullscreenActiveAtom,
@@ -319,6 +320,8 @@ function AppChrome({
   const rankingFullscreenFocusTarget = useAtomValue(rankingFullscreenFocusTargetAtom);
 
   const lensWindow = useLensWindowActive();
+  // The redesigned claim page draws its own head (GEO-3974).
+  const claimPageOwnsHead = useAtomValue(claimPageOwnsHeadAtom);
 
   React.useEffect(() => {
     if (fullscreenActive) setMobileBrowseOpen(false);
@@ -331,7 +334,7 @@ function AppChrome({
     <>
       <div className="mobile:hidden">{!fullscreenActive && <BrowseSidebar />}</div>
       <div className="flex min-w-0 flex-1 flex-col">
-        {!graphExplorerActive && (
+        {!graphExplorerActive && !claimPageOwnsHead && (
           <Navbar
             browseOpen={mobileBrowseOpen && !fullscreenActive}
             browseButtonRef={mobileBrowseButtonRef}

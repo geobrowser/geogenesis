@@ -3,9 +3,11 @@ import { cleanup, render, screen } from '@testing-library/react';
 
 import * as React from 'react';
 
+import { Provider, createStore } from 'jotai';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ClaimDebatePage } from './claim-debate-page';
+import { claimPageOwnsHeadAtom } from '~/atoms';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: () => {}, back: () => {} }),
@@ -21,10 +23,22 @@ vi.mock('~/partials/explore/explore-feed-card', () => ({ ExploreFeedCard: () => 
 afterEach(cleanup);
 
 describe('ClaimDebatePage', () => {
-  it('sticks the "← Explorer" header under the app head, not at the top where the navbar covers it', () => {
+  it('sticks the "← Explorer" header under the app head, which this page sets to 0', () => {
     render(<ClaimDebatePage claimId="c" spaceId="s" />);
     const header = screen.getByRole('button', { name: 'Back to Explorer' }).closest('header') as HTMLElement;
     expect(header).toHaveClass('sticky', 'top-[var(--app-head-height,44px)]');
-    expect(header).not.toHaveClass('top-0');
+    expect(header.closest('[data-claim-page]')).toHaveClass('[--app-head-height:0px]');
+  });
+
+  it("takes the navbar's place while mounted, so the page has one head", () => {
+    const store = createStore();
+    const view = render(
+      <Provider store={store}>
+        <ClaimDebatePage claimId="c" spaceId="s" />
+      </Provider>
+    );
+    expect(store.get(claimPageOwnsHeadAtom)).toBe(true);
+    view.unmount();
+    expect(store.get(claimPageOwnsHeadAtom)).toBe(false);
   });
 });

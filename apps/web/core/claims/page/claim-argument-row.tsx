@@ -120,7 +120,12 @@ export function ArgumentVoteControl({ title, vote }: { title: string; vote: Temp
           }}
         />
       ) : (
-        <div className="w-[260px] max-w-full" aria-label={`Vote on ${title}`} role="group">
+        <div
+          // The prototype's `.argument-control` labels: 15px at weight 450, kept on a narrow pill too.
+          className="w-[260px] max-w-full [&_button]:text-[15px] [&_button]:font-[450]"
+          aria-label={`Vote on ${title}`}
+          role="group"
+        >
           <ExploreDecisionRow
             responseKind="stance"
             viewerPosition={vote.userVote === 'agree' ? true : vote.userVote === 'disagree' ? false : null}
