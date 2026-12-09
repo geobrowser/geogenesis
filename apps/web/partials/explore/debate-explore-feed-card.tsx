@@ -13,6 +13,7 @@ import { DebateInteractionBar } from '~/core/debates/browse/debate-interaction-b
 import { DebateMediaModeToggle, useDebateMediaMode } from '~/core/debates/browse/debate-media-mode';
 import { type ExploreMediaTools, ExploreRoundTool, ExploreShareGlyph } from '~/core/debates/browse/explore-media-tools';
 import { DEBATE_FEED_HOLDS_FULL_PLAYBACK } from '~/core/debates/browse/feed-full-playback';
+import { FULLSCREEN_OPEN_LABEL } from '~/core/debates/browse/fullscreen-queue';
 import { useInlinePlaybackUnavailable } from '~/core/debates/browse/inline-playback';
 import { DebateShareDialog } from '~/core/debates/browse/lazy-share-dialog';
 import { useDebateShareAction } from '~/core/debates/browse/use-debate-share-action';
@@ -39,6 +40,7 @@ import { DebateExploreMetaRow } from './debate-explore-meta-row';
 import { ExploreCardTitle } from './explore-card-title';
 import { EXPLORE_CARD_SHELL_CLASS, type ExploreCardLook } from './explore-card/explore-card-shell';
 import { type ExploreClaimPageTarget, claimPageStartSecond } from './explore-claim-page-link';
+import { useExploreFullscreenOpen } from './explore-fullscreen-queue';
 import { openExploreDebateClaimsPanelAtom } from '~/atoms';
 
 /** Visibility thresholds, relative to the viewport height when the card is taller than it.
@@ -236,6 +238,9 @@ export function DebateExploreFeedCard({
   const exploreLook = look === 'explore';
   // A Debate entity's id is its geo-chat debate id (see useDebateVotes), modulo hyphenation.
   const debateId = ID.hexToUuid(item.entityId);
+  const fullscreenHref = NavUtils.toEntity(item.spaceId, item.entityId);
+  // GEO-3973: on Explore (with `exploreRedesign`), full screen steps through the feed's debates.
+  const openFullscreen = useExploreFullscreenOpen(fullscreenHref, item.entityId, item.spaceId);
 
   // The feed retains every fetched row, so proximity has to govern the lifetime of the expensive
   // subtree, not just its first request. Once this card leaves the window, unmounting the player
@@ -577,10 +582,11 @@ export function DebateExploreFeedCard({
             fullScreen: (
               <FullscreenLink
                 requiresFullPage
-                href={NavUtils.toEntity(item.spaceId, item.entityId)}
+                href={fullscreenHref}
                 entityId={item.entityId}
                 spaceId={item.spaceId}
-                ariaLabel="Watch this debate full screen"
+                ariaLabel={FULLSCREEN_OPEN_LABEL}
+                onClick={openFullscreen}
                 variant="round"
               />
             ),
@@ -600,7 +606,7 @@ export function DebateExploreFeedCard({
             ),
           }
         : undefined,
-    [exploreLook, item.entityId, item.spaceId, openShare, shareOpen]
+    [exploreLook, fullscreenHref, item.entityId, item.spaceId, openFullscreen, openShare, shareOpen]
   );
 
   // Runs after every hook so the early return never skips one.
@@ -760,10 +766,11 @@ export function DebateExploreFeedCard({
                     {endSlot}
                     <FullscreenLink
                       requiresFullPage
-                      href={NavUtils.toEntity(item.spaceId, item.entityId)}
+                      href={fullscreenHref}
                       entityId={item.entityId}
                       spaceId={item.spaceId}
-                      ariaLabel="Watch this debate full screen"
+                      ariaLabel={FULLSCREEN_OPEN_LABEL}
+                      onClick={openFullscreen}
                     />
                   </div>
                 }

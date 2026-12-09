@@ -26,6 +26,13 @@ export function debateIdFromEntityPath(pathname: string | null, spaceId: string)
   return entityId;
 }
 
+/** The entity a `/space/<space>/<entity>` path names, in whatever space; null for any other path. */
+export function entityIdFromSpacePath(pathname: string | null): string | null {
+  const [root, space, entityId, ...rest] = (pathname ?? '').split('/').filter(Boolean);
+  if (root !== 'space' || !space || !entityId || rest.length > 0) return null;
+  return entityId;
+}
+
 /**
  * The URL to show for `debateId`, or null when the current one already names it.
  *

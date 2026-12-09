@@ -13,7 +13,9 @@ import { QuerySeed, type QuerySeedEntry } from '~/core/query-seed';
 import { LiveClaimSectionsView } from '~/core/templates/views/live-claim-template-view';
 
 import { DebatesBrowseFeed } from './debate-feed';
-import { debateIdFromEntityPath } from './debate-feed-url';
+import { debateIdFromEntityPath, entityIdFromSpacePath } from './debate-feed-url';
+import { FULLSCREEN_QUEUE_PARAM } from './fullscreen-queue';
+import { useFullscreenQueue } from './use-fullscreen-queue';
 
 /**
  * What the server already read about the linked debate (GEO-3604): geo-chat's row from the removal
@@ -76,7 +78,8 @@ function DebateEntityViewBody({ spaceId, debateId, editView, removedView }: Omit
   // A link may name the moment it wants — a claim extracted from this debate pointing back at
   // where it was said. Null when the link is not asking for one, and also when it asks for
   // something that is not a position: see `parseDebateTimeParam` for why that is not clamped to 0.
-  const initialSeekSeconds = parseDebateTimeParam(useSearchParams().get(DEBATE_TIME_PARAM));
+  const searchParams = useSearchParams();
+  const initialSeekSeconds = parseDebateTimeParam(searchParams.get(DEBATE_TIME_PARAM));
 
   // The feed rewrites this page's path to the debate on screen as the viewer scrolls, without a
   // navigation, so `debateId` — the route param — stays the debate the page was *opened* at. Coming
@@ -87,17 +90,36 @@ function DebateEntityViewBody({ spaceId, debateId, editView, removedView }: Omit
   // Latched at mount: it changes on every swipe, and an anchor that followed it would hoist each
   // debate to the top of the feed as the viewer reached it.
   const pathname = usePathname();
-  const [anchorId] = React.useState(() => debateIdFromEntityPath(pathname, spaceId) ?? debateId);
+  // GEO-3973. Opened from Explore, the URL names the queue it steps through. Latched like the anchor.
+  const [queueNonce] = React.useState(() => searchParams.get(FULLSCREEN_QUEUE_PARAM));
+  // A queue crosses spaces, and the route params coming Back keep the space the page was opened in,
+  // so there the path's own entity is the anchor whatever space it names.
+  const [anchorId] = React.useState(
+    () => debateIdFromEntityPath(pathname, spaceId) ?? (queueNonce ? entityIdFromSpacePath(pathname) : null) ?? debateId
+  );
+  const fullscreen = useFullscreenQueue(queueNonce, anchorId);
 
   // `editView` and `removedView` were rendered on the server for `debateId`. Once the URL names
   // another debate they describe the wrong one: edit mode would open debate A's value sheet under
   // debate B's address. Anything server-rendered waits for the route to catch up with the URL.
   const urlDebateId = debateIdFromEntityPath(pathname, spaceId);
-  const routeIsStale = urlDebateId != null && !ID.equals(urlDebateId, debateId);
+  // A queue's URL can name a debate in another space than the route's (GEO-3973): just as stale.
+  const pathEntityId = urlDebateId ?? (queueNonce ? entityIdFromSpacePath(pathname) : null);
+  const routeIsStale = pathEntityId != null && !ID.equals(pathEntityId, debateId);
   const serverView = (view: React.ReactNode) => (routeIsStale ? <ResyncRouteToUrl /> : view);
 
   if (isEditing) {
     return <>{serverView(editView)}</>;
+  }
+
+  // The queue is in this tab's storage, read after mount: one frame, rather than opening the space's
+  // feed and then swapping it for the queue's.
+  if (fullscreen.status === 'reading') return null;
+  // A queue URL whose queue this tab no longer has (pruned, or storage cleared), come back to with
+  // Back/Forward after the queue crossed spaces: the route still holds the space it opened in. The
+  // single debate then belongs under its own space, so the route catches up with the URL first.
+  if (fullscreen.status === 'none' && urlDebateId == null && pathEntityId != null) {
+    return <ResyncRouteToUrl />;
   }
 
   // Browse mode shows the live video, but if this debate isn't watchable in the space's feed we
@@ -110,6 +132,7 @@ function DebateEntityViewBody({ spaceId, debateId, editView, removedView }: Omit
       initialSeekSeconds={initialSeekSeconds}
       fallback={serverView(editView)}
       removedView={serverView(removedView)}
+      queue={fullscreen.status === 'queued' ? fullscreen.queue : undefined}
       belowLinkedDebate={debatedClaimContent}
     />
   );

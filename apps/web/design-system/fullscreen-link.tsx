@@ -32,6 +32,11 @@ type FullscreenLinkProps = {
    * button the media's other tools use, rather than the bare grey glyph.
    */
   variant?: 'bare' | 'round';
+  /**
+   * Runs before the navigation. It may take the navigation over (`preventDefault` and route
+   * itself); left alone, the link navigates as a link. Never called while {@link disabled}.
+   */
+  onClick?: React.MouseEventHandler<HTMLAnchorElement>;
 };
 
 /**
@@ -55,6 +60,7 @@ export function FullscreenLink({
   spaceId,
   className,
   variant = 'bare',
+  onClick,
 }: FullscreenLinkProps) {
   const round = variant === 'round';
   return (
@@ -70,7 +76,7 @@ export function FullscreenLink({
       // Tab and `aria-disabled` only says so — none of them stop an activation that arrives some
       // other way: assistive tech, a programmatic `focus()` and Enter, a synthesized click. The
       // href has to stay for the enabled case, so refusing the navigation is what closes it.
-      onClick={disabled ? event => event.preventDefault() : undefined}
+      onClick={disabled ? event => event.preventDefault() : onClick}
       className={cx(
         round
           ? EXPLORE_ROUND_TOOL_CLASS

@@ -55,6 +55,11 @@ type InteractionBarProps = {
    * topic has no Agree/Disagree pill for them to match.
    */
   layout?: 'reaction-row' | 'topic-actions';
+  /**
+   * `'viewer'`: the full-screen viewer's dark vote overlay (GEO-3973, the prototype's `.overlay-vote`):
+   * a share circle, then comments as a pill with the count shown, white at 16%, as tall as the vote pill.
+   */
+  tone?: 'light' | 'viewer';
 };
 
 type DebateActionKind = 'comments' | 'share';
@@ -91,7 +96,10 @@ export function DebateInteractionBar({
   variant = 'pills',
   entityKind = 'debate',
   layout = 'reaction-row',
+  tone = 'light',
 }: InteractionBarProps) {
+  const count = commentCount ?? 0;
+
   if (variant === 'explore') {
     const topicActions = layout === 'topic-actions';
     const iconClass = topicActions
@@ -151,7 +159,42 @@ export function DebateInteractionBar({
     );
   }
 
-  const count = commentCount ?? 0;
+  if (variant === 'circles' && tone === 'viewer') {
+    const viewerClass =
+      'flex h-[50px] shrink-0 items-center justify-center rounded-[32px] bg-white/16 text-white transition-colors hover:bg-white/25 md:h-11 [&_svg]:size-5 md:[&_svg]:size-[18px]';
+    return (
+      <div className={cx('flex items-center gap-2 md:gap-1.5', className)}>
+        <button
+          type="button"
+          {...debateActionAnalyticsProps('share')}
+          aria-label="Share claim"
+          aria-haspopup={shareOpen === undefined ? undefined : 'dialog'}
+          aria-expanded={onShare ? shareOpen : undefined}
+          disabled={!onShare}
+          onClick={onShare}
+          className={cx(viewerClass, 'w-11 disabled:opacity-50')}
+        >
+          <Share />
+        </button>
+        <button
+          type="button"
+          {...debateActionAnalyticsProps('comments')}
+          aria-label={`Open comments, ${count} ${count === 1 ? 'comment' : 'comments'}`}
+          aria-expanded={commentsPanelOpen}
+          data-entity-comments-opener={commentsPanelOpen !== undefined ? '' : undefined}
+          onClick={onComment}
+          className={cx(
+            viewerClass,
+            'min-w-[49px] gap-[3px] px-[5px] text-[14px] md:min-w-[54px] md:px-[7px] md:text-[15px]'
+          )}
+        >
+          <Comment />
+          <span aria-hidden="true">{count}</span>
+        </button>
+        {overflow}
+      </div>
+    );
+  }
 
   if (variant === 'circles') {
     const circleClass = cx(

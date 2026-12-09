@@ -341,7 +341,8 @@ function AppChrome({
     [redesign, mobileBrowseOpen, setMobileBrowseOpen]
   );
   // The prototype's white panel on the nav's gray, on Explore only (see `AppFrameMat`).
-  const framed = redesign && !fullscreenActive && isFramedPath(pathname);
+  // The claim page (GEO-3974) sits in the same panel: `claimPageOwnsHead` is set only while it is on screen.
+  const framed = redesign && !fullscreenActive && (isFramedPath(pathname) || claimPageOwnsHead);
 
   React.useEffect(() => {
     if (fullscreenActive) setMobileBrowseOpen(false);

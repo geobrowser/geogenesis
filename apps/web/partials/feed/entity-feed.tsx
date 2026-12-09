@@ -33,7 +33,9 @@ import { EXPLORE_FEED_COLUMN_CLASS } from '~/core/explore/explore-layout';
 import {
   composeExploreRows,
   emptyExploreRowLedger,
+  exploreDebateOrder,
   exploreInsertsNeededPerPage,
+  isExploreDebate,
   readExploreRowLedger,
   writeExploreRowLedger,
 } from '~/core/explore/explore-rows';
@@ -53,6 +55,10 @@ import type { ClaimCardVariant } from '~/partials/explore/claim-explore-feed-car
 import type { ExploreCardLook } from '~/partials/explore/explore-card/explore-card-shell';
 import { ExploreFeedCard } from '~/partials/explore/explore-feed-card';
 import { ExploreFeedEmpty } from '~/partials/explore/explore-feed-empty';
+import {
+  ExploreFullscreenQueueProvider,
+  type ExploreFullscreenQueueSnapshot,
+} from '~/partials/explore/explore-fullscreen-queue';
 import { ExploreTrendingTopics } from '~/partials/explore/explore-trending-topics';
 
 import { ExploreTypeFilterMenu } from './explore-type-filter-menu';
@@ -64,6 +70,7 @@ import {
   FEED_SNAP_ITEM_CLASS_NAME,
   useFeedSnap,
 } from './use-feed-snap';
+import { useFullscreenReturnScroll } from './use-fullscreen-return-scroll';
 
 /**
  * Cards drawn in full on the first render, whatever the viewport. The rest wait until they are near
@@ -72,6 +79,8 @@ import {
  * the page's largest paint — never pass through a placeholder.
  */
 const EAGER_CARD_COUNT = 4;
+
+const EMPTY_QUEUE_SNAPSHOT: ExploreFullscreenQueueSnapshot = { entries: [], feed: null, returnHref: '/explore' };
 
 /** GEO-3964. Inserts requests per debate page: the one that keeps the queue a page ahead, plus 3 top-ups. */
 const MAX_INSERT_FETCHES_PER_DEBATE_PAGE = 4;
@@ -242,6 +251,12 @@ type EntityFeedProps = {
   view?: ExploreFeedControlledView;
   /** With `view`: the empty state's "See featured debates". */
   onResetView?: () => void;
+  /**
+   * GEO-3973 (`exploreRedesign`, Explore only). A debate card's full-screen link records the debates
+   * this feed shows, in order, so full screen can step through them; coming back brings the card
+   * of the debate last watched into view. Off, the link opens the single debate as before.
+   */
+  fullscreenQueue?: boolean;
   /** Scroll a card at a time, each resting in the middle of the screen (Explore). See `useFeedSnap`. */
   snapCards?: boolean;
 };
@@ -375,6 +390,7 @@ export function EntityFeed({
   view,
   onResetView,
   snapCards = false,
+  fullscreenQueue = false,
 }: EntityFeedProps) {
   const controlled = view !== undefined;
   // With the mix on the old topic, type and space menus are hidden; the new top bar replaces them.
@@ -978,6 +994,40 @@ export function EntityFeed({
     }
     return ordinals;
   }, [items, interleaved?.replaces]);
+
+  // GEO-3973. Read when a card opens full screen, so it is what the reader saw at that moment: the
+  // rows on screen (a card an interleaved one stands in for is not), and the cursor after them. A
+  // placeholder page's cursor belongs to another feed, so full screen does not page on from it.
+  const fullscreenSnapshot = React.useRef<() => ExploreFullscreenQueueSnapshot>(() => EMPTY_QUEUE_SNAPSHOT);
+  React.useLayoutEffect(() => {
+    fullscreenSnapshot.current = () => {
+      const shown = interleaved
+        ? items.filter(item => !interleaved.replaces.has(feedEditionKey(item.spaceId, item.entityId)))
+        : items;
+      // The order the reader sees: the mixed feed's rows when it is composed, else the debates as drawn.
+      const entries = (composed ? exploreDebateOrder(composed.rows) : shown.filter(isExploreDebate)).map(item => ({
+        debateId: item.entityId,
+        spaceId: item.spaceId,
+      }));
+      const lastPage = data?.pages.at(-1);
+      return {
+        entries,
+        returnHref: `${window.location.pathname}${window.location.search}`,
+        feed:
+          isPlaceholderData || !data
+            ? null
+            : {
+                input: { apiEndpoint, ...feedParams },
+                viewerAddress,
+                sendIdentityToken: wantsIdentityToken,
+                nextPageParam: hasNextPage ? (lastPage?.nextCursor ?? null) : null,
+              },
+      };
+    };
+  });
+  const readFullscreenSnapshot = React.useCallback(() => fullscreenSnapshot.current(), []);
+  useFullscreenReturnScroll(fullscreenQueue, items);
+
   const filterTriggerClassName = cx(
     'flex items-center gap-1.5 text-metadata text-grey-04 transition-colors duration-150',
     compactHeader
@@ -1000,7 +1050,7 @@ export function EntityFeed({
     count => `${count} topics`
   );
 
-  return (
+  const feed = (
     // Cards read the format from here: under Clips a debate opens in its Moments view (decision A7).
     <ExploreFormatContext.Provider value={view?.format ?? 'all'}>
       <div className={controlled ? EXPLORE_FEED_COLUMN_CLASS : 'mx-auto w-full max-w-[880px]'}>
@@ -1172,6 +1222,7 @@ export function EntityFeed({
                   </FeedSnapSlot>
                 ) : (
                   <React.Fragment key={`${row.item.entityId}-${row.item.spaceId}`}>
+                    {fullscreenQueue ? <FeedAnchor entityId={row.item.entityId} look={cardLook} /> : null}
                     {interleaved?.replaces.has(feedEditionKey(row.item.spaceId, row.item.entityId)) ? null : (
                       <FeedSnapSlot snap={snapCards ? feedSnapFor(cardLook, isDebateEntity(row.item.types)) : null}>
                         <DebateFeedAutoplay>
@@ -1205,6 +1256,7 @@ export function EntityFeed({
                 <React.Fragment key={`${item.entityId}-${item.spaceId}`}>
                   {/* A feed, so its debates play as they come into view; nowhere else does (GEO-3812).
                   Around the card only, not what is interleaved between them. */}
+                  {fullscreenQueue ? <FeedAnchor entityId={item.entityId} look={cardLook} /> : null}
                   {interleaved?.replaces.has(feedEditionKey(item.spaceId, item.entityId)) ? null : (
                     <FeedSnapSlot snap={snapCards ? feedSnapFor(cardLook, isDebateEntity(item.types)) : null}>
                       <DebateFeedAutoplay>
@@ -1247,6 +1299,27 @@ export function EntityFeed({
         </div>
       </div>
     </ExploreFormatContext.Provider>
+  );
+
+  // Always the same tree: `fullscreenQueue` reads a flag that settles after mount.
+  return (
+    <ExploreFullscreenQueueProvider enabled={fullscreenQueue} snapshot={readFullscreenSnapshot}>
+      {feed}
+    </ExploreFullscreenQueueProvider>
+  );
+}
+
+/**
+ * Where Explore scrolls back to on returning from full screen (GEO-3973): the card itself may still be
+ * a placeholder then. In the explore look the column's gap sits either side of a zero-height item, so
+ * its margin takes one of them back.
+ */
+function FeedAnchor({ entityId, look }: { entityId: string; look: ExploreCardLook }) {
+  return (
+    <span
+      className={cx('block h-0 scroll-mt-20', look === 'explore' && '-mb-6 md:-mb-[18px]')}
+      data-feed-anchor={normId(entityId)}
+    />
   );
 }
 

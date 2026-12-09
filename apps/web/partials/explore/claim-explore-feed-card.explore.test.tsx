@@ -43,6 +43,11 @@ const mocks = vi.hoisted(() => ({
   openComments: vi.fn(),
 }));
 
+// The card's title links to the claim page, which reads the app router (GEO-3963 C1).
+vi.mock('next/navigation', async importOriginal => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  useRouter: () => ({ push: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
+}));
 vi.mock('~/core/hooks/use-is-personal-space', () => ({ useIsPersonalSpace: () => mocks.isPersonal }));
 vi.mock('~/core/hooks/use-personal-space-id', () => ({
   usePersonalSpaceId: () => ({ personalSpaceId: null, isRegistered: false, isLoading: false }),

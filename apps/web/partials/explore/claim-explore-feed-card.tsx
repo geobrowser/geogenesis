@@ -358,15 +358,7 @@ export function ClaimExploreFeedCard({
         {/* No thumbnail: claims carry no image, so the generic card's 60px well is either an empty
             gutter or a placeholder that says nothing. The sentence gets the column instead — it
             runs to a median of 108 characters and needs it. */}
-        {titleLinked && look === 'explore' ? (
-          // The redesign's claim titles open the claim page, never the side panel (GEO-3963 C1).
-          <ExploreClaimPageLink
-            claimPage={{ claimId: item.entityId, spaceId: item.spaceId, debateId: null, sourceEntityId: item.entityId }}
-            className="group/title col-start-1 row-start-2 min-w-0"
-          >
-            {linkedTitle}
-          </ExploreClaimPageLink>
-        ) : titleLinked ? (
+        {titleLinked ? (
           <ExploreCardEntityLink
             item={item}
             opensSidePanel={titleOpensSidePanel}
@@ -512,9 +504,13 @@ function ExploreClaimCard({
       </ExploreCardHeader>
 
       {titleLinked ? (
-        <ExploreCardEntityLink item={item} opensSidePanel={titleOpensSidePanel} className="group/title min-w-0">
+        // The redesign's claim titles open the claim page, never the side panel (GEO-3963 C1).
+        <ExploreClaimPageLink
+          claimPage={{ claimId: item.entityId, spaceId: item.spaceId, debateId: null, sourceEntityId: item.entityId }}
+          className="group/title min-w-0"
+        >
           {title}
-        </ExploreCardEntityLink>
+        </ExploreClaimPageLink>
       ) : (
         title
       )}

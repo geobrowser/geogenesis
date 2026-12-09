@@ -47,6 +47,7 @@ export function ClaimSummary({
   summary,
   className,
   layout = 'stacked',
+  tone = 'light',
 }: {
   entityId: string;
   spaceId: string;
@@ -62,11 +63,13 @@ export function ClaimSummary({
    * and it is the part that would quietly diverge if this were copied.
    */
   layout?: 'stacked' | 'inline' | 'results';
+  /** `'dark'`: the results row on the full-screen viewer's dark vote overlay (GEO-3973). Results only. */
+  tone?: 'light' | 'dark';
 }) {
   const copy = CLAIM_RESPONSE_COPY;
   const tier = claimSummaryTier(summary.total);
 
-  if (layout === 'results') return <ClaimResultsRow summary={summary} className={className} />;
+  if (layout === 'results') return <ClaimResultsRow summary={summary} className={className} dark={tone === 'dark'} />;
 
   // Nothing where the counts never answered, before asking what the tier is.
   //
@@ -158,6 +161,7 @@ export function ClaimResultsRow({
   look = 'app',
   viewerSide = null,
   open = true,
+  dark = false,
 }: {
   summary: ClaimResponseSummary;
   className?: string;
@@ -172,6 +176,8 @@ export function ClaimResultsRow({
   viewerSide?: boolean | null;
   /** The explore band's bar fills only while its reveal is open, so opening it grows the bar. */
   open?: boolean;
+  /** The full-screen viewer's dark overlay (GEO-3973). Only the app row has it. */
+  dark?: boolean;
 }) {
   if (look === 'explore') {
     return <ExploreResultsBand summary={summary} viewerSide={viewerSide} open={open} className={className} />;
@@ -182,24 +188,32 @@ export function ClaimResultsRow({
 
   return (
     <div data-claim-results="" className={cx('pt-5', className)}>
-      <div className="flex min-h-[19px] items-center justify-between gap-3 text-[15px] leading-[19px] font-medium text-[#151515]">
+      <div
+        className={cx(
+          'flex min-h-[19px] items-center justify-between gap-3 text-[15px] leading-[19px] font-medium',
+          dark ? 'text-white' : 'text-[#151515]'
+        )}
+      >
         {status ? (
           <span>{status}</span>
         ) : (
           <>
             <span className="tabular-nums">{percent}% Agree</span>
-            <span className="text-[#666] tabular-nums">
+            <span className={cx('tabular-nums', dark ? 'text-[#ddd]' : 'text-[#666]')}>
               {VOTE_COUNT_FORMAT.format(summary.total)} {summary.total === 1 ? 'Vote' : 'Votes'}
             </span>
           </>
         )}
       </div>
       <div
-        className="mt-[15px] h-[7px] overflow-hidden rounded-[9px] bg-[#e3e3e3]"
+        className={cx('mt-[15px] h-[7px] overflow-hidden rounded-[9px]', dark ? 'bg-white/[0.21]' : 'bg-[#e3e3e3]')}
         role={status ? undefined : 'img'}
         aria-label={status ? undefined : `${percent}% agree`}
       >
-        <div className="h-full rounded-[9px] bg-[#151515]" style={{ width: `${status ? 0 : percent}%` }} />
+        <div
+          className={cx('h-full rounded-[9px]', dark ? 'bg-white' : 'bg-[#151515]')}
+          style={{ width: `${status ? 0 : percent}%` }}
+        />
       </div>
     </div>
   );

@@ -1384,6 +1384,45 @@ export function PositionRow({
       />
     );
   }
+  if (look === 'viewer') {
+    return (
+      <div className="flex w-full items-center gap-2 md:gap-1.5" data-viewer-vote-row="">
+        <div
+          role="group"
+          aria-label="Your position"
+          data-viewer-decision=""
+          className={cx(
+            'relative isolate grid h-[50px] min-w-0 flex-1 grid-cols-[1fr_1.12fr] items-stretch rounded-[32px] bg-white/16 text-white md:h-11',
+            "after:absolute after:top-[17px] after:left-[47.17%] after:-z-10 after:h-4 after:w-px after:bg-white/22 after:content-[''] md:after:top-[14px]"
+          )}
+        >
+          {([true, false] as const).map(position => (
+            <ViewerDecisionHalf
+              key={String(position)}
+              label={position ? copy.positiveAction : copy.negativeAction}
+              position={position}
+              responseKind={responseKind}
+              selected={viewerPosition === position}
+              localOnly={localSide === position}
+              onRespond={onRespond}
+              disabled={disabled}
+              pending={pending}
+              title={titleFor?.(position)}
+              analytics={
+                analyticsSurface
+                  ? debateActionAnalyticsAttributes(
+                      analyticsSurface,
+                      `Claim card ${(position ? copy.positiveAction : copy.negativeAction).toLowerCase()}`
+                    )
+                  : undefined
+              }
+            />
+          ))}
+        </div>
+        {endSlot ? <div className="flex shrink-0 items-center gap-2 md:gap-1.5">{endSlot}</div> : null}
+      </div>
+    );
+  }
   // Explicitly the app look, so a look added later never falls into the app's pills by default.
   const appLook = look === 'app';
   const forSide = showParticipants ? positions.find(position => position.position === true) : undefined;
@@ -1572,7 +1611,7 @@ function PositionButton({
   outline?: 'dashed' | 'solid';
   look?: PositionLook;
 }) {
-  if (look === 'app') {
+  if (look === 'app' || look === 'viewer') {
     return (
       <AppPositionButton
         label={label}
@@ -1651,7 +1690,76 @@ function PositionButton({
   );
 }
 
-export type PositionLook = 'default' | 'app' | 'explore';
+/**
+ * `'viewer'` is the full-screen viewer's dark vote overlay (GEO-3973, the prototype's
+ * `.overlay-vote .decision`): Agree and Disagree as the two halves of one pill, white at 16% with a
+ * rule between them, and the host's actions after it on the same row.
+ */
+export type PositionLook = 'default' | 'app' | 'explore' | 'viewer';
+
+/**
+ * One half of the viewer's joined Agree | Disagree pill. The halves are 1fr / 1.12fr because
+ * "Disagree" is the longer word, and the rule sits at 47.17%, as the prototype draws them. A held side
+ * fills its thumb and sets its label bold; the pill itself never changes width.
+ */
+function ViewerDecisionHalf({
+  label,
+  position,
+  responseKind,
+  selected,
+  localOnly,
+  onRespond,
+  disabled,
+  pending,
+  title,
+  analytics,
+}: {
+  label: string;
+  position: boolean;
+  responseKind: ResponseKind;
+  selected: boolean;
+  localOnly: boolean;
+  onRespond?: (position: boolean) => void;
+  disabled?: boolean;
+  pending?: boolean;
+  title?: string;
+  analytics?: DebateAnalyticsAttributes;
+}) {
+  const className = cx(
+    'relative flex min-w-0 items-center justify-center gap-[5px] text-[14px] tracking-[-0.3px] whitespace-nowrap text-white md:gap-[3px] md:text-[15px]',
+    selected ? 'font-bold' : 'font-medium',
+    position ? 'rounded-l-[32px] pl-3 md:pl-0' : 'rounded-r-[32px] pr-4 md:pr-0',
+    'focus-visible:z-10'
+  );
+  const content = (
+    <>
+      <span aria-hidden="true" className="flex shrink-0 [&_svg]:size-5 md:[&_svg]:size-[18px]">
+        <ResponsePositionIcon responseKind={responseKind} position={position} selected={selected} />
+      </span>
+      <span className="truncate">{label}</span>
+      {selected ? (
+        <span className="sr-only">{localOnly ? ' — your response, not counted yet' : ' — your response'}</span>
+      ) : null}
+    </>
+  );
+
+  if (!onRespond) return <div className={className}>{content}</div>;
+
+  return (
+    <ResponseButton
+      selected={selected}
+      pending={pending}
+      disabled={disabled}
+      actionTitle={title}
+      onPress={() => onRespond(position)}
+      className={cx(className, 'transition-colors disabled:opacity-60')}
+      hoverClassName="hover:bg-white/10"
+      buttonProps={analytics}
+    >
+      {content}
+    </ResponseButton>
+  );
+}
 
 /**
  * One of the debates app's vote pills (debates-react-native `VoteChoice.tsx`): 44px, a 1px #8a8a8a
@@ -1686,8 +1794,7 @@ function AppPositionButton({
   analytics?: DebateAnalyticsAttributes;
 }) {
   const className = cx(
-    'flex h-11 min-w-0 items-center justify-center gap-1 rounded-full border bg-transparent px-1 text-[14px] leading-none tracking-[-0.3px]',
-    'text-[#151515]',
+    'flex h-11 min-w-0 items-center justify-center gap-1 rounded-full border bg-transparent px-1 text-[14px] leading-none tracking-[-0.3px] text-[#151515]',
     selected ? 'border-[#151515] font-bold' : 'border-[#8a8a8a] font-semibold'
   );
   const content = (

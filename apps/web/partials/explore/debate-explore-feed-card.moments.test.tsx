@@ -31,7 +31,10 @@ vi.mock('~/core/state/pending-personal-space', () => ({
   PENDING_PERSONAL_SPACE_PREFIX: 'pending:',
 }));
 vi.mock('~/core/state/feature-flags', () => ({}));
-vi.mock('next/navigation', () => ({ usePathname: () => '/root/explore' }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/root/explore',
+  useRouter: () => ({ push: () => {}, back: () => {} }),
+}));
 
 const mocks = vi.hoisted(() => ({
   inlineUnavailable: false,

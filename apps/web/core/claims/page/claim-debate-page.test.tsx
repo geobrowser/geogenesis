@@ -14,7 +14,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock('./use-claim-debate-page-data', () => ({
-  useClaimDebatePageData: () => ({ title: 'A claim', left: { item: {} }, isLeftMissing: false }),
+  useClaimDebatePageData: () => ({ title: 'A claim', left: { item: {} }, isLeftMissing: false, debateRows: [] }),
   arrivalStartAt: () => null,
 }));
 vi.mock('./claim-argument-panel', () => ({ ClaimArgumentPanel: () => <div data-testid="argument-panel" /> }));

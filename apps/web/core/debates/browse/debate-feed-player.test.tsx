@@ -514,6 +514,21 @@ describe('player layout', () => {
     expect(getByTitle(description)).not.toBeNull();
   });
 
+  it('names each speaker alone in the full-screen viewer, without the side or byline (GEO-3973)', () => {
+    mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1 });
+    mocks.bylines = new Map([[SPACE_1, 'Head of Product at Geo']]);
+
+    const { container, queryByText } = render(<DebateFeedPlayer debate={debate} active chrome="viewer" />);
+
+    expect(queryByText('Head of Product at Geo')).toBeNull();
+    expect(container.querySelector('[data-debate-position-chip]')).toBeNull();
+    const halves = [...container.querySelectorAll('[data-viewer-half]')].map(tile =>
+      tile.getAttribute('data-viewer-half')
+    );
+    expect(halves.sort()).toEqual(['bottom', 'top']);
+    expect(container.querySelectorAll('[data-viewer-identity]')).toHaveLength(2);
+  });
+
   it('leaves no byline row when a participant has no affiliation or description', () => {
     mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1 });
 
@@ -1798,6 +1813,26 @@ describe('the round it is playing', () => {
     const { container } = render(<DebateFeedPlayer debate={debate} active />);
     expect(container.querySelector('[data-round-card]')).not.toBeNull();
     expect(container.textContent).not.toContain(subtitle);
+  });
+
+  it('draws no round chip or turn timer in the full-screen viewer (GEO-3973)', () => {
+    mocks.controller = at(12);
+    mocks.ticker = emptyTicker();
+
+    const { container } = render(<DebateFeedPlayer debate={debate} active chrome="viewer" />);
+    expect(container.querySelector('[data-round-badge]')).toBeNull();
+    expect(container.querySelector('[data-turn-timer]')).toBeNull();
+  });
+
+  it("measures the viewer's transport Play and Pause as a tap's own toggle (GEO-3973)", () => {
+    mocks.controller = at(12);
+    mocks.ticker = emptyTicker();
+    const ref = createRef<DebateFeedPlayerHandle>();
+
+    render(<DebateFeedPlayer ref={ref} debate={debate} active chrome="viewer" />);
+    act(() => ref.current!.togglePlayback());
+    expect((mocks.controller as ReturnType<typeof controllerFixture>).togglePlayback).toHaveBeenCalledOnce();
+    expect(mocks.control).toHaveBeenCalledWith('pause');
   });
 
   it('parks it beside the timer for the rest of the turn', () => {
@@ -3725,6 +3760,36 @@ describe('holding the full recordings until the viewer asks (feed bandwidth)', (
     fireEvent.click(getAllByRole('button', { name: 'Play debate' })[0]);
 
     expect(mocks.control.mock.calls.map(([control]) => control)).toEqual(['play', 'pause', 'play']);
+  });
+
+  it("gives the full-screen viewer's keyboard a Pause beside sound, the corner's only other control (GEO-3973)", () => {
+    mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1, playing: true });
+    const { getAllByRole } = render(<DebateFeedPlayer debate={debate} active chrome="viewer" />);
+
+    const pause = getAllByRole('button', { name: 'Pause debate' });
+    expect(pause).toHaveLength(1);
+    expect(pause[0]!.className).toContain('sr-only');
+    fireEvent.click(pause[0]!);
+
+    expect(mocks.control).toHaveBeenCalledWith('pause');
+  });
+
+  it("leaves a tap on the viewer's video to its transport, and a paused debate's Play to it too (GEO-3973)", () => {
+    const controller = controllerFixture({ mutedByUser: true, turnSlot: 1, playing: true });
+    mocks.controller = controller;
+    const { getAllByRole, queryByRole, rerender } = render(<DebateFeedPlayer debate={debate} active chrome="viewer" />);
+    const tile = getAllByRole('button', { name: 'Pause or play' })[0]!;
+
+    // A pointer's click carries a click count; the viewer's stage shows its transport for it.
+    fireEvent.click(tile, { detail: 1 });
+    expect(controller.togglePlayback).not.toHaveBeenCalled();
+    // Enter or Space on the focused tile is a click with none, and still pauses.
+    fireEvent.click(tile, { detail: 0 });
+    expect(controller.togglePlayback).toHaveBeenCalledOnce();
+
+    mocks.controller = { ...controller, playing: false, userPaused: true };
+    rerender(<DebateFeedPlayer debate={debate} active chrome="viewer" />);
+    expect(queryByRole('button', { name: 'Resume debate' })).toBeNull();
   });
 
   it('keeps a Play tap while scrolling into view and starts only once active', () => {

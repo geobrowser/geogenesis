@@ -28,7 +28,7 @@ export type ClipSurface = {
   feed_arm?: 'a' | 'b';
   feed_experiment_id?: string;
   feed_exploration?: boolean;
-  feed_slot?: 'fresh';
+  feed_slot?: 'fresh' | 'claim' | 'topic';
 };
 
 type Viewing = {

@@ -81,8 +81,10 @@ function ExploreForYouFeed({
   view,
   onResetView,
   cardLook,
+  fullscreenQueue = false,
 }: {
   cardLook: ExploreCardLook;
+  fullscreenQueue?: boolean;
   walletAddress: string | null;
   entryEntityId: string | null;
   interleave: React.ComponentProps<typeof EntityFeed>['interleave'];
@@ -121,6 +123,7 @@ function ExploreForYouFeed({
       view={view}
       onResetView={onResetView}
       cardLook={cardLook}
+      fullscreenQueue={fullscreenQueue}
     />
   );
 }
@@ -308,6 +311,7 @@ function ExploreRedesignPage({
               entryEntityId={entryEntityId}
               mix
               cardLook={cardLook}
+              fullscreenQueue
               sortOptions={sortOptions}
               view={feedView}
               onResetView={resetView}
@@ -323,6 +327,7 @@ function ExploreRedesignPage({
               interleave={interleave}
               mix
               cardLook={cardLook}
+              fullscreenQueue
               view={feedView}
               onResetView={resetView}
             />

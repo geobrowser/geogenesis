@@ -150,18 +150,25 @@ const APP_TITLE_CLASS_NAME =
 const EXPLORE_TITLE_CLASS_NAME =
   '[&_:is(h1,h2)]:text-[23px]! [&_:is(h1,h2)]:leading-[25px]! [&_:is(h1,h2)]:font-[550]! [&_:is(h1,h2)]:tracking-[-0.75px]! [&_:is(h1,h2)]:text-[#151515]! md:[&_:is(h1,h2)]:text-[19px]! md:[&_:is(h1,h2)]:leading-[23px]! md:[&_:is(h1,h2)]:tracking-[-0.68px]!';
 
-function ClaimPositions({
+/**
+ * Agree/Disagree on a claim with the debate's actions at the end of the row, and the results once a
+ * side is held. The footer's own row, and the full-screen viewer's vote overlay (GEO-3973), which
+ * draws it in the `'viewer'` look and keeps itself up while the viewer holds a side.
+ */
+export function ClaimPositions({
   claim,
   enabled,
   actions,
   wideActions,
   look = 'default',
+  onHoldsSideChange,
 }: {
   claim: Debate['claim'];
   enabled: boolean;
   actions: React.ReactNode;
   wideActions: boolean;
-  look?: 'default' | 'explore';
+  look?: 'default' | 'app' | 'viewer' | 'explore';
+  onHoldsSideChange?: (holdsSide: boolean) => void;
 }) {
   const exploreLook = look === 'explore';
   const [live, setLive] = React.useState(enabled);
@@ -180,6 +187,10 @@ function ClaimPositions({
     entity: live ? (entities[0] ?? null) : null,
     savePromptSurface: 'feed',
   });
+  const holdsSide = response.control.viewerPosition !== null || response.control.localVoteSide != null;
+  React.useEffect(() => {
+    onHoldsSideChange?.(holdsSide);
+  }, [holdsSide, onHoldsSideChange]);
 
   return (
     <DebateClaimControls
@@ -193,7 +204,7 @@ function ClaimPositions({
       wideEndSlot={wideActions}
       analyticsSurface="debate-card"
       summaryLayout={exploreLook ? 'results-reveal' : 'results'}
-      look={exploreLook ? 'explore' : 'app'}
+      look={exploreLook ? 'explore' : look === 'viewer' ? 'viewer' : 'app'}
       // A card that has not asked yet, or whose read is in flight. Once the read settles without the
       // claim (an error, or nothing on the graph) the row says "Results unavailable".
       resultsPending={!response.isResponseKindResolved && (!live || claimRead.isLoading)}

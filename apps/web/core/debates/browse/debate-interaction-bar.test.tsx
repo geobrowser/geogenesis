@@ -8,6 +8,27 @@ import { DebateInteractionBar } from './debate-interaction-bar';
 afterEach(cleanup);
 
 // GEO-3833: the debates app's comments and share are two icon-only circles.
+describe('DebateInteractionBar on the viewer overlay (GEO-3973)', () => {
+  it('puts share first, then comments as a pill with the count shown, on one row', () => {
+    const onComment = vi.fn();
+    const { container } = render(
+      <DebateInteractionBar variant="circles" tone="viewer" commentCount={32} onComment={onComment} onShare={vi.fn()} />
+    );
+    const buttons = Array.from(container.querySelectorAll('button'));
+    expect(buttons.map(button => button.getAttribute('aria-label'))).toEqual([
+      'Share claim',
+      'Open comments, 32 comments',
+    ]);
+    const comments = screen.getByRole('button', { name: 'Open comments, 32 comments' });
+    expect(comments).toHaveTextContent('32');
+    expect(comments).toHaveClass('rounded-[32px]', 'bg-white/16');
+    expect(comments).toHaveAttribute('data-geo-analytics-label', 'Debate comments');
+    fireEvent.click(comments);
+    expect(onComment).toHaveBeenCalledOnce();
+    expect(buttons[0]!.parentElement).toHaveClass('flex');
+  });
+});
+
 describe('DebateInteractionBar circles', () => {
   it('names the comment count in the accessible label, not on screen', () => {
     const onComment = vi.fn();
