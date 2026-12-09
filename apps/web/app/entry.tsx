@@ -354,7 +354,7 @@ function AppChrome({
   return (
     <>
       <div className="mobile:hidden">
-        {!fullscreenActive && (redesign ? <LeftNav onSearch={openSearch} /> : <BrowseSidebar />)}
+        {!fullscreenActive && (redesign ? <LeftNav onSearch={openSearch} framed={framed} /> : <BrowseSidebar />)}
       </div>
       {/* The claim page's head takes the navbar's place (see `claimPageOwnsHeadAtom`). The atom is set
           in an effect, after hydration; the :has rule hides the navbar in the server HTML too, so a
@@ -378,7 +378,9 @@ function AppChrome({
           />
         )}
         {/* After the head and before the page, so focus order matches where it sits on a phone. */}
-        {redesign ? <AccountCluster hidden={fullscreenActive || claimPageOwnsHead} /> : null}
+        {redesign ? (
+          <AccountCluster hidden={fullscreenActive} hiddenOnPhones={claimPageOwnsHead} framed={framed} />
+        ) : null}
         {redesign ? (
           <LeftNavDrawer
             open={mobileBrowseOpen && !fullscreenActive}

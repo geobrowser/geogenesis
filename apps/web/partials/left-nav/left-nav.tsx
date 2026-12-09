@@ -7,6 +7,7 @@ import { useAtom, useAtomValue } from 'jotai';
 import { usePathname } from 'next/navigation';
 
 import { useBountiesEnabled } from '~/core/bounties/config';
+import { type BrowseSpaceRow, browseSidebarVisibleSpaces } from '~/core/browse/fetch-browse-sidebar-data';
 import { DOCUMENTATION_SPACE_ENTITY_ID, DOCUMENTATION_SPACE_ID } from '~/core/constants';
 import { useDebatesHub } from '~/core/debates/matchmaking/use-debates-hub';
 import { browseSidebarShownAtom } from '~/core/state/browse-sidebar-state';
@@ -19,7 +20,7 @@ import { Close } from '~/design-system/icons/close';
 import { Menu } from '~/design-system/menu';
 import { PrefetchLink as Link } from '~/design-system/prefetch-link';
 
-import { CollapsibleSection, PersonalSpaceNavLink, SpaceRowLink } from '~/partials/browse-sidebar/browse-sidebar';
+import { PersonalSpaceNavLink, SpaceRowLink } from '~/partials/browse-sidebar/browse-sidebar';
 import { useBrowseSidebarBackground } from '~/partials/browse-sidebar/use-browse-sidebar-background';
 import { MobileNavbarBrand } from '~/partials/navbar/mobile-navbar-brand';
 
@@ -42,9 +43,10 @@ const itemBase =
   'group/nav-item flex h-9 min-h-9 w-full shrink-0 items-center gap-[13px] overflow-hidden rounded-lg text-left text-[18px] leading-none font-medium tracking-[-0.35px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text';
 const itemIdle = 'text-[#444] hover:bg-[#efefef]';
 const itemActive = 'bg-[#efefef] text-text';
-// The design system's `MenuItem` look, as plain links: it has no way to open in a new tab.
+// The old More destinations, as a quieter footer under the spaces: smaller, gray, plain links (the
+// design system's `MenuItem` has no way to open in a new tab).
 const moreItemClass =
-  'flex w-full items-center gap-2 rounded px-3 py-2.5 text-button text-text hover:bg-grey-01 focus-visible:bg-grey-01 focus-visible:outline-none mobile:min-h-11';
+  'flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-breadcrumb text-grey-04 hover:bg-grey-01 hover:text-text focus-visible:bg-grey-01 focus-visible:text-text focus-visible:outline-none mobile:min-h-11';
 
 type Presentation = 'desktop' | 'mobile';
 
@@ -103,17 +105,47 @@ function useShowsFeatureFlags() {
   return Object.keys(stored ?? {}).length > 0;
 }
 
-function MoreMenu({ rail, signedIn }: { rail: boolean; signedIn: boolean }) {
+/**
+ * What "More" lists (Preston, 9 Dec, round 8 item 1, replacing decision A9): spaces. Featured first,
+ * then the ones the reader edits, then the ones they belong to (pending requests included), each
+ * once. Signed out, featured only. The `browseSidebarVisibleSpaces` order is the one Explore's space
+ * menu uses, so the two never disagree.
+ */
+export function leftNavMoreSpaces({
+  signedIn,
+  featured,
+  editorOf,
+  memberOf,
+}: {
+  signedIn: boolean;
+  featured: BrowseSpaceRow[];
+  editorOf: BrowseSpaceRow[];
+  memberOf: BrowseSpaceRow[];
+}): BrowseSpaceRow[] {
+  return browseSidebarVisibleSpaces(
+    signedIn ? { featured, editorOf, memberOf } : { featured, editorOf: [], memberOf: [] }
+  );
+}
+
+// The menu's own viewport, taller than the design system default so the capped spaces list and the
+// Links group usually fit together; it still scrolls on short screens.
+const MORE_MENU_VIEWPORT_CLASS =
+  'w-full max-h-[min(640px,85vh)] min-h-0 min-w-0 overflow-y-auto overscroll-contain bg-white [background-clip:padding-box]';
+const MORE_SPACES_LIST_CLASS = 'max-h-[min(300px,40vh)] space-y-0.5 overflow-y-auto overscroll-contain';
+
+function MoreMenu({ rail, signedIn, spaces }: { rail: boolean; signedIn: boolean; spaces: BrowseSpaceRow[] | null }) {
   const [open, setOpen] = React.useState(false);
   const showFeatureFlags = useShowsFeatureFlags();
   const links = leftNavMoreLinks({ signedIn, showFeatureFlags });
+  const close = () => setOpen(false);
 
   return (
     <Menu
       open={open}
       onOpenChange={setOpen}
       asChild
-      className="w-[220px] rounded-xl"
+      className="w-[260px] rounded-xl"
+      viewportClassName={MORE_MENU_VIEWPORT_CLASS}
       trigger={
         <button
           type="button"
@@ -128,25 +160,42 @@ function MoreMenu({ rail, signedIn }: { rail: boolean; signedIn: boolean }) {
         </button>
       }
     >
-      {links.map(link => {
-        const props = {
-          className: moreItemClass,
-          'data-geo-analytics-label': `Left nav More ${link.label}`,
-          onClick: () => setOpen(false),
-        };
-        return link.external ? (
-          <a key={link.href} href={link.href} target="_blank" rel="noopener noreferrer" {...props}>
-            <span className="flex-1">{link.label}</span>
-            <span aria-hidden className="text-grey-04">
-              ↗
-            </span>
-          </a>
+      <div role="group" aria-label="Spaces" data-left-nav-more-spaces className="p-1.5">
+        <p className="px-2.5 pt-1.5 pb-1 text-browseSection text-grey-04">Spaces</p>
+        {spaces === null ? (
+          <p className="px-2.5 py-2 text-browseMenu text-grey-04">Loading spaces…</p>
+        ) : spaces.length === 0 ? (
+          <p className="px-2.5 py-2 text-browseMenu text-grey-04">No spaces yet</p>
         ) : (
-          <Link key={link.href} href={link.href} {...props}>
-            <span className="flex-1">{link.label}</span>
-          </Link>
-        );
-      })}
+          // Its own scroll: featured alone runs to 60 spaces, which would push the Links group a
+          // whole menu-height below the fold in one shared scroll.
+          <div data-left-nav-more-spaces-list className={MORE_SPACES_LIST_CLASS}>
+            {spaces.map(row => (
+              <SpaceRowLink key={row.id} row={row} onClick={close} />
+            ))}
+          </div>
+        )}
+      </div>
+      {/* The old More items stay one tap away, under the spaces. */}
+      <div role="group" aria-label="Links" data-left-nav-more-links className="border-t border-grey-02 p-1.5">
+        {links.map(link => {
+          const props = {
+            className: moreItemClass,
+            'data-geo-analytics-label': `Left nav More ${link.label}`,
+            onClick: close,
+          };
+          return link.external ? (
+            <a key={link.href} href={link.href} target="_blank" rel="noopener noreferrer" {...props}>
+              <span className="flex-1">{link.label}</span>
+              <span aria-hidden>↗</span>
+            </a>
+          ) : (
+            <Link key={link.href} href={link.href} {...props}>
+              <span className="flex-1">{link.label}</span>
+            </Link>
+          );
+        })}
+      </div>
     </Menu>
   );
 }
@@ -214,16 +263,25 @@ type LeftNavProps = {
   onClose?: () => void;
   /** Mobile only: what goes under the items (the pill signed out, Create signed in). */
   footer?: React.ReactNode;
+  /** Whether the page sits in the framed panel; AppChrome's call. Defaults to the framed paths. */
+  framed?: boolean;
 };
 
 /**
- * The redesigned left nav (GEO-3965, behind `exploreRedesign`): Search, Explorer, Bounties, Docs,
- * Debate and More, then the signed-in reader's spaces. On desktop it is 220px or a 64px icon rail
+ * The redesigned left nav (GEO-3965, behind `exploreRedesign`): Search, Explore, Bounties, Docs,
+ * Debate and More (the spaces, then the old More links), then the signed-in reader's personal space. On desktop it is 220px or a 64px icon rail
  * (`browseSidebarShownAtom`, so a page's own default, like a lobby's, still applies); on phones it is
  * the drawer's body. The account controls are not in here: `AccountCluster` sits over its foot, so
  * one instance of them survives route and viewport changes.
  */
-export function LeftNav({ presentation = 'desktop', onSearch, onDebate, onClose, footer }: LeftNavProps) {
+export function LeftNav({
+  presentation = 'desktop',
+  onSearch,
+  onDebate,
+  onClose,
+  footer,
+  framed: framedProp,
+}: LeftNavProps) {
   const mobile = presentation === 'mobile';
   const [shown, setShown] = useAtom(browseSidebarShownAtom);
   const rail = !mobile && !shown;
@@ -233,12 +291,20 @@ export function LeftNav({ presentation = 'desktop', onSearch, onDebate, onClose,
   const bountiesEnabled = useBountiesEnabled();
   const hub = useDebatesHub();
   const { data, personalSpaceId, memberOfRows } = useBrowseSidebarBackground();
+  const moreSpaces = React.useMemo(
+    () =>
+      data
+        ? leftNavMoreSpaces({ signedIn, featured: data.featured, editorOf: data.editorOf, memberOf: memberOfRows })
+        : null,
+    [data, memberOfRows, signedIn]
+  );
 
   const isExplore = pathname === '/explore' || pathname.startsWith('/explore/');
   const isBounties = pathname === '/bounties' || pathname.startsWith('/bounties/');
   const isDoc = pathname.startsWith(`/space/${DOCUMENTATION_SPACE_ID}`);
   const docHref = NavUtils.toEntity(DOCUMENTATION_SPACE_ID, DOCUMENTATION_SPACE_ENTITY_ID);
   const toggleLabel = rail ? 'Expand navigation' : 'Collapse navigation';
+  const framed = framedProp ?? isFramedPath(pathname);
 
   return (
     <aside
@@ -252,7 +318,7 @@ export function LeftNav({ presentation = 'desktop', onSearch, onDebate, onClose,
               'sticky top-0 z-50 h-dvh border-r transition-[width,padding] duration-300 ease-[cubic-bezier(.28,.75,.15,1)] motion-reduce:transition-none',
               rail ? 'px-2' : 'px-4',
               // Explore's panel draws its own left edge on the gray, so a divider here would double it.
-              isFramedPath(pathname) ? 'border-transparent' : 'border-divider'
+              framed ? 'border-transparent' : 'border-divider'
             )
       )}
       style={mobile ? undefined : { width: rail ? LEFT_NAV_RAIL_WIDTH_PX : LEFT_NAV_WIDTH_PX }}
@@ -321,14 +387,14 @@ export function LeftNav({ presentation = 'desktop', onSearch, onDebate, onClose,
           </button>
           <Link
             href={NavUtils.toExplore()}
-            title="Explorer"
+            title="Explore"
             aria-current={isExplore ? 'page' : undefined}
-            data-geo-analytics-label="Left nav Explorer"
+            data-geo-analytics-label="Left nav Explore"
             data-geo-analytics-intent="navigate_explore"
             className={itemClass(isExplore, rail)}
           >
             <NavIcon src={LEFT_NAV_ICON.explorer} />
-            <ItemLabel rail={rail}>Explorer</ItemLabel>
+            <ItemLabel rail={rail}>Explore</ItemLabel>
           </Link>
           {bountiesEnabled ? (
             <Link
@@ -369,33 +435,13 @@ export function LeftNav({ presentation = 'desktop', onSearch, onDebate, onClose,
             <NavIcon src={LEFT_NAV_ICON.debate} />
             <ItemLabel rail={rail}>Debate</ItemLabel>
           </button>
-          <MoreMenu rail={rail} signedIn={signedIn} />
+          <MoreMenu rail={rail} signedIn={signedIn} spaces={moreSpaces} />
         </nav>
 
+        {/* The spaces moved into More (round 8 item 1); the personal space stays out here. */}
         {signedIn && !rail ? (
           <div className="mt-4">
             <PersonalSpaceNavLink personalSpaceId={personalSpaceId} />
-            {!data ? (
-              <p className="mt-4 px-2 text-browseMenu text-grey-04 not-italic">Loading spaces…</p>
-            ) : (
-              <>
-                <CollapsibleSection title="Featured spaces" hidden={data.featured.length === 0}>
-                  {data.featured.map(row => (
-                    <SpaceRowLink key={row.id} row={row} />
-                  ))}
-                </CollapsibleSection>
-                <CollapsibleSection title="Editor of" hidden={data.editorOf.length === 0}>
-                  {data.editorOf.map(row => (
-                    <SpaceRowLink key={row.id} row={row} />
-                  ))}
-                </CollapsibleSection>
-                <CollapsibleSection title="Member of" hidden={memberOfRows.length === 0}>
-                  {memberOfRows.map(row => (
-                    <SpaceRowLink key={row.id} row={row} />
-                  ))}
-                </CollapsibleSection>
-              </>
-            )}
           </div>
         ) : null}
       </div>
