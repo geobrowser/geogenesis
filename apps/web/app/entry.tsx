@@ -51,7 +51,7 @@ import { EntityStickyHeaderHost } from '~/partials/entity-page/entity-sticky-hea
 import { PersonalProfileCreatePostSidePanelSync } from '~/partials/entity-page/personal-profile-create-post-side-panel-sync';
 import { GovernanceReopenEditLoadingBar } from '~/partials/governance/governance-reopen-edit-loading-bar';
 import { AccountCluster } from '~/partials/left-nav/account-cluster';
-import { APP_FRAME_COLUMN_CLASS, AppFrameMat, isFramedPath } from '~/partials/left-nav/app-frame';
+import { APP_FRAME_COLUMN_CLASS, AppFrameMat, appShellGutterClass, isFramedPath } from '~/partials/left-nav/app-frame';
 import { LEFT_NAV_RAIL_WIDTH_PX, LEFT_NAV_WIDTH_PX, LeftNav } from '~/partials/left-nav/left-nav';
 import { LeftNavDrawer } from '~/partials/left-nav/left-nav-drawer';
 import { LeftNavDrawerContext, type LeftNavDrawerControl } from '~/partials/left-nav/left-nav-drawer-context';
@@ -391,7 +391,7 @@ function AppChrome({
           condition that draws it below. */}
         {/* The redesign's rail takes its own 64px, so there is no line across this column to clear. */}
         <EntityStickyHeaderHost railInset={!redesign && !sidebarOpen && !fullscreenActive} />
-        <div className={cx('min-w-0 flex-1', !graphExplorerActive && '2xl:px-[2ch]')}>
+        <div className={cx('min-w-0 flex-1', appShellGutterClass({ graphExplorerActive, pageOwnsHead }))}>
           <Main>
             {/* Always the same element, so the flag turning on after hydration never remounts the page. */}
             <LeftNavDrawerContext.Provider value={drawerControl}>{children}</LeftNavDrawerContext.Provider>

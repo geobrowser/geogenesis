@@ -3,7 +3,7 @@ import { cleanup, render } from '@testing-library/react';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { APP_FRAME_COLUMN_CLASS, AppFrameMat, isFramedPath } from './app-frame';
+import { APP_FRAME_COLUMN_CLASS, AppFrameMat, appShellGutterClass, isFramedPath } from './app-frame';
 
 afterEach(cleanup);
 
@@ -21,6 +21,14 @@ describe('APP_FRAME_COLUMN_CLASS', () => {
     expect(APP_FRAME_COLUMN_CLASS.split(' ')).toEqual(
       expect.arrayContaining(['mt-4', 'mr-4', '[--app-frame-top:16px]', 'mobile:mt-1', 'mobile:[--app-frame-top:4px]'])
     );
+  });
+});
+
+describe('appShellGutterClass', () => {
+  it('drops the shell’s 2ch gutter on a page that draws its own head, so Explore’s column spans the frame', () => {
+    expect(appShellGutterClass({ graphExplorerActive: false, pageOwnsHead: false })).toBe('2xl:px-[2ch]');
+    expect(appShellGutterClass({ graphExplorerActive: false, pageOwnsHead: true })).toBeUndefined();
+    expect(appShellGutterClass({ graphExplorerActive: true, pageOwnsHead: false })).toBeUndefined();
   });
 });
 
