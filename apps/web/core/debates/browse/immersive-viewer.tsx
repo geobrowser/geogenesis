@@ -1138,20 +1138,48 @@ function useMomentClaim(debate: Debate, moment: DebateMoment | null, enabled: bo
   }, [debate.claim, momentText, transcript.claims.all]);
 }
 
+/** The prototype's `assets/guest/full-moments.svg`: two bars and a card, shown in full mode to switch back. */
 function MomentsGlyph() {
   return (
-    <svg viewBox="0 0 18 18" aria-hidden="true" className="size-[18px] opacity-80">
-      <rect x="2" y="7.5" width="3.5" height="3" rx="1.5" fill="currentColor" />
-      <rect x="7.25" y="7.5" width="3.5" height="3" rx="1.5" fill="currentColor" />
-      <rect x="12.5" y="7.5" width="3.5" height="3" rx="1.5" fill="currentColor" />
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      aria-hidden="true"
+      data-mode-glyph="moments"
+      className="size-[18px] opacity-80"
+      stroke="currentColor"
+      strokeWidth="1.25"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M3.125 4.7917V15.2084" />
+      <path d="M6.458 3.9583V16.0416" />
+      <path d="M16.874 5.0897V14.9104C16.874 15.3042 16.599 15.6443 16.213 15.7257L10.797 16.8708C10.279 16.9803 9.791 16.5851 9.791 16.0555V3.9447C9.791 3.4151 10.279 3.0198 10.797 3.1293L16.213 4.2744C16.599 4.3559 16.874 4.6959 16.874 5.0897Z" />
     </svg>
   );
 }
 
+/** The prototype's `assets/native/mode-debate.svg` (a clapperboard), shown in moments mode to watch it all. */
 function FullDebateGlyph() {
   return (
-    <svg viewBox="0 0 18 18" aria-hidden="true" className="size-[18px] opacity-80">
-      <rect x="2" y="7.5" width="14" height="3" rx="1.5" fill="currentColor" />
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      aria-hidden="true"
+      data-mode-glyph="full"
+      className="size-[18px] opacity-80"
+      stroke="currentColor"
+      strokeWidth="1.25"
+    >
+      <g opacity="0.72">
+        <path
+          d="M4.79167 3.125H15.2083C16.1288 3.125 16.875 3.87119 16.875 4.79167V15.2083C16.875 16.1288 16.1288 16.875 15.2083 16.875H4.79167C3.87119 16.875 3.125 16.1288 3.125 15.2083V4.79167C3.125 3.87119 3.87119 3.125 4.79167 3.125Z"
+          strokeLinejoin="round"
+        />
+        <path d="M3.33301 7.29175H16.6663" />
+        <path d="M6.875 7.29167L8.54167 3.125" />
+        <path d="M11.458 7.29167L13.1247 3.125" />
+      </g>
     </svg>
   );
 }

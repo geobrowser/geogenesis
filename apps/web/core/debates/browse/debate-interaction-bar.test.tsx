@@ -80,6 +80,17 @@ describe('DebateInteractionBar circles', () => {
     expect(onShare).toHaveBeenCalledOnce();
   });
 
+  it("draws the explore cards' curved share arrow in the viewer, and keeps the upload arrow elsewhere", () => {
+    const { rerender } = render(
+      <DebateInteractionBar variant="circles" tone="viewer" commentCount={0} onComment={vi.fn()} onShare={vi.fn()} />
+    );
+    const glyph = () => screen.getByRole('button', { name: 'Share claim' }).querySelector('[data-explore-glyph]');
+    expect(glyph()).toHaveAttribute('data-explore-glyph', 'share');
+
+    rerender(<DebateInteractionBar variant="circles" commentCount={0} onComment={vi.fn()} onShare={vi.fn()} />);
+    expect(glyph()).toBeNull();
+  });
+
   it('marks the comments circle as an opener of the global panel where the host says so', () => {
     render(<DebateInteractionBar variant="circles" commentCount={0} onComment={vi.fn()} commentsPanelOpen={false} />);
 

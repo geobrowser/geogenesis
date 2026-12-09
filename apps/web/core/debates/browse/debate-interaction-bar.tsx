@@ -6,6 +6,7 @@ import cx from 'classnames';
 
 import { Text } from '~/design-system/text';
 
+import { ExploreShareGlyph } from './explore-reaction-glyphs';
 import { Comment, Share } from './icons';
 import { PILL_ACTION_CLASS } from './pill-action';
 
@@ -86,7 +87,7 @@ export function DebateInteractionBar({
           onClick={onShare}
           className={cx(viewerClass, 'w-11 disabled:opacity-50')}
         >
-          <Share />
+          <ExploreShareGlyph />
         </button>
         <button
           type="button"

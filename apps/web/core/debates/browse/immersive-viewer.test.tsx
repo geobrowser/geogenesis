@@ -274,6 +274,18 @@ describe('ImmersiveViewerItem (GEO-3973)', () => {
     expect(screen.getByRole('button', { name: 'Switch to moments' })).toHaveTextContent('Moments');
   });
 
+  it("draws the prototype's mode glyphs: the moments card in full mode, the clapperboard in moments mode", () => {
+    mocks.reel = [moment(0, 'First', 0), moment(1, 'Second', 30_000)];
+    const { props, rerender } = renderItem();
+    const glyph = (name: string) =>
+      screen.getByRole('button', { name }).querySelector('svg')?.getAttribute('data-mode-glyph');
+    expect(glyph('Switch to moments')).toBe('moments');
+
+    mocks.mode = 'moments';
+    rerender(<ImmersiveViewerItem {...props} mode="moments" />);
+    expect(glyph('Watch full debate')).toBe('full');
+  });
+
   it('switches to the moment the full debate is in, and the reel draws its bars in the header', () => {
     mocks.reel = [moment(0, 'First', 0), moment(1, 'Second', 30_000), moment(2, 'Third', 60_000)];
     const { props, rerender } = renderItem();
