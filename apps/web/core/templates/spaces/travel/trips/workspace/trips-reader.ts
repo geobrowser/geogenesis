@@ -20,7 +20,7 @@ export type WorkspacePlace = {
   readonly snapshot: string | null;
 };
 
-/** One trip as the workspace holds it: its name, creation time and places in order. */
+/** One trip as the workspace holds it: its name, creation time and places (unordered; see `toTravelTrip`). */
 export type WorkspaceTrip = {
   readonly id: string;
   readonly name: string;
@@ -46,7 +46,7 @@ export type WorkspaceReadAccess = { readonly branch: string; readonly proof: Pro
  * HTTPS can replace it.
  */
 export interface TripsWorkspaceReader {
-  /** Every trip, places in position order. */
+  /** Every trip. */
   readTrips(access: WorkspaceReadAccess): Promise<readonly WorkspaceTrip[]>;
   /** One trip and the head, for a change; `countTrips` also counts the trips (a create's cap). */
   readTrip(access: WorkspaceReadAccess, tripId: string, options?: { countTrips?: boolean }): Promise<TripReading>;
