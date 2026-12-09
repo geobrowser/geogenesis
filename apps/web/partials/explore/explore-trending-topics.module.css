@@ -2,6 +2,7 @@
  * GEO-3970. The prototype's trending strip (guest.css `.trending-section` / `.trend-*`, release 20),
  * as written there. Sizes are the prototype's; type is Calibre at the sizes that match its Geist
  * (18px for 15px, as the left nav and tabs measured), so the strip reads like the chrome around it.
+ * The heading keeps the prototype's own 21px / 580 (26px tall), which parity measured against.
  */
 
 .section {
@@ -13,8 +14,8 @@
 
 .heading {
   margin: 0 0 14px;
-  font-size: 25px;
-  font-weight: 600;
+  font-size: 21px;
+  font-weight: 580;
   line-height: 1.25;
   letter-spacing: -0.7px;
   color: #151515;

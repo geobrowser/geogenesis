@@ -2,6 +2,8 @@ import { act, cleanup, render, screen, within } from '@testing-library/react';
 
 import * as React from 'react';
 
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ExploreTrendingTopics } from './explore-trending-topics';
@@ -88,5 +90,14 @@ describe('ExploreTrendingTopics', () => {
       callback([{ target: section, isIntersecting: false } as unknown as IntersectionObserverEntry], {} as never)
     );
     expect(section.hasAttribute('data-running')).toBe(false);
+  });
+
+  // Parity with the prototype's `.trending-section h2`: 21px, weight 580, 26px tall.
+  it("sets the heading in the prototype's size and weight", () => {
+    const css = fs.readFileSync(path.join(__dirname, 'explore-trending-topics.module.css'), 'utf8');
+    const heading = css.match(/\.heading \{([^}]*)\}/)?.[1] ?? '';
+    expect(heading).toMatch(/font-size: 21px;/);
+    expect(heading).toMatch(/font-weight: 580;/);
+    expect(heading).toMatch(/line-height: 1\.25;/);
   });
 });

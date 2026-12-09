@@ -113,7 +113,7 @@ export function LeftNavDrawer({
             const focusTarget = [triggerRef.current, fallbackFocusRef.current, fullscreenFocusTarget].find(isVisible);
             focusTarget?.focus();
           }}
-          className="fixed inset-y-0 left-0 z-101 hidden w-[min(20rem,calc(100vw-3rem))] shadow-[4px_0_24px_rgba(32,32,32,0.12)] focus:outline-hidden mobile:flex"
+          className="fixed inset-y-0 left-0 z-101 hidden w-[min(220px,80vw)] shadow-[4px_0_24px_rgba(32,32,32,0.12)] focus:outline-hidden mobile:flex"
         >
           <Dialog.Title className="sr-only">Browse Geo</Dialog.Title>
           <Dialog.Description className="sr-only">Navigate Geo destinations, apps, and spaces.</Dialog.Description>
