@@ -16,6 +16,9 @@ Changes from the source, all mechanical:
   tsconfig does not allow `.ts` import suffixes.
 - `geodb-host/host.ts`: two `socket.send(...)` calls cast their bytes to `Uint8Array<ArrayBuffer>`
   for this app's TypeScript DOM types.
+- `geodb-host/host.ts`: the worker path takes `options.workerUrl` only; the source's default,
+  `new URL("./worker.js", import.meta.url)`, names a file not vendored, which Turbopack refuses to
+  build. This app reads in-thread and never passes `Worker`.
 
 `geodb-host/assets/client.json` pins the WASM build (geo-db commit, SHA-256, byte size). The
 client is tied to the node's ABI: when the node is upgraded, copy a matching `geodb-host` again

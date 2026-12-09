@@ -439,7 +439,10 @@ export class Session implements Reads {
     }
 
     const WorkerCtor = this.options.Worker!;
-    const url = this.options.workerUrl ?? new URL("./worker.js", import.meta.url);
+    // Vendored without worker.ts: a bundler resolves `new URL("./worker.js", import.meta.url)` at
+    // build time and fails, so a caller opting into a worker names its URL.
+    const url = this.options.workerUrl;
+    if (!url) throw new HostError("Start", "A worker needs options.workerUrl.");
     this.worker = new WorkerCtor(url, { type: "module" });
     this.options.trace?.({ kind: "worker-start" });
     const ready = new Promise<void>((resolve, reject) => {
