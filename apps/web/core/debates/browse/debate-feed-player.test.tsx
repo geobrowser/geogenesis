@@ -4763,10 +4763,35 @@ describe("the explore card's round tools (GEO-3967)", () => {
       </button>
     ),
   };
+  /** The tools shown: a slot held for a tool that has not joined yet is laid out but not shown. */
   const toolNames = (container: HTMLElement) =>
-    Array.from(container.querySelectorAll('[data-explore-media-tools] [aria-label]')).map(tool =>
-      tool.getAttribute('aria-label')
+    Array.from(container.querySelectorAll('[data-explore-media-tools] [aria-label]'))
+      .filter(tool => tool.closest('[data-explore-tool-reserved]') === null)
+      .map(tool => tool.getAttribute('aria-label'));
+
+  it('holds the slots of sound and share hidden before it starts, so full screen does not move', () => {
+    mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1, playing: false, posters: stills });
+    const { container, getByRole } = render(
+      <DebateFeedPlayer debate={debate} active holdFullPlayback exploreTools={exploreTools} />
     );
+    const laidOut = () =>
+      Array.from(container.querySelectorAll('[data-explore-media-tools] [aria-label]')).map(tool =>
+        tool.getAttribute('aria-label')
+      );
+    const order = ['Unmute', 'Watch this debate full screen', 'Share debate'];
+    expect(laidOut()).toEqual(order);
+    const reserved = Array.from(container.querySelectorAll('[data-explore-tool-reserved]'));
+    expect(reserved).toHaveLength(2);
+    for (const slot of reserved) {
+      expect(slot.classList.contains('invisible')).toBe(true);
+      expect(slot.classList.contains('pointer-events-none!')).toBe(true);
+      expect(slot.hasAttribute('inert')).toBe(true);
+    }
+
+    fireEvent.click(getByRole('button', { name: 'Play debate' }));
+    expect(laidOut()).toEqual(order);
+    expect(container.querySelector('[data-explore-tool-reserved]')).toBeNull();
+  });
 
   it('shows only full screen before the debate is started, over a poster Play that waits for hover', () => {
     mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1, playing: false, posters: stills });
@@ -4834,7 +4859,9 @@ describe("the explore card's round tools (GEO-3967)", () => {
       'group-hover/stage:opacity-100',
       'group-focus-within/stage:opacity-100',
       'no-hover:opacity-100',
-      'no-hover:pointer-events-auto',
+      // The cluster's own box never takes a tap; its tools do while it shows.
+      'no-hover:*:pointer-events-auto',
+      'group-hover/stage:*:pointer-events-auto',
     ]) {
       expect(tools.className).toContain(name);
     }

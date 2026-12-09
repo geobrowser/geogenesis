@@ -73,6 +73,29 @@ describe('CombinedDebatePlayer', () => {
     );
   });
 
+  it('holds the share slot hidden until it starts, so full screen does not move when share joins', () => {
+    mocks.media = { data: { artifacts: [{ kind: 'final_video' }] }, isError: false };
+    const exploreTools = {
+      fullScreen: <a href="/full" aria-label="Watch this debate full screen" />,
+      share: <button type="button" aria-label="Share debate" />,
+    };
+    const { container } = render(<CombinedDebatePlayer debate={debate} enabled exploreTools={exploreTools} />);
+    const laidOut = () =>
+      Array.from(container.querySelectorAll('[data-explore-media-tools] [aria-label]')).map(tool =>
+        tool.getAttribute('aria-label')
+      );
+    const order = ['Watch this debate full screen', 'Share debate'];
+    expect(laidOut()).toEqual(order);
+    const reserved = container.querySelector('[data-explore-tool-reserved]');
+    expect(reserved).toHaveClass('invisible', 'pointer-events-none!');
+    expect(reserved?.hasAttribute('inert')).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Play combined debate video' }));
+    fireEvent.playing(container.querySelector('video')!);
+    expect(laidOut()).toEqual(order);
+    expect(container.querySelector('[data-explore-tool-reserved]')).toBeNull();
+  });
+
   it('falls back to the WebM when the debate has no HEVC copy', () => {
     mocks.media = { data: { artifacts: [{ kind: 'final_video' }] }, isError: false };
     const { container } = render(<CombinedDebatePlayer debate={debate} enabled />);

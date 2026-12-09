@@ -21,6 +21,7 @@ import { clickAsksToPlay, useDebateCardPlayback } from '~/core/debates/debate-pl
 import { requestFeedPlayback, useFeedPlayingCard } from '~/core/debates/feed-playing-card';
 import { useDebate, useDebateMedia } from '~/core/debates/hooks';
 import { MomentsCardPlayer } from '~/core/debates/moments-player/moments-card-player';
+import { useDebateMoments } from '~/core/debates/moments-player/use-debate-moments';
 import { hasProcessedVideo, isWatchableDebate } from '~/core/debates/playback-utils';
 import { fallBackToDurableStill, speakerStillContentUrl } from '~/core/debates/speaker-still';
 import type { ExploreFeedItem } from '~/core/explore/fetch-explore-feed';
@@ -127,6 +128,35 @@ type DebateExploreFeedCardProps = {
   /** See `ExploreCardTitle`'s `linked`. */
   titleLinked?: boolean;
 };
+
+/** How far below the screen the explore card starts its moments read: two screens. */
+export const MOMENTS_READ_AHEAD_MARGIN = '0px 0px 200% 0px';
+
+/**
+ * Whether the element has come within `MOMENTS_READ_AHEAD_MARGIN` below the screen (or onto it). Sticky,
+ * as a read that has started is cached for good. True where there is no `IntersectionObserver`, as in
+ * `useNearViewport`.
+ */
+function useReadAhead(element: HTMLElement | null, enabled: boolean) {
+  const [near, setNear] = React.useState(false);
+  React.useEffect(() => {
+    if (!enabled || near) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setNear(true);
+      return;
+    }
+    if (!element) return;
+    const observer = new IntersectionObserver(
+      entries => {
+        if (entries.some(entry => entry.isIntersecting)) setNear(true);
+      },
+      { rootMargin: MOMENTS_READ_AHEAD_MARGIN }
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element, enabled, near]);
+  return enabled && near;
+}
 
 /**
  * The explore-feed rendition of a published Debate: the same two synchronized debater videos as
@@ -354,6 +384,15 @@ export function DebateExploreFeedCard({
     (mediaQuery.data != null && !processed);
 
   const readyDebate = debate != null && watchable && processed ? debate : null;
+
+  // The explore card reads its moments further ahead than its media window, so the claims its heading
+  // reserves room for are in before the card is anywhere near the screen. Read at the media window's
+  // edge, they landed a few hundred pixels below the fold and the card grew 46-69px there, moving the
+  // phone's next snap stop mid-fling. It is the same cached read the reel uses: a card the
+  // viewer reaches would have read it anyway, so the only extra reads are the cards inside this lead
+  // where the viewer stops.
+  const momentsReadAhead = useReadAhead(container, exploreLook && !inlineUnavailable);
+  useDebateMoments(debateId, { enabled: momentsReadAhead });
 
   /*
    * Moments or the full debate (GEO-3833). A card with moments starts on them, and the button at the

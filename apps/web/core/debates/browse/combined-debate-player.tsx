@@ -11,7 +11,7 @@ import { hasMediaArtifact } from '~/core/debates/playback-utils';
 import { debateArtifactContentUrl, fallBackToDurableStill, speakerStillContentUrl } from '~/core/debates/speaker-still';
 import { markDebateWatched } from '~/core/debates/watched-debates';
 
-import { type ExploreMediaTools, ExploreToolsCluster } from './explore-media-tools';
+import { type ExploreMediaTools, ExploreReservedTool, ExploreToolsCluster } from './explore-media-tools';
 import { Play } from './icons';
 
 type CombinedDebatePlayerProps = {
@@ -146,7 +146,7 @@ export function CombinedDebatePlayer({
       {exploreTools && (
         <ExploreToolsCluster>
           {exploreTools.fullScreen}
-          {started ? exploreTools.share : null}
+          <ExploreReservedTool shown={started}>{exploreTools.share}</ExploreReservedTool>
         </ExploreToolsCluster>
       )}
       {error && (
