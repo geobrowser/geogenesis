@@ -321,8 +321,14 @@ export default function TopicClaimsShadow({ topicId, spaceId, inputs, io = liveI
       const controller = new AbortController();
       inFlight.current = controller;
       const started = Date.now();
+      // `gaia_ms` times the topicClaims read alone: the cache read runs beside it (first pair of a load
+      // only) and would otherwise be counted in when it is the slower of the two.
+      let gaiaMs = 0;
       const [live, cacheRows] = await Promise.all([
-        readLive(io, topicId, spaceId, controller.signal),
+        readLive(io, topicId, spaceId, controller.signal).then(result => {
+          gaiaMs = Date.now() - started;
+          return result;
+        }),
         readFeaturedCache(io),
       ]);
       // Left before the reads landed: nothing is logged (the pair stays used).
@@ -349,7 +355,7 @@ export default function TopicClaimsShadow({ topicId, spaceId, inputs, io = liveI
         }),
         page_votes_age_ms: snapshot.votesUpdatedAt > 0 ? started - snapshot.votesUpdatedAt : null,
         votes_refetched_before_read: now.votesUpdatedAt !== snapshot.votesUpdatedAt,
-        gaia_ms: Date.now() - started,
+        gaia_ms: gaiaMs,
         signed_in: now.signedIn,
         feature_version: SHADOW_FEATURE_VERSION,
         build_id: ANALYTICS_BUILD_ID,

@@ -42,7 +42,7 @@ are printed to the console as `[topic-claims-shadow]`, which is the way to read 
 | `title_differences` | Same claim, other title. Never a mismatch. |
 | `cache_outcome`, `cache_first_diff_position`, `slot_in_cache` | The same top 10 against the hourly Featured cache (what debate lists will show): `match`, `mismatch`, `not_cached` (no slot for the pair) or `unavailable` (read failed or empty). A cache mismatch with a live match is cache lag (up to an hour). |
 | `compared_topic_id`, `compared_space_id`, `compared_count`, `gaia_count` | The pair (hex ids) and the row counts. |
-| `page_votes_age_ms`, `votes_refetched_before_read`, `gaia_ms` | How old the page's counts were, whether they refetched before the read, and how long gaia took. |
+| `page_votes_age_ms`, `votes_refetched_before_read`, `gaia_ms` | How old the page's counts were, whether they refetched before the read, and how long the `topicClaims` read took (the cache read is not counted). |
 | `signed_in`, `feature_version`, `build_id` | `feature_version` is `geo-3940-v1`. |
 
 ## Reading it

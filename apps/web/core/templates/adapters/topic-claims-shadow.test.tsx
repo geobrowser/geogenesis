@@ -430,6 +430,35 @@ describe('TopicClaimsShadow', () => {
     });
   });
 
+  it('gaia_ms times the topicClaims read, not the slower cache read beside it', async () => {
+    const delay = <T,>(ms: number, value: T) => new Promise<T>(resolve => setTimeout(() => resolve(value), ms));
+    const io = makeIo(
+      () =>
+        delay(
+          300,
+          gaia([
+            { n: 1, votes: 9 },
+            { n: 2, votes: 5 },
+            { n: 3, votes: 1 },
+          ])
+        ),
+      () => delay(8_000, [] as FeaturedCacheRow[])
+    );
+    render(
+      <TopicClaimsShadow
+        topicId={TOPIC}
+        spaceId={SPACE}
+        inputs={inputsFor({ order: PAGE, counts: BASE_COUNTS })}
+        io={io}
+      />
+    );
+    await settle();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8_000);
+    });
+    expect(lastEvent()).toMatchObject({ outcome: 'match', gaia_ms: 300 });
+  });
+
   it('a schema without topicClaims is unavailable; other failures are error; past 15 s is timeout', async () => {
     const cases: Array<[TopicClaimsShadowIo['topicClaims'], string, number]> = [
       [() => Promise.reject(new Error('Cannot query field "topicClaims" on type "Query".')), 'unavailable', 0],
