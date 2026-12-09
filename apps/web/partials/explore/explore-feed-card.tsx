@@ -8,6 +8,7 @@ import { ActionSurfaceArticle } from '~/core/action-context-provider';
 import { CLAIM_TYPE_ID, TOPIC_TYPE_ID } from '~/core/claims/ontology';
 import { EVENT_SCHEMA } from '~/core/community-calls/constants';
 import { useRecordingSources } from '~/core/community-calls/use-recording-sources';
+import { EXPLORE_TITLE_CLASS_NAME as EXPLORE_DEBATE_CLAIM_CLASS_NAME } from '~/core/debates/browse/debate-claim-footer';
 import { isDebateEntity } from '~/core/debates/is-debate-entity';
 import type { ExploreFeedItem } from '~/core/explore/fetch-explore-feed';
 import { useNearViewport } from '~/core/hooks/use-near-viewport';
@@ -25,8 +26,13 @@ import {
   ExploreCardDefaultBody,
   ExploreCardSurface,
 } from './explore-card-chrome';
-import { ExploreCardTitle } from './explore-card-title';
+import { EXPLORE_CARD_TITLE_CLASS_NAME, ExploreCardTitle, exploreCardHeading } from './explore-card-title';
 import { EXPLORE_CARD_SHELL_CLASS, type ExploreCardLook } from './explore-card/explore-card-shell';
+import {
+  EXPLORE_DEBATE_BELOW_CLAIM_CLASS,
+  EXPLORE_DEBATE_CARD_STYLE,
+  EXPLORE_DEBATE_MEDIA_BOX_CLASS,
+} from './explore-card/explore-debate-card-size';
 import { DEBATE_ORDINAL_ATTRIBUTE } from './explore-debate-ordinal';
 import { ExploreMetaRow } from './explore-meta-row';
 import { RankingCardBody } from './explore-ranking-card-body';
@@ -147,7 +153,9 @@ export function ExploreFeedCard(props: ExploreFeedCardProps) {
   if (showCard && !rendered) setRendered(true);
 
   if (!showCard) {
-    return <ExploreFeedCardPlaceholder ref={ref} types={props.item.types} look={props.look} debateOrdinal={props.debateOrdinal} />;
+    return (
+      <ExploreFeedCardPlaceholder ref={ref} item={props.item} look={props.look} debateOrdinal={props.debateOrdinal} />
+    );
   }
 
   return (
@@ -182,18 +190,45 @@ export function ExploreFeedCard(props: ExploreFeedCardProps) {
  */
 function ExploreFeedCardPlaceholder({
   ref,
-  types,
+  item,
   look = 'default',
   debateOrdinal,
 }: {
   ref: (element: HTMLDivElement | null) => void;
-  types: ExploreFeedItem['types'];
+  item: ExploreFeedItem;
   look?: ExploreCardLook;
   debateOrdinal?: number;
 }) {
+  const { types } = item;
   if (look === 'explore') {
-    // The redesigned cards' heights: a debate is the shell, its media and its claim and row; a claim
-    // is its header, two lines and its row; a topic adds a description and its footer.
+    if (isDebateEntity(types)) {
+      // A debate is held at exactly the real card's height at every window size: the same shell, a
+      // media box sized by the same expression, its own claim laid out (unseen) in the card's claim
+      // type, so a claim of one or three lines takes the lines it will, and the row under it. The
+      // feed snaps to its debates, so a placeholder that changed height as it mounted moved the snap
+      // stops.
+      return (
+        <div
+          ref={ref}
+          data-testid="explore-feed-card-placeholder"
+          {...(debateOrdinal === undefined ? {} : { [DEBATE_ORDINAL_ATTRIBUTE]: debateOrdinal })}
+          className={cx(EXPLORE_CARD_SHELL_CLASS, 'max-w-full')}
+          style={EXPLORE_DEBATE_CARD_STYLE}
+        >
+          <div data-explore-placeholder-media="" className={EXPLORE_DEBATE_MEDIA_BOX_CLASS} />
+          <div
+            data-explore-placeholder-claim=""
+            aria-hidden
+            className={cx('invisible mt-[var(--card-pad,20px)]', EXPLORE_DEBATE_CLAIM_CLASS_NAME)}
+          >
+            <h2 className={EXPLORE_CARD_TITLE_CLASS_NAME}>{exploreCardHeading(item).text}</h2>
+          </div>
+          <div className={EXPLORE_DEBATE_BELOW_CLAIM_CLASS} />
+        </div>
+      );
+    }
+    // The other redesigned cards' rough heights: a claim is its header, two lines and its row; a topic
+    // adds a description and its footer.
     const isClaim = types.some(type => normId(type.id) === CLAIM_TYPE);
     const isTopic = types.some(type => normId(type.id) === TOPIC_TYPE);
     return (
@@ -202,13 +237,7 @@ function ExploreFeedCardPlaceholder({
         data-testid="explore-feed-card-placeholder"
         className={cx(
           EXPLORE_CARD_SHELL_CLASS,
-          isDebateEntity(types)
-            ? 'min-h-[600px] lg:min-h-[820px]'
-            : isTopic
-              ? 'min-h-[260px]'
-              : isClaim
-                ? 'min-h-[200px]'
-                : 'min-h-[140px]'
+          isTopic ? 'min-h-[260px]' : isClaim ? 'min-h-[200px]' : 'min-h-[140px]'
         )}
       />
     );

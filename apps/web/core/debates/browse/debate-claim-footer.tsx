@@ -145,9 +145,9 @@ const APP_TITLE_CLASS_NAME =
 /**
  * The prototype's debate-card claim (`.moment-card > .claim`): 23/25 at 550, -0.75px; 19/23 at -0.68px
  * on phones. Over whichever heading the host passes (`h2`, or the claim page's `h1`), as the app look
- * does.
+ * does. Exported for the Explore feed's debate placeholder, which lays out the same claim in it.
  */
-const EXPLORE_TITLE_CLASS_NAME =
+export const EXPLORE_TITLE_CLASS_NAME =
   '[&_:is(h1,h2)]:text-[23px]! [&_:is(h1,h2)]:leading-[25px]! [&_:is(h1,h2)]:font-[550]! [&_:is(h1,h2)]:tracking-[-0.75px]! [&_:is(h1,h2)]:text-[#151515]! md:[&_:is(h1,h2)]:text-[19px]! md:[&_:is(h1,h2)]:leading-[23px]! md:[&_:is(h1,h2)]:tracking-[-0.68px]!';
 
 /**
