@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ExploreArguments, HideExploreArguments, useExploreArguments } from './explore-arguments';
 
-// GEO-3975. "See arguments" under an Explore card's results: when it may ask for anything, what it
+// GEO-3975. "See more" under an Explore card's results: when it may ask for anything, what it
 // shows, and that it goes away when the claim has no arguments.
 
 type Counts = { supporting: number | null; opposing: number | null };
@@ -63,13 +63,13 @@ function Host({ open = true, votedHere = false }: { open?: boolean; votedHere?: 
 
 const countsEnabled = () => stance.counts.mock.calls.map(([args]) => (args as { enabled: boolean }).enabled);
 const lastCountsEnabled = () => countsEnabled().at(-1);
-const toggle = () => screen.getByRole('button', { name: /arguments/ });
+const toggle = () => screen.getByRole('button', { name: /^See (more|less)$/ });
 
-describe('See arguments requests', () => {
+describe('See more arguments requests', () => {
   it('asks for nothing when the results are open on mount (a returning voter)', () => {
     render(<Host open votedHere={false} />);
 
-    expect(toggle()).toHaveTextContent('See arguments');
+    expect(toggle()).toHaveTextContent('See more');
     expect(countsEnabled().every(enabled => enabled === false)).toBe(true);
     expect(stance.claims).not.toHaveBeenCalled();
   });
@@ -84,7 +84,7 @@ describe('See arguments requests', () => {
   it('asks for nothing while the results are closed, even after a vote', () => {
     render(<Host open={false} votedHere />);
 
-    expect(screen.queryByRole('button', { name: /arguments/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^See (more|less)$/ })).toBeNull();
     expect(countsEnabled().every(enabled => enabled === false)).toBe(true);
   });
 
@@ -105,12 +105,12 @@ describe('See arguments requests', () => {
       </HideExploreArguments>
     );
 
-    expect(screen.queryByRole('button', { name: /arguments/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^See (more|less)$/ })).toBeNull();
     expect(countsEnabled().every(enabled => enabled === false)).toBe(true);
   });
 });
 
-describe('See arguments row', () => {
+describe('See more arguments row', () => {
   it('opens into both sides and closes again', () => {
     counts = { supporting: 12, opposing: 7 };
     lists = {
@@ -122,10 +122,10 @@ describe('See arguments row', () => {
     expect(toggle()).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(toggle());
 
-    expect(toggle()).toHaveTextContent('Hide arguments');
+    expect(toggle()).toHaveTextContent('See less');
     expect(toggle()).toHaveAttribute('aria-expanded', 'true');
     expect(toggle()).toHaveAttribute('data-geo-analytics-intent', 'collapse_arguments');
-    expect(toggle()).toHaveAttribute('data-geo-analytics-label', 'Explore hide arguments');
+    expect(toggle()).toHaveAttribute('data-geo-analytics-label', 'Explore arguments see less');
     const supporting = screen.getByRole('region', { name: /Supporting claims/ });
     expect(within(supporting).getByRole('heading')).toHaveTextContent('Supporting claims12');
     expect(within(supporting).getByRole('link', { name: 'Trials found output held' })).toHaveAttribute(
@@ -143,9 +143,9 @@ describe('See arguments row', () => {
     expect(within(screen.getByRole('region', { name: /Opposing claims/ })).getAllByRole('link')).toHaveLength(1);
 
     fireEvent.click(toggle());
-    expect(toggle()).toHaveTextContent('See arguments');
+    expect(toggle()).toHaveTextContent('See more');
     expect(toggle()).toHaveAttribute('data-geo-analytics-intent', 'expand_arguments');
-    expect(toggle()).toHaveAttribute('data-geo-analytics-label', 'Explore see arguments');
+    expect(toggle()).toHaveAttribute('data-geo-analytics-label', 'Explore arguments see more');
     expect(screen.queryByRole('region', { name: /Supporting claims/ })).toBeNull();
   });
 
@@ -197,7 +197,7 @@ describe('See arguments row', () => {
 
     counts = { supporting: 0, opposing: 0 };
     rerender(<Host open votedHere />);
-    expect(screen.queryByRole('button', { name: /arguments/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^See (more|less)$/ })).toBeNull();
   });
 
   it('stays, open and focused, when both sides come back empty after a tap', () => {

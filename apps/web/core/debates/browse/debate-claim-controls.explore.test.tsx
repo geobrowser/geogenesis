@@ -11,7 +11,7 @@ import { pendingActionsAtom } from '~/core/state/pending-actions';
 
 import { DebateClaimControls } from './debate-claim-controls';
 
-// "See arguments" (GEO-3975) reads the claim's stance counts; here only whether it may ask.
+// "See more" (GEO-3975) reads the claim's stance counts; here only whether it may ask.
 const stanceCounts = vi.hoisted(() => vi.fn());
 vi.mock('~/core/claims/stance/use-claim-stance-claims', () => ({
   useClaimStanceCounts: stanceCounts,
@@ -283,7 +283,7 @@ describe('DebateClaimControls default and app looks', () => {
   });
 });
 
-describe('DebateClaimControls explore See arguments', () => {
+describe('DebateClaimControls explore See more', () => {
   const countsAsked = () => stanceCounts.mock.calls.some(([args]) => (args as { enabled: boolean }).enabled);
 
   it('asks for no counts for results open on mount, and offers the row', () => {
@@ -292,7 +292,7 @@ describe('DebateClaimControls explore See arguments', () => {
       <Controls response={makeResponse({ control: { viewerPosition: true } })} jotai={store()} />
     );
 
-    expect(screen.getByRole('button', { name: 'See arguments' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'See more' })).toBeInTheDocument();
     expect(reveal(container).className).toContain('-mb-[var(--card-pad,20px)]');
     expect(countsAsked()).toBe(false);
   });
@@ -302,7 +302,7 @@ describe('DebateClaimControls explore See arguments', () => {
     const respond = vi.fn();
     const jotai = store();
     const { rerender } = render(<Controls response={makeResponse({ control: { respond } })} jotai={jotai} />);
-    expect(screen.queryByRole('button', { name: 'See arguments' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'See more' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /^Agree/ }));
     rerender(<Controls response={makeResponse({ control: { respond, localVoteSide: true } })} jotai={jotai} />);
@@ -316,7 +316,7 @@ describe('DebateClaimControls explore See arguments', () => {
       <Controls response={makeResponse({ control: { viewerPosition: false } })} jotai={store()} />
     );
 
-    expect(screen.queryByRole('button', { name: 'See arguments' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'See more' })).toBeNull();
     expect(reveal(container).className).not.toContain('-mb-');
     stanceCounts.mockImplementation(() => ({ supporting: null, opposing: null }));
   });

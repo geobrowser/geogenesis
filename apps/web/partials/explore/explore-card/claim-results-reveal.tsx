@@ -16,7 +16,7 @@ import cx from 'classnames';
  * card growing under the reader. Reduced motion never animates.
  *
  * `flushBottom` runs the open band to the card's bottom edge too (it cancels the bottom padding), for
- * a band that ends in a full-width row of its own — "See arguments" (GEO-3975).
+ * a band that ends in a full-width row of its own — "See more" (GEO-3975).
  */
 export function ClaimResultsReveal({
   open,
