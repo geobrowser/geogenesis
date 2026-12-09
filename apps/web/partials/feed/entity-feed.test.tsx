@@ -1710,7 +1710,7 @@ describe('EntityFeed controlled by the top bar', () => {
 
   it('asks for the tab space, the sort and Top’s range, with the default range when none is picked', async () => {
     renderControlled({ sort: 'top', time: null, spaceId: SPACE, format: 'all' });
-    expect(await requestedUrl()).toBe(`/api/explore/feed?sort=top&time=month&spaceIds=${SPACE}`);
+    expect(await requestedUrl()).toBe(`/api/explore/feed?sort=top&time=month&spaceIds=${SPACE}&debatesOnly=1`);
     // The one tab space still gets claims and topics between its debates.
     expect(mocks.insertsOptions?.enabled).toBe(true);
     expect(mocks.insertsOptions?.queryKey).toEqual(['explore-inserts', 'mix.1', 'top', 'month', SPACE]);
@@ -1718,7 +1718,7 @@ describe('EntityFeed controlled by the top bar', () => {
 
   it('keeps Featured, Best, All formats on the same request as the uncontrolled mixed feed', async () => {
     renderControlled({ sort: 'best', time: null, spaceId: null, format: 'all' });
-    expect(await requestedUrl()).toBe(PUBLIC_BEST_FEED_PATH);
+    expect(await requestedUrl()).toBe(PUBLIC_MIXED_BEST_FEED_PATH);
   });
 
   it.each([
