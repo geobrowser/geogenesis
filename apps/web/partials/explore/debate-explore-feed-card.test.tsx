@@ -1792,6 +1792,17 @@ describe("DebateExploreFeedCard's explore look (GEO-3967)", () => {
     expect(screen.getAllByRole('link', { name: 'Watch this debate full screen' })).toHaveLength(1);
   });
 
+  // Parity: the prototype's `.moment-card>.claim` has no clamp, on a phone or a desktop.
+  it('shows the whole claim, unclamped, where the default card clamps it to two lines', () => {
+    ready();
+    renderCard({ look: 'explore' });
+    intersectAll(0.7);
+
+    const heading = screen.getByRole('heading', { name: CLAIM_NAME });
+    expect(heading.className).not.toContain('line-clamp');
+    expect(heading).not.toHaveAttribute('title');
+  });
+
   it("sizes the media to the prototype's box: full width on short desktop windows, fitted in a band, and on phones", () => {
     ready();
     const { container } = renderCard({ look: 'explore' });

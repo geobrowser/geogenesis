@@ -504,6 +504,33 @@ describe('MomentsCardPlayer explore look', () => {
     expect(videoIn(0).currentTime).toBeCloseTo(9.9);
   });
 
+  // Parity: the prototype's feed card at rest shows only full screen. This one plays on its own, so
+  // on a phone (no hover) sound and share wait for the reader's first touch on the player.
+  it('keeps sound and share off a phone until the reader touches the player', () => {
+    const { container } = renderPlayer({ exploreTools });
+    playing(videoIn(0), 4);
+
+    const gated = () => Array.from(container.querySelectorAll('[data-explore-engaged-tool]'));
+    expect(gated().map(tool => tool.querySelector('[aria-label]')?.getAttribute('aria-label'))).toEqual([
+      'Unmute all videos',
+      'Share debate',
+    ]);
+    for (const tool of gated()) {
+      expect(tool.getAttribute('data-explore-engaged-tool')).toBe('rest');
+      expect(tool.className).toContain('no-hover:hidden');
+    }
+    // Full screen is never gated.
+    expect(
+      container.querySelector('[data-explore-engaged-tool] [aria-label="Watch this debate full screen"]')
+    ).toBeNull();
+
+    fireEvent.pointerDown(container.querySelector('[data-moments-card-player]') as HTMLElement);
+    for (const tool of gated()) {
+      expect(tool.getAttribute('data-explore-engaged-tool')).toBe('shown');
+      expect(tool.className).not.toContain('no-hover:hidden');
+    }
+  });
+
   it('labels each speaker with a face and a name only, and has no Moments / Full debate switch', () => {
     renderPlayer({ exploreTools });
 

@@ -701,12 +701,14 @@ export function DebateExploreFeedCard({
           }
           // Two lines, as the full-screen title clamps the same claim to, and what this card's
           // height budget is calculated against — a third line is 23px the viewport was not
-          // promised.
+          // promised. The explore look shows the whole claim, as the prototype's `.moment-card>.claim`
+          // does at every width; its media budget holds two lines, and a longer claim moves the vote
+          // row down a line, as the prototype's does.
           title={
             <ExploreCardTitle
               item={item}
               opensSidePanel={titleOpensSidePanel}
-              clamped
+              clamped={!exploreLook}
               showFullTextOnHover={compactChrome}
               debateClaimTitle
               as={titleAs}
