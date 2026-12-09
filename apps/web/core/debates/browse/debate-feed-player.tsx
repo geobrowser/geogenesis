@@ -1169,7 +1169,9 @@ function PairedDebateFeedPlayer({
   const soundHint = active && playing && mutedByDefault && touch && !reducedOverlays;
   const showControls = ready && (awaitingTap || showReplay) && !refusedPrompt && !editorMode;
   // An ended debate always offers a replay; a stopped one shows the paused glyph.
-  const showPausedGlyph = ready && awaitingTap && !playbackEnded && !held && !refusedPrompt && !editorMode;
+  // The viewer's own transport says Play for a paused debate; only a refused autoplay needs this one.
+  const showPausedGlyph =
+    ready && (viewerChrome ? autoplayBlocked : awaitingTap) && !playbackEnded && !held && !refusedPrompt && !editorMode;
   const offeredClips = previewClips ?? (preview.available ? preview.clips : debatePreviewClips(debate));
   /*
    * The two clips play as a pair or not at all (GEO-3641): one debater moving beside the other's
@@ -1391,7 +1393,7 @@ function PairedDebateFeedPlayer({
     },
     []
   );
-  const toggleFromVideo = () => {
+  const toggleFromVideo = (event?: React.MouseEvent) => {
     // The editor's own controls play and pause it.
     if (editorMode) return;
     if (tapHeld) {
@@ -1402,6 +1404,9 @@ function PairedDebateFeedPlayer({
       startFullPlayback();
       return;
     }
+    // In the full-screen viewer a tap on the video brings up its transport, which pauses, as the
+    // prototype's tap does; the keyboard (a click with no pointer detail) still toggles here.
+    if (viewerChrome && event && event.detail > 0) return;
     setFlash({ icon: playing ? 'pause' : 'play', visible: true });
     if (flashTimeoutRef.current) clearTimeout(flashTimeoutRef.current);
     flashTimeoutRef.current = setTimeout(() => setFlash(current => ({ ...current, visible: false })), 600);
@@ -2042,7 +2047,7 @@ function DebaterVideo({
   onRecovered?: () => void;
   /** Every rebuild of this recording failed — re-sign it, in case the URL is what is broken. */
   onExhausted?: () => void;
-  onToggle: () => void;
+  onToggle: (event?: React.MouseEvent) => void;
   /** This debater's claim corner, if they have anything to show right now. */
   claims?: React.ReactNode;
   /** Whether the corner is showing the scrollable backlog rather than the live card. */

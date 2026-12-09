@@ -3763,6 +3763,24 @@ describe('holding the full recordings until the viewer asks (feed bandwidth)', (
     expect(mocks.control).toHaveBeenCalledWith('pause');
   });
 
+  it("leaves a tap on the viewer's video to its transport, and a paused debate's Play to it too (GEO-3973)", () => {
+    const controller = controllerFixture({ mutedByUser: true, turnSlot: 1, playing: true });
+    mocks.controller = controller;
+    const { getAllByRole, queryByRole, rerender } = render(<DebateFeedPlayer debate={debate} active chrome="viewer" />);
+    const tile = getAllByRole('button', { name: 'Pause or play' })[0]!;
+
+    // A pointer's click carries a click count; the viewer's stage shows its transport for it.
+    fireEvent.click(tile, { detail: 1 });
+    expect(controller.togglePlayback).not.toHaveBeenCalled();
+    // Enter or Space on the focused tile is a click with none, and still pauses.
+    fireEvent.click(tile, { detail: 0 });
+    expect(controller.togglePlayback).toHaveBeenCalledOnce();
+
+    mocks.controller = { ...controller, playing: false, userPaused: true };
+    rerender(<DebateFeedPlayer debate={debate} active chrome="viewer" />);
+    expect(queryByRole('button', { name: 'Resume debate' })).toBeNull();
+  });
+
   it('keeps a Play tap while scrolling into view and starts only once active', () => {
     const fixture = controllerFixture({ mutedByUser: true, turnSlot: 1, playing: false, posters: stills });
     mocks.controller = fixture;
