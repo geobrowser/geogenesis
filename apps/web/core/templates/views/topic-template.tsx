@@ -34,7 +34,6 @@ import {
   TemplateShell,
   TemplateTitleRow,
 } from '../primitives';
-import { ChipSection } from '../primitives/chip-section';
 import { ShowMoreButton, firstFocusableIn, useFocusFirstAppended } from '../primitives/show-more';
 import { PUBLISHING_LABEL, usePendingAdds } from '../primitives/use-pending-adds';
 
@@ -44,6 +43,8 @@ import { PUBLISHING_LABEL, usePendingAdds } from '../primitives/use-pending-adds
  * date with no time, and `buildEventEdits` still stages it as DATETIME, so the property type doesn't change.
  */
 const NO_CLAIMS: readonly ClaimSummaryModel[] = [];
+/** Up to 40 claims (`LIVE_CLAIMS_LIMIT`), 5 to a page, so 8 pages (GEO-3958). */
+const TOPIC_CLAIMS_PAGE_SIZE = 5;
 const EVENT_DATE_INPUT = { propertyId: TEMPLATE_ONTOLOGY.EVENT_DATE_PROPERTY_ID, dataType: 'DATE' } as const;
 const SUBTOPIC_CHIP_ANALYTICS = { label: 'Template subtopic', intent: 'open_subtopic' };
 const SUBTOPIC_TOGGLE_ANALYTICS = {
@@ -63,6 +64,8 @@ export interface TopicTemplateProps {
   embedded?: boolean;
   /** True briefly during initial client hydration so sections reveal calmly instead of popping in one by one. */
   isLoadingSections?: boolean;
+  /** Related topic navigation placed after sources and before Context. */
+  topicsSection?: React.ReactNode;
   className?: string;
 }
 
@@ -78,6 +81,7 @@ export function TopicTemplate({
   compact = false,
   embedded = false,
   isLoadingSections = false,
+  topicsSection,
   className,
 }: TopicTemplateProps) {
   const claims = model.claims ?? NO_CLAIMS;
@@ -131,13 +135,7 @@ export function TopicTemplate({
     >
       {/* Hero header (omitted when embedded inside a Topic Space shell that renders the space header) */}
       {embedded ? (
-        // On a space homepage the chips sit under "Featured topics", so they get the same kind of
-        // heading; the standalone page keeps them bare under the title.
-        subtopicsNav && (
-          <ChipSection headingId="space-subtopics-heading" title="Subtopics">
-            {subtopicsNav}
-          </ChipSection>
-        )
+        subtopicsNav
       ) : (
         <header className="flex flex-col gap-3.5">
           <TemplateTitleRow
@@ -179,7 +177,7 @@ export function TopicTemplate({
           <div className="flex flex-col gap-3">
             <div className="h-6 w-28 animate-pulse rounded-md bg-grey-01" />
             <div className={`flex flex-col divide-y divide-divider overflow-hidden ${TEMPLATE_CLAIM_LIST_SURFACE}`}>
-              {Array.from({ length: 5 }, (_, idx) => (
+              {Array.from({ length: TOPIC_CLAIMS_PAGE_SIZE }, (_, idx) => (
                 <div key={idx} className="flex items-center justify-between gap-4 py-4 @[640px]:px-5">
                   <div className="flex min-w-0 flex-1 flex-col gap-2">
                     <div className="h-4 w-3/4 animate-pulse rounded bg-grey-01" />
@@ -202,7 +200,9 @@ export function TopicTemplate({
       ) : (
         <div className="flex animate-fade-in flex-col gap-10">
           {/* One ranked Claims list, in the topic's Best order (GEO-3868) */}
-          {claims.length > 0 && <ClaimExplorer claims={claims} title="Claims" hideKindOnPhone />}
+          {claims.length > 0 && (
+            <ClaimExplorer claims={claims} title="Claims" hideKindOnPhone pageSize={TOPIC_CLAIMS_PAGE_SIZE} />
+          )}
 
           {/* Recent debates gallery (horizontal snap-scroll cards matching Genesis's debate gallery) */}
           {model.recentDebates && model.recentDebates.length > 0 && (
@@ -299,6 +299,8 @@ export function TopicTemplate({
               ))}
             </div>
           )}
+
+          {topicsSection && <div className="empty:hidden">{topicsSection}</div>}
 
           {/* Context relations & Disputes side-by-side on live Topic pages */}
           {(hasContextOrLive || hasFlagsOrLive) && (

@@ -47,6 +47,58 @@ describe('CallAgenda', () => {
     expect(onSave).toHaveBeenCalledWith('Intros', null);
   });
 
+  it('fills the draft from the last call’s agenda, and says when it had none or could not be read', async () => {
+    const copyFromLast = vi
+      .fn()
+      .mockResolvedValueOnce('  - Intros\n- News  ')
+      .mockResolvedValueOnce('')
+      .mockRejectedValueOnce(new Error('x'));
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(
+      <CallAgenda
+        markdown="Old"
+        updatedAt="v1"
+        canEdit
+        onSave={onSave}
+        errorMessage={() => 'x'}
+        conflictBase={agendaConflictBase}
+        copyFromLast={copyFromLast}
+      />
+    );
+    expect(screen.queryByRole('button', { name: 'Copy from last call' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit agenda' }));
+    const copy = screen.getByRole('button', { name: 'Copy from last call' });
+
+    fireEvent.click(copy);
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('- Intros\n- News'));
+    expect(screen.getByRole('status')).toHaveTextContent('Copied from the last call’s agenda.');
+
+    fireEvent.click(copy);
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('The last call had no agenda.'));
+    expect(screen.getByRole('textbox')).toHaveValue('- Intros\n- News');
+
+    fireEvent.click(copy);
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Could not load the last call’s agenda.'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith('- Intros\n- News', 'v1'));
+  });
+
+  it('offers no copy without a last call', () => {
+    render(
+      <CallAgenda
+        markdown=""
+        updatedAt={null}
+        canEdit
+        onSave={vi.fn()}
+        errorMessage={() => 'x'}
+        conflictBase={agendaConflictBase}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Add agenda' }));
+    expect(screen.queryByRole('button', { name: 'Copy from last call' })).not.toBeInTheDocument();
+  });
+
   it('keeps the draft open when saving fails', async () => {
     render(
       <CallAgenda

@@ -12,8 +12,7 @@ import { useFeatureFlag } from '~/core/state/feature-flags';
 
 import { Text } from '~/design-system/text';
 
-import { liveSpaceCall } from './api';
-import { useSpaceCalls, useStartSpaceCall } from './hooks';
+import { useSpaceCallsLive, useStartSpaceCall } from './hooks';
 import { spaceCallPath } from './routes';
 
 export const SPACE_CALL_ENTRY_COPY = {
@@ -36,10 +35,9 @@ export function SpaceCallEntry({ spaceId }: { spaceId: string }) {
 
 function SpaceCallEntryInner({ spaceId }: { spaceId: string }) {
   const router = useRouter();
-  const callsQuery = useSpaceCalls(spaceId);
+  const { query: callsQuery, live } = useSpaceCallsLive(spaceId);
   const start = useStartSpaceCall(spaceId);
   const data = callsQuery.data;
-  const live = liveSpaceCall(data);
 
   const onStart = () =>
     start.mutate(undefined, {

@@ -4,10 +4,11 @@ import * as React from 'react';
 
 import cx from 'classnames';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 
 import { useDebateGatewayScope, useSpaceChatRoomRevoked } from '~/core/debates/debate-gateway';
 import { useGeoChatAuth } from '~/core/debates/hooks';
+import { useSpaceCalls } from '~/core/space-calls/hooks';
 import type { SpaceChatRoom } from '~/core/space-chat/api';
 import {
   GENERAL_CHANNEL,
@@ -22,7 +23,9 @@ import {
 } from '~/core/space-chat/channels';
 import { useChatViewer, useSpaceChatRooms } from '~/core/space-chat/hooks';
 import { useSpaceChatParticipants } from '~/core/space-chat/people';
-import { spaceChannelPath } from '~/core/space-chat/routes';
+import { spaceChannelPath, spaceChatMessagePath } from '~/core/space-chat/routes';
+import { sameMessageId } from '~/core/space-chat/state';
+import { useFeatureFlag } from '~/core/state/feature-flags';
 
 import { Check } from '~/design-system/icons/check';
 import { ChevronDownSmall } from '~/design-system/icons/chevron-down-small';
@@ -49,6 +52,9 @@ export const SPACE_CHANNELS_COPY = {
   lostAccess: (name: string) => `You no longer have access to # ${name}.`,
   left: (name: string) => `You left # ${name}.`,
   dismiss: 'Dismiss',
+  /** After #general's permissions: the series whose calls post there. */
+  postsHere: (names: string[]) =>
+    names.length === 0 ? '' : `${listNames(names)} ${names.length === 1 ? 'posts' : 'post'} here.`,
   unread: (label: string) => `${label} unread`,
 } as const;
 
@@ -64,18 +70,37 @@ function useRouteChannel() {
   return raw ? raw.toLowerCase() : GENERAL_CHANNEL;
 }
 
+function listNames(names: string[]) {
+  if (names.length <= 2) return names.join(' and ');
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
+/** The recurring series' names, for #general: every call's chat is a thread there. */
+export function generalSeriesNames(series: { name: string; one_off?: boolean | null }[] | undefined): string[] {
+  return [...new Set((series ?? []).filter(item => item.one_off !== true).map(item => item.name.trim()))].filter(
+    Boolean
+  );
+}
+
 type DialogState = { kind: 'new' } | { kind: 'settings' } | { kind: 'people' } | null;
 
 /** The Chat tab with channels (GEO-3818): a channel list on desktop, a channel menu on phones. */
 export function SpaceChannels({ spaceId }: { spaceId: string }) {
   const wanted = useRouteChannel();
   const router = useRouter();
+  const openMessageId = useSearchParams()?.get('message') ?? null;
   const { authenticated } = useGeoChatAuth();
   const viewer = useChatViewer();
   const rooms = useSpaceChatRooms(spaceId, true, { pollSignedOut: true });
   // `space.channels_changed` arrives on the signed-in space scope.
   useDebateGatewayScope({ scope: 'space', space_id: spaceId }, authenticated);
   const participants = useSpaceChatParticipants(spaceId, true);
+  const callsOn = useFeatureFlag('spaceCalls');
+  const calls = useSpaceCalls(spaceId, callsOn, { live: false });
+  const seriesNames = React.useMemo(
+    () => (callsOn ? generalSeriesNames(calls.data?.series) : []),
+    [callsOn, calls.data?.series]
+  );
 
   const all = rooms.data?.rooms;
   const listed = React.useMemo(() => sortChannels((all ?? []).filter(room => !room.archived)), [all]);
@@ -113,8 +138,12 @@ export function SpaceChannels({ spaceId }: { spaceId: string }) {
   // Renamed while open: follow it to its new name.
   const renamed = current === null && shown?.name === wanted ? all?.find(room => room.id === shown.id) : undefined;
   React.useEffect(() => {
-    if (renamed) router.replace(spaceChannelPath(spaceId, channelName(renamed)));
-  }, [renamed, router, spaceId]);
+    if (!renamed) return;
+    const name = channelName(renamed);
+    router.replace(
+      openMessageId ? spaceChatMessagePath(spaceId, name, openMessageId) : spaceChannelPath(spaceId, name)
+    );
+  }, [openMessageId, renamed, router, spaceId]);
   const vanished = rooms.isSuccess && !rooms.isFetching && current === null && !renamed && shown?.name === wanted;
   const lost = wanted !== GENERAL_CHANNEL && vanished;
   React.useEffect(() => {
@@ -124,6 +153,23 @@ export function SpaceChannels({ spaceId }: { spaceId: string }) {
     setDialog(null);
     router.replace(spaceChannelPath(spaceId, GENERAL_CHANNEL));
   }, [lost, router, spaceId, wanted]);
+
+  // Same page, and the messages are in the client: the history API spares the server round trip.
+  const openThread = React.useCallback(
+    (messageId: string | null) => {
+      const href = messageId ? spaceChatMessagePath(spaceId, wanted, messageId) : spaceChannelPath(spaceId, wanted);
+      if (href !== window.location.pathname + window.location.search) window.history.pushState(null, '', href);
+    },
+    [spaceId, wanted]
+  );
+  // A link that names the wrong channel moves to the message's own.
+  const followThreadRoom = React.useCallback(
+    (roomId: string) => {
+      const home = all?.find(room => sameMessageId(room.id, roomId));
+      if (home && openMessageId) router.replace(spaceChatMessagePath(spaceId, channelName(home), openMessageId));
+    },
+    [all, openMessageId, router, spaceId]
+  );
 
   if (rooms.data?.supported === false) {
     return <p className="px-4 py-8 text-center text-metadata text-grey-04">{SPACE_CHAT_COPY.unavailable}</p>;
@@ -184,6 +230,7 @@ export function SpaceChannels({ spaceId }: { spaceId: string }) {
           current={current}
           canManage={canCreate}
           onNewChannel={openNew}
+          seriesNames={seriesNames}
         />
         {current ? (
           <SpaceChatPanel
@@ -192,8 +239,17 @@ export function SpaceChannels({ spaceId }: { spaceId: string }) {
             spaceId={spaceId}
             channel={current}
             title={title}
-            subtitle={permissionsLine(readPolicy(current), postPolicy(current))}
+            subtitle={[
+              permissionsLine(readPolicy(current), postPolicy(current)),
+              current.kind === 'member' ? SPACE_CHANNELS_COPY.postsHere(seriesNames) : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            fillPeople={participants}
             actions={actions}
+            openMessageId={openMessageId}
+            onOpenThread={openThread}
+            onThreadRoom={followThreadRoom}
             className="min-h-0 min-w-0 flex-1"
           />
         ) : (
@@ -282,20 +338,23 @@ function ChannelList({
   current,
   canManage,
   onNewChannel,
+  seriesNames,
 }: {
   spaceId: string;
   channels: SpaceChatRoom[];
   current: SpaceChatRoom | null;
   canManage: boolean;
   onNewChannel: () => void;
+  /** Under #general. */
+  seriesNames: string[];
 }) {
   return (
     <nav
       aria-label={SPACE_CHANNELS_COPY.channels}
-      className="flex w-56 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-grey-02 p-2 mobile:hidden"
+      className="flex w-56 shrink-0 flex-col gap-1 overflow-y-auto border-r border-grey-02 p-2 mobile:hidden"
     >
-      <div className="flex items-center justify-between px-2 pt-1 pb-2">
-        <span className="text-footnoteMedium text-grey-04">{SPACE_CHANNELS_COPY.channels}</span>
+      <div className="flex items-center justify-between px-2 pt-1.5 pb-2">
+        <span className="text-metadataMedium text-text">{SPACE_CHANNELS_COPY.channels}</span>
         {canManage ? (
           <button
             type="button"
@@ -317,13 +376,18 @@ function ChannelList({
             href={spaceChannelPath(spaceId, channelName(room))}
             aria-current={selected ? 'page' : undefined}
             className={cx(
-              'flex items-center justify-between gap-2 rounded px-2 py-1.5 text-metadata',
+              'flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-metadata',
               selected ? 'bg-grey-01 text-text' : 'text-grey-04 hover:bg-grey-01 hover:text-text',
               unread && 'text-text'
             )}
           >
             <span className="min-w-0">
-              <span className={cx('block truncate', unread && 'font-medium')}># {channelName(room)}</span>
+              <span className={cx('block truncate', (unread || selected) && 'font-medium')}># {channelName(room)}</span>
+              {room.kind === 'member' && seriesNames.length > 0 ? (
+                <span className="block truncate text-footnote text-grey-04" data-testid="channel-series">
+                  {seriesNames.join(', ')}
+                </span>
+              ) : null}
             </span>
             <span className="flex shrink-0 items-center gap-1.5">
               {isPrivateChannel(room) ? <Lock color="grey-04" /> : null}

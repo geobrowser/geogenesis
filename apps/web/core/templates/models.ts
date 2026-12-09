@@ -588,6 +588,8 @@ export interface TopicRecentDebateParticipantModel {
   communityColor: string;
   /** Video still frame (`speaker_still_slot_1|2`) rendered across the 480:289 speaker tile. */
   avatarUrl?: string;
+  /** Stable resolver used when a cached signed still expires or its first load fails. */
+  stillRecoveryUrl?: string;
   /** Circular profile avatar photo rendered inside the speaker badge and as still-unavailable fallback. */
   profileAvatarUrl?: string | null;
 }

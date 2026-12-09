@@ -25,10 +25,10 @@ export type ChipRowAnalytics = { label: string; intent: string };
  * ruler's chips at their natural width in its single unwrapped line.
  */
 const CHIP_CLASS =
-  'inline-flex h-7 max-w-full shrink-0 items-center rounded-md border border-divider bg-white px-2.5 text-[13.5px] font-medium text-text no-underline transition-colors hover:border-text hover:text-[#4c1fd4]';
+  'inline-flex h-7 max-w-full shrink-0 items-center rounded-full border border-divider bg-grey-01/50 px-2.5 text-[13.5px] font-medium text-text no-underline transition-colors hover:border-[#d8cfee] hover:bg-[#f6f3fc]';
 
 const TOGGLE_CLASS =
-  'inline-flex h-7 shrink-0 cursor-pointer items-center rounded-md border border-divider bg-grey-01 px-2.5 text-[13px] font-medium text-grey-04 transition-colors hover:border-text hover:text-text';
+  'inline-flex h-7 shrink-0 cursor-pointer items-center rounded-full border border-divider bg-grey-01 px-2.5 text-[13px] font-medium text-grey-04 transition-colors hover:border-text hover:text-text';
 
 /** A chip's `h-7`. */
 const CHIP_HEIGHT_PX = 28;
