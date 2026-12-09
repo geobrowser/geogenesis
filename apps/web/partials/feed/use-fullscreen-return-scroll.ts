@@ -28,11 +28,44 @@ export function useFullscreenReturnScroll(enabled: boolean, items: readonly { en
       const anchor = document.querySelector(`[data-feed-anchor="${id}"]`);
       anchor?.scrollIntoView({ block: 'start', behavior: 'instant' });
       // Focus goes back where the viewer came from, as a dialog's does when it closes: that card's
-      // full-screen control, when the card has drawn it.
-      const card = anchor?.nextElementSibling;
-      const control = `a[aria-label="${FULLSCREEN_OPEN_LABEL}"]`;
-      const link = card?.matches(control) ? card : card?.querySelector(control);
-      if (link instanceof HTMLElement) link.focus({ preventScroll: true });
+      // full-screen control. A card past the first few is still a placeholder here and draws it once
+      // it comes near the viewport, so wait for it a little, unless the reader moves first.
+      if (anchor) focusFullscreenControlWhenDrawn(anchor);
     });
   }, [enabled, items]);
+}
+
+const RETURN_FOCUS_WAIT_MS = 3000;
+
+function findFullscreenControl(anchor: Element): HTMLElement | null {
+  const card = anchor.nextElementSibling;
+  const control = `a[aria-label="${FULLSCREEN_OPEN_LABEL}"]`;
+  const link = card?.matches(control) ? card : card?.querySelector(control);
+  return link instanceof HTMLElement ? link : null;
+}
+
+function focusFullscreenControlWhenDrawn(anchor: Element) {
+  const now = findFullscreenControl(anchor);
+  if (now) {
+    now.focus({ preventScroll: true });
+    return;
+  }
+  const list = anchor.parentElement;
+  if (!list) return;
+  const stop = () => {
+    observer.disconnect();
+    window.clearTimeout(timer);
+    window.removeEventListener('pointerdown', stop, true);
+    window.removeEventListener('keydown', stop, true);
+  };
+  const observer = new MutationObserver(() => {
+    const link = findFullscreenControl(anchor);
+    if (!link) return;
+    stop();
+    link.focus({ preventScroll: true });
+  });
+  observer.observe(list, { childList: true, subtree: true });
+  const timer = window.setTimeout(stop, RETURN_FOCUS_WAIT_MS);
+  window.addEventListener('pointerdown', stop, true);
+  window.addEventListener('keydown', stop, true);
 }

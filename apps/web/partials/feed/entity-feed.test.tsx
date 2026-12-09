@@ -1406,4 +1406,27 @@ describe('EntityFeed full screen from Explore (GEO-3973)', () => {
     // Focus returns to that card's full-screen control, as a closing dialog's does.
     expect(document.activeElement?.getAttribute('data-entity')).toBe('d3');
   });
+
+  it('returns focus to a card drawn after the scroll, as a card past the first few is', async () => {
+    const nonce = writeFullscreenQueue({ source: 'explore', returnHref: '/explore', feed: null, entries: [] })!;
+    noteFullscreenDebate(nonce, 'd3');
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      callback(0);
+      return 0;
+    });
+    // The cards are placeholders when the feed scrolls back to the one last watched.
+    mocks.fullscreenLinks = false;
+
+    const { rerender } = render(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" fullscreenQueue />);
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
+    expect(document.activeElement).toBe(document.body);
+
+    // Near the viewport now, the cards draw their full-screen controls.
+    mocks.fullscreenLinks = true;
+    rerender(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" fullscreenQueue />);
+
+    await waitFor(() => expect(document.activeElement?.getAttribute('data-entity')).toBe('d3'));
+  });
 });
