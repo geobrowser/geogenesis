@@ -6,6 +6,7 @@ import * as React from 'react';
 
 import { useClaimRecord } from '~/core/claims/browse/use-claim-record';
 import { isDebateEntity } from '~/core/debates/is-debate-entity';
+import { featuresUnfeaturedDebater } from '~/core/debates/unfeatured-debaters';
 import { type ExploreFeedItem, type ExploreFeedRow, toExploreFeedItem } from '~/core/explore/explore-card-item';
 import { spaceLabel, useSpaceLabels } from '~/core/hooks/use-space-labels';
 import { fetchExploreRowsByIds } from '~/core/profile/explore-rows-by-ids';
@@ -18,7 +19,9 @@ export type ClaimPageLeft = { kind: 'debate' | 'claim'; item: ExploreFeedItem };
 
 /**
  * Which debate a claim page leads with (GEO-3974): the `?debate=` one when it argued this claim,
- * else the best-ranked of the claim's debates (GEO-3963 C2), else none (the claim card leads).
+ * else the best-ranked of the claim's debates (GEO-3963 C2) that features nobody Geo never leads
+ * with (`featuresUnfeaturedDebater`), else none (the claim card leads). The skipped debates still
+ * list on the page; only an explicit `?debate=` puts one of them first.
  *
  * Pure so the rule can be tested without the queries around it. `requestedRow` is the requested
  * debate looked up by id — `undefined` while that lookup has not answered, `null` when it found no
@@ -51,7 +54,7 @@ export function pickClaimPageDebate({
   }
   if (!debatesSettled) return { status: 'pending' };
   const held = heldId ? debateRows.find(row => normId(row.entityId) === normId(heldId)) : undefined;
-  const best = held ?? debateRows[0];
+  const best = held ?? debateRows.find(row => !featuresUnfeaturedDebater(row.title));
   return best ? { status: 'debate', row: best } : { status: 'none' };
 }
 

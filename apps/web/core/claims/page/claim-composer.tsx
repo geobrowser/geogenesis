@@ -183,4 +183,4 @@ const COMPOSER_FIELD_CLASS =
   'box-border w-full rounded-xl border border-[#dcdcdc] bg-white px-[13px] py-[11px] text-[16px] leading-[1.4] font-normal text-[#151515] placeholder:text-[#878787] focus:border-[#151515] focus:shadow-[inset_0_0_0_.5px_#151515] focus:outline-0';
 
 const COMPOSER_ACTION_CLASS =
-  'min-h-10 rounded-3xl px-3.5 py-2 text-[15px] font-medium tracking-[-0.35px] max-[700px]:min-h-11 max-[700px]:px-3 max-[365px]:px-2 max-[365px]:text-[14px] pointer-coarse:min-h-11';
+  'min-h-10 rounded-[24px] px-3.5 py-2 text-[15px] font-medium tracking-[-0.35px] max-[700px]:min-h-11 max-[700px]:px-3 max-[365px]:px-2 max-[365px]:text-[14px] pointer-coarse:min-h-11';
