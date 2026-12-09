@@ -13,11 +13,7 @@ import { startTravelHomeShelves } from './queries.server';
  * Server entry for the Travel home, loaded lazily via `space-registry.ts`. Returns the shell at once:
  * only the active tab's shelves are started, and each streams in behind its own skeleton.
  */
-export async function renderSpaceHome({
-  spaceId,
-  initialTab,
-  gaiaSpace,
-}: SpaceHomeRenderProps): Promise<React.ReactNode> {
+export async function renderSpaceHome({ spaceId, initialTab }: SpaceHomeRenderProps): Promise<React.ReactNode> {
   const tab = normalizeTravelTab(initialTab);
   return (
     <TravelSpaceHome
@@ -25,11 +21,9 @@ export async function renderSpaceHome({
       initialTab={tab}
       shelves={startTravelHomeShelves(spaceId, tab)}
       socialHeader={
-        gaiaSpace ? (
-          <React.Suspense fallback={null}>
-            <SpaceSocialHeader space={gaiaSpace} />
-          </React.Suspense>
-        ) : null
+        <React.Suspense fallback={null}>
+          <SpaceSocialHeader spaceId={spaceId} />
+        </React.Suspense>
       }
     />
   );

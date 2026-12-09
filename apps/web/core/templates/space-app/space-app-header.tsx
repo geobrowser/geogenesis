@@ -142,7 +142,8 @@ export function SpaceAppHeader<TId extends string = string>({
               <h1 className="m-0 text-[34px] leading-[1.1] font-semibold tracking-[-0.025em] text-text mobile:text-[28px]">
                 {title}
               </h1>
-              {socialHeader && <div className="mt-2.5">{socialHeader}</div>}
+              {/* Empty when the social bar renders nothing (an unlinked app). */}
+              {socialHeader && <div className="mt-2.5 empty:hidden">{socialHeader}</div>}
             </div>
 
             <div className="flex shrink-0 items-center gap-2.5 mobile:flex-col mobile:items-stretch lg:w-full">

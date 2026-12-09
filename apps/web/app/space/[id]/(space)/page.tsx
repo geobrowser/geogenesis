@@ -11,6 +11,7 @@ import { fetchCollectionItemsForBlocks } from '~/core/blocks/data/fetch-collecti
 import { RouteEditorProvider, type Tabs } from '~/core/state/editor/editor-provider';
 import { EntityStoreProvider } from '~/core/state/entity-page-store/entity-store-provider';
 import { TrackedErrorBoundary } from '~/core/telemetry/tracked-error-boundary';
+import { linkedGaiaSpaceId } from '~/core/templates/gaia-space-links';
 import { resolveGatedSpaceTemplate } from '~/core/templates/geodb-spaces-gate.server';
 import { SpaceAppChatProvider } from '~/core/templates/space-app/space-app-chat';
 import { firstSearchParamValue } from '~/core/utils/search-params';
@@ -63,10 +64,9 @@ export default async function SpacePage(props0: Props) {
   if (customSpace) {
     const spaceModule = await customSpace.loadHomeModule();
     const initialTab = firstSearchParamValue(searchParams.tab);
-    // The app's linked Gaia space, if any, backs its social bar and Chat tab.
-    const { gaiaSpaceId } = customSpace;
-    const gaiaSpace = gaiaSpaceId ? cachedFetchSpace(gaiaSpaceId).catch(() => null) : null;
-    const home = await spaceModule.renderSpaceHome({ spaceId, initialTab, gaiaSpace });
+    // An app linked to a Gaia space gets that space's Chat tab (`gaia-space-links.ts`).
+    const gaiaSpaceId = linkedGaiaSpaceId(spaceId);
+    const home = await spaceModule.renderSpaceHome({ spaceId, initialTab });
     return (
       <TrackedErrorBoundary fallback={<EmptyErrorComponent />}>
         {gaiaSpaceId ? <SpaceAppChatProvider gaiaSpaceId={gaiaSpaceId}>{home}</SpaceAppChatProvider> : home}

@@ -33,15 +33,22 @@ export function spaceAppChatHref(href: string, open: boolean): string {
 
 /** Opens the chat on #general as a new history entry, so Back returns to the app's tab. */
 export function openSpaceAppChat() {
+  if (closing) return;
   pushEmbeddedChat(spaceAppChatHref(window.location.href, true));
 }
 
+/** Set while a close steps back: until its popstate, the URL and depth still read as open. */
+let closing = false;
+
 /**
  * Closes the chat, then calls `then`. Steps back past the chat's own entries first, so Back from
- * the next app tab never reopens the chat; they stay as Forward entries.
+ * the next app tab never reopens the chat; they stay as Forward entries. Ignored while a close is
+ * under way, so a double tap can't step back twice and leave the app.
  */
 export function closeSpaceAppChat(then: () => void) {
+  if (closing) return;
   const finish = () => {
+    closing = false;
     // A chat opened from a link has no app entry below it: clear the chat from this one.
     if (new URL(window.location.href).searchParams.get('tab') === SPACE_APP_CHAT_TAB) {
       window.history.replaceState(null, '', spaceAppChatHref(window.location.href, false));
@@ -50,6 +57,7 @@ export function closeSpaceAppChat(then: () => void) {
   };
   const depth = embeddedChatDepth();
   if (depth === 0) return finish();
+  closing = true;
   window.addEventListener('popstate', finish, { once: true });
   window.history.go(-depth);
 }
@@ -106,7 +114,11 @@ export function SpaceAppChatSection({ gaiaSpaceId }: { gaiaSpaceId: string }) {
   const pathname = usePathname();
   const paths = React.useMemo(() => embeddedSpaceChatPaths(pathname, SPACE_APP_CHAT_TAB), [pathname]);
   return (
-    <section aria-label="Chat" data-space-app-chat className="mx-auto max-w-[1200px] px-6 pt-7 mobile:px-4 [&~main]:hidden">
+    <section
+      aria-label="Chat"
+      data-space-app-chat
+      className="mx-auto max-w-[1200px] px-6 pt-7 mobile:px-4 [&~main]:hidden"
+    >
       <SpaceChatNavigationProvider paths={paths}>
         <SpaceChatTab spaceId={gaiaSpaceId} />
       </SpaceChatNavigationProvider>

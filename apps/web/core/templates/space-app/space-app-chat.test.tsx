@@ -199,6 +199,27 @@ describe('space app chat history', () => {
     expect(here()).toBe(`${APP}?tab=chat`);
   });
 
+  it('steps back once on a double tap, and ignores Chat until the close lands', async () => {
+    window.history.pushState(null, '', `${APP}?tab=map`);
+    openSpaceAppChat();
+    pushEmbeddedChat(`${APP}?tab=chat&channel=markets`);
+    const go = vi.spyOn(window.history, 'go');
+    const then = vi.fn();
+    const landed = new Promise<void>(resolve => window.addEventListener('popstate', () => resolve(), { once: true }));
+    closeSpaceAppChat(then);
+    closeSpaceAppChat(then);
+    openSpaceAppChat();
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(go).toHaveBeenCalledWith(-2);
+    await landed;
+    expect(then).toHaveBeenCalledTimes(1);
+    expect(here()).toBe(`${APP}?tab=map`);
+    go.mockRestore();
+    // The guard clears once the close lands.
+    openSpaceAppChat();
+    expect(here()).toBe(`${APP}?tab=chat`);
+  });
+
   it('clears a chat opened from a link in place, with nothing to step back past', () => {
     window.history.pushState(null, '', `${APP}?tab=chat&channel=markets&message=m1`);
     const then = vi.fn(() => expect(here()).toBe(APP));
