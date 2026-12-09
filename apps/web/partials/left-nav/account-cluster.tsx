@@ -86,9 +86,10 @@ export function AccountCluster({ hidden = false }: { hidden?: boolean }) {
         'fixed bottom-0 left-0 z-[51] flex flex-col border-r bg-[#f9f9f9] pt-3 pb-4 transition-[width,padding] duration-300 motion-reduce:transition-none',
         rail ? 'px-2' : 'px-4',
         framed ? 'border-transparent' : 'border-divider',
-        // Phones: the head's top right, over the navbar's empty right side.
+        // Phones: the head's top right, over the navbar's empty right side, level with the navbar,
+        // which a framed page (Explore's panel) holds below its top gutter.
         // Above the sticky navbar (z-60) it sits on.
-        'mobile:top-0 mobile:right-0 mobile:bottom-auto mobile:left-auto mobile:z-[61] mobile:h-11 mobile:w-auto! mobile:flex-row mobile:items-center mobile:border-0 mobile:bg-transparent mobile:p-0 mobile:pr-4',
+        'mobile:top-[var(--app-frame-top,0px)] mobile:right-0 mobile:bottom-auto mobile:left-auto mobile:z-[61] mobile:h-11 mobile:w-auto! mobile:flex-row mobile:items-center mobile:border-0 mobile:bg-transparent mobile:p-0 mobile:pr-4',
         hidden && 'hidden'
       )}
       style={{ width: rail ? LEFT_NAV_RAIL_WIDTH_PX : LEFT_NAV_WIDTH_PX }}
