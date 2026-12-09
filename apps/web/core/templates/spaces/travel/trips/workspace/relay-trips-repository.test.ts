@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { buildRuntime } from '~/core/relay/runtime';
 import { fakeRelayRuntime, memoryJar } from '~/core/relay/testing/fixtures';
 
-import type { TravelTripItem } from '../trip-model';
+import { TRIP_ITEMS_MAX, type TravelTripItem } from '../trip-model';
 import { RelayTripsRepository } from './relay-trips-repository';
 import { fakeCodec, fakeReader } from './testing/fake-trips';
 import { TRIP_GRAPH } from './trip-graph';
@@ -36,7 +36,7 @@ const COLOSSEUM = place('b5250bbb4a0e4e64adec68a71b29fb32', 'Colosseum');
 const PANTHEON = place('c6361ccc5b1f4f75bed079b82c30ac43', 'Pantheon');
 
 /** A signed-in person and a function giving a fresh repository per "request", as the route does. */
-async function setup() {
+async function setup(options: { now?: () => Date } = {}) {
   const fixture = fakeRelayRuntime();
   const { runtime, relay } = fixture;
   const jar = memoryJar();
@@ -52,6 +52,7 @@ async function setup() {
       reader,
       codec: fakeCodec,
       session,
+      now: options.now,
       rememberWorkspace: workspace => runtime.sessions.rememberWorkspace(jar, session, workspace),
       signedOut: () => {
         signedOut.push('x');
@@ -128,19 +129,41 @@ describe('RelayTripsRepository', () => {
     expect(gone.ok && gone.value).toEqual([]);
 
     expect(relay.edits.every(e => e.kind === 2)).toBe(true);
-    expect(relay.edits.map(e => e.edit.intents[0]?.op)).toEqual([
-      'createEntity',
-      'unset',
-      'set',
-      'unset',
-      'deleteEntity',
+    expect(relay.edits.map(e => e.edit.intents.map(i => i.op))).toEqual([
+      ['createEntity', 'add', 'set', 'set', 'add', 'set'],
+      ['add', 'set'],
+      ['set'],
+      ['setActive'],
+      ['deleteEntity'],
     ]);
-    const writes = relay.calls.filter(c => c.path === '/v1/knowledge/write');
-    expect(writes).toHaveLength(5);
+    expect(relay.calls.filter(c => c.path === '/v1/knowledge/write')).toHaveLength(5);
+  });
+
+  it('a place change writes only that place: its relation and the snapshot on it', async () => {
+    const { request, relay } = await setup();
+    await (await request()).create({ id: TRIP, name: 'Rome', initialItem: COLOSSEUM });
+    await (await request()).addItem(TRIP, PANTHEON);
+    const [relation, snapshot] = relay.edits[1]!.edit.intents;
+    expect(relation).toMatchObject({
+      entity: TRIP,
+      property: TRIP_GRAPH.collectionItem,
+      value: { kind: 'reference', ref: PANTHEON.id },
+    });
+    expect(snapshot).toMatchObject({
+      entity: { statement: relation?.op === 'add' ? relation.statement : null },
+      property: TRIP_GRAPH.tripPlace,
+    });
+    await (await request()).removeItem(TRIP, COLOSSEUM.id);
+    const firstRelation = relay.edits[0]!.edit.intents[4];
+    expect(relay.edits[2]!.edit.intents).toEqual([
+      { op: 'setActive', statement: firstRelation?.op === 'add' ? firstRelation.statement : null, active: false },
+    ]);
   });
 
   it('adds and removes places as set operations on what is stored now', async () => {
-    const { request, relay } = await setup();
+    // Places are ordered by when they were added: a clock that moves between changes.
+    let clock = Date.UTC(2026, 0, 1);
+    const { request, relay } = await setup({ now: () => new Date((clock += 1000)) });
     await (await request()).create({ id: TRIP, name: 'Rome', initialItem: COLOSSEUM });
     expect(await (await request()).addItem(TRIP, PANTHEON)).toEqual({ ok: true, value: undefined });
     // Repeating a change writes nothing.
@@ -149,35 +172,41 @@ describe('RelayTripsRepository', () => {
     expect(await (await request()).removeItem(TRIP, COLOSSEUM.id)).toEqual({ ok: true, value: undefined });
     expect(await (await request()).removeItem(TRIP, COLOSSEUM.id)).toEqual({ ok: true, value: undefined });
     expect(relay.edits).toHaveLength(3);
-    const after = await (await request()).list();
-    expect(after.ok && after.value[0]?.items.map(i => i.id)).toEqual([PANTHEON.id]);
-  });
-
-  it('refuses to rewrite places whose snapshots it could not read, rather than save placeholders', async () => {
-    const { request, relay, reader } = await setup();
-    await (await request()).create({ id: TRIP, name: 'Rome', initialItem: COLOSSEUM });
-    const read = reader.readTrips.bind(reader);
-    reader.readTrips = async access => {
-      const reading = await read(access);
-      return { ...reading, trips: reading.trips.map(trip => ({ ...trip, details: null })) };
-    };
-    const added = await (await request()).addItem(TRIP, PANTHEON);
-    expect(added.ok ? null : added.error.code).toBe('unavailable');
-    expect(relay.edits).toHaveLength(1);
-  });
-
-  it('reads details that came back detached, and keeps every place through later changes', async () => {
-    const { request, reader } = await setup();
-    const places = Array.from({ length: 8 }, (_, i) => place(`${'d'.repeat(31)}${i}`, `Place ${i}`));
-    expect((await (await request()).create({ id: TRIP, name: 'Long', items: places })).ok).toBe(true);
+    // A place removed can be added again.
     expect((await (await request()).addItem(TRIP, COLOSSEUM)).ok).toBe(true);
-    expect((await (await request()).removeItem(TRIP, places[0]!.id)).ok).toBe(true);
+    const after = await (await request()).list();
+    expect(after.ok && after.value[0]?.items.map(i => i.id)).toEqual([PANTHEON.id, COLOSSEUM.id]);
+  });
+
+  it('a change reads only the trip it changes; a full trip lists in order with no blob, and refuses one more', async () => {
+    let clock = Date.UTC(2026, 0, 1);
+    const { request, reader } = await setup({ now: () => new Date((clock += 1000)) });
+    await (await request()).create({ id: OTHER, name: 'Paris' });
+    const places = Array.from({ length: TRIP_ITEMS_MAX }, (_, i) => ({
+      ...place(`${'d'.repeat(29)}${i.toString(16).padStart(3, '0')}`, `Place ${i}`),
+      addedAt: new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString(),
+    }));
+    expect((await (await request()).create({ id: TRIP, name: 'Everything', initialItem: places[0] })).ok).toBe(true);
+    const before = reader.tripsRead;
+    for (const p of places.slice(1)) expect((await (await request()).addItem(TRIP, p)).ok).toBe(true);
+    expect(reader.tripsRead - before).toBe(TRIP_ITEMS_MAX - 1);
+    expect(await (await request()).addItem(TRIP, COLOSSEUM)).toMatchObject({ ok: false, error: { code: 'invalid' } });
+
     const listed = await (await request()).list();
-    expect(reader.blobReads).toBeGreaterThan(0);
-    expect(listed.ok && listed.value[0]!.items.map(i => i.name)).toEqual([
-      ...places.slice(1).map(p => p.name),
-      'Colosseum',
-    ]);
+    const full = listed.ok ? listed.value.find(t => t.id === TRIP) : undefined;
+    expect(full?.items.map(i => i.name)).toEqual(places.map(p => p.name));
+  });
+
+  it('shows a place whose snapshot cannot be read as a placeholder, and never writes it back', async () => {
+    const { request, relay } = await setup();
+    await (await request()).create({ id: TRIP, name: 'Rome', initialItem: COLOSSEUM });
+    for (const graph of relay.graphs.values())
+      for (const statement of graph.get(TRIP)?.props.get(TRIP_GRAPH.collectionItem) ?? []) statement.claims.clear();
+    const listed = await (await request()).list();
+    expect(listed.ok && listed.value[0]!.items.map(i => [i.id, i.name])).toEqual([[COLOSSEUM.id, 'Saved place']]);
+    expect((await (await request()).addItem(TRIP, PANTHEON)).ok).toBe(true);
+    expect(relay.edits.at(-1)!.edit.intents.map(i => i.op)).toEqual(['add', 'set']);
+    expect(JSON.stringify(relay.edits.at(-1)!.edit)).not.toContain('Saved place');
   });
 
   it('keeps the places as Collection Item relations to the public entities', async () => {
@@ -219,31 +248,85 @@ describe('RelayTripsRepository', () => {
     expect(relay.edits).toHaveLength(0);
   });
 
-  it('names the head it read; a save that lost a race to another device is read and redone once', async () => {
-    const { request, relay } = await setup();
+  /** Holds each of the next `count` trip reads until all have read, so their writes name the same head. */
+  function readTogether(reader: ReturnType<typeof fakeReader>, count: number) {
+    const read = reader.readTrip.bind(reader);
+    let waiting: (() => void)[] = [];
+    let left = count;
+    reader.readTrip = async (...args) => {
+      const reading = await read(...args);
+      if (left <= 0) return reading;
+      left -= 1;
+      await new Promise<void>(resolve => {
+        waiting.push(resolve);
+        if (left === 0) {
+          for (const go of waiting) go();
+          waiting = [];
+        }
+      });
+      return reading;
+    };
+  }
+
+  it('two devices adding places at once both keep theirs: the one that lost the race redoes its one relation', async () => {
+    const { request, relay, reader } = await setup();
     expect((await (await request()).create({ id: TRIP, name: 'Rome' })).ok).toBe(true);
-    const branch = relay.edits[0]!.branch;
     expect(relay.edits[0]!.edit.expectedHead).toMatch(/^[0-9a-f]{64}$/);
-    // This request reads first (as a rename does), then another device saves before it writes.
-    const stale = await request();
-    await (stale as unknown as { read(): Promise<unknown> }).read();
-    const before = relay.headOf(branch);
-    await (await request()).addItem(TRIP, COLOSSEUM);
-    expect(relay.headOf(branch)).not.toBe(before);
-    const writes = relay.calls.filter(c => c.path === '/v1/knowledge/write').length;
-    expect((await stale.rename(TRIP, 'Roma')).ok).toBe(true);
-    expect(relay.calls.filter(c => c.path === '/v1/knowledge/write').length).toBe(writes + 2);
+    const writes = () => relay.calls.filter(c => c.path === '/v1/knowledge/write').length;
+    const before = writes();
+    readTogether(reader, 2);
+    const [laptop, phone] = await Promise.all([request(), request()]);
+    const [a, b] = await Promise.all([laptop.addItem(TRIP, COLOSSEUM), phone.addItem(TRIP, PANTHEON)]);
+    expect([a.ok, b.ok]).toEqual([true, true]);
+    // Two writes and one refused for a moved head, then its redo.
+    expect(writes() - before).toBe(3);
     const listed = await (await request()).list();
-    expect(listed.ok && listed.value[0]!.name).toBe('Roma');
+    expect(listed.ok && listed.value[0]!.items.map(i => i.id).sort()).toEqual([COLOSSEUM.id, PANTHEON.id].sort());
+  });
+
+  it('the same place added on two devices at once shows once, and one removal retracts both', async () => {
+    const { request, relay, reader } = await setup();
+    expect((await (await request()).create({ id: TRIP, name: 'Rome' })).ok).toBe(true);
+    // Each device read before the other wrote; the second writes after the first, at the new head.
+    const [laptop, phone] = await Promise.all([request(), request()]);
+    readTogether(reader, 2);
+    const both = await Promise.all([laptop.addItem(TRIP, COLOSSEUM), phone.addItem(TRIP, COLOSSEUM)]);
+    expect(both.every(r => r.ok)).toBe(true);
+    const listed = await (await request()).list();
     expect(listed.ok && listed.value[0]!.items.map(i => i.id)).toEqual([COLOSSEUM.id]);
+    // The redo re-read the trip and found the place, so only one relation was written.
+    const relations = relay.edits.filter(e => e.edit.intents[0]?.op === 'add');
+    expect(relations).toHaveLength(1);
+    expect((await (await request()).removeItem(TRIP, COLOSSEUM.id)).ok).toBe(true);
+    const after = await (await request()).list();
+    expect(after.ok && after.value[0]!.items).toEqual([]);
+  });
+
+  it('a place two devices wrote twice shows once; removing it retracts every relation', async () => {
+    const { request, relay } = await setup();
+    await (await request()).create({ id: TRIP, name: 'Rome', initialItem: COLOSSEUM });
+    // Two relations to one place, as an edit made without the redo's re-read could leave.
+    const branch = relay.edits[0]!.branch;
+    const graph = relay.graphs.get(branch)!;
+    const [first] = graph.get(TRIP)!.props.get(TRIP_GRAPH.collectionItem)!;
+    graph
+      .get(TRIP)!
+      .props.get(TRIP_GRAPH.collectionItem)!
+      .push({ ...first!, statement: 'e'.repeat(32), claims: new Map(first!.claims) });
+    const listed = await (await request()).list();
+    expect(listed.ok && listed.value[0]!.items.map(i => i.id)).toEqual([COLOSSEUM.id]);
+    expect((await (await request()).removeItem(TRIP, COLOSSEUM.id)).ok).toBe(true);
+    expect(relay.edits.at(-1)!.edit.intents).toHaveLength(2);
+    const after = await (await request()).list();
+    expect(after.ok && after.value[0]!.items).toEqual([]);
   });
 
   it('surfaces a conflict when the head moved again after the re-read, with no further tries', async () => {
     const { request, relay, reader } = await setup();
     expect((await (await request()).create({ id: TRIP, name: 'Rome' })).ok).toBe(true);
     // Every read now answers a head that is already stale.
-    const read = reader.readTrips.bind(reader);
-    reader.readTrips = async access => ({ ...(await read(access)), head: '0'.repeat(64) });
+    const read = reader.readTrip.bind(reader);
+    reader.readTrip = async (...args) => ({ ...(await read(...args)), head: '0'.repeat(64) });
     const writes = relay.calls.filter(c => c.path === '/v1/knowledge/write').length;
     const lost = await (await request()).rename(TRIP, 'Roma');
     expect(lost.ok ? null : lost.error.code).toBe('conflict');

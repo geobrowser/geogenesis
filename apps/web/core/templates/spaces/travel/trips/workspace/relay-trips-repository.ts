@@ -7,20 +7,28 @@ import type { SignedInSession } from '~/core/relay/relay-sessions';
 import type { ServiceSignerProvider } from '~/core/relay/service-signer';
 
 import { TRAVEL_SPACES } from '../../ontology';
-import { TRIPS_MAX, type TravelTrip, type TravelTripItem, categoryForKind, normalizeTripName } from '../trip-model';
+import {
+  TRIPS_MAX,
+  TRIP_ITEMS_MAX,
+  type TravelTrip,
+  type TravelTripItem,
+  categoryForKind,
+  normalizeTripName,
+} from '../trip-model';
 import { TripsError, type TripsRepository, type TripsResult, fail, ok, okVoid } from '../trips-repository';
 import {
   MY_TRIPS_WORKSPACE_NAME,
   type TripEditContext,
   TripEditInvalid,
+  addPlaceEdit,
   createTripEdit,
   deleteTripEdit,
-  parseTripDetails,
+  parsePlaceSnapshot,
+  removePlaceEdit,
   renameTripEdit,
-  setTripItemsEdit,
 } from './trip-graph';
 import type { TripsCodec } from './trips-codec';
-import type { TripsWorkspaceReader, WorkspaceReading, WorkspaceTrip } from './trips-reader';
+import type { TripReading, TripsWorkspaceReader, WorkspaceTrip } from './trips-reader';
 import type { EditRequest } from '~/vendor/geodb-host/edit';
 
 type Workspace = { readonly id: string; readonly branch: string };
@@ -41,14 +49,14 @@ export type RelayTripsDeps = {
 
 /**
  * One request's trips in the person's "My trips" workspace: reads by read grant, each change one
- * sealed admitted write.
+ * sealed admitted write that reads only the trip it changes.
  */
 export class RelayTripsRepository implements TripsRepository {
   readonly kind = 'relay' as const;
   private readonly deps: RelayTripsDeps;
   private readonly credentials: Credentials;
   private workspace: Workspace | null;
-  private access: Promise<{ author: string; signer: ServiceSigner } & WorkspaceReading> | null = null;
+  private access: Promise<{ author: string; signer: ServiceSigner; grant: string }> | null = null;
   private browsing: Promise<readonly WorkspaceTrip[]> | null = null;
 
   constructor(deps: RelayTripsDeps) {
@@ -60,33 +68,28 @@ export class RelayTripsRepository implements TripsRepository {
   /** Reads only: with no workspace yet, there are no trips and nothing is reserved or provisioned. */
   list(): Promise<TripsResult<readonly TravelTrip[]>> {
     return this.run(async () => {
-      const trips = this.access ? (await this.access).trips : await this.browse();
+      const trips = await this.browse();
       return trips.map(toTravelTrip).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     });
   }
 
-  create(input: {
-    id: string;
-    name: string;
-    initialItem?: TravelTripItem;
-    items?: readonly TravelTripItem[];
-  }): Promise<TripsResult<TravelTrip>> {
+  create(input: { id: string; name: string; initialItem?: TravelTripItem }): Promise<TripsResult<TravelTrip>> {
     return this.run(async () => {
       const name = normalizeTripName(input.name);
       if (!name) throw new TripsError('invalid');
-      const { trips } = await this.read();
-      const held = trips.find(trip => trip.id === input.id);
-      if (held) return toTravelTrip(held);
-      if (trips.length >= TRIPS_MAX) throw new TripsError('invalid', `You can keep up to ${TRIPS_MAX} trips.`);
+      const { trip, head, tripCount } = await this.readTrip(input.id, { countTrips: true });
+      if (trip) return toTravelTrip(trip);
+      if ((tripCount ?? 0) >= TRIPS_MAX) throw new TripsError('invalid', `You can keep up to ${TRIPS_MAX} trips.`);
       const now = this.now();
-      const items = input.items ? [...input.items] : input.initialItem ? [{ ...input.initialItem, addedAt: now }] : [];
-      // One sealed edit holds the name, places and details. The key is the trip's at this head, so a
-      // retry of this attempt is the same edit and one after another device's save is a new one.
+      const item = input.initialItem ? { ...input.initialItem, addedAt: now } : undefined;
+      // The key is the trip's at this head, so a retry of this attempt is the same edit and one after
+      // another device's save is a new one.
       await this.write(
-        ctx => createTripEdit(ctx, { tripId: input.id, name, items, now }),
-        head => derivedKey(`create:${input.id}:${head}`)
+        head,
+        ctx => createTripEdit(ctx, { tripId: input.id, name, item, now }),
+        derivedKey(`create:${input.id}:${head}`)
       );
-      return { id: input.id, name, createdAt: now, updatedAt: now, items };
+      return { id: input.id, name, createdAt: now, updatedAt: now, items: item ? [item] : [] };
     });
   }
 
@@ -94,72 +97,65 @@ export class RelayTripsRepository implements TripsRepository {
     return this.run(async () => {
       const trimmed = normalizeTripName(name);
       if (!trimmed) throw new TripsError('invalid');
-      await this.existing(tripId);
-      await this.write(ctx => renameTripEdit(ctx, { tripId, name: trimmed }));
+      const { head } = await this.existing(tripId);
+      await this.write(head, ctx => renameTripEdit(ctx, { tripId, name: trimmed }));
     });
   }
 
   delete(tripId: string): Promise<TripsResult<void>> {
     return this.run(async () => {
-      const { trips } = await this.read();
-      if (!trips.some(trip => trip.id === tripId)) return;
-      await this.write(ctx => deleteTripEdit(ctx, { tripId }));
+      const { trip, head } = await this.readTrip(tripId);
+      if (!trip) return;
+      await this.write(head, ctx => deleteTripEdit(ctx, { tripId }));
     });
   }
 
+  /** One relation to the place, unless the trip holds it: nothing else in the trip is written. */
   addItem(tripId: string, item: TravelTripItem): Promise<TripsResult<void>> {
-    return this.rewriteItems(tripId, items =>
-      items.some(existing => existing.id === item.id) ? null : [...items, { ...item, addedAt: this.now() }]
-    );
-  }
-
-  removeItem(tripId: string, itemId: string): Promise<TripsResult<void>> {
-    return this.rewriteItems(tripId, items =>
-      items.some(existing => existing.id === itemId) ? items.filter(existing => existing.id !== itemId) : null
-    );
-  }
-
-  /**
-   * Rewrites the trip's places from a fresh read. The edit names the head it read, so a save that lost
-   * a race with another device is refused, then read and redone once (see `run`).
-   */
-  private rewriteItems(
-    tripId: string,
-    next: (items: readonly TravelTripItem[]) => readonly TravelTripItem[] | null
-  ): Promise<TripsResult<void>> {
     return this.run(async () => {
-      const stored = await this.existing(tripId);
-      // A rewrite stores every place's snapshot again: one missing from the read would be saved as
-      // the placeholder, over the real one. Refuse rather than write what was not read.
-      const snapshots = new Set((parseTripDetails(stored.details)?.items ?? []).map(item => item.id));
-      if (!stored.itemIds.every(id => snapshots.has(id))) {
-        throw new TripsError('unavailable', "This trip's places could not be read. Try again.");
+      const { trip, head } = await this.existing(tripId);
+      if (trip.places.some(place => place.id === item.id)) return;
+      if (trip.places.length >= TRIP_ITEMS_MAX) {
+        throw new TripsError('invalid', `A trip holds at most ${TRIP_ITEMS_MAX} places.`);
       }
-      const trip = toTravelTrip(stored);
-      const items = next(trip.items);
-      if (!items) return;
-      await this.write(ctx => setTripItemsEdit(ctx, { tripId, items, createdAt: trip.createdAt, now: this.now() }));
+      await this.write(head, ctx => addPlaceEdit(ctx, { tripId, item: { ...item, addedAt: this.now() } }));
     });
   }
 
-  private async existing(tripId: string): Promise<WorkspaceTrip> {
-    const { trips } = await this.read();
-    const trip = trips.find(candidate => candidate.id === tripId);
-    if (!trip) throw new TripsError('not_found');
-    return trip;
+  /** Retracts the place's relation, if the trip holds it. */
+  removeItem(tripId: string, itemId: string): Promise<TripsResult<void>> {
+    return this.run(async () => {
+      const { trip, head } = await this.existing(tripId);
+      const place = trip.places.find(candidate => candidate.id === itemId);
+      if (!place) return;
+      await this.write(head, ctx => removePlaceEdit(ctx, { statements: place.statements }));
+    });
   }
 
-  /** The workspace's trips and the author edits carry, read once per request; makes the workspace if need be. */
-  private read() {
+  private async existing(tripId: string): Promise<{ trip: WorkspaceTrip; head: string | null }> {
+    const { trip, head } = await this.readTrip(tripId);
+    if (!trip) throw new TripsError('not_found');
+    return { trip, head };
+  }
+
+  /** The read grant and the author edits carry, once per request; makes the workspace if need be. */
+  private writeAccess() {
     this.access ??= (async () => {
       const workspace = await this.findWorkspace();
       const signer = await this.deps.signer.signer();
       const grant = await this.deps.client.readGrant(this.credentials, signer, [workspace.id]);
       const author =
         grant.author ?? (await this.deps.client.authorizeWrite(this.credentials, signer, workspace.id)).author;
-      return { author, signer, ...(await this.readTrips(workspace, signer, grant.grant)) };
+      return { author, signer, grant: grant.grant };
     })();
     return this.access;
+  }
+
+  /** One trip and the head, read fresh for each change (a redo after a moved head reads again). */
+  private async readTrip(tripId: string, options: { countTrips?: boolean } = {}): Promise<TripReading> {
+    const { signer, grant } = await this.writeAccess();
+    const workspace = await this.findWorkspace();
+    return this.deps.reader.readTrip({ branch: workspace.branch, proof: this.proof(signer, grant) }, tripId, options);
   }
 
   /** The trips, if the workspace exists: the remembered one, else the active one Relay lists by name. */
@@ -177,16 +173,13 @@ export class RelayTripsRepository implements TripsRepository {
       }
       const signer = await this.deps.signer.signer();
       const grant = await this.deps.client.readGrant(this.credentials, signer, [workspace.id]);
-      return (await this.readTrips(workspace, signer, grant.grant)).trips;
+      return this.deps.reader.readTrips({ branch: workspace.branch, proof: this.proof(signer, grant.grant) });
     })();
     return this.browsing;
   }
 
-  private readTrips(workspace: Workspace, signer: ServiceSigner, grant: string) {
-    return this.deps.reader.readTrips({
-      branch: workspace.branch,
-      proof: { principal: signer.principal, token: Buffer.from(grant, 'base64url'), sign: signer.sign },
-    });
+  private proof(signer: ServiceSigner, grant: string) {
+    return { principal: signer.principal, token: Buffer.from(grant, 'base64url'), sign: signer.sign };
   }
 
   /**
@@ -210,14 +203,14 @@ export class RelayTripsRepository implements TripsRepository {
 
   /** One sealed edit: ApplyAndSeal, else ApplyEdit then SaveBranch. A lost reply is checked once by its receipt. */
   private async write(
+    head: string | null,
     build: (ctx: TripEditContext) => EditRequest,
-    keyAt: (head: string) => string = () => this.newKey()
+    key: string = this.newKey()
   ): Promise<void> {
-    const { author, signer, head } = await this.read();
+    const { author, signer } = await this.writeAccess();
     const workspace = await this.findWorkspace();
     // A provisioned workspace is a fork of a sealed template, so it always has a head.
     if (!head) throw new TripsError('unavailable');
-    const key = keyAt(head);
     const ctx: TripEditContext = { branch: workspace.branch, author, key, head };
     const edit = build(ctx);
     const encoded = this.deps.codec.encodeEdit(edit);
@@ -238,7 +231,6 @@ export class RelayTripsRepository implements TripsRepository {
       });
       await this.send(workspace, signer, sealKey, graphEnvelope(1, seal, new Uint8Array()));
     }
-    this.access = null;
   }
 
   private async send(workspace: Workspace, signer: ServiceSigner, key: string, body: Uint8Array) {
@@ -272,8 +264,7 @@ export class RelayTripsRepository implements TripsRepository {
         value = await work();
       } catch (error) {
         if (!(error instanceof HeadMoved)) throw error;
-        // Another device saved after this read: read again and redo the change, once.
-        this.access = null;
+        // Another device saved after this read: read the trip again and redo the change, once.
         value = await work();
       }
       return (value === undefined ? okVoid : ok(value)) as TripsResult<T>;
@@ -314,20 +305,15 @@ export function derivedKey(label: string): string {
   return bytes.toString('hex');
 }
 
-/** A trip as the UI takes it: places in the relations' order, each shown by its saved snapshot. */
+/** A trip as the UI takes it: places in position order, each shown by the snapshot on its relation. */
 export function toTravelTrip(trip: WorkspaceTrip): TravelTrip {
-  const details = parseTripDetails(trip.details);
-  const byId = new Map((details?.items ?? []).map(item => [item.id, item]));
-  const createdAt = details?.createdAt ?? new Date(0).toISOString();
-  return {
-    id: trip.id,
-    name: trip.name || 'Untitled trip',
-    createdAt,
-    updatedAt: details?.updatedAt ?? createdAt,
-    items: trip.itemIds.map(id => byId.get(id) ?? placeholderItem(id)),
-  };
+  const items = trip.places.map(place => parsePlaceSnapshot(place.snapshot) ?? placeholderItem(place.id));
+  const createdAt = trip.createdAt ?? new Date(0).toISOString();
+  const updatedAt = items.reduce((latest, item) => (item.addedAt > latest ? item.addedAt : latest), createdAt);
+  return { id: trip.id, name: trip.name || 'Untitled trip', createdAt, updatedAt, items };
 }
 
+/** A place whose snapshot could not be read: shown, never written back. */
 function placeholderItem(id: string): TravelTripItem {
   return {
     id,

@@ -11,7 +11,14 @@ import type { EditRequest, EditValue } from '~/vendor/geodb-host/edit';
 
 const hex32 = () => randomUUID().replace(/-/g, '');
 
-type Statement = { statement: string; value: EditValue; position?: string | null };
+/** A statement as GeoDB keeps it: retracted ones stay, inactive; `claims` are statements about it. */
+export type Statement = {
+  statement: string;
+  value: EditValue;
+  position?: string | null;
+  active: boolean;
+  claims: Map<string, Statement[]>;
+};
 type EntityState = { props: Map<string, Statement[]>; deleted: boolean };
 type Graph = Map<string, EntityState>;
 
@@ -375,21 +382,44 @@ export class FakeRelay {
       }
       return state;
     };
+    const statements = new Map<string, Statement>();
+    for (const state of graph.values())
+      for (const list of state.props.values()) for (const held of list) statements.set(held.statement, held);
+    // A statement's claims, or an entity's properties.
+    const propsOf = (target: string | { statement: string }) => {
+      if (typeof target === 'string') return entity(target).props;
+      const held = statements.get(target.statement);
+      if (!held) throw new Error(`no statement ${target.statement}`);
+      return held.claims;
+    };
     for (const intent of edit.intents) {
       if (intent.op === 'createEntity') entity(intent.entity).deleted = false;
       else if (intent.op === 'deleteEntity' && typeof intent.entity === 'string') entity(intent.entity).deleted = true;
-      else if (intent.op === 'unset' && typeof intent.entity === 'string')
-        entity(intent.entity).props.delete(intent.property);
-      else if (
-        (intent.op === 'add' || intent.op === 'set' || intent.op === 'put') &&
-        typeof intent.entity === 'string'
-      ) {
-        const props = entity(intent.entity).props;
-        const next: Statement = { statement: intent.statement, value: intent.value, position: intent.position ?? null };
+      else if (intent.op === 'unset') propsOf(intent.entity).delete(intent.property);
+      else if (intent.op === 'setActive') {
+        const held = statements.get(intent.statement);
+        if (!held) throw new Error(`no statement ${intent.statement}`);
+        held.active = intent.active;
+      } else if (intent.op === 'add' || intent.op === 'set' || intent.op === 'put') {
+        const props = propsOf(intent.entity);
+        const next: Statement = {
+          statement: intent.statement,
+          value: intent.value,
+          position: intent.position ?? null,
+          active: true,
+          claims: new Map(),
+        };
+        statements.set(next.statement, next);
         if (intent.op === 'set') props.set(intent.property, [next]);
         else props.set(intent.property, [...(props.get(intent.property) ?? []), next]);
       }
     }
+  }
+
+  /** One entity as the reader would see it; null when deleted or never made. */
+  entityOf(branch: string, id: string) {
+    const state = this.graphs.get(branch)?.get(id);
+    return state && !state.deleted ? { id, props: state.props } : null;
   }
 
   /** The branch's entities typed `type`, as the reader would see them. */
@@ -398,7 +428,9 @@ export class FakeRelay {
     return [...graph.entries()]
       .filter(([, state]) => !state.deleted)
       .filter(([, state]) =>
-        (state.props.get(typesProperty) ?? []).some(s => s.value.kind === 'reference' && s.value.ref === type)
+        (state.props.get(typesProperty) ?? []).some(
+          s => s.active && s.value.kind === 'reference' && s.value.ref === type
+        )
       )
       .map(([id, state]) => ({ id, props: state.props }));
   }

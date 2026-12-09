@@ -7,15 +7,17 @@ import { geodbCodec } from '~/core/relay/geodb';
 
 import type { TravelTripItem } from '../trip-model';
 import {
+  PLACE_SNAPSHOT_MAX_BYTES,
   TRIP_GRAPH,
   type TripEditContext,
   TripEditInvalid,
+  addPlaceEdit,
   createTripEdit,
   deleteTripEdit,
-  parseTripDetails,
-  positionKey,
+  parsePlaceSnapshot,
+  placePosition,
+  removePlaceEdit,
   renameTripEdit,
-  setTripItemsEdit,
   statementId,
 } from './trip-graph';
 
@@ -56,15 +58,10 @@ describe('trip edit encoding', () => {
     expect(TRIP_GRAPH.name).toBe('a126ca530c8e48d5b88882c734c38935');
   });
 
-  it('creates a typed, named trip with its first place', () => {
-    const edit = createTripEdit(ctx, {
-      tripId: TRIP,
-      name: '  Tokyo  ',
-      items: [JIRO],
-      now: '2026-12-08T00:00:00.000Z',
-    });
-    expect(edit).toMatchObject({ space: ctx.branch, key: ctx.key, authors: [ctx.author] });
-    expect(edit.intents.map(intent => intent.op)).toEqual(['createEntity', 'add', 'set', 'add', 'set']);
+  it('creates a typed, named, dated trip with its first place and that place’s snapshot on the relation', () => {
+    const edit = createTripEdit(ctx, { tripId: TRIP, name: '  Tokyo  ', item: JIRO, now: '2026-12-08T00:00:00.000Z' });
+    expect(edit).toMatchObject({ space: ctx.branch, key: ctx.key, expectedHead: ctx.head, authors: [ctx.author] });
+    expect(edit.intents.map(intent => intent.op)).toEqual(['createEntity', 'add', 'set', 'set', 'add', 'set']);
     expect(edit.intents[1]).toMatchObject({
       entity: TRIP,
       property: TRIP_GRAPH.types,
@@ -72,24 +69,65 @@ describe('trip edit encoding', () => {
     });
     expect(edit.intents[2]).toMatchObject({ property: TRIP_GRAPH.name, value: { kind: 'text', text: 'Tokyo' } });
     expect(edit.intents[3]).toMatchObject({
-      property: TRIP_GRAPH.collectionItem,
-      value: { kind: 'reference', ref: JIRO.id },
-      position: positionKey(0),
+      property: TRIP_GRAPH.tripCreatedAt,
+      value: { kind: 'text', text: '2026-12-08T00:00:00.000Z' },
     });
-    const details = edit.intents[4]!;
-    expect(details).toMatchObject({ property: TRIP_GRAPH.tripDetails });
-    const text = details.op === 'set' && details.value.kind === 'text' ? details.value.text : null;
-    expect(parseTripDetails(text)?.items.map(i => i.name)).toEqual(['Sukiyabashi Jiro']);
+    expect(edit.intents.slice(4)).toEqual(addPlaceEdit(ctx, { tripId: TRIP, item: JIRO }).intents);
   });
 
-  it('rewrites the places whole, in order, so reads need no statement ids', () => {
-    const edit = setTripItemsEdit(ctx, { tripId: TRIP, items: [NARISAWA, JIRO], createdAt: 'a', now: 'b' });
-    expect(edit.intents[0]).toEqual({ op: 'unset', entity: TRIP, property: TRIP_GRAPH.collectionItem });
-    const adds = edit.intents.filter(intent => intent.op === 'add');
-    expect(
-      adds.map(intent => (intent.op === 'add' && intent.value.kind === 'reference' ? intent.value.ref : null))
-    ).toEqual([NARISAWA.id, JIRO.id]);
-    expect(adds.map(intent => (intent.op === 'add' ? intent.position : null))).toEqual(['000000', '000001']);
+  it('adds a place as one Collection Item relation, its snapshot a claim on that relation', () => {
+    const [relation, snapshot] = addPlaceEdit(ctx, { tripId: TRIP, item: JIRO }).intents;
+    expect(relation).toMatchObject({
+      op: 'add',
+      entity: TRIP,
+      property: TRIP_GRAPH.collectionItem,
+      value: { kind: 'reference', ref: JIRO.id },
+      position: placePosition(JIRO),
+    });
+    const statement = relation?.op === 'add' ? relation.statement : null;
+    expect(snapshot).toMatchObject({ op: 'set', entity: { statement }, property: TRIP_GRAPH.tripPlace });
+    const text = snapshot?.op === 'set' && snapshot.value.kind === 'text' ? snapshot.value.text : null;
+    expect(parsePlaceSnapshot(text)).toEqual(JIRO);
+  });
+
+  it('positions places by when they were added', () => {
+    const later = { ...NARISAWA, addedAt: '2026-12-08T00:00:01.000Z' };
+    expect(placePosition(JIRO) < placePosition(later)).toBe(true);
+    expect(placePosition({ ...JIRO, addedAt: '2030-01-01T00:00:00.000Z' }) > placePosition(later)).toBe(true);
+    expect(placePosition(JIRO)).toHaveLength(17);
+  });
+
+  it('keeps a snapshot inline: a long one drops its image, then its long texts', () => {
+    const snapshotOf = (place: TravelTripItem) => {
+      const intent = addPlaceEdit(ctx, { tripId: TRIP, item: place }).intents[1];
+      const json = intent?.op === 'set' && intent.value.kind === 'text' ? intent.value.text : '';
+      expect(Buffer.byteLength(json)).toBeLessThanOrEqual(PLACE_SNAPSHOT_MAX_BYTES);
+      return parsePlaceSnapshot(json);
+    };
+    const imageUrl = `https://x.test/${'a'.repeat(2000)}`;
+    expect(snapshotOf({ ...JIRO, imageUrl, name: 'n'.repeat(300) })).toMatchObject({
+      imageUrl: null,
+      name: 'n'.repeat(300),
+    });
+    // Every text at its longest, in three-byte characters.
+    const wide = '語'.repeat(200);
+    const widest = {
+      ...JIRO,
+      imageUrl,
+      name: '語'.repeat(300),
+      country: wide,
+      cityName: wide,
+      neighborhood: wide,
+      bestTimeToVisit: wide,
+    };
+    expect(snapshotOf(widest)).toMatchObject({ id: JIRO.id, name: '語'.repeat(100), neighborhood: null });
+  });
+
+  it('removes a place by retracting its relation statements', () => {
+    expect(removePlaceEdit(ctx, { statements: [JIRO.id, NARISAWA.id] }).intents).toEqual([
+      { op: 'setActive', statement: JIRO.id, active: false },
+      { op: 'setActive', statement: NARISAWA.id, active: false },
+    ]);
   });
 
   it('renames and deletes', () => {
@@ -107,33 +145,28 @@ describe('trip edit encoding', () => {
     expect(statementId({ ...ctx, key: '0f0e0d0c0b0a4f8e9d8c7b6a5f4e3d2c' }, 'x')).not.toBe(statementId(ctx, 'x'));
   });
 
-  it('refuses ids, names and lists it cannot write', () => {
+  it('refuses ids, names and statements it cannot write', () => {
     expect(() => createTripEdit(ctx, { tripId: 'trip_abc', name: 'T', now: 'n' })).toThrow(TripEditInvalid);
     expect(() => renameTripEdit(ctx, { tripId: TRIP, name: '   ' })).toThrow(TripEditInvalid);
-    expect(() =>
-      setTripItemsEdit(ctx, { tripId: TRIP, items: [item('amalfi-1', 'x')], createdAt: 'a', now: 'b' })
-    ).toThrow(TripEditInvalid);
-    expect(() => setTripItemsEdit(ctx, { tripId: TRIP, items: [JIRO, JIRO], createdAt: 'a', now: 'b' })).toThrow(
-      TripEditInvalid
-    );
+    expect(() => addPlaceEdit(ctx, { tripId: TRIP, item: item('amalfi-1', 'x') })).toThrow(TripEditInvalid);
+    expect(() => removePlaceEdit(ctx, { statements: [] })).toThrow(TripEditInvalid);
+    expect(() => removePlaceEdit(ctx, { statements: ['nope'] })).toThrow(TripEditInvalid);
     expect(() => renameTripEdit({ ...ctx, author: 'nope' }, { tripId: TRIP, name: 'T' })).toThrow(TripEditInvalid);
   });
 
-  it('drops details it cannot read', () => {
-    expect(parseTripDetails(null)).toBeNull();
-    expect(parseTripDetails('{not json')).toBeNull();
-    expect(parseTripDetails(JSON.stringify({ v: 2 }))).toBeNull();
-    const parsed = parseTripDetails(JSON.stringify({ v: 1, createdAt: 'a', updatedAt: 'b', items: [JIRO, { id: 1 }] }));
-    expect(parsed?.items).toHaveLength(1);
+  it('drops snapshots it cannot read', () => {
+    expect(parsePlaceSnapshot(null)).toBeNull();
+    expect(parsePlaceSnapshot('{not json')).toBeNull();
+    expect(parsePlaceSnapshot(JSON.stringify({ id: 1 }))).toBeNull();
   });
 
   it('every edit encodes with the pinned GeoDB WASM codec', async () => {
     const codec = await geodbCodec();
     const edits = [
-      createTripEdit(ctx, { tripId: TRIP, name: 'Tokyo', items: [JIRO], now: '2026-12-08T00:00:00.000Z' }),
+      createTripEdit(ctx, { tripId: TRIP, name: 'Tokyo', item: JIRO, now: '2026-12-08T00:00:00.000Z' }),
       renameTripEdit(ctx, { tripId: TRIP, name: 'Kyoto' }),
-      setTripItemsEdit(ctx, { tripId: TRIP, items: [JIRO, NARISAWA], createdAt: 'a', now: 'b' }),
-      setTripItemsEdit(ctx, { tripId: TRIP, items: [], createdAt: 'a', now: 'b' }),
+      addPlaceEdit(ctx, { tripId: TRIP, item: NARISAWA }),
+      removePlaceEdit(ctx, { statements: [statementId(ctx, 'x')] }),
       deleteTripEdit(ctx, { tripId: TRIP }),
     ];
     for (const edit of edits) {
