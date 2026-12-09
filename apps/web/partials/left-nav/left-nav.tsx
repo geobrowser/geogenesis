@@ -128,9 +128,12 @@ export function leftNavMoreSpaces({
 }
 
 // The menu's own viewport, taller than the design system default so the capped spaces list and the
-// Links group usually fit together; it still scrolls on short screens.
+// Links group usually fit together. It is capped by the room Radix measured on the side the menu
+// opened on (less the shell's 1px borders), not by the window: the menu opens partway down the
+// nav, so a window-relative cap ran it off a phone screen and cut off Links. Where there isn't
+// room for everything, the whole menu scrolls.
 const MORE_MENU_VIEWPORT_CLASS =
-  'w-full max-h-[min(640px,85vh)] min-h-0 min-w-0 overflow-y-auto overscroll-contain bg-white [background-clip:padding-box]';
+  'w-full max-h-[min(640px,calc(var(--radix-popover-content-available-height)_-_2px))] min-h-0 min-w-0 overflow-y-auto overscroll-contain bg-white [background-clip:padding-box]';
 const MORE_SPACES_LIST_CLASS = 'max-h-[min(300px,40vh)] space-y-0.5 overflow-y-auto overscroll-contain';
 
 function MoreMenu({ rail, signedIn, spaces }: { rail: boolean; signedIn: boolean; spaces: BrowseSpaceRow[] | null }) {
