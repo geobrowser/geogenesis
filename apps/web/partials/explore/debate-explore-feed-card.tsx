@@ -84,21 +84,31 @@ const DEBATE_CARD_STYLE = { '--debate-card-media-width': DEBATE_CARD_MEDIA_WIDTH
  * the vote row — fits the window it is watched in, as {@link DEBATE_CARD_MEDIA_WIDTH} does for
  * today's card:
  *
- *   `(100svh − head − 32px feed gap − chrome) × 970/1044`
+ *   `(100svh − head allowance − chrome) × 970/1044`
  *
- * The head is the shell's measured top bar, `--app-head-height` (GEO-3963), 44px where no shell
- * sets it.
+ * The head allowance is where the card's top can sit when it is watched. On a phone (`md:` and
+ * below) the head is sticky, so that is `--app-head-height` (GEO-3963; 44px where no shell sets it)
+ * plus the 32px feed gap. On desktop Explore's head scrolls away, so `--app-head-height` there is only
+ * the panel's 16px gutter — but the first card is watched at load with the head still on screen: the
+ * gutter, the 74px head and the feed's 8px top padding. The allowance is the larger of the two, so
+ * the vote row is in the window both at load and once a card is scrolled under the gone head
+ * (integration item 16). It is {@link EXPLORE_HEAD_ALLOWANCE_CLASS}, on the card's surface.
  *
  * The chrome is everything in the card that is not the media: 40 (the shell's 20px padding top and
  * bottom) + 20 (one card padding above the claim) + 50 (two 25px claim lines, the clamp) + 24 (above
  * the vote row) + 50 (the vote row) + 16 to spare = **200px on desktop**; on phones 32 + 16 + 46 + 20
- * + 44 + 2 = **160px**. At 1280×720 that is (720 − 76 − 200) × 0.929 = 412px wide and 444px tall,
- * with the vote row inside the window; at 1366×768, 457 × 492. Never under 240px, and never wider
- * than the card. The results band that slides open after a vote is not reserved: it grows the card
- * downward from the vote row, so the card's top and everything above it stay where they were.
+ * + 44 + 2 = **160px**. At 1280×720 with the head on screen that is (720 − 98 − 200) × 0.929 = 392px
+ * wide and 422px tall, the vote row's bottom at 684; at 1366×768, 437 × 470, at 732. Never under
+ * 240px, and never wider than the card. The results band that slides open after a vote is not
+ * reserved: it grows the card downward from the vote row, so the card's top and everything above it
+ * stay where they were.
  */
 const EXPLORE_MEDIA_WIDTH =
-  'clamp(240px, calc((100svh - var(--app-head-height, 44px) - 32px - var(--explore-card-chrome)) * 970 / 1044), 100%)';
+  'clamp(240px, calc((100svh - var(--explore-head-allowance) - var(--explore-card-chrome)) * 970 / 1044), 100%)';
+
+/** See {@link EXPLORE_MEDIA_WIDTH}: desktop, the larger of the sticky head's and the load-time head's. */
+const EXPLORE_HEAD_ALLOWANCE_CLASS =
+  '[--explore-head-allowance:max(calc(var(--app-head-height,44px)+32px),calc(var(--app-frame-top,16px)+82px))] md:[--explore-head-allowance:calc(var(--app-head-height,44px)+32px)]';
 
 const EXPLORE_CARD_STYLE = { '--explore-media-width': EXPLORE_MEDIA_WIDTH } as React.CSSProperties;
 
@@ -544,7 +554,11 @@ export function DebateExploreFeedCard({
         className={cx(
           'flex w-full min-w-0 flex-col bg-white',
           surface === 'explore'
-            ? cx(EXPLORE_CARD_SHELL_CLASS, 'max-w-full [--explore-card-chrome:200px] md:[--explore-card-chrome:160px]')
+            ? cx(
+                EXPLORE_CARD_SHELL_CLASS,
+                EXPLORE_HEAD_ALLOWANCE_CLASS,
+                'max-w-full [--explore-card-chrome:200px] md:[--explore-card-chrome:160px]'
+              )
             : cx(
                 'rounded-[26px] border border-[#e5e5e5]',
                 surface === 'compact'
