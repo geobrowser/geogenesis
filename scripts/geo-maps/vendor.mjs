@@ -3,8 +3,8 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'nod
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// Self-hosts the Geo maps web module and its wasm under our origin, so a change on the tiles host
-// can't run code in geobrowser.io. Re-run to upgrade on purpose, then review the diff.
+// Self-hosts the Geo maps module and its wasm, so the tiles host can't run code in our origin.
+// Re-running is the upgrade path; review the diff.
 // Usage: bun run scripts/geo-maps/vendor.mjs [moduleUrl] [wasmUrl]
 const MODULE_URL = process.argv[2] ?? 'https://tiles.geobrowser.io/web/v2/maps-web.js?v=2'
 const WASM_URL = process.argv[3] ?? 'https://tiles.geobrowser.io/wasm/v2/maps_core.wasm'
