@@ -44,11 +44,20 @@ function relatedDebate(id: string) {
 }
 
 describe('ClaimDebatePage', () => {
-  it('sticks the "← Explorer" header at the panel top, under the app head this page sets to 0', () => {
+  it('sticks the "← Explore" header at the panel top, under the app head this page sets to 0', () => {
     render(<ClaimDebatePage claimId="c" spaceId="s" />);
-    const header = screen.getByRole('button', { name: 'Back to Explorer' }).closest('header') as HTMLElement;
+    const header = screen.getByRole('button', { name: 'Back to Explore' }).closest('header') as HTMLElement;
     expect(header).toHaveClass('sticky', 'top-[calc(var(--app-head-height,44px)+var(--claim-frame-top,0px))]');
     expect(header.closest('[data-claim-page]')).toHaveClass('[--app-head-height:0px]', '[--claim-frame-top:16px]');
+  });
+
+  // R8: the page is "Explore", not "Explorer", in what the reader sees and in the analytics label.
+  it('labels the back row Explore', () => {
+    render(<ClaimDebatePage claimId="c" spaceId="s" />);
+    const back = screen.getByRole('button', { name: 'Back to Explore' });
+    expect(back).toHaveTextContent(/^Explore$/);
+    expect(back).toHaveAttribute('data-geo-analytics-label', 'Back to Explore');
+    expect(back).toHaveAttribute('data-geo-analytics-intent', 'back_to_explore');
   });
 
   // The prototype draws the claim page in Explore's white panel (guest.css `main`): gutters, a
@@ -84,7 +93,7 @@ describe('ClaimDebatePage', () => {
   // has to be set below it, on the header and the columns (the panel's phone height reads it too).
   it('sets the phone back row height below the container, where its query applies', () => {
     render(<ClaimDebatePage claimId="c" spaceId="s" />);
-    const header = screen.getByRole('button', { name: 'Back to Explorer' }).closest('header') as HTMLElement;
+    const header = screen.getByRole('button', { name: 'Back to Explore' }).closest('header') as HTMLElement;
     const phoneRow = '@max-[840px]/claimpage:[--claim-back-height:46px]';
     expect(header).toHaveClass(phoneRow);
     expect(header.nextElementSibling).toHaveClass(phoneRow);
