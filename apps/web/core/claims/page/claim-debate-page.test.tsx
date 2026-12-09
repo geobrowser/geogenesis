@@ -30,6 +30,17 @@ describe('ClaimDebatePage', () => {
     expect(header.closest('[data-claim-page]')).toHaveClass('[--app-head-height:0px]');
   });
 
+  // The section is the @container, which its own container query can't restyle: the 46px phone row
+  // has to be set below it, on the header and the columns (the panel's phone height reads it too).
+  it('sets the phone back row height below the container, where its query applies', () => {
+    render(<ClaimDebatePage claimId="c" spaceId="s" />);
+    const header = screen.getByRole('button', { name: 'Back to Explorer' }).closest('header') as HTMLElement;
+    const phoneRow = '@max-[840px]/claimpage:[--claim-back-height:46px]';
+    expect(header).toHaveClass(phoneRow);
+    expect(header.nextElementSibling).toHaveClass(phoneRow);
+    expect(header.closest('[data-claim-page]')).not.toHaveClass(phoneRow);
+  });
+
   it("takes the navbar's place while mounted, so the page has one head", () => {
     const store = createStore();
     const view = render(

@@ -5,7 +5,7 @@ import * as React from 'react';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ClaimArgumentPanel, composerRevealOffset, listScrollRoot } from './claim-argument-panel';
+import { ClaimArgumentPanel, composerRevealOffset } from './claim-argument-panel';
 
 const mocks = vi.hoisted(() => ({
   observerOptions: [] as (IntersectionObserverInit | undefined)[],
@@ -84,19 +84,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('listScrollRoot', () => {
-  it('is the list while it scrolls inside the panel (desktop), else the viewport (phones)', () => {
-    const list = document.createElement('div');
-    document.body.append(list);
-    list.style.overflowY = 'auto';
-    expect(listScrollRoot(list)).toBe(list);
-    list.style.overflowY = 'visible';
-    expect(listScrollRoot(list)).toBeNull();
-    expect(listScrollRoot(null)).toBeNull();
-    list.remove();
-  });
-});
-
 describe('composerRevealOffset', () => {
   // A 390x844 phone: the sticky "← Explorer" header ends at 90 (44px navbar + 46px header).
   it('scrolls the panel up under the header when it is mostly below the fold', () => {
@@ -111,6 +98,17 @@ describe('composerRevealOffset', () => {
     expect(composerRevealOffset({ top: 200, bottom: 800, height: 600 }, 90, 844)).toBeNull();
     // Desktop: the panel beside the debate, its top under the header and its bottom near the fold.
     expect(composerRevealOffset({ top: 130, bottom: 907, height: 777 }, 130, 900)).toBeNull();
+    expect(composerRevealOffset({ top: 94, bottom: 871, height: 777 }, 54, 900, { top: 405, bottom: 851 })).toBeNull();
+  });
+
+  // A 1366x650 laptop window: the panel beside the debate is taller than the window, and its foot,
+  // where the form sits, ended at 758 (preview, 8 Dec).
+  it('scrolls on until the form ends at the fold when the panel is taller than the window', () => {
+    expect(composerRevealOffset({ top: 92, bottom: 833, height: 741 }, 54, 650, { top: 369, bottom: 813 })).toBe(163);
+  });
+
+  it('never scrolls the top of the form under the header', () => {
+    expect(composerRevealOffset({ top: 92, bottom: 833, height: 741 }, 54, 400, { top: 200, bottom: 813 })).toBe(146);
   });
 });
 
@@ -153,40 +151,9 @@ describe('ClaimArgumentPanel', () => {
     expect(screen.getByRole('button', { name: 'Add a claim' })).toHaveFocus();
   });
 
-  it('roots the next-page observer on the list when the list is the scroller', () => {
-    const getComputedStyle = window.getComputedStyle;
-    vi.spyOn(window, 'getComputedStyle').mockImplementation(element =>
-      element instanceof HTMLElement && element.id === 'claim-argument-list'
-        ? ({ overflowY: 'auto' } as CSSStyleDeclaration)
-        : getComputedStyle(element)
-    );
-    render(<ClaimArgumentPanel claimId="c" claimName="Claim" spaceId="s" />);
-
-    const root = mocks.observerOptions.at(-1)?.root;
-    expect(root).toBe(document.getElementById('claim-argument-list'));
-    vi.restoreAllMocks();
-  });
-
-  it('re-roots the next-page observer when a resize changes where the list scrolls', () => {
-    let overflowY = 'auto';
-    const getComputedStyle = window.getComputedStyle;
-    vi.spyOn(window, 'getComputedStyle').mockImplementation(element =>
-      element instanceof HTMLElement && element.id === 'claim-argument-list'
-        ? ({ overflowY } as CSSStyleDeclaration)
-        : getComputedStyle(element)
-    );
+  it('roots the next-page observer on the list, which scrolls inside the panel at every width', () => {
     render(<ClaimArgumentPanel claimId="c" claimName="Claim" spaceId="s" />);
     expect(mocks.observerOptions.at(-1)?.root).toBe(document.getElementById('claim-argument-list'));
-
-    // If a layout lets the list grow with the page, the page is the scroller.
-    overflowY = 'visible';
-    act(() => mocks.resizeCallbacks.forEach(callback => callback()));
-    expect(mocks.observerOptions.at(-1)?.root).toBeNull();
-
-    overflowY = 'auto';
-    act(() => mocks.resizeCallbacks.forEach(callback => callback()));
-    expect(mocks.observerOptions.at(-1)?.root).toBe(document.getElementById('claim-argument-list'));
-    vi.restoreAllMocks();
   });
 
   it('keeps what the composer covers out of focus, without claiming the whole page is modal', () => {

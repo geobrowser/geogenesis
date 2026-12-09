@@ -65,13 +65,15 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
     <section
       aria-label={claimName || 'Claim'}
       data-claim-page=""
-      // No navbar above this page (see `claimPageOwnsHeadAtom`), so the app head is 0 tall here.
-      className="@container/claimpage w-full [--app-head-height:0px] [--claim-back-height:54px] @max-[840px]/claimpage:[--claim-back-height:46px]"
+      // No navbar above this page (see `claimPageOwnsHeadAtom`), so the app head is 0 tall here. The
+      // phone back row's 46px is set on the header and the columns below, as the prototype does: this
+      // section is the container, and a container query can't restyle the container itself.
+      className="@container/claimpage w-full [--app-head-height:0px] [--claim-back-height:54px]"
     >
       <header
         data-claim-back-header=""
         // Sticks under the app's head: none on this page, which sets the var to 0 above.
-        className="sticky top-[var(--app-head-height,44px)] z-[5] flex h-[var(--claim-back-height)] items-center border-b border-[#ececec] bg-white px-6 @max-[840px]/claimpage:px-4"
+        className="sticky top-[var(--app-head-height,44px)] z-[5] flex h-[var(--claim-back-height)] items-center border-b border-[#ececec] bg-white px-6 @max-[840px]/claimpage:px-4 @max-[840px]/claimpage:[--claim-back-height:46px]"
       >
         <button
           type="button"
@@ -103,7 +105,7 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
         className={cx(
           'relative mx-auto mt-[var(--gutter)] mb-12 grid w-[calc(100%-2*var(--gutter))] max-w-[1124px] grid-cols-2 gap-[calc(2*var(--gutter))] border-b border-[#ececec] pb-[var(--gutter)] [--gutter:clamp(18px,3.35cqw,40px)]',
           "before:absolute before:top-0 before:bottom-[var(--gutter)] before:left-1/2 before:w-px before:bg-[#ececec] before:content-['']",
-          '@max-[840px]/claimpage:max-w-[520px] @max-[840px]/claimpage:grid-cols-1 @max-[840px]/claimpage:gap-[22px] @max-[840px]/claimpage:[--gutter:16px] @max-[840px]/claimpage:before:hidden',
+          '@max-[840px]/claimpage:max-w-[520px] @max-[840px]/claimpage:grid-cols-1 @max-[840px]/claimpage:gap-[22px] @max-[840px]/claimpage:[--claim-back-height:46px] @max-[840px]/claimpage:[--gutter:16px] @max-[840px]/claimpage:before:hidden',
           '@max-[380px]/claimpage:[--gutter:9px]'
         )}
       >

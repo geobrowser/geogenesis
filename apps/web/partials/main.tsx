@@ -54,7 +54,9 @@ export const Main = ({ children }: MainProps) => {
           : cx(
               'mx-auto max-w-[1200px] min-w-0 flex-1',
               !fillsViewport && 'pb-16',
-              fillsViewport || claimPageOwnsHead || pathname === '/explore' ? 'pt-0' : 'pt-8'
+              fillsViewport || claimPageOwnsHead || pathname === '/explore' ? 'pt-0' : 'pt-8',
+              // The same before hydration, when the atom is still unset (server HTML).
+              'has-[[data-claim-page]]:pt-0'
             )
       }
     >
