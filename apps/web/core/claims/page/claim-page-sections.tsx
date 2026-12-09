@@ -29,13 +29,23 @@ export const VISIBLE_TOPICS = 9;
 export const MAX_SOURCES = 6;
 
 /**
+ * How long a section waits for the ones above it once the reader is near. A read that never answers
+ * (the GraphQL client has no deadline of its own) would otherwise hold every section below it back
+ * for good; past this, each section draws as soon as its own data is in.
+ */
+export const SECTIONS_SETTLE_DEADLINE_MS = 8_000;
+
+/**
  * What current Geo's claim page shows below its debates, on the redesigned claim page (GEO-3993):
  * Topics, Sources, More claims in this topic, in that order. Nothing is fetched until the reader
  * scrolls near (`useNearViewport`), and a section with nothing in it is left out — except Sources
  * for a signed-in reader, who gets the "+ Add source" control to start it.
  *
  * Sections appear in order: one is drawn only once those above it have settled, so a late section
- * is only ever appended and never pushes down one already drawn.
+ * is only ever appended and never pushes down one already drawn. Settled stays settled for the
+ * claim: a refetch (adding a source changes the hydration read's key) never takes a drawn section
+ * away, with its add-in-progress rows. A section still waiting after `SECTIONS_SETTLE_DEADLINE_MS`
+ * stops waiting for the ones above it.
  */
 export function ClaimPageSections({
   claimId,
@@ -51,10 +61,15 @@ export function ClaimPageSections({
   const { ready, authenticated } = usePrivy();
   const signedIn = ready && authenticated;
 
-  const showTopics = data.topicsSettled && data.topics.length > 0;
-  const sourcesReady = data.topicsSettled && data.sourcesSettled;
-  const showSources = sourcesReady && (data.sources.length > 0 || signedIn);
-  const showMoreClaims = sourcesReady && data.moreClaimsSettled && data.moreClaims.length > 0;
+  const topicsSettled = useSettledLatch(data.topicsSettled, claimId);
+  const sourcesSettled = useSettledLatch(data.sourcesSettled, claimId);
+  const moreClaimsSettled = useSettledLatch(data.moreClaimsSettled, claimId);
+  const stopWaiting = useDeadlinePassed(nearViewport, SECTIONS_SETTLE_DEADLINE_MS, claimId);
+
+  const showTopics = topicsSettled && data.topics.length > 0;
+  const showSources = sourcesSettled && (topicsSettled || stopWaiting) && (data.sources.length > 0 || signedIn);
+  const showMoreClaims =
+    moreClaimsSettled && ((topicsSettled && sourcesSettled) || stopWaiting) && data.moreClaims.length > 0;
   const hasAny = showTopics || showSources || showMoreClaims;
 
   return (
@@ -70,6 +85,24 @@ export function ClaimPageSections({
       ) : null}
     </div>
   );
+}
+
+/** `settled`, held true for `key` once it has been true. */
+function useSettledLatch(settled: boolean, key: string): boolean {
+  const [latchedFor, setLatchedFor] = React.useState<string | null>(null);
+  if (settled && latchedFor !== key) setLatchedFor(key);
+  return settled || latchedFor === key;
+}
+
+/** True once `ms` has passed with `running` on, for `key`. */
+function useDeadlinePassed(running: boolean, ms: number, key: string): boolean {
+  const [passedFor, setPassedFor] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    if (!running) return;
+    const timer = setTimeout(() => setPassedFor(key), ms);
+    return () => clearTimeout(timer);
+  }, [key, ms, running]);
+  return passedFor === key;
 }
 
 function SectionHeading({ id, children }: { id: string; children: React.ReactNode }) {
@@ -100,7 +133,7 @@ function ClaimTopicsSection({ topics }: { topics: readonly ClaimTopicPillModel[]
             <button
               type="button"
               aria-expanded={expanded}
-              aria-label={expanded ? 'Show fewer topics' : `Show ${hidden} more topics`}
+              aria-label={expanded ? 'Show fewer topics' : `Show ${hidden} more ${hidden === 1 ? 'topic' : 'topics'}`}
               onClick={() => setExpanded(open => !open)}
               data-geo-analytics-label="Claim page topics more"
               data-geo-analytics-intent={expanded ? 'collapse_topics' : 'expand_topics'}
@@ -201,6 +234,7 @@ function ClaimSourcesSection({
         {TEMPLATE_ACTIONS.addSource ? (
           <AddSourcePopover
             label="Add source"
+            analyticsLabel="Claim page add source"
             adds={adds}
             triggerClassName="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[#ececec] bg-white px-3.5 text-[14px] font-medium text-[#202020] transition-colors hover:border-[#d8d8d8] hover:bg-[#f8f8f8]"
           />
@@ -236,7 +270,8 @@ function MoreClaimsSection({ items }: { items: readonly EntityLinkRowModel[] }) 
             key={item.id}
             className={cx(
               'min-w-0 border-[#ececec] odd:border-r [&:nth-child(n+3)]:border-t',
-              '@max-[840px]/claimpage:border-r-0 @max-[840px]/claimpage:[&:nth-child(n+2)]:border-t'
+              // `odd:` here too: `odd:border-r` outranks a bare container variant (its :nth-child adds specificity).
+              '@max-[840px]/claimpage:odd:border-r-0 @max-[840px]/claimpage:[&:nth-child(n+2)]:border-t'
             )}
           >
             <Link

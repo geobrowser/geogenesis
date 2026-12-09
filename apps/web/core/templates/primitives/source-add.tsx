@@ -223,17 +223,20 @@ export function AddSourcePopover({
   label,
   adds,
   triggerClassName,
+  analyticsLabel,
 }: {
   label: string;
   adds: SourceAdds;
   /** A labelled "+ Add source" trigger with these classes (see `AddFormSurface`). */
   triggerClassName?: string;
+  /** The analytics label stem for the trigger, form and buttons (see `addFormAnalytics`). */
+  analyticsLabel?: string;
 }) {
   const [open, setOpen] = React.useState(false);
   const [url, setUrl] = React.useState('');
   const [error, setError] = React.useState<string | null>(null);
   const autoFocus = useAddFormAutoFocus();
-  const analytics = addFormAnalytics(label);
+  const analytics = addFormAnalytics(label, analyticsLabel);
   const errorId = React.useId();
   const descriptionId = React.useId();
 
@@ -271,6 +274,7 @@ export function AddSourcePopover({
       open={open}
       align="end"
       triggerClassName={triggerClassName}
+      analyticsLabel={analyticsLabel}
       onClose={close}
       onOpenChange={next => {
         setOpen(next);

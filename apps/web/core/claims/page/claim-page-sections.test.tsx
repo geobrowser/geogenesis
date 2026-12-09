@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 import * as React from 'react';
 
@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ClaimTopicPillModel, EntityLinkRowModel } from '~/core/templates/models';
 
-import { ClaimPageSections, MAX_SOURCES, VISIBLE_TOPICS } from './claim-page-sections';
+import { ClaimPageSections, MAX_SOURCES, SECTIONS_SETTLE_DEADLINE_MS, VISIBLE_TOPICS } from './claim-page-sections';
 import type { ClaimPageSectionsData } from './use-claim-page-sections';
 
 const mocks = vi.hoisted(() => ({
@@ -86,7 +86,10 @@ beforeEach(() => {
   mocks.data = settled();
   mocks.enabledCalls = [];
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 function renderSections() {
   return render(<ClaimPageSections claimId="claim" spaceId="space" className="pb-10" />);
@@ -188,5 +191,55 @@ describe('ClaimPageSections', () => {
     rerender(<ClaimPageSections claimId="claim" spaceId="space" className="pb-10" />);
     expect(screen.getByRole('region', { name: 'Sources' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'More claims in this topic' })).toBeInTheDocument();
+  });
+
+  // Adding a source changes the hydration read's key, so its data goes back to loading. The drawn
+  // sections stay, and so does the add in progress inside Sources.
+  it('keeps drawn sections when their data refetches', () => {
+    mocks.signedIn = true;
+    mocks.data = settled({ sources: [source(1)], moreClaims: [claimItem(1)] });
+    const { rerender } = renderSections();
+    const sources = screen.getByRole('region', { name: 'Sources' });
+
+    mocks.data = settled({ sources: [source(1), source(2)], moreClaims: [claimItem(1)], sourcesSettled: false });
+    rerender(<ClaimPageSections claimId="claim" spaceId="space" className="pb-10" />);
+    expect(screen.getByRole('region', { name: 'Sources' })).toBe(sources);
+    expect(screen.getAllByTestId('source-card')).toHaveLength(2);
+    expect(screen.getByRole('region', { name: 'More claims in this topic' })).toBeInTheDocument();
+  });
+
+  it('stops holding a section for one above it that never answers', () => {
+    vi.useFakeTimers();
+    mocks.data = settled({ moreClaims: [claimItem(1)], sourcesSettled: false });
+    renderSections();
+    act(() => vi.advanceTimersByTime(SECTIONS_SETTLE_DEADLINE_MS - 1));
+    expect(screen.queryByRole('region', { name: 'More claims in this topic' })).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.getByRole('region', { name: 'More claims in this topic' })).toBeInTheDocument();
+  });
+
+  it('names a single hidden topic in the singular', () => {
+    mocks.data = settled({ topics: Array.from({ length: VISIBLE_TOPICS + 1 }, (_, i) => topic(i)) });
+    renderSections();
+    expect(screen.getByRole('button', { name: 'Show 1 more topic' })).toHaveTextContent('+1');
+  });
+
+  it('labels "+ Add source" for the claim page in analytics', () => {
+    mocks.signedIn = true;
+    renderSections();
+    expect(screen.getByRole('button', { name: 'Add source' })).toHaveAttribute(
+      'data-geo-analytics-label',
+      'Claim page add source'
+    );
+  });
+
+  // `odd:border-r` outranks a bare `@max-[840px]:border-r-0`, which left a doubled right edge on
+  // every other row in one column.
+  it('drops the More claims center rule in one column with a rule as specific as the one it undoes', () => {
+    mocks.data = settled({ moreClaims: [claimItem(1), claimItem(2)] });
+    renderSections();
+    const row = screen.getByRole('link', { name: /More claim 1/ }).closest('li');
+    expect(row).toHaveClass('odd:border-r', '@max-[840px]/claimpage:odd:border-r-0');
+    expect(row).not.toHaveClass('@max-[840px]/claimpage:border-r-0');
   });
 });
