@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 
 import { getGeoDbApiOrigin } from '~/core/io/geodb/client';
 import { geoDbStatusOutcome, reportGeoDbFailure } from '~/core/io/geodb/report';
@@ -13,8 +13,15 @@ const UNHEALTHY_CACHE = 'public, s-maxage=15';
 /**
  * Whether this deployment can reach the GeoDB API: GeoDB's own `/api/health`, from here, with our
  * configured origin. 200 when healthy, 503 otherwise; built for an uptime monitor to poll.
+ * A query string is redirected away first, so it can't bypass the CDN cache and reach GeoDB.
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
+  if (request.nextUrl.search) {
+    return NextResponse.redirect(new URL(request.nextUrl.pathname, request.nextUrl.origin), {
+      status: 308,
+      headers: { 'Cache-Control': 'public, s-maxage=86400' },
+    });
+  }
   const url = new URL('/api/health', getGeoDbApiOrigin());
   const started = Date.now();
   let ok = false;
