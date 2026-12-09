@@ -28,11 +28,38 @@ vi.mock('~/partials/explore/explore-card/explore-arguments', () => ({
 afterEach(cleanup);
 
 describe('ClaimDebatePage', () => {
-  it('sticks the "← Explorer" header under the app head, which this page sets to 0', () => {
+  it('sticks the "← Explorer" header at the panel top, under the app head this page sets to 0', () => {
     render(<ClaimDebatePage claimId="c" spaceId="s" />);
     const header = screen.getByRole('button', { name: 'Back to Explorer' }).closest('header') as HTMLElement;
-    expect(header).toHaveClass('sticky', 'top-[var(--app-head-height,44px)]');
-    expect(header.closest('[data-claim-page]')).toHaveClass('[--app-head-height:0px]');
+    expect(header).toHaveClass('sticky', 'top-[calc(var(--app-head-height,44px)+var(--claim-frame-top,0px))]');
+    expect(header.closest('[data-claim-page]')).toHaveClass('[--app-head-height:0px]', '[--claim-frame-top:16px]');
+  });
+
+  // The prototype draws the claim page in Explore's white panel (guest.css `main`): gutters, a
+  // rounded top edge, the back row inside it.
+  it('sits in a rounded white panel inside the gutters, with the back row inside it', () => {
+    const { container } = render(<ClaimDebatePage claimId="c" spaceId="s" />);
+    const section = container.querySelector('[data-claim-page]') as HTMLElement;
+    expect(section).toHaveClass(
+      'mt-[var(--claim-frame-top)]',
+      'mr-[var(--claim-frame-right)]',
+      'bg-white',
+      'max-[700px]:[--claim-frame-top:4px]'
+    );
+    const frame = section.firstElementChild as HTMLElement;
+    expect(frame).toHaveAttribute('data-claim-page-frame');
+    expect(frame).toHaveClass('sticky', 'top-[var(--claim-frame-top)]', 'pointer-events-none');
+    expect(frame.firstElementChild).toHaveClass('rounded-t-[var(--claim-frame-radius)]', 'border', 'border-b-0');
+    // The header comes after the edge, inside the same panel.
+    expect(frame.nextElementSibling).toHaveAttribute('data-claim-back-header');
+  });
+
+  // Under GEO-3965's app frame, the column is already framed: no second gutter or edge.
+  it('adds no gutter or edge of its own inside the app frame', () => {
+    const { container } = render(<ClaimDebatePage claimId="c" spaceId="s" />);
+    const section = container.querySelector('[data-claim-page]') as HTMLElement;
+    expect(section).toHaveClass('[:root:has([data-app-frame])_&]:m-0');
+    expect(section.querySelector('[data-claim-page-frame]')).toHaveClass('[:root:has([data-app-frame])_&]:hidden');
   });
 
   // GEO-3975: the panel lists every argument, so the cards here leave out "See arguments". The wrapper

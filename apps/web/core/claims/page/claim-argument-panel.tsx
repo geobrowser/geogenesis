@@ -21,6 +21,10 @@ const SIDES: readonly ClaimStanceSide[] = ['supporting', 'opposing'];
 const TAB_LABEL: Record<ClaimStanceSide, string> = { supporting: 'Supporting claims', opposing: 'Opposing claims' };
 const NOTHING_LISTED: readonly string[] = [];
 
+/** "+"'s sticky bottom on phones: the assistant launcher's offset (see `AssistantFab`) + 40px + 12px. */
+export const PLUS_CLEARS_LAUNCHER_CLASS =
+  '@max-[840px]/claimpage:bottom-[calc(max(1rem+var(--app-bottom-inset,0px),env(safe-area-inset-bottom))+52px)]';
+
 /**
  * How far to scroll so the opened composer is in view, or null when it already is. First the
  * prototype's `openComposer` rule: when less than min(430px, the panel, the room under the sticky
@@ -308,7 +312,14 @@ export function ClaimArgumentPanel({
               title="Add a claim"
               data-geo-analytics-label="Add a claim"
               data-geo-analytics-intent="open_add"
-              className={cx(ROUND_BUTTON_CLASS, 'sticky bottom-[19px] z-[1] -mt-[63px] mr-[19px] mb-[19px] self-end')}
+              className={cx(
+                ROUND_BUTTON_CLASS,
+                'sticky bottom-[19px] z-[1] -mt-[63px] mr-[19px] mb-[19px] self-end',
+                // On phones the panel's corner can reach the screen's bottom-right, where the
+                // assistant's launcher floats (`AssistantFab`: 40px, 16px up, plus the bottom bars):
+                // "+" stops 12px above it instead of sitting on it.
+                PLUS_CLEARS_LAUNCHER_CLASS
+              )}
             >
               <PlusMark />
             </button>

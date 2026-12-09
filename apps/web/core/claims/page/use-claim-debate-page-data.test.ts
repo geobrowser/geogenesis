@@ -112,6 +112,37 @@ describe('pickClaimPageDebate', () => {
     ).toEqual({ status: 'debate', row: second });
   });
 
+  it('skips debates featuring debaters Geo never leads with, but an explicit ?debate= still wins', () => {
+    const cptMoh = {
+      ...debate('dm'),
+      title: 'AI will make people lonelier | Alexa Dominique (alexadominique.8) vs. CptMoh',
+    };
+    const preston = { ...debate('dp'), title: 'AI will make people lonelier | Preston Mantel vs. Scot Loyd' };
+    const clean = { ...debate('dc'), title: 'AI will make people lonelier | Susan Winter vs. MJ' };
+    const listed = [cptMoh, preston, clean];
+    const pick = (requestedId: string | null) =>
+      pickClaimPageDebate({
+        claimId: CLAIM,
+        requestedId,
+        debateRows: listed,
+        debatesSettled: true,
+        requestedRow: undefined,
+      });
+
+    expect(pick(null)).toEqual({ status: 'debate', row: clean });
+    expect(pick('dm')).toEqual({ status: 'debate', row: cptMoh });
+    // Only skipped debates: the claim card leads, and the debates still list on the page.
+    expect(
+      pickClaimPageDebate({
+        claimId: CLAIM,
+        requestedId: null,
+        debateRows: [cptMoh, preston],
+        debatesSettled: true,
+        requestedRow: undefined,
+      })
+    ).toEqual({ status: 'none' });
+  });
+
   it('has no debate when the claim has none', () => {
     expect(
       pickClaimPageDebate({
