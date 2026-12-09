@@ -3,7 +3,10 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // No WebGPU here: the engine stub reports unsupported, so an activated map shows the pin view.
-vi.stubEnv('NEXT_PUBLIC_GEO_MAPS_WEB_URL', 'data:text/javascript,export const isGeoMapWebGpuSupported=()=>false;');
+vi.mock('./geo-maps-vendor', () => ({
+  GEO_MAPS_WEB_PATH: 'data:text/javascript,export const isGeoMapWebGpuSupported=()=>false;',
+  GEO_MAPS_WASM_PATH: '/vendor/geo-maps/test.wasm',
+}));
 
 const { GeoMapCanvas } = await import('./geo-map-canvas');
 

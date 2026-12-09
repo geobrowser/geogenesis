@@ -173,6 +173,11 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },
+      // Content-hashed by scripts/geo-maps/vendor.mjs, so a name never changes content.
+      {
+        source: '/vendor/geo-maps/:file*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
       // GEO-3817: the debate share player is the one page meant to be framed, by X's player card.
       // A later rule wins for the same key, and current browsers ignore X-Frame-Options when a CSP
       // frame-ancestors is present. The page itself only exists on preview deployments.

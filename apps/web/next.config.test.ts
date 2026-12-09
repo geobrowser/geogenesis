@@ -33,7 +33,8 @@ describe('marketing routing', () => {
   it.each(['/root', '/explore', '/space/123', '/space/123/debates/456',
     '/help', '/docs', '/faq', '/downloads', '/api/help', '/api/downloads/desktop',
     '/api/chat', '/api/debates/publish-sweep', '/_next/image', '/_next/static/chunk.js',
-    '/early-access', '/curator-program', '/ending-homelessness', '/blog', '/unsubscribe', '/settings/notifications'])
+    '/early-access', '/curator-program', '/ending-homelessness', '/blog', '/unsubscribe', '/settings/notifications',
+    '/vendor/geo-maps/maps-web-1ac2eb9d4fe7.js'])
   ('does not capture existing Genesis or legacy route %s', async path => {
     expect((await marketingRoutes()).some(route => matches(route.source, path))).toBe(false);
   });
@@ -105,5 +106,14 @@ describe('security headers', () => {
 
   it('stops advertising the framework', () => {
     expect(config.poweredByHeader).toBe(false);
+  });
+});
+
+describe('vendored geo maps', () => {
+  it('caches the content-hashed module and wasm for a year', async () => {
+    const rules = (await config.headers!()).filter(rule => rule.source.startsWith('/vendor/'));
+    expect(rules.find(rule => matches(rule.source, '/vendor/geo-maps/maps_core-2795bc8f8b2a.wasm'))?.headers).toEqual([
+      { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
+    ]);
   });
 });

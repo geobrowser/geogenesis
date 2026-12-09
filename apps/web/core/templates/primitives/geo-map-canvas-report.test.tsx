@@ -3,7 +3,10 @@ import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // A map script that fails to evaluate, as when the tiles host serves an error page.
-vi.stubEnv('NEXT_PUBLIC_GEO_MAPS_WEB_URL', 'data:text/javascript,throw new Error("boom")');
+vi.mock('./geo-maps-vendor', () => ({
+  GEO_MAPS_WEB_PATH: 'data:text/javascript,throw new Error("boom")',
+  GEO_MAPS_WASM_PATH: '/vendor/geo-maps/test.wasm',
+}));
 
 const reportGeoDbFailure = vi.hoisted(() => vi.fn());
 vi.mock('~/core/io/geodb/report', async importOriginal => ({

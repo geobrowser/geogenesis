@@ -1,0 +1,18 @@
+{
+  "vendoredAt": "2026-12-09T17:18:52.403Z",
+  "hashAlgorithm": "sha256",
+  "files": {
+    "module": {
+      "path": "/vendor/geo-maps/maps-web-1ac2eb9d4fe7.js",
+      "sha256": "1ac2eb9d4fe735c237eac420ced6caf7f894da2c740bdb2f88126fbdcd7d81c6",
+      "upstreamUrl": "https://tiles.geobrowser.io/web/v2/maps-web.js?v=2",
+      "upstreamSha256": "3a538cd75987f97dd2169fe2592468d11f9406e9ea33906d924fd9e90075d48a"
+    },
+    "wasm": {
+      "path": "/vendor/geo-maps/maps_core-2795bc8f8b2a.wasm",
+      "sha256": "2795bc8f8b2a71e19bb703c659d1754ad2e8ac850920a70b0e019a5400a5f6e4",
+      "upstreamUrl": "https://tiles.geobrowser.io/wasm/v2/maps_core.wasm",
+      "upstreamSha256": "2795bc8f8b2a71e19bb703c659d1754ad2e8ac850920a70b0e019a5400a5f6e4"
+    }
+  }
+}

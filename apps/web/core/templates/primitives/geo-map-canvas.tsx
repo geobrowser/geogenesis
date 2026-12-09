@@ -5,10 +5,8 @@ import * as React from 'react';
 
 import { geoDbRouteTemplate, reportGeoDbFailure } from '~/core/io/geodb/report';
 
+import { GEO_MAPS_WASM_PATH, GEO_MAPS_WEB_PATH } from './geo-maps-vendor';
 import type { GeoMapBounds, GeoMapHandle, GeoMapPin, GeoMapsWebModule, MapViewMode } from './geo-maps-types';
-
-// Mutable cross-origin code run in our origin; due to be pinned (hash) or self-hosted.
-const DEFAULT_GEO_MAPS_WEB_URL = 'https://tiles.geobrowser.io/web/v2/maps-web.js?v=2';
 
 export interface GeoMapCanvasPin extends GeoMapPin {
   /** Optional category tag used for visual accenting in fallback & hover states. */
@@ -50,7 +48,7 @@ function reportMapsScriptFailure(moduleUrl: string, outcome: 'timeout' | 'script
   if (mapsScriptFailureReported) return;
   mapsScriptFailureReported = true;
   try {
-    const { hostname, pathname } = new URL(moduleUrl);
+    const { hostname, pathname } = new URL(moduleUrl, window.location.href);
     reportGeoDbFailure({ host: hostname, route: geoDbRouteTemplate(pathname), outcome });
   } catch {
     // Telemetry never breaks the map.
@@ -60,7 +58,8 @@ function reportMapsScriptFailure(moduleUrl: string, outcome: 'timeout' | 'script
 let mapsWebModulePromise: Promise<GeoMapsWebModule> | null = null;
 function loadMapsWebModule(): Promise<GeoMapsWebModule> {
   if (!mapsWebModulePromise) {
-    const moduleUrl = process.env.NEXT_PUBLIC_GEO_MAPS_WEB_URL?.trim() || DEFAULT_GEO_MAPS_WEB_URL;
+    // Self-hosted and content-hashed (scripts/geo-maps/vendor.mjs): it runs in our origin.
+    const moduleUrl = GEO_MAPS_WEB_PATH;
     // Reported as slow without giving up: the import may still land and mount the map.
     const timer = setTimeout(() => reportMapsScriptFailure(moduleUrl, 'timeout'), MAPS_SCRIPT_TIMEOUT_MS);
     mapsWebModulePromise = (import(/* webpackIgnore: true */ moduleUrl) as Promise<GeoMapsWebModule>).then(
@@ -225,6 +224,8 @@ export function GeoMapCanvas({
           pins: initialPins,
           initialViewMode: viewModeRef.current,
           showModeSwitch: false,
+          // Pinned with the module; it otherwise fetches the tiles host's latest.
+          wasmUrl: GEO_MAPS_WASM_PATH,
           ...(mountBounds ? { initialBounds: mountBounds } : {}),
           onOpenEntity: id => {
             const matched = latestPinsRef.current.find(pin => pin.id === id);
