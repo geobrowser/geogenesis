@@ -4823,6 +4823,37 @@ describe("the explore card's round tools (GEO-3967)", () => {
     }
   });
 
+  // A tap's pointerdown (and the focus a phone gives a tapped button) comes before its click.
+  // Revealing share then would shift Unmute and full screen left under the finger, and the click
+  // would land on the next tool. Only the click, a key, or keyboard focus engages.
+  it('engages on a click, a key or keyboard focus, never before a tap lands', () => {
+    mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1 });
+    const focusVisible = { value: false };
+    const matches = Element.prototype.matches;
+    const spy = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
+      return selector === ':focus-visible' ? focusVisible.value : matches.call(this, selector);
+    });
+    try {
+      const engage = (press: (unmute: HTMLElement) => void) => {
+        const { container, getByRole, unmount } = render(
+          <DebateFeedPlayer debate={debate} active exploreTools={exploreTools} />
+        );
+        press(getByRole('button', { name: 'Unmute' }));
+        const state = container.querySelector('[data-explore-engaged-tool]')?.getAttribute('data-explore-engaged-tool');
+        unmount();
+        return state;
+      };
+
+      expect(engage(unmute => fireEvent.pointerDown(unmute))).toBe('rest');
+      expect(engage(unmute => fireEvent.focus(unmute))).toBe('rest');
+      expect(engage(unmute => fireEvent.keyDown(unmute, { key: 'Enter' }))).toBe('shown');
+      focusVisible.value = true;
+      expect(engage(unmute => fireEvent.focus(unmute))).toBe('shown');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('keeps the default player as it was without the tools', () => {
     mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1, playing: false });
     const { container, getByRole } = render(<DebateFeedPlayer debate={debate} active />);

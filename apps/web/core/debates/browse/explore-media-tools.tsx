@@ -65,8 +65,9 @@ export function ExploreToolsCluster({ children }: { children: React.ReactNode })
  * card without it). A pointer device reveals the tools on hover, so there they show as soon as the
  * debate plays, as the prototype's do over a playing card.
  *
- * Any press, click, key or focus inside the player counts: a screen reader's activation may arrive as
- * a click alone, and a hidden tool is out of the accessibility tree until then.
+ * A click, a key or keyboard focus inside the player counts: a screen reader's activation may arrive
+ * as a click alone, and a hidden tool is out of the accessibility tree until then. Nothing that
+ * fires before a tap's click counts, since revealing share then moves the tool under the finger.
  *
  * Spread `stageProps` on the player's `group/stage` root.
  */
@@ -75,13 +76,25 @@ export function useExploreStageEngaged() {
   const stageProps = React.useMemo(() => {
     const engage = () => setEngaged(true);
     return {
-      onPointerDownCapture: engage,
+      // Not on pointerdown: share would appear mid-tap and shift the tools left, so the click
+      // landed on the tool next to the one pressed (a first tap on sound opened full screen).
       onClickCapture: engage,
       onKeyDownCapture: engage,
-      onFocusCapture: engage,
+      // Keyboard focus only, for the same reason: a phone focuses a tapped button before its click.
+      onFocusCapture: (event: React.FocusEvent) => {
+        if (focusIsVisible(event.target)) engage();
+      },
     };
   }, []);
   return { engaged, stageProps };
+}
+
+function focusIsVisible(target: EventTarget) {
+  try {
+    return target instanceof Element && target.matches(':focus-visible');
+  } catch {
+    return false;
+  }
 }
 
 /** Share, hidden on a phone until the reader has touched the player. */
