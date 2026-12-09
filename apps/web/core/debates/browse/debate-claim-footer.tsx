@@ -57,9 +57,9 @@ export function DebateClaimFooter({
   /**
    * `'explore'` is the Explore redesign's card (GEO-3963): the claim one card-padding under the media,
    * then the split Agree/Disagree pill with the card's actions on the same line, then the results band
-   * that slides open after a vote, with "Not counted yet" inside it. `meta` is drawn above the claim if
-   * the host passes one. The host gives the padding, through `ExploreCardShell`. Every other host has
-   * the debates app's card (GEO-3833).
+   * that slides open after a vote. No "Not counted yet" note: the save-your-votes toast asks instead
+   * (round 8). `meta` is drawn above the claim if the host passes one. The host gives the padding,
+   * through `ExploreCardShell`. Every other host has the debates app's card (GEO-3833).
    */
   look?: 'default' | 'explore';
   /** On the footer's root. */
