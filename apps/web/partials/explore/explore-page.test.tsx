@@ -8,6 +8,8 @@ import { Provider, createStore } from 'jotai';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { EXPLORE_FEED_COLUMN_CLASS } from '~/core/explore/explore-layout';
+
 import { EXPLORE_HEAD_SCOPE_CLASS } from './explore-feed-head';
 import { ExplorePage } from './explore-page';
 import { feedTopicsAtom } from '~/atoms/onboarding-feed-topics';

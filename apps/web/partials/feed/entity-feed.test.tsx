@@ -45,6 +45,7 @@ const mocks = vi.hoisted(() => ({
   cardInFeed: null as boolean | null,
   /** The item each feed position last rendered. */
   itemAt: {} as Record<number, Record<string, unknown>>,
+  ordinalAt: {} as Record<number, unknown>,
   /** The error the infinite query reports, so the failed-feed message can be rendered. */
   error: null as Error | null,
   /** Whether the last next-page fetch failed. */
@@ -181,6 +182,7 @@ vi.mock('~/partials/explore/explore-feed-card', async () => {
       mocks.cardProps = props;
       mocks.itemAt[props.itemPosition as number] = props.item as Record<string, unknown>;
       mocks.propsAt[props.itemPosition as number] = props;
+      mocks.ordinalAt[props.itemPosition as number] = props.debateOrdinal;
       return null;
     },
   };
@@ -205,6 +207,7 @@ beforeEach(() => {
   mocks.insertsFailureCount = 0;
   mocks.insertsHasNextPage = false;
   mocks.insertsFetchNextPage.mockReset();
+  mocks.ordinalAt = {};
   mocks.entryItem = null;
   mocks.entryPending = false;
   mocks.hasNextPage = false;
@@ -1236,6 +1239,21 @@ describe('EntityFeed interleave', () => {
     );
 
     expect(Object.keys(mocks.itemAt)).toEqual(['1', '2', '3']);
+  });
+
+  // GEO-3972. Explore's Save to Geo prompt finds the fourth debate by this stamp.
+  it('numbers the drawn debates only, skipping other kinds and the debates a placed card stands for', () => {
+    const debate = (id: string) => ({ ...item(id), types: [{ id: DEBATE_TYPE_ID, name: 'Debate' }] });
+    mocks.pages = [{ items: [debate('d1'), item('claim'), debate('d2'), debate('d3'), debate('d4')] }];
+    render(
+      <EntityFeed
+        apiEndpoint="/api/explore/feed"
+        initialSort="best"
+        interleave={feedLength => ({ cards: cards(feedLength), replaces: new Set([feedEditionKey('space-1', 'd2')]) })}
+      />
+    );
+
+    expect(mocks.ordinalAt).toEqual({ 1: 1, 2: undefined, 4: 2, 5: 3 });
   });
 
   it('draws none on a feed narrowed to a space', () => {

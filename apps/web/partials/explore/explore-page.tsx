@@ -28,6 +28,7 @@ import { ExploreLiveLobbiesBanner } from './explore-live-lobbies-banner';
 import { ExploreTopicsFeed } from './explore-topics-feed';
 import { ExploreWelcomeBanner } from './explore-welcome-banner';
 import { ExploreWelcomeCard } from './explore-welcome-card';
+import { ExploreSaveToGeoPrompt } from './save-to-geo-prompt';
 import { feedTopicsAtom, heldTopicsFor } from '~/atoms/onboarding-feed-topics';
 
 const FOR_YOU_SORT_OPTIONS: readonly ExplorePageSort[] = ['for-you', 'best', 'top', 'new'];
@@ -178,6 +179,8 @@ export function ExplorePage({ sidePanel, walletAddress = null, entryEntityId = n
           reachable at all. It renders nothing until it is shown, so it costs the tab order
           nothing the rest of the time. */}
       <ExploreEmailCapturePopup />
+      {/* The same corner, for the extension (GEO-3972). Never up together with the card above. */}
+      <ExploreSaveToGeoPrompt />
       <main className="min-w-0 pt-2">
         <div className="mx-auto w-full max-w-[880px]">
           <ExploreWelcomeBanner />
@@ -276,6 +279,7 @@ function ExploreRedesignPage({
       />
       <EntityPageSidebarLayout sidebar={sidePanel}>
         <ExploreEmailCapturePopup />
+        <ExploreSaveToGeoPrompt />
         {/* A card scrolled into view (a debate's tap to play) lands under the sticky feed head, not
             behind it. A margin on the cards, not `scroll-padding-top` on the page: padding would also
             count the head's own ☰, tabs and icons as hidden behind it, so focusing one (the drawer

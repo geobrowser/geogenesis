@@ -965,6 +965,19 @@ export function EntityFeed({
 
   const timeLabel = EXPLORE_TIME_OPTIONS.find(o => o.value === time)?.label ?? time;
   const sortLabel = EXPLORE_SORT_LABELS[sort];
+
+  // Each drawn debate's position among the drawn debates, which Explore's Save to Geo prompt reads
+  // off the cards (GEO-3972). A card an interleaved one stands in for is not drawn and not counted.
+  const debateOrdinals = React.useMemo(() => {
+    const ordinals = new Map<string, number>();
+    for (const item of items) {
+      if (!isDebateEntity(item.types)) continue;
+      const key = feedEditionKey(item.spaceId, item.entityId);
+      if (interleaved?.replaces.has(key)) continue;
+      ordinals.set(key, ordinals.size + 1);
+    }
+    return ordinals;
+  }, [items, interleaved?.replaces]);
   const filterTriggerClassName = cx(
     'flex items-center gap-1.5 text-metadata text-grey-04 transition-colors duration-150',
     compactHeader
@@ -1172,6 +1185,7 @@ export function EntityFeed({
                             claimCardVariant={claimCardVariant}
                             deferUntilNearViewport={rowIndex >= EAGER_CARD_COUNT}
                             look={cardLook}
+                            debateOrdinal={debateOrdinals.get(feedEditionKey(row.item.spaceId, row.item.entityId))}
                           />
                         </DebateFeedAutoplay>
                       </FeedSnapSlot>
@@ -1203,6 +1217,7 @@ export function EntityFeed({
                           claimCardVariant={claimCardVariant}
                           deferUntilNearViewport={index >= EAGER_CARD_COUNT}
                           look={cardLook}
+                          debateOrdinal={debateOrdinals.get(feedEditionKey(item.spaceId, item.entityId))}
                         />
                       </DebateFeedAutoplay>
                     </FeedSnapSlot>

@@ -449,6 +449,26 @@ describe('ExploreFeedCard deferred until near the viewport', () => {
     expect(screen.queryByTestId('explore-feed-card-placeholder')).toBeNull();
   });
 
+  // GEO-3972. Explore's Save to Geo prompt finds the fourth debate by this stamp, drawn or not.
+  it('stamps the debate ordinal on the placeholder and then on the card root, with no wrapper', () => {
+    stubObserver();
+    const { container } = render(<ExploreFeedCard item={item} deferUntilNearViewport debateOrdinal={4} />);
+
+    const placeholder = screen.getByTestId('explore-feed-card-placeholder');
+    expect(placeholder).toHaveAttribute('data-explore-debate-ordinal', '4');
+
+    bringNear(placeholder);
+
+    const root = container.firstElementChild;
+    expect(root?.tagName).toBe('ARTICLE');
+    expect(root).toHaveAttribute('data-explore-debate-ordinal', '4');
+  });
+
+  it('stamps nothing without an ordinal', () => {
+    const { container } = render(<ExploreFeedCard item={item} />);
+    expect(container.querySelector('[data-explore-debate-ordinal]')).toBeNull();
+  });
+
   it('holds a debate at roughly its player height, so the feed below does not move up', () => {
     stubObserver();
     const debateItem: ExploreFeedItem = {

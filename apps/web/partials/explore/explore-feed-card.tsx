@@ -27,6 +27,7 @@ import {
 } from './explore-card-chrome';
 import { ExploreCardTitle } from './explore-card-title';
 import { EXPLORE_CARD_SHELL_CLASS, type ExploreCardLook } from './explore-card/explore-card-shell';
+import { DEBATE_ORDINAL_ATTRIBUTE } from './explore-debate-ordinal';
 import { ExploreMetaRow } from './explore-meta-row';
 import { RankingCardBody } from './explore-ranking-card-body';
 import { TopicExploreFeedCardArticle } from './topic-explore-feed-card';
@@ -74,6 +75,11 @@ type ExploreFeedCardProps = {
   titleAs?: 'h2' | 'h1';
   /** See `ExploreCardTitle`'s `linked`: false where the card's heading would link to the page it is on. */
   titleLinked?: boolean;
+  /**
+   * A debate's 1-based position among the debates the feed draws, stamped on the card's root and on
+   * its placeholder for Explore's Save to Geo prompt (GEO-3972). Only set on debates.
+   */
+  debateOrdinal?: number;
 };
 
 /** The analytics surface's `variant` for the redesigned cards, so the two looks can be told apart. */
@@ -134,7 +140,7 @@ export function ExploreFeedCard(props: ExploreFeedCardProps) {
   if (showCard && !rendered) setRendered(true);
 
   if (!showCard) {
-    return <ExploreFeedCardPlaceholder ref={ref} types={props.item.types} look={props.look} />;
+    return <ExploreFeedCardPlaceholder ref={ref} types={props.item.types} look={props.look} debateOrdinal={props.debateOrdinal} />;
   }
 
   return (
@@ -144,6 +150,7 @@ export function ExploreFeedCard(props: ExploreFeedCardProps) {
       listId={props.listId}
       variant={props.look === 'explore' ? EXPLORE_REDESIGN_CARD_VARIANT : props.claimCardVariant}
       mixed={props.mixed}
+      debateOrdinal={props.debateOrdinal}
     >
       <ExploreFeedCardBody {...props} />
     </ExploreCardSurface>
@@ -170,10 +177,12 @@ function ExploreFeedCardPlaceholder({
   ref,
   types,
   look = 'default',
+  debateOrdinal,
 }: {
   ref: (element: HTMLDivElement | null) => void;
   types: ExploreFeedItem['types'];
   look?: ExploreCardLook;
+  debateOrdinal?: number;
 }) {
   if (look === 'explore') {
     // The redesigned cards' heights: a debate is the shell, its media and its claim and row; a claim
@@ -201,6 +210,7 @@ function ExploreFeedCardPlaceholder({
     <div
       ref={ref}
       data-testid="explore-feed-card-placeholder"
+      {...(debateOrdinal === undefined ? {} : { [DEBATE_ORDINAL_ATTRIBUTE]: debateOrdinal })}
       className={cx(EXPLORE_CARD_CLASS, isDebateEntity(types) ? 'min-h-[600px] lg:min-h-[820px]' : 'min-h-[140px]')}
     />
   );
