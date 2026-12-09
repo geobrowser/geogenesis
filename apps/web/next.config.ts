@@ -313,9 +313,11 @@ const nextConfig: NextConfig = {
           : [
               // Fallback for any assets that don't exist in the Next.js app
               // This will catch marketing site assets without conflicting with /api or /public
+              // Not /vendor/: a page from an older deploy importing a removed hashed module must
+              // get a 404, not run whatever another host serves at that path.
               {
-                source: '/:path*',
-                destination: 'https://geobrowser-v2.vercel.app/:path*',
+                source: '/:path((?!vendor/).*)',
+                destination: 'https://geobrowser-v2.vercel.app/:path',
               },
             ],
     };

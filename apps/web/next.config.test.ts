@@ -117,3 +117,23 @@ describe('vendored geo maps', () => {
     ]);
   });
 });
+
+describe('fallback rewrite', () => {
+  async function fallbackRoutes() {
+    const rewrites = await config.rewrites!();
+    if (Array.isArray(rewrites)) throw new Error('Expected phased rewrites');
+    return rewrites.fallback!;
+  }
+
+  it('sends unknown paths to the old site, keeping the path', async () => {
+    const [route] = await fallbackRoutes();
+    const match = getPathMatch(route!.source)('/some/old-asset.png');
+    expect(match).toEqual({ path: 'some/old-asset.png' });
+    expect(route!.destination).toBe('https://geobrowser-v2.vercel.app/:path');
+  });
+
+  it('never proxies a missing vendored file to another host', async () => {
+    const routes = await fallbackRoutes();
+    expect(routes.some(route => matches(route.source, '/vendor/geo-maps/maps-web-000000000000.js'))).toBe(false);
+  });
+});
