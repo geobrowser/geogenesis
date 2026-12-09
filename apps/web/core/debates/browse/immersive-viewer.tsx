@@ -381,8 +381,9 @@ export function ImmersiveViewerItem({
   const [reelStart, setReelStart] = React.useState(0);
   const [ended, setEnded] = React.useState(false);
   const [playing, setPlaying] = React.useState(false);
-  const [fullPlayback, setFullPlayback] = React.useState<FullPlayback>('starting');
-  const [reelPaused, setReelPaused] = React.useState(false);
+  /** The full debate is paused by the viewer: the transport stays up. */
+  const [fullHeld, setFullHeld] = React.useState(false);
+  const [reelTransport, setReelTransport] = React.useState({ paused: true, held: false });
   /** Bumped by a seek and by focus moving inside the panel: the claim over the video comes back. */
   const [revealCount, bumpReveal] = React.useReducer((count: number) => count + 1, 0);
   // A landscape phone's stage is wide and short: the stacked moments clip fits it instead of covering
@@ -445,7 +446,7 @@ export function ImmersiveViewerItem({
   const onPlayerState = React.useCallback(
     (state: DebatePagePlayerState) => {
       setPlaying(state.playing);
-      setFullPlayback(fullPlaybackOf(state));
+      setFullHeld(fullTransportHeld(state));
       onPlaybackState?.(state);
     },
     [onPlaybackState]
@@ -459,13 +460,14 @@ export function ImmersiveViewerItem({
     if (fullMode) playerRef.current?.replay();
     else reelRef.current?.replay();
   };
+  // Play / Pause says what the player's own control says (its keyboard Play / Pause in the corner, the
+  // reel's middle third), and a press is that control's measured toggle, in every state.
   const transport: ViewerTransport = {
-    paused: fullMode ? FULL_TRANSPORT[fullPlayback].label === 'play' : reelPaused,
-    held: fullMode ? FULL_TRANSPORT[fullPlayback].held : reelPaused,
+    paused: fullMode ? !playing : reelTransport.paused,
+    held: fullMode ? fullHeld : reelTransport.held,
     toggle: () => {
-      if (!fullMode) reelRef.current?.togglePause();
-      else if (FULL_TRANSPORT[fullPlayback].quiet) playerRef.current?.pause();
-      else playerRef.current?.togglePlayback();
+      if (fullMode) playerRef.current?.togglePlayback();
+      else reelRef.current?.togglePause();
     },
     skip: seconds => {
       if (!fullMode) {
@@ -583,7 +585,7 @@ export function ImmersiveViewerItem({
                 initialIndex: reelStart,
                 onMomentChange: setMomentIndex,
                 onFinishedChange: setEnded,
-                onPausedChange: setReelPaused,
+                onTransportChange: setReelTransport,
               }}
             />
           ) : (
@@ -713,34 +715,16 @@ function ViewerSeekBar({
   );
 }
 
-/** The viewer's transport (the prototype's `.transport`): back 10s, pause or play, on 10s. */
-/** What the full player is doing, as far as the transport's Play / Pause is concerned. */
-type FullPlayback = 'playing' | 'paused' | 'starting' | 'stopped';
-
-function fullPlaybackOf(state: DebatePagePlayerState): FullPlayback {
-  if (state.playing) return 'playing';
-  if (state.autoplayBlocked || state.error) return 'stopped';
-  if (!state.ready || state.pairHeld) return 'starting';
-  return 'paused';
+/**
+ * Whether the full-mode transport stays up without a tap (GEO-3973): only for a pause the viewer
+ * made. A debate loading, held for its pair, or about to autoplay after Next / Previous is not
+ * paused, and a refused or failed one has the player's own control on screen.
+ */
+function fullTransportHeld(state: DebatePagePlayerState): boolean {
+  return state.ready && !state.playing && state.userPaused === true && !state.autoplayBlocked && !state.error;
 }
 
-/**
- * The full-mode transport's Play / Pause in each state (GEO-3973). `label`: what the button says.
- * `quiet`: it pauses with the editor's silent `pause()` instead of the player's measured toggle, which
- * would report a Play for a debate that has not started. `held`: the transport stays up.
- * - playing: Pause, measured.
- * - paused: Play, measured, held up.
- * - starting (loading, or held for the pair): it is about to play, so Pause, quietly.
- * - stopped (autoplay refused, or failed): Play, measured, as the player's own Play and the
- *   keyboard Play in its corner. Not held up: the player's own control is on screen.
- */
-const FULL_TRANSPORT: Record<FullPlayback, { label: 'play' | 'pause'; quiet: boolean; held: boolean }> = {
-  playing: { label: 'pause', quiet: false, held: false },
-  paused: { label: 'play', quiet: false, held: true },
-  starting: { label: 'pause', quiet: true, held: false },
-  stopped: { label: 'play', quiet: false, held: false },
-};
-
+/** The viewer's transport (the prototype's `.transport`): back 10s, pause or play, on 10s. */
 type ViewerTransport = {
   /** The button says Play. */
   paused: boolean;
@@ -846,9 +830,17 @@ function ViewerStage({
   // The transport unmounts off screen and on the end screen without a blur, so a hold from the
   // keyboard would otherwise outlive it and keep it up over the debate when it comes back.
   const transportMounted = active && !ended;
+  const replayRef = React.useRef<HTMLButtonElement | null>(null);
+  const transportFocusedRef = React.useRef(transportFocused);
+  transportFocusedRef.current = transportFocused;
   React.useEffect(() => {
-    if (!transportMounted) setTransportFocused(false);
-  }, [transportMounted]);
+    if (transportMounted) return;
+    // Ended under the keyboard (Forward 10 seconds near the end): the button it was on went with the
+    // transport, so focus goes to Replay, the one control left, rather than to the page.
+    const lost = document.activeElement === null || document.activeElement === document.body;
+    if (ended && transportFocusedRef.current && lost) replayRef.current?.focus({ preventScroll: true });
+    setTransportFocused(false);
+  }, [transportMounted, ended]);
   const transportShown = transportMounted && (transport.held || tapped || transportFocused);
   const onStagePress = (event: React.PointerEvent) => {
     reveal();
@@ -1030,6 +1022,7 @@ function ViewerStage({
           className="absolute inset-0 z-[40] grid place-items-center rounded-[19px] bg-[#100e10]/30 p-[22px] backdrop-blur-[20px]"
         >
           <button
+            ref={replayRef}
             type="button"
             onClick={onReplay}
             data-geo-analytics-label="Replay"
