@@ -23,7 +23,8 @@ space you are viewing:
    10, by claim id and the claim's space, and records one event.
 
 Each topic and space pair is compared once per tab session, and at most 5 pairs per tab session.
-A read is given up after 15 seconds and never retried.
+A read is given up after 15 seconds and is not tried again later (the API client's own quick retries
+of a 5xx or 429 happen inside those 15 seconds).
 
 ## The event
 
@@ -37,7 +38,7 @@ are printed to the console as `[topic-claims-shadow]`, which is the way to read 
 | `mismatch_class` | `vote_drift`: the page's own order step, run with gaia's vote counts, gives exactly gaia's top 10, so votes moved between the two reads. `order_bug`: anything else, including a claim in the agenda group on one side only. |
 | `tie_at_diff` | The two rows at the first difference have the same count: points at the tie rule. |
 | `page_order` | `votes`: the rows on screen are the vote order of the counts the page drew with. `best_fallback`: the counts weren't in when the list was drawn, so it kept Best order. `changed_after_draw`: the rows changed after the list was drawn. Count only `votes`. |
-| `first_diff_position`, `page_at_diff`, `gaia_at_diff`, `out_of_place` | Where it first differs (1-based), the rows there (`id@space votes=N`), and how many of the 10 positions differ. |
+| `first_diff_position`, `page_at_diff`, `gaia_at_diff`, `out_of_place` | Where it first differs (1-based), the rows there (`id@space votes=N`, gaia's with `group=agenda` or `group=fill`), and how many of the 10 positions differ. |
 | `title_differences` | Same claim, other title. Never a mismatch. |
 | `cache_outcome`, `cache_first_diff_position`, `slot_in_cache` | The same top 10 against the hourly Featured cache (what debate lists will show): `match`, `mismatch`, `not_cached` (no slot for the pair) or `unavailable` (read failed or empty). A cache mismatch with a live match is cache lag (up to an hour). |
 | `compared_topic_id`, `compared_space_id`, `compared_count`, `gaia_count` | The pair (hex ids) and the row counts. |

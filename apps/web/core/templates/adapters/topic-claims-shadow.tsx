@@ -4,7 +4,7 @@ import type { TypedDocumentNode } from '@graphql-typed-document-node/core';
 
 import * as React from 'react';
 
-import { Effect } from 'effect';
+import { Effect, Either } from 'effect';
 import { parse } from 'graphql';
 
 import { captureExperimental } from '~/core/analytics';
@@ -89,9 +89,19 @@ export type TopicClaimsShadowIo = {
   featuredCache: (signal: AbortSignal) => Promise<FeaturedCacheRow[]>;
 };
 
+/**
+ * Rejects with the client's own error, not the `FiberFailure` that `Effect.runPromise` wraps it in: the
+ * wrapper drops `status`, so every failed read would log its class name as `error_code`.
+ */
+async function run<T>(effect: Effect.Effect<T, unknown>): Promise<T> {
+  const result = await Effect.runPromise(Effect.either(effect));
+  if (Either.isLeft(result)) throw result.left;
+  return result.right;
+}
+
 const liveIo: TopicClaimsShadowIo = {
   topicClaims: (topicId, spaceId, signal) =>
-    Effect.runPromise(
+    run(
       graphql({
         query: TOPIC_CLAIMS_QUERY,
         variables: { topicId, spaceId, claimsLimit: SHADOW_CLAIMS_LIMIT },
@@ -101,7 +111,7 @@ const liveIo: TopicClaimsShadowIo = {
       })
     ),
   featuredCache: signal =>
-    Effect.runPromise(
+    run(
       graphql({
         query: FEATURED_CACHE_QUERY,
         variables: { first: CACHE_FIRST, claimsLimit: 10 },

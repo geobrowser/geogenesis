@@ -38,7 +38,8 @@ const state = vi.hoisted(() => ({
   /** GraphQL operations asked for, by name. */
   operations: [] as string[],
   /** How gaia's `topicClaims` answers: rows, or never. */
-  gaia: { kind: 'rows', rows: [] } as { kind: 'rows'; rows: unknown[] } | { kind: 'never' },
+  gaia: { kind: 'rows', rows: [] } as
+    { kind: 'rows'; rows: unknown[] } | { kind: 'never' } | { kind: 'fail'; message: string; status?: number },
   renders: [] as { claims: string[]; isLoadingSections: boolean | undefined }[],
   gateRemoved: false,
   shadowImported: false,
@@ -105,7 +106,12 @@ vi.mock('~/core/io/graphql-client', () => ({
     const name = query.definitions[0]?.name?.value ?? 'anonymous';
     state.operations.push(name);
     if (name === 'TopicClaimsShadow') {
-      return state.gaia.kind === 'never' ? Effect.never : Effect.succeed(decoder({ topicClaims: state.gaia.rows }));
+      if (state.gaia.kind === 'never') return Effect.never;
+      if (state.gaia.kind === 'fail') {
+        // The client's own error shape: an Error carrying the HTTP status.
+        return Effect.fail(Object.assign(new Error(state.gaia.message), { status: state.gaia.status }));
+      }
+      return Effect.succeed(decoder({ topicClaims: state.gaia.rows }));
     }
     if (name === 'FeaturedTopicClaimsShadow') return Effect.succeed(decoder({ featuredTopicClaims: [] }));
     return Effect.succeed(decoder({}));
@@ -269,12 +275,12 @@ function setStoredFlag(on: boolean) {
 }
 
 /** A direct load: a fresh jotai store (it reads the stored flags on init), the real view and hook. */
-async function loadPage(ms = 20_000) {
+async function loadPage(ms = 20_000, store = createStore()) {
   // With the flag on, load the shadow chunk up front: how long a cold import takes is real time, which
   // fake timers can't wait out (it made the first flag-on test flaky on CI).
   if (window.localStorage.getItem(featureFlagsStorageKey)) await import('../adapters/topic-claims-shadow');
   const view = render(
-    <Provider store={createStore()}>
+    <Provider store={store}>
       <LiveTopicTemplateView entityId={PAGE} spaceId={SPACE} />
     </Provider>
   );
@@ -400,6 +406,46 @@ describe('Topic page shadow compare: hard rule (GEO-3940)', () => {
       compared_space_id: SPACE,
       compared_count: 4,
     });
+  });
+
+  it('following a link to another Featured topic compares that topic too (the route reuses the view)', async () => {
+    setStoredFlag(true);
+    const store = createStore();
+    const view = await loadPage(20_000, store);
+    expect(state.captured.map(capture => capture.properties.compared_topic_id)).toEqual([PAGE]);
+
+    const next = 'b'.repeat(32);
+    state.page = {
+      ...state.page!,
+      id: next,
+      relations: [{ ...featuredRelation(), fromEntity: { id: next, name: null } }],
+    };
+    view.rerender(
+      <Provider store={store}>
+        <LiveTopicTemplateView entityId={next} spaceId={SPACE} />
+      </Provider>
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_000);
+    });
+    expect(state.operations.filter(name => name === 'TopicClaimsShadow')).toHaveLength(2);
+    expect(state.captured.map(capture => capture.properties.compared_topic_id)).toEqual([PAGE, next]);
+    expect(state.captured.at(-1)?.properties).toMatchObject({ outcome: 'match', page_order: 'votes' });
+  });
+
+  it('a failed live read logs the HTTP status as error_code, and a schema without the field as unavailable', async () => {
+    setStoredFlag(true);
+    state.gaia = { kind: 'fail', message: 'Bad gateway', status: 502 };
+    await loadPage();
+    expect(state.captured.at(-1)?.properties).toMatchObject({ outcome: 'error', error_code: '502' });
+    cleanup();
+
+    const shadow = await import('../adapters/topic-claims-shadow');
+    shadow.resetTopicClaimsShadowForTests();
+    window.sessionStorage.clear();
+    state.gaia = { kind: 'fail', message: 'Cannot query field "topicClaims" on type "Query".', status: 400 };
+    await loadPage();
+    expect(state.captured.at(-1)?.properties).toMatchObject({ outcome: 'unavailable' });
   });
 
   it('does not run on the space homepage, even with the flag on', async () => {
