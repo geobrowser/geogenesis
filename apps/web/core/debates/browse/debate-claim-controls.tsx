@@ -75,8 +75,9 @@ export function DebateClaimControls({
   /** See `PositionRow`: `'solid'` only for the graph explorer's open claim. */
   outline?: 'dashed' | 'solid';
   /**
-   * See `PositionRow`. Every look but the default moves "Not counted yet" under the results — and
-   * shows it whenever the vote is only on this device, whatever the total.
+   * See `PositionRow`. The app look moves "Not counted yet" under the results — and shows it whenever
+   * the vote is only on this device, whatever the total. The explore look draws no note at all: the
+   * save-your-votes toast that a device vote raises on its own is the ask there (round 8).
    */
   look?: PositionLook;
 }) {
@@ -93,7 +94,7 @@ export function DebateClaimControls({
     },
     [control]
   );
-  const localNote = look !== 'default' && control.localVoteSide != null ? <LocalVoteNote /> : null;
+  const localNote = look === 'app' && control.localVoteSide != null ? <LocalVoteNote /> : null;
   return (
     <>
       <div className={className}>
@@ -127,7 +128,6 @@ export function DebateClaimControls({
           response={response}
           resultsPending={resultsPending}
           animate={votedHere}
-          note={localNote}
         />
       ) : results ? (
         holdsSide ? (
@@ -150,7 +150,7 @@ export function DebateClaimControls({
           className={summaryClassName}
         />
       ) : null}
-      {reveal ? null : localNote}
+      {localNote}
     </>
   );
 }
@@ -164,21 +164,19 @@ export function DebateClaimControls({
  * back open under the reader. So once open it stays open — on the last side it showed — until the
  * question is settled: the viewer's response has resolved, no vote is publishing or indexing, and no
  * queued vote for this claim is waiting to run. Then it shows whatever is true: the saved side, the
- * restored device vote with its note (a declined or failed save), or — only if the vote is gone
- * everywhere — it closes.
+ * restored device vote (a declined or failed save), or — only if the vote is gone everywhere — it
+ * closes.
  */
 function ExploreResultsReveal({
   claimId,
   response: { summary, control, isViewerResponseResolved = true },
   resultsPending,
   animate,
-  note,
 }: {
   claimId: string;
   response: React.ComponentProps<typeof DebateClaimControls>['response'];
   resultsPending: boolean;
   animate: boolean;
-  note: React.ReactNode;
 }) {
   const side = control.viewerPosition ?? control.localVoteSide ?? null;
   const queuedVote = useAtomValue(pendingActionsAtom).some(action => isPositionActionFor(action.id, claimId));
@@ -198,7 +196,6 @@ function ExploreResultsReveal({
         viewerSide={shownSide}
         open={open}
       />
-      {note ? <div className="px-[var(--card-pad,20px)]">{note}</div> : null}
     </ClaimResultsReveal>
   );
 }
