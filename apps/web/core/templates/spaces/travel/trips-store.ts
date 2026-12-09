@@ -4,6 +4,7 @@ import { type QueryClient, type QueryKey, useMutation, useQuery, useQueryClient 
 
 import * as React from 'react';
 
+import { useWalletSessionSync } from '~/core/auth/wallet-session-sync';
 import { usePrivy, useWallets } from '~/core/wallet/auth-hooks';
 import type { WalletsValue } from '~/core/wallet/auth-store';
 import { embeddedWalletAddress, findEmbeddedWallet } from '~/core/wallet/embedded-wallet';
@@ -93,7 +94,12 @@ const remoteRepository = new RemoteTripsRepository();
 const EMPTY: readonly TravelTrip[] = [];
 const MUTATION_KEY = [...TRIPS_QUERY_ROOT, 'change'] as const;
 const relaySessionKey = (geoWallet: string | null) => [...TRIPS_QUERY_ROOT, 'relay-session', geoWallet] as const;
-const signInKey = (geoWallet: string) => [...TRIPS_QUERY_ROOT, 'sign-in', geoWallet] as const;
+/** One sign-in per status read: a later status saying signed out gets a new one, never a cached success. */
+const signInKey = (geoWallet: string, statusAt: number) =>
+  [...TRIPS_QUERY_ROOT, 'sign-in', geoWallet, statusAt] as const;
+const renewKey = (geoWallet: string) => [...TRIPS_QUERY_ROOT, 'renew', geoWallet] as const;
+/** How long a change made while the source settles waits for it. */
+const SOURCE_WAIT_MS = 15_000;
 /** Local trips belong to this browser, whoever is signed in to Geo. */
 const LOCAL_LIST_KEY: QueryKey = [...TRIPS_QUERY_ROOT, 'list', 'local'];
 const workspaceListKey = (geoWallet: string): QueryKey => [...TRIPS_QUERY_ROOT, 'list', 'relay', geoWallet];
@@ -133,7 +139,7 @@ async function withRelaySession<T>(ctx: RelayContext, work: () => Promise<T>): P
     if (!(error instanceof TripsError && error.code === 'sign_in_required')) throw error;
     try {
       await ctx.queryClient.fetchQuery({
-        queryKey: signInKey(ctx.geoWallet),
+        queryKey: renewKey(ctx.geoWallet),
         queryFn: () => signInToWorkspace(ctx),
         staleTime: 0,
       });
@@ -152,10 +158,14 @@ function useTripsSource(): { source: TripsSource; geoWallet: string | null; key:
   const { ready: walletsReady, wallets } = useWallets();
   const queryClient = useQueryClient();
   const geoWallet = ready && authenticated ? embeddedWalletAddress(user) : null;
+  // The routes read the Geo wallet from the server's wallet session: ask once it holds this one, or
+  // syncing gave up (an earlier session may still hold it; if not, the sign-in fails with a retry).
+  const walletSession = useWalletSessionSync(geoWallet);
+  const serverReady = ready && (!geoWallet || walletSession.settled);
   const relay = useQuery({
     queryKey: relaySessionKey(geoWallet),
     queryFn: () => fetchRelaySession(),
-    enabled: ready,
+    enabled: serverReady,
     staleTime: 5 * 60_000,
     retry: 1,
   });
@@ -171,16 +181,16 @@ function useTripsSource(): { source: TripsSource; geoWallet: string | null; key:
   );
   // Signs in on mount once Privy's wallets are ready, so the workspace trips show on any device.
   const signIn = useQuery({
-    queryKey: signInKey(geoWallet ?? ''),
+    queryKey: signInKey(geoWallet ?? '', relay.dataUpdatedAt),
     queryFn: () => signInToWorkspace(ctx!),
-    enabled: Boolean(ctx) && status?.signedIn === false && walletsReady,
+    enabled: serverReady && Boolean(ctx) && status?.signedIn === false && walletsReady,
     staleTime: Infinity,
     refetchOnWindowFocus: false,
     retry: false,
   });
 
   let source: TripsSource;
-  if (!ready || relay.isPending) source = { kind: 'pending' };
+  if (!serverReady || relay.isPending) source = { kind: 'pending' };
   else if (!status) source = { kind: 'error', retry: () => void relay.refetch() };
   else if (!status.enabled) source = { kind: 'local' };
   else if (!ctx) source = { kind: 'signed_out' };
@@ -238,7 +248,8 @@ export function useTravelTrips(): readonly TravelTrip[] {
 /** A change as queued: where it goes, the list it shows on, and the Geo account that made it. */
 type QueuedChange = {
   readonly change: TripChange;
-  readonly to: 'local' | 'workspace';
+  /** `pending`: made while the source settled; it is saved wherever the source settles. */
+  readonly to: 'local' | 'workspace' | 'pending';
   readonly key: QueryKey;
   readonly wallet: string | null;
 };
@@ -249,6 +260,25 @@ export function useTripActions() {
   const queryClient = useQueryClient();
   const live = React.useRef({ source, key, geoWallet });
   live.current = { source, key, geoWallet };
+  // Changes waiting for the source to settle (the mount sign-in, wallets, the wallet session).
+  const settling = React.useRef(new Set<() => void>());
+  React.useEffect(() => {
+    if (source.kind === 'pending') return;
+    for (const wake of [...settling.current]) wake();
+  }, [source.kind]);
+  const settledSource = React.useCallback(async (): Promise<TripsSource> => {
+    if (live.current.source.kind !== 'pending') return live.current.source;
+    await new Promise<void>(resolve => {
+      const wake = () => {
+        clearTimeout(timer);
+        settling.current.delete(wake);
+        resolve();
+      };
+      const timer = setTimeout(wake, SOURCE_WAIT_MS);
+      settling.current.add(wake);
+    });
+    return live.current.source;
+  }, []);
 
   // Kept apart from the mutation's own error, which follows only the latest call: an earlier queued
   // change can fail after a later one started.
@@ -264,14 +294,24 @@ export function useTripActions() {
       return { previous };
     },
     mutationFn: async (queued: QueuedChange) => {
-      if (queued.to === 'local') return applyToRepository(localRepository, queued.change);
+      let to = queued.to;
+      if (to === 'pending') {
+        const settled = await settledSource();
+        if (settled.kind === 'signed_out') throw new TripsError('sign_in_required');
+        if (settled.kind !== 'local' && settled.kind !== 'workspace') throw new TripsError('unavailable');
+        to = settled.kind;
+      }
+      if (to === 'local') return applyToRepository(localRepository, queued.change);
       const now = live.current.source;
       if (now.kind !== 'workspace' || now.ctx.geoWallet !== queued.wallet) throw new TripsError('account_changed');
       return withRelaySession(now.ctx, () => applyToRepository(remoteRepository, queued.change));
     },
-    // With other changes queued, the cache is left alone; the refetch once they settle corrects it.
+    // With other changes queued, the cache is left alone; the refetch once they settle corrects it. A
+    // save whose outcome is unknown may have landed: the refetch shows which, not a rollback.
     onError: (failure, queued, context) => {
-      setError(failure instanceof TripsError ? failure : new TripsError('unavailable'));
+      const error = failure instanceof TripsError ? failure : new TripsError('unavailable');
+      setError(error);
+      if (error.code === 'outcome_unknown') return;
       if (context?.previous && queryClient.isMutating({ mutationKey: MUTATION_KEY }) <= 1) {
         queryClient.setQueryData(queued.key, context.previous);
       }
@@ -284,16 +324,20 @@ export function useTripActions() {
   });
 
   const { mutate: run } = mutation;
-  // A new change clears the last error. Without a source to save to, it is refused at once.
+  // A new change clears the last error. Signed out, or with the source failed, it is refused at once.
   const mutate = React.useCallback(
     (change: TripChange): boolean => {
       const { source: now, key: shown, geoWallet: wallet } = live.current;
-      if (!shown || (now.kind !== 'local' && now.kind !== 'workspace')) {
+      if (now.kind === 'signed_out' || now.kind === 'error') {
         setError(new TripsError(now.kind === 'signed_out' ? 'sign_in_required' : 'unavailable'));
         return false;
       }
       setError(null);
-      run({ change, to: now.kind, key: shown, wallet });
+      if (now.kind === 'pending') {
+        run({ change, to: 'pending', key: wallet ? workspaceListKey(wallet) : LOCAL_LIST_KEY, wallet });
+      } else {
+        run({ change, to: now.kind, key: shown!, wallet });
+      }
       return true;
     },
     [run]

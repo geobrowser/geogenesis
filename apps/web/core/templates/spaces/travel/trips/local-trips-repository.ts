@@ -27,7 +27,7 @@ export class LocalTripsRepository implements TripsRepository {
     if (!name) return fail('invalid');
     const existing = this.find(input.id);
     if (existing) return ok(existing);
-    if (this.store.getSnapshot().length >= TRIPS_MAX) return fail('invalid', `You can keep up to ${TRIPS_MAX} trips.`);
+    if (this.store.getSnapshot().length >= TRIPS_MAX) return fail('trips_full');
     this.store.create({ id: input.id, name, initialItem: input.initialItem });
     return ok(this.find(input.id)!);
   }
@@ -49,7 +49,7 @@ export class LocalTripsRepository implements TripsRepository {
     const trip = this.find(tripId);
     if (!trip) return fail('not_found');
     if (trip.items.length >= TRIP_ITEMS_MAX && !trip.items.some(existing => existing.id === item.id)) {
-      return fail('invalid', `A trip holds at most ${TRIP_ITEMS_MAX} places.`);
+      return fail('trip_full');
     }
     this.store.addItem(tripId, item);
     return okVoid;

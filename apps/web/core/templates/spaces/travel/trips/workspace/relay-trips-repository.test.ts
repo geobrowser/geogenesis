@@ -63,6 +63,10 @@ async function setup(options: { now?: () => Date } = {}) {
   return { ...fixture, jar, reader, request, signedOut };
 }
 
+/** Edits that changed the graph (a held add only re-activates what is active, and checks it). */
+const graphEdits = (relay: { edits: readonly { edit: { statementChecks?: readonly unknown[] } }[] }) =>
+  relay.edits.filter(e => !e.edit.statementChecks?.length);
+
 describe('RelayTripsRepository', () => {
   it('lists without making anything, makes the private "My trips" workspace on the first write, then remembers it', async () => {
     const { request, relay } = await setup();
@@ -100,7 +104,7 @@ describe('RelayTripsRepository', () => {
       ).toBe(true);
     expect(await repo.create({ id: OTHER, name: 'One too many' })).toMatchObject({
       ok: false,
-      error: { code: 'invalid' },
+      error: { code: 'trips_full' },
     });
   });
 
@@ -166,12 +170,12 @@ describe('RelayTripsRepository', () => {
     const { request, relay } = await setup({ now: () => new Date((clock += 1000)) });
     await (await request()).create({ id: TRIP, name: 'Rome', initialItem: COLOSSEUM });
     expect(await (await request()).addItem(TRIP, PANTHEON)).toEqual({ ok: true, value: undefined });
-    // Repeating a change writes nothing.
+    // Repeating a change changes nothing.
     expect(await (await request()).addItem(TRIP, PANTHEON)).toEqual({ ok: true, value: undefined });
-    expect(relay.edits).toHaveLength(2);
+    expect(graphEdits(relay)).toHaveLength(2);
     expect(await (await request()).removeItem(TRIP, COLOSSEUM.id)).toEqual({ ok: true, value: undefined });
     expect(await (await request()).removeItem(TRIP, COLOSSEUM.id)).toEqual({ ok: true, value: undefined });
-    expect(relay.edits).toHaveLength(3);
+    expect(graphEdits(relay)).toHaveLength(3);
     // A place removed can be added again.
     expect((await (await request()).addItem(TRIP, COLOSSEUM)).ok).toBe(true);
     const after = await (await request()).list();
@@ -190,7 +194,7 @@ describe('RelayTripsRepository', () => {
     const before = reader.tripsRead;
     for (const p of places.slice(1)) expect((await (await request()).addItem(TRIP, p)).ok).toBe(true);
     expect(reader.tripsRead - before).toBe(TRIP_ITEMS_MAX - 1);
-    expect(await (await request()).addItem(TRIP, COLOSSEUM)).toMatchObject({ ok: false, error: { code: 'invalid' } });
+    expect(await (await request()).addItem(TRIP, COLOSSEUM)).toMatchObject({ ok: false, error: { code: 'trip_full' } });
 
     const listed = await (await request()).list();
     const full = listed.ok ? listed.value.find(t => t.id === TRIP) : undefined;
@@ -225,12 +229,44 @@ describe('RelayTripsRepository', () => {
     expect(relay.edits).toHaveLength(1);
   });
 
-  it('adding a place the trip holds, or removing one it lacks, writes nothing', async () => {
+  it('adding a place the trip holds only checks it is still there; removing one it lacks writes nothing', async () => {
     const { request, relay } = await setup();
     await (await request()).create({ id: TRIP, name: 'Rome', initialItem: COLOSSEUM });
     await (await request()).addItem(TRIP, COLOSSEUM);
     await (await request()).removeItem(TRIP, PANTHEON.id);
-    expect(relay.edits).toHaveLength(1);
+    expect(relay.edits.map(e => [e.edit.intents.length, e.edit.statementChecks?.length ?? 0])).toEqual([
+      [6, 0],
+      [1, 1],
+    ]);
+  });
+
+  it('an add racing a remove of the same place keeps it: the moved head redoes the add', async () => {
+    const { request, reader } = await setup();
+    await (await request()).create({ id: TRIP, name: 'Rome', initialItem: COLOSSEUM });
+    const [laptop, phone] = await Promise.all([request(), request()]);
+    // The laptop reads the place as held, then the phone's remove lands before the laptop writes.
+    const read = reader.readTrip.bind(reader);
+    let readHeld!: () => void;
+    const held = new Promise<void>(resolve => (readHeld = resolve));
+    let removed!: () => void;
+    const removedFirst = new Promise<void>(resolve => (removed = resolve));
+    let first = true;
+    reader.readTrip = async (...args) => {
+      const reading = await read(...args);
+      if (first) {
+        first = false;
+        readHeld();
+        await removedFirst;
+      }
+      return reading;
+    };
+    const adding = laptop.addItem(TRIP, COLOSSEUM);
+    await held;
+    expect((await phone.removeItem(TRIP, COLOSSEUM.id)).ok).toBe(true);
+    removed();
+    expect((await adding).ok).toBe(true);
+    const listed = await (await request()).list();
+    expect(listed.ok && listed.value[0]!.items.map(i => i.id)).toEqual([COLOSSEUM.id]);
   });
 
   it('refuses bad input before Relay sees it, and answers not_found for a missing trip', async () => {
@@ -284,7 +320,7 @@ describe('RelayTripsRepository', () => {
     expect(listed.ok && listed.value[0]!.items.map(i => i.id).sort()).toEqual([COLOSSEUM.id, PANTHEON.id].sort());
   });
 
-  it('the same place added on two devices at once shows once, and one removal retracts both', async () => {
+  it('the same place added on two devices at once is written once: the later add finds it on its redo', async () => {
     const { request, relay, reader } = await setup();
     expect((await (await request()).create({ id: TRIP, name: 'Rome' })).ok).toBe(true);
     // Each device read before the other wrote; the second writes after the first, at the new head.

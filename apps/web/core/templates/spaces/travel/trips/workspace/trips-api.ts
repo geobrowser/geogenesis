@@ -19,8 +19,11 @@ export const TRIPS_ERROR_STATUS: Record<TripsErrorCode, number> = {
   unavailable: 503,
   refused: 422,
   conflict: 409,
+  outcome_unknown: 502,
   not_found: 404,
   invalid: 400,
+  trip_full: 422,
+  trips_full: 422,
   storage: 500,
 };
 

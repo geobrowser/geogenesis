@@ -93,6 +93,13 @@ export class FakeRelay {
 
   clearInjected(): void {
     this.injected.clear();
+    this.lostReplies.clear();
+  }
+
+  private readonly lostReplies = new Set<string>();
+  /** The next call to `path` is handled, but its reply is lost (a 503, as a dropped connection shows). */
+  loseReply(path: string): void {
+    this.lostReplies.add(path);
   }
 
   /** Ends every person session, as a revoke or Relay restart would. */
@@ -111,7 +118,9 @@ export class FakeRelay {
     const headers = new Headers(init?.headers);
     const raw = init?.body;
     try {
-      return await this.route(method, url, headers, raw);
+      const response = await this.route(method, url, headers, raw);
+      if (this.lostReplies.delete(url.pathname)) return json(503, { error: 'unavailable' });
+      return response;
     } catch (error) {
       if (error instanceof Refusal)
         return json(error.status, { error: error.code, ...(error.field ? { field: error.field } : {}) });
@@ -349,6 +358,12 @@ export class FakeRelay {
     if (!edit.authors?.length || edit.authors[0] !== this.authorOf(session.subjectId)) {
       return new Response(Buffer.from('author'), { status: 200, headers: { 'x-graph-outcome': 'refused' } });
     }
+    if (!this.checksHold(ws.branch, edit)) {
+      return new Response(Buffer.from('StatementCheckFailed'), {
+        status: 200,
+        headers: { 'x-graph-outcome': 'refused' },
+      });
+    }
     this.apply(ws.branch, edit);
     this.edits.push({ branch: ws.branch, edit, kind: envelope.kind });
     this.versionSeq += 1;
@@ -369,6 +384,13 @@ export class FakeRelay {
     const held = this.receipts.get(`${ws.id}:${url.searchParams.get('key')}`);
     if (!held) return new Response(new Uint8Array(), { status: 200, headers: { 'x-graph-outcome': 'missing' } });
     return receipt(held.versionSeq);
+  }
+
+  private checksHold(branch: string, edit: EditRequest): boolean {
+    const held = new Map<string, boolean>();
+    for (const state of this.graphs.get(branch)?.values() ?? [])
+      for (const list of state.props.values()) for (const s of list) held.set(s.statement, s.active);
+    return (edit.statementChecks ?? []).every(check => held.get(check.statement) === check.active);
   }
 
   private apply(branch: string, edit: EditRequest): void {

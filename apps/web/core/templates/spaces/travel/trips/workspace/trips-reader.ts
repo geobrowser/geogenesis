@@ -2,13 +2,12 @@ import 'server-only';
 
 import { geodbCodec, geodbWasm } from '~/core/relay/geodb';
 
-import { TRIP_ITEMS_MAX } from '../trip-model';
 import { TRIP_GRAPH } from './trip-graph';
 import { GeodbHost, type Proof, encoders, pagesOf } from '~/vendor/geodb-host/host';
 import { SPEAKS_READS_AND_SEARCH } from '~/vendor/geodb-host/module';
 import { createNodeWebSocket } from '~/vendor/geodb-host/node-socket';
 import { textOf } from '~/vendor/geoql-state/cell';
-import { list, scalar } from '~/vendor/geoql-state/fragment';
+import { scalar } from '~/vendor/geoql-state/fragment';
 import { type AnyPrepared, CARD_SIGNATURE, MAX_CARD_IDS, prepare } from '~/vendor/geoql-state/prepare';
 import { type CardRow, type Delta, propertyIdOf, readPage } from '~/vendor/geoql-state/reader';
 import { readVersions } from '~/vendor/geoql-state/versions';
@@ -53,10 +52,7 @@ export interface TripsWorkspaceReader {
   readTrip(access: WorkspaceReadAccess, tripId: string, options?: { countTrips?: boolean }): Promise<TripReading>;
 }
 
-/**
- * Trips a page. GeoDB bounds a document's windows along a path to 4,096, and each trip's places are
- * a window of `TRIP_ITEMS_MAX` (128), so 32 trips a page; `TRIPS_READ_PAGES` pages cover `TRIPS_MAX`.
- */
+/** Trips a page, one card batch each; `TRIPS_READ_PAGES` pages cover `TRIPS_MAX`. */
 export const TRIPS_READ_FIRST = 32;
 const TRIPS_READ_PAGES = 4;
 /** Card rows a page: a trip's card is a row per statement (a place's with its snapshot claim beside it). */
@@ -68,21 +64,12 @@ const tripsScreen = prepare({
     name: 'trips',
     field: 'entities',
     args: { type: TRIP_GRAPH.collectionClass, first: TRIPS_READ_FIRST },
-    select: {
-      // A relation list in position order: `scalarList` reads literals only, never references.
-      items: list(
-        TRIP_GRAPH.collectionItem,
-        { first: TRIP_ITEMS_MAX, position: true },
-        { name: scalar(TRIP_GRAPH.name) }
-      ),
-    },
+    // Trip ids only: the cards carry the places. A page of every trip's place list overran GeoDB's
+    // per-read bounds at about 12 full trips on a real node.
+    select: { name: scalar(TRIP_GRAPH.name) },
   },
 });
 const tripsDocument = writeDocument(tripsScreen);
-const itemsSignature = tripsScreen.bindings.root.fields.get('items')!.signature;
-
-/** The GeoQL document the reader sends: exported for tests. */
-export const TRIPS_DOCUMENT = tripsDocument;
 
 /** Batch cards (up to 32 ids, literal) with each statement's claims beside it. */
 function cardsScreen(ids: readonly string[]) {
@@ -105,23 +92,20 @@ export class GeodbTripsReader implements TripsWorkspaceReader {
 
   readTrips(access: WorkspaceReadAccess): Promise<readonly WorkspaceTrip[]> {
     return this.withSession(access, async query => {
-      const order = new Map<string, readonly string[]>();
+      const ids: string[] = [];
       let after: string | null = null;
       let reading: string | null = null;
       for (let page = 0; page < TRIPS_READ_PAGES; page++) {
         const delta = await query(tripsScreen, tripsDocument, TRIPS_READ_FIRST, after, reading);
-        for (const id of delta.rootIds) {
-          const items = delta.entities.get(id)?.get(itemsSignature);
-          order.set(id, items?.kind === 'list' ? items.ids : []);
-        }
+        ids.push(...delta.rootIds);
         reading = delta.reading;
         if (delta.cursor === null) break;
         // Later pages read at the first page's reading, so the list is one consistent cut.
         after = delta.cursor;
       }
-      const cards = await readCards(query, [...order.keys()], reading);
-      return [...order].flatMap(([id, ids]) => {
-        const trip = tripFromCard(id, cards.get(id) ?? [], ids);
+      const cards = await readCards(query, ids, reading);
+      return ids.flatMap(id => {
+        const trip = tripFromCard(id, cards.get(id) ?? []);
         return trip ? [trip] : [];
       });
     });
@@ -145,7 +129,7 @@ export class GeodbTripsReader implements TripsWorkspaceReader {
           reading = delta.reading;
         }
       }
-      return { trip: tripFromCard(tripId, cards.get(tripId) ?? [], null), head: at, tripCount };
+      return { trip: tripFromCard(tripId, cards.get(tripId) ?? []), head: at, tripCount };
     });
   }
 
@@ -236,14 +220,10 @@ async function readCards(query: Query, ids: readonly string[], reading: string |
 }
 
 /**
- * A trip from its card rows (null unless typed a trip), places in `order` or else card order. A place
- * added twice at once shows once and keeps both statements, so a removal retracts both.
+ * A trip from its card rows (null unless typed a trip), places in card order. A place added twice at
+ * once shows once and keeps both statements, so a removal retracts both.
  */
-export function tripFromCard(
-  id: string,
-  rows: readonly CardRow[],
-  order: readonly string[] | null
-): WorkspaceTrip | null {
+export function tripFromCard(id: string, rows: readonly CardRow[]): WorkspaceTrip | null {
   let isTrip = false;
   let name = '';
   let createdAt: string | null = null;
@@ -264,6 +244,5 @@ export function tripFromCard(
     }
   }
   if (!isTrip) return null;
-  const ids = order ? [...new Set(order)].filter(place => places.has(place)) : [...places.keys()];
-  return { id, name, createdAt, places: ids.map(place => ({ id: place, ...places.get(place)! })) };
+  return { id, name, createdAt, places: [...places].map(([place, held]) => ({ id: place, ...held })) };
 }

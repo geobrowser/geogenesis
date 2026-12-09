@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { geodbCodec } from '~/core/relay/geodb';
 
-import type { TravelTripItem } from '../trip-model';
+import { type TravelTripItem, parseTripItem } from '../trip-model';
 import {
   PLACE_SNAPSHOT_MAX_BYTES,
   TRIP_GRAPH,
@@ -14,6 +14,7 @@ import {
   addPlaceEdit,
   createTripEdit,
   deleteTripEdit,
+  keepPlaceEdit,
   parsePlaceSnapshot,
   placePosition,
   removePlaceEdit,
@@ -121,6 +122,54 @@ describe('trip edit encoding', () => {
       bestTimeToVisit: wide,
     };
     expect(snapshotOf(widest)).toMatchObject({ id: JIRO.id, name: '語'.repeat(100), neighborhood: null });
+  });
+
+  it('keeps every snapshot within the bound, even with texts that escape to six bytes a character', () => {
+    // Not a place the routes accept (they refuse control characters): the bound holds regardless.
+    const c = '\u0001';
+    const worst = {
+      ...JIRO,
+      spaceId: c.repeat(64),
+      imageUrl: `https://x.test/${'a'.repeat(2000)}`,
+      // Past the third fallback (2159 bytes there), so only the last one holds it.
+      name: `${c.repeat(298)}"\\`,
+      country: c.repeat(200),
+      cityName: c.repeat(200),
+      neighborhood: c.repeat(200),
+      priceTier: c.repeat(16),
+      michelinStars: -1.2345678901234567e-300,
+      coordinates: { lat: -0.12345678901234567, lon: -0.12345678901234567 },
+      bestTimeToVisit: c.repeat(200),
+    };
+    const intent = addPlaceEdit(ctx, { tripId: TRIP, item: worst }).intents[1];
+    const json = intent?.op === 'set' && intent.value.kind === 'text' ? intent.value.text : '';
+    expect(Buffer.byteLength(json)).toBeLessThanOrEqual(PLACE_SNAPSHOT_MAX_BYTES);
+    expect(JSON.parse(json)).toMatchObject({ id: JIRO.id, spaceId: worst.spaceId, kind: JIRO.kind, country: null });
+    expect(worst.name.startsWith(JSON.parse(json).name)).toBe(true);
+  });
+
+  it('refuses a place whose name has control characters or whose spaceId is not 32 hex; drops such other texts', () => {
+    expect(parseTripItem(JIRO)).not.toBeNull();
+    expect(parseTripItem({ ...JIRO, name: 'Jiro\u0000' })).toBeNull();
+    expect(parseTripItem({ ...JIRO, cityName: 'Tokyo\n' })).toMatchObject({ name: JIRO.name, cityName: null });
+    expect(parseTripItem({ ...JIRO, spaceId: 'z'.repeat(32) })).toBeNull();
+    expect(parseTripItem({ ...JIRO, spaceId: JIRO.spaceId.toUpperCase() })).toBeNull();
+  });
+
+  it('a held place is kept: each relation re-activated and checked active, at the read head', () => {
+    const edit = keepPlaceEdit(ctx, { statements: [JIRO.id, NARISAWA.id] });
+    expect(edit).toMatchObject({
+      expectedHead: ctx.head,
+      intents: [
+        { op: 'setActive', statement: JIRO.id, active: true },
+        { op: 'setActive', statement: NARISAWA.id, active: true },
+      ],
+    });
+    expect(edit.statementChecks).toEqual([
+      { statement: JIRO.id, active: true },
+      { statement: NARISAWA.id, active: true },
+    ]);
+    expect(() => keepPlaceEdit(ctx, { statements: [] })).toThrow(TripEditInvalid);
   });
 
   it('removes a place by retracting its relation statements', () => {

@@ -25,7 +25,7 @@ export type TravelTrip = SpaceCollection<TravelTripItem>;
 
 export const TRIP_NAME_MAX = 80;
 export const TRIP_ITEMS_MAX = 128;
-/** Trips per person; the workspace read returns at most 200. */
+/** Trips per person; the workspace read returns at most 128 (4 pages of 32). */
 export const TRIPS_MAX = 100;
 
 const ITEM_KINDS: ReadonlySet<string> = new Set([
@@ -65,15 +65,16 @@ export function normalizeTripName(name: string): string | null {
   return trimmed;
 }
 
+/** A text within `max` characters and free of control characters; else null. */
 const text = (value: unknown, max: number): string | null =>
-  typeof value === 'string' && value.length <= max ? value : null;
+  typeof value === 'string' && value.length <= max && !/\p{Cc}/u.test(value) ? value : null;
 
 /** A stored or received trip item, or null when it lacks the shape. Display fields are a save-time snapshot. */
 export function parseTripItem(value: unknown): TravelTripItem | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const v = value as Record<string, unknown>;
   const id = text(v.id, 64);
-  const spaceId = text(v.spaceId, 64);
+  const spaceId = typeof v.spaceId === 'string' && /^[0-9a-f]{32}$/.test(v.spaceId) ? v.spaceId : null;
   const name = text(v.name, 300);
   const kind = text(v.kind, 32);
   if (!id || !spaceId || !name || !kind || !ITEM_KINDS.has(kind)) return null;

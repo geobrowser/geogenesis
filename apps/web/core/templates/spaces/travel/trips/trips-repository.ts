@@ -1,4 +1,4 @@
-import type { TravelTrip, TravelTripItem } from './trip-model';
+import { TRIPS_MAX, TRIP_ITEMS_MAX, type TravelTrip, type TravelTripItem } from './trip-model';
 
 /** Where a person's trips live (this browser or their Relay workspace); operations return results, never throw. */
 
@@ -15,22 +15,24 @@ export interface TripsRepository {
 }
 
 /**
- * Retry after: sign_in_required (sign in), unavailable. Read again first: conflict (outcome unknown).
- * Final: account_changed, refused, not_found, invalid (checked before sending), storage (browser).
+ * Retry after: sign_in_required (sign in), unavailable, conflict (another device saved first). Read
+ * again first: outcome_unknown (the save may have landed). Final: the rest.
  */
-export type TripsErrorCode =
-  'sign_in_required' | 'account_changed' | 'unavailable' | 'refused' | 'conflict' | 'not_found' | 'invalid' | 'storage';
-
-export const TRIPS_ERROR_CODES: readonly TripsErrorCode[] = [
+export const TRIPS_ERROR_CODES = [
   'sign_in_required',
   'account_changed',
   'unavailable',
   'refused',
   'conflict',
+  'outcome_unknown',
   'not_found',
   'invalid',
+  'trip_full',
+  'trips_full',
   'storage',
-];
+] as const;
+
+export type TripsErrorCode = (typeof TRIPS_ERROR_CODES)[number];
 
 export class TripsError extends Error {
   readonly code: TripsErrorCode;
@@ -72,11 +74,17 @@ function defaultMessage(code: TripsErrorCode): string {
     case 'refused':
       return 'Your trip could not be saved.';
     case 'conflict':
-      return 'Your trips changed elsewhere. Reload and try again.';
+      return 'This trip changed on another device. Try again.';
+    case 'outcome_unknown':
+      return 'Your change may still be saving. Your trips will show it once it is saved.';
     case 'not_found':
       return 'This trip no longer exists.';
     case 'invalid':
       return 'Check the trip name and try again.';
+    case 'trip_full':
+      return `A trip holds at most ${TRIP_ITEMS_MAX} places.`;
+    case 'trips_full':
+      return `You can keep up to ${TRIPS_MAX} trips.`;
     case 'storage':
       return 'This browser could not save your trip.';
   }

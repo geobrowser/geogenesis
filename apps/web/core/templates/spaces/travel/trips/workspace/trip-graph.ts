@@ -99,13 +99,31 @@ export function addPlaceEdit(ctx: TripEditContext, input: { tripId: string; item
 
 /** Retracts the place's relation statements (more than one only after two devices added it at once). */
 export function removePlaceEdit(ctx: TripEditContext, input: { statements: readonly string[] }): EditRequest {
-  if (!input.statements.length || !input.statements.every(s => HEX32.test(s))) {
-    throw new TripEditInvalid('Invalid place statement.');
-  }
+  checkStatements(input.statements);
   return request(
     ctx,
     input.statements.map(statement => ({ op: 'setActive', statement, active: false }))
   );
+}
+
+/**
+ * Keeps a held place: re-activates its relations (a no-op; GeoDB refuses an edit with no intent) and
+ * checks they are active, at the read head, so a remove landing first moves the head and the add is redone.
+ */
+export function keepPlaceEdit(ctx: TripEditContext, input: { statements: readonly string[] }): EditRequest {
+  checkStatements(input.statements);
+  return {
+    ...request(
+      ctx,
+      input.statements.map(statement => ({ op: 'setActive', statement, active: true }))
+    ),
+    statementChecks: input.statements.map(statement => ({ statement, active: true })),
+  };
+}
+
+function checkStatements(statements: readonly string[]): void {
+  if (!statements.length || !statements.every(s => HEX32.test(s)))
+    throw new TripEditInvalid('Invalid place statement.');
 }
 
 function nameIntent(ctx: TripEditContext, tripId: string, name: string): EditIntent {
@@ -142,25 +160,45 @@ function placeIntents(ctx: TripEditContext, tripId: string, item: TravelTripItem
   ];
 }
 
-/** The place as JSON, kept inline: past the bound its image, then its long texts, are dropped. */
+/** The place as JSON, kept inline: past the bound its image, then its long texts, then all but its name go. */
 export function placeSnapshot(item: TravelTripItem): string {
   const fits = (value: TravelTripItem) => {
     const text = JSON.stringify(value);
     return Buffer.byteLength(text) <= PLACE_SNAPSHOT_MAX_BYTES ? text : null;
   };
+  const trimmed = { ...item, imageUrl: null, neighborhood: null, bestTimeToVisit: null };
   return (
     fits(item) ??
     fits({ ...item, imageUrl: null }) ??
     fits({
-      ...item,
-      imageUrl: null,
-      neighborhood: null,
-      bestTimeToVisit: null,
+      ...trimmed,
       name: item.name.slice(0, 100),
       country: item.country?.slice(0, 60) ?? null,
       cityName: item.cityName?.slice(0, 60) ?? null,
-    })!
+    }) ??
+    // Fixed-size fields plus at most 1 KB of escaped name: always within the bound.
+    JSON.stringify({
+      ...trimmed,
+      country: null,
+      cityName: null,
+      coordinates: null,
+      priceTier: null,
+      michelinStars: null,
+      name: cutEscaped(item.name, 1024),
+    })
   );
+}
+
+/** The longest prefix of `text` whose JSON-escaped form fits in `bytes`, cut on a character. */
+function cutEscaped(text: string, bytes: number): string {
+  let used = 0;
+  let end = 0;
+  for (const char of text) {
+    used += Buffer.byteLength(JSON.stringify(char)) - 2;
+    if (used > bytes) break;
+    end += char.length;
+  }
+  return text.slice(0, end);
 }
 
 /** A snapshot read back; null when absent or not ours. */

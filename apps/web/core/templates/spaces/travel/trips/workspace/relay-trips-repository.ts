@@ -23,7 +23,9 @@ import {
   addPlaceEdit,
   createTripEdit,
   deleteTripEdit,
+  keepPlaceEdit,
   parsePlaceSnapshot,
+  placePosition,
   removePlaceEdit,
   renameTripEdit,
 } from './trip-graph';
@@ -79,7 +81,7 @@ export class RelayTripsRepository implements TripsRepository {
       if (!name) throw new TripsError('invalid');
       const { trip, head, tripCount } = await this.readTrip(input.id, { countTrips: true });
       if (trip) return toTravelTrip(trip);
-      if ((tripCount ?? 0) >= TRIPS_MAX) throw new TripsError('invalid', `You can keep up to ${TRIPS_MAX} trips.`);
+      if ((tripCount ?? 0) >= TRIPS_MAX) throw new TripsError('trips_full');
       const now = this.now();
       const item = input.initialItem ? { ...input.initialItem, addedAt: now } : undefined;
       // The key is the trip's at this head, so a retry of this attempt is the same edit and one after
@@ -110,13 +112,14 @@ export class RelayTripsRepository implements TripsRepository {
     });
   }
 
-  /** One relation to the place, unless the trip holds it: nothing else in the trip is written. */
+  /** One relation to the place; when the trip holds it, a check that it still does (a racing remove redoes the add). */
   addItem(tripId: string, item: TravelTripItem): Promise<TripsResult<void>> {
     return this.run(async () => {
       const { trip, head } = await this.existing(tripId);
-      if (trip.places.some(place => place.id === item.id)) return;
+      const held = trip.places.find(place => place.id === item.id);
+      if (held) return void (await this.write(head, ctx => keepPlaceEdit(ctx, { statements: held.statements })));
       if (trip.places.length >= TRIP_ITEMS_MAX) {
-        throw new TripsError('invalid', `A trip holds at most ${TRIP_ITEMS_MAX} places.`);
+        throw new TripsError('trip_full');
       }
       await this.write(head, ctx => addPlaceEdit(ctx, { tripId, item: { ...item, addedAt: this.now() } }));
     });
@@ -241,8 +244,7 @@ export class RelayTripsRepository implements TripsRepository {
     } catch (error) {
       if (!(error instanceof RelayError && error.status === 503)) throw error;
       outcome = await client.receipt(this.credentials, signer, workspace.id, key).catch(() => null);
-      if (!outcome)
-        throw new TripsError('conflict', 'The save may not have gone through. Reload and check.', { cause: error });
+      if (!outcome) throw new TripsError('outcome_unknown', undefined, { cause: error });
       // No receipt: the write never landed, so a retry is safe.
       if (outcome.phase === 'missing') throw new TripsError('unavailable', undefined, { cause: error });
     }
@@ -251,9 +253,9 @@ export class RelayTripsRepository implements TripsRepository {
       if (name === 'PredecessorVersionMismatch') throw new HeadMoved();
       throw new TripsError('refused', undefined, { cause: name });
     }
-    if (outcome.phase !== 'applied') throw new TripsError('conflict', 'The save is still pending. Reload in a moment.');
+    if (outcome.phase !== 'applied') throw new TripsError('outcome_unknown');
     const receipt = codec.readReceipt(outcome.bytes);
-    if (!receipt.durable) throw new TripsError('conflict', 'The save is still pending. Reload in a moment.');
+    if (!receipt.durable) throw new TripsError('outcome_unknown');
     return receipt;
   }
 
@@ -277,7 +279,7 @@ export class RelayTripsRepository implements TripsRepository {
   private classify(error: unknown): [TripsError['code'], string | undefined, unknown] {
     if (error instanceof TripsError) return [error.code, error.message, error.cause];
     if (error instanceof TripEditInvalid) return ['invalid', undefined, error];
-    if (error instanceof HeadMoved) return ['conflict', 'This trip changed on another device. Try again.', error];
+    if (error instanceof HeadMoved) return ['conflict', undefined, error];
     if (error instanceof RelayError) {
       if (error.status === 401) return ['sign_in_required', undefined, error];
       if (error.status === 409 || error.code === 'stale_epoch') return ['conflict', undefined, error];
@@ -306,8 +308,11 @@ export function derivedKey(label: string): string {
 }
 
 /** A trip as the UI takes it: places in position order, each shown by the snapshot on its relation. */
+/** Places in add order: the snapshot's `addedAt`, then its id, the key their relation positions encode. */
 export function toTravelTrip(trip: WorkspaceTrip): TravelTrip {
-  const items = trip.places.map(place => parsePlaceSnapshot(place.snapshot) ?? placeholderItem(place.id));
+  const items = trip.places
+    .map(place => parsePlaceSnapshot(place.snapshot) ?? placeholderItem(place.id))
+    .sort((a, b) => (placePosition(a) < placePosition(b) ? -1 : placePosition(a) > placePosition(b) ? 1 : 0));
   const createdAt = trip.createdAt ?? new Date(0).toISOString();
   const updatedAt = items.reduce((latest, item) => (item.addedAt > latest ? item.addedAt : latest), createdAt);
   return { id: trip.id, name: trip.name || 'Untitled trip', createdAt, updatedAt, items };

@@ -32,10 +32,7 @@ export function fakeReader(relay: FakeRelay): TripsWorkspaceReader & { reads: nu
       const trips: WorkspaceTrip[] = [];
       for (const { id, props } of relay.entitiesOfType(branch, TRIP_GRAPH.collectionClass, TRIP_GRAPH.types)) {
         reader.tripsRead += 1;
-        const order = active(props.get(TRIP_GRAPH.collectionItem))
-          .sort((a, b) => (a.position ?? '').localeCompare(b.position ?? ''))
-          .flatMap(s => (s.value.kind === 'reference' ? [s.value.ref] : []));
-        const trip = tripFromCard(id, cardRows(branch, id, props), order);
+        const trip = tripFromCard(id, cardRows(branch, id, props));
         if (trip) trips.push(trip);
       }
       return trips;
@@ -50,7 +47,7 @@ export function fakeReader(relay: FakeRelay): TripsWorkspaceReader & { reads: nu
       const held = relay.entityOf(branch, tripId);
       if (held) reader.tripsRead += 1;
       return {
-        trip: held ? tripFromCard(tripId, cardRows(branch, tripId, held.props), null) : null,
+        trip: held ? tripFromCard(tripId, cardRows(branch, tripId, held.props)) : null,
         head: relay.headOf(branch),
         tripCount: options.countTrips
           ? relay.entitiesOfType(branch, TRIP_GRAPH.collectionClass, TRIP_GRAPH.types).length
