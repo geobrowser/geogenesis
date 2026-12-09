@@ -5,7 +5,7 @@ import * as React from 'react';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ClaimArgumentPanel, composerRevealOffset } from './claim-argument-panel';
+import { ClaimArgumentPanel, PLUS_CLEARS_LAUNCHER_CLASS, composerRevealOffset } from './claim-argument-panel';
 
 const mocks = vi.hoisted(() => ({
   observerOptions: [] as (IntersectionObserverInit | undefined)[],
@@ -149,6 +149,23 @@ describe('ClaimArgumentPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add a claim' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('button', { name: 'Add a claim' })).toHaveFocus();
+  });
+
+  // Phones: the panel's corner can reach the screen's bottom-right, where the assistant launcher
+  // floats; "+" stops above it (parity pass 2: it sat on the sparkle button at 390x844).
+  it('keeps "+" above the assistant launcher on phones', () => {
+    render(<ClaimArgumentPanel claimId="c" claimName="Claim" spaceId="s" />);
+    const plus = screen.getByRole('button', { name: 'Add a claim' });
+    expect(plus).toHaveClass('sticky', 'bottom-[19px]', PLUS_CLEARS_LAUNCHER_CLASS);
+    expect(PLUS_CLEARS_LAUNCHER_CLASS).toContain('var(--app-bottom-inset,0px)');
+  });
+
+  // The prototype's `.composer-actions button`: 24px pill corners (the theme has no rounded-3xl).
+  it("draws the composer's Cancel and Add buttons as pills", () => {
+    render(<ClaimArgumentPanel claimId="c" claimName="Claim" spaceId="s" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a claim' }));
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveClass('rounded-[24px]', 'text-[15px]', 'font-medium');
+    expect(screen.getByRole('button', { name: 'Add supporting claim' })).toHaveClass('rounded-[24px]');
   });
 
   it('roots the next-page observer on the list, which scrolls inside the panel at every width', () => {

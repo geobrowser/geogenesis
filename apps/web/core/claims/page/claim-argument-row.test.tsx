@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { TemplateVoteBinding } from '~/core/templates/primitives/template-claim-vote';
 
-import { ArgumentVoteControl, argumentTally } from './claim-argument-row';
+import { ArgumentVoteControl, PendingArgumentRow, argumentTally } from './claim-argument-row';
 
 // The vote row has its own suite; here it only has to say which side was pressed.
 vi.mock('~/partials/explore/explore-card/explore-decision-row', () => ({
@@ -98,5 +98,15 @@ describe('ArgumentVoteControl', () => {
       <ArgumentVoteControl title="A claim" vote={binding({ userVote: 'agree', agreeCount: 1, disagreeCount: 0 })} />
     );
     expect(screen.getByRole('button', { name: 'Change vote: Agree, 100 percent, 1 vote' })).toHaveTextContent('1 Vote');
+  });
+});
+
+// "+" floats over the list's bottom-right corner (44px at a 19px inset); rows leave it that room so
+// it never covers their text as the list scrolls (parity pass 2).
+describe('row clearance for "+"', () => {
+  it("keeps every row's text clear of the button on the right, at every width", () => {
+    render(<PendingArgumentRow title="A long claim" status="Publishing" />);
+    const row = screen.getByText('A long claim').closest('article') as HTMLElement;
+    expect(row).toHaveClass('pr-[67px]', '@max-[840px]/claimpage:pr-[67px]');
   });
 });

@@ -53,17 +53,23 @@ describe('Main', () => {
     for (const className of CHROME) expect(main).not.toHaveClass(className);
   });
 
-  // The redesigned claim page's own head goes at the very top, with no navbar above it (GEO-3974).
-  it('drops only the top padding while the claim page owns the head', () => {
+  // The redesigned claim page draws its own full-width panel with its head at the very top, with
+  // no navbar above it (GEO-3974).
+  it('drops the chrome while the claim page owns the head', () => {
     store.set(claimPageOwnsHeadAtom, true);
     const main = renderMain();
-    expect(main).toHaveClass('mx-auto', 'max-w-[1200px]', 'pt-0', 'pb-16');
-    expect(main).not.toHaveClass('pt-8');
+    expect(main).toHaveClass('min-w-0', 'flex-1');
+    for (const className of CHROME) expect(main).not.toHaveClass(className);
   });
 
-  // The atom is set after hydration; the server HTML drops the padding by the page's own marker.
-  it('drops the top padding for a claim page in the server HTML, before the atom is set', () => {
-    expect(renderMain()).toHaveClass('has-[[data-claim-page]]:pt-0');
+  // The atom is set after hydration; the server HTML drops the chrome by the page's own marker.
+  it('drops the chrome for a claim page in the server HTML, before the atom is set', () => {
+    expect(renderMain()).toHaveClass(
+      'has-[[data-claim-page]]:mx-0',
+      'has-[[data-claim-page]]:max-w-none',
+      'has-[[data-claim-page]]:pt-0',
+      'has-[[data-claim-page]]:pb-0'
+    );
   });
 
   // By path, so the server render and every hydration order agree: the first paint is the explorer.

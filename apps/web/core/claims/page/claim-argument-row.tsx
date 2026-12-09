@@ -16,6 +16,17 @@ import { ExploreDecisionRow } from '~/partials/explore/explore-card/explore-deci
 /** The panel's horizontal inset (guest.css `--panel-inset`), shared by rows, the empty line and the tabs. */
 export const PANEL_INSET_CLASS = 'px-[clamp(12px,calc(5cqw-32px),20px)] @max-[840px]/claimpage:px-4';
 
+/**
+ * A row's box: the panel inset on the left, and on the right room for the "+" button that floats
+ * over the list's bottom-right corner (44px + its 19px inset, and a 4px gap), so the button never
+ * covers a row's text as the list scrolls under it.
+ */
+export const ROW_CLASS = cx(
+  'py-6 @max-[840px]/claimpage:py-5',
+  PANEL_INSET_CLASS,
+  'pr-[67px] @max-[840px]/claimpage:pr-[67px]'
+);
+
 /** A row's text block, as the prototype's `.argument p`. */
 const ROW_TEXT_CLASS =
   'm-0 text-[16px] leading-[1.33] font-normal tracking-[-0.22px] [overflow-wrap:anywhere] whitespace-pre-line';
@@ -42,7 +53,7 @@ export function ClaimArgumentRow({
 }) {
   return (
     <ActionContextProvider value={{ list_id: 'claim_page_stance', list_section_id: side, item_position: position }}>
-      <article className={cx('py-6 @max-[840px]/claimpage:py-5', PANEL_INSET_CLASS)} data-claim-argument="">
+      <article className={ROW_CLASS} data-claim-argument="">
         {kindLabel ? <p className="m-0 mb-[7px] text-[13px] text-[#656565]">{kindLabel}</p> : null}
         <p className={ROW_TEXT_CLASS}>{target.title}</p>
         {note ? <p className="m-0 mt-2 text-[14px] text-[#595959]">{note}</p> : null}
@@ -67,11 +78,7 @@ export function PendingArgumentRow({
   status: string;
 }) {
   return (
-    <article
-      className={cx('py-6 @max-[840px]/claimpage:py-5', PANEL_INSET_CLASS)}
-      aria-busy="true"
-      data-claim-argument=""
-    >
+    <article className={ROW_CLASS} aria-busy="true" data-claim-argument="">
       {kindLabel ? <p className="m-0 mb-[7px] text-[13px] text-[#656565]">{kindLabel}</p> : null}
       <p className={ROW_TEXT_CLASS}>{title}</p>
       {note ? <p className="m-0 mt-2 text-[14px] text-[#595959]">{note}</p> : null}

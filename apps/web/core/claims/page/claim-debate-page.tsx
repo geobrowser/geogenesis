@@ -68,12 +68,24 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
       // No navbar above this page (see `claimPageOwnsHeadAtom`), so the app head is 0 tall here. The
       // phone back row's 46px is set on the header and the columns below, as the prototype does: this
       // section is the container, and a container query can't restyle the container itself.
-      className="@container/claimpage w-full [--app-head-height:0px] [--claim-back-height:54px]"
+      className={cx(
+        '@container/claimpage w-full [--app-head-height:0px] [--claim-back-height:54px]',
+        // The prototype's white panel (guest.css `main`), which Explore and this page share: 16px of
+        // the nav's gray above and to the right (4px all round on phones), 20px top corners.
+        'mt-[var(--claim-frame-top)] mr-[var(--claim-frame-right)] ml-[var(--claim-frame-left)] min-h-[calc(100dvh-var(--claim-frame-top))] bg-white',
+        '[--claim-frame-left:0px] [--claim-frame-radius:20px] [--claim-frame-right:16px] [--claim-frame-top:16px]',
+        'max-[700px]:[--claim-frame-left:4px] max-[700px]:[--claim-frame-radius:17px] max-[700px]:[--claim-frame-right:4px] max-[700px]:[--claim-frame-top:4px]',
+        // When the app frame draws that panel around the page column (`AppFrameMat`, GEO-3965), the
+        // column already sits inside the gutters: this page adds none and draws no mat of its own,
+        // and its header sticks at the frame's top.
+        '[:root:has([data-app-frame])_&]:m-0 [:root:has([data-app-frame])_&]:[--claim-frame-top:var(--app-frame-top,16px)]'
+      )}
     >
+      <ClaimPageFrame />
       <header
         data-claim-back-header=""
-        // Sticks under the app's head: none on this page, which sets the var to 0 above.
-        className="sticky top-[var(--app-head-height,44px)] z-[5] flex h-[var(--claim-back-height)] items-center border-b border-[#ececec] bg-white px-6 @max-[840px]/claimpage:px-4 @max-[840px]/claimpage:[--claim-back-height:46px]"
+        // Sticks at the panel's top edge, under the app's head: none on this page (the var is 0).
+        className="sticky top-[calc(var(--app-head-height,44px)+var(--claim-frame-top,0px))] z-[5] flex h-[var(--claim-back-height)] items-center border-b border-[#ececec] bg-white px-6 @max-[840px]/claimpage:px-4 @max-[840px]/claimpage:[--claim-back-height:46px]"
       >
         <button
           type="button"
@@ -135,6 +147,31 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
         <ClaimArgumentPanel claimId={claimId} claimName={claimName} spaceId={spaceId} />
       </div>
     </section>
+  );
+}
+
+/**
+ * The panel's edge. The page scrolls the window, not a fixed panel as the prototype's `main` does,
+ * so the edge is drawn by an overlay that sticks at the panel's top: a transparent box with the
+ * panel's border and top corners whose spread shadow paints the gutters around it in the nav's
+ * gray, clipped to the gutters so it never covers the nav. Content scrolls under the top gutter as
+ * it would under the prototype's panel edge. It takes no pointer events. `AppFrameMat` (GEO-3965)
+ * draws the same edge for the whole column; under it this one is hidden.
+ */
+function ClaimPageFrame() {
+  return (
+    <div
+      aria-hidden="true"
+      data-claim-page-frame=""
+      className="pointer-events-none sticky top-[var(--claim-frame-top)] z-[62] h-0 [:root:has([data-app-frame])_&]:hidden"
+    >
+      <div
+        className={cx(
+          'absolute inset-x-0 top-0 h-[100dvh] rounded-t-[var(--claim-frame-radius)] border border-b-0 border-[#ececec] shadow-[0_0_0_100vmax_#f9f9f9]',
+          '[clip-path:inset(calc(-1*var(--claim-frame-top))_calc(-1*var(--claim-frame-right))_0_calc(-1*var(--claim-frame-left)))]'
+        )}
+      />
+    </div>
   );
 }
 

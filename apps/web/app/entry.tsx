@@ -361,7 +361,8 @@ function AppChrome({
           leaves a vertical rail across this column with nothing holding the space — the same
           condition that draws it below. */}
         <EntityStickyHeaderHost railInset={!sidebarOpen && !fullscreenActive} />
-        <div className={cx('min-w-0 flex-1', !graphExplorerActive && '2xl:px-[2ch]')}>
+        {/* The claim page's white panel runs to the nav and to its own right gutter, as Explore's does. */}
+        <div className={cx('min-w-0 flex-1', !graphExplorerActive && 'has-[[data-claim-page]]:px-0 2xl:px-[2ch]')}>
           <Main>{children}</Main>
         </div>
       </div>
