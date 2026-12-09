@@ -1792,21 +1792,37 @@ describe("DebateExploreFeedCard's explore look (GEO-3967)", () => {
     expect(screen.getAllByRole('link', { name: 'Watch this debate full screen' })).toHaveLength(1);
   });
 
-  it("sizes the media to the prototype's box: the card's width on desktop, capped by the window's height on phones", () => {
+  it("sizes the media to the prototype's box: full width on short desktop windows, fitted in a band, and on phones", () => {
     ready();
     const { container } = renderCard({ look: 'explore' });
 
     const classes = media(container).className.split(/\s+/);
     expect(classes).toContain('aspect-[970/1044]');
-    // Desktop: the card's full width at any window height, as the prototype's (480 at 1080x639 too).
-    expect(classes).toContain('w-full');
+    // Desktop under 704px of height: the card's full width, as the prototype's (480 at 1080x639).
     expect(classes.filter(c => !c.includes(':') && c.startsWith('w-'))).toEqual(['w-full']);
+    // Desktop from 704px: fitted so a resting card's vote row stays in the window (1280x720).
+    expect(classes).toContain(
+      '[@media(min-width:768px)_and_(min-height:704px)]:w-[var(--explore-desktop-media-width)]'
+    );
     // Phones: held so the card fits the window under the sticky head.
     expect(classes).toContain('md:w-[var(--explore-media-width)]');
     const surface = container.querySelector('[data-debate-card-surface="explore"]') as HTMLElement;
     expect(surface.style.getPropertyValue('--explore-media-width')).toBe(
       'clamp(240px, calc((100svh - var(--app-head-height,44px) - 32px - 160px) * 970 / 1044), 100%)'
     );
+    expect(surface.style.getPropertyValue('--explore-desktop-media-width')).toBe(
+      'clamp(420px, calc((100svh - 68px - 184px) * 970 / 1044), 100%)'
+    );
+  });
+
+  // The desktop band's numbers: the vote row of a card resting 68px down fits from 704px of window
+  // height (where the fit is 420 wide) through 1280x720, and the band hands over to 480 by 768.
+  it("keeps a resting card's vote row in the window through the desktop band", () => {
+    const fit = (vh: number) => Math.min(480, Math.max(420, ((vh - 68 - 184) * 970) / 1044));
+    const voteRowBottom = (vh: number) => 68 + 20 + (fit(vh) * 1044) / 970 + 20 + 50 + 24 + 50;
+    for (const vh of [704, 720, 768]) expect(voteRowBottom(vh), `${vh}`).toBeLessThanOrEqual(vh);
+    expect(Math.round(((704 - 68 - 184) * 970) / 1044)).toBeGreaterThanOrEqual(420);
+    expect(((768 - 68 - 184) * 970) / 1044).toBeGreaterThanOrEqual(479);
   });
 
   it('keeps the stills in the same box while the debate loads', () => {

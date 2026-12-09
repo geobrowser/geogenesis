@@ -83,27 +83,48 @@ const DEBATE_CARD_STYLE = { '--debate-card-media-width': DEBATE_CARD_MEDIA_WIDTH
  * The Explore redesign's media (GEO-3967): the prototype's `.media-space`, 970 wide by 1044 tall, the
  * two speakers split at a 50% seam.
  *
- * On desktop it takes the card's full width (480 in the 520 column) at every window height, as the
- * prototype's does: a short window scrolls to the vote row rather than shrinking the video. At
- * 1280×720 the vote row of a card resting at its snap point (the 16px gutter plus the 24px scroll
- * margin) ends at 40 + 680 = 720 with a two-line claim, so it is still in the window there; at
- * load, under Explore's head, it is below the fold, as in the prototype.
+ * Desktop: the card's full width (480 in the 520 column), as the prototype's at every window height,
+ * except in a band of heights where a little less video keeps the vote row of a resting card in the
+ * window (the 1280×720 case). A card rests 68px down (the 44px snap padding plus its 24px scroll
+ * margin) and its chrome is 184px (40 of shell padding, 20 above the claim, its two 25px lines, 24, the
+ * 50px row), so it fits when the media is
  *
- * On phones (`md:` and below) the width is held so the whole card fits the window it is watched in:
+ *   `(100svh − 68px − 184px) × 970/1044` wide
+ *
+ * That is applied only from 704px of window height, where it is at least 420px; below that, fitting
+ * would take the video under 420 (317 at 1080×639), so the card keeps the prototype's 480 and the
+ * window scrolls to the vote row, as the prototype's does. At 1280×720 the media is 435 wide and the
+ * row ends at 700; from 768px up it is the full 480.
+ *
+ * Phones (`md:` and below): held so the whole card fits the window it is watched in:
  *
  *   `(100svh − head allowance − chrome) × 970/1044`
  *
  * The head allowance is the sticky head (`--app-head-height`, GEO-3963; 44px where no shell sets it)
  * plus the 32px feed gap. The chrome is 32 (the shell's 16px padding top and bottom) + 16 (one card
  * padding above the claim) + 46 (two 23px claim lines) + 20 (above the vote row) + 44 (the vote row)
- * + 2 to spare = 160px. Never under 240px, and never wider than the card. The results band that
- * slides open after a vote is not reserved: it grows the card downward from the vote row, so the
- * card's top and everything above it stay where they were.
+ * + 2 to spare = 160px. Never under 240px, and never wider than the card.
+ *
+ * The results band that slides open after a vote is not reserved anywhere: it grows the card
+ * downward from the vote row, so the card's top and everything above it stay where they were.
  */
 const EXPLORE_MEDIA_WIDTH =
   'clamp(240px, calc((100svh - var(--app-head-height,44px) - 32px - 160px) * 970 / 1044), 100%)';
 
-const EXPLORE_CARD_STYLE = { '--explore-media-width': EXPLORE_MEDIA_WIDTH } as React.CSSProperties;
+/** See {@link EXPLORE_MEDIA_WIDTH}: desktop, from 704px of window height. */
+const EXPLORE_DESKTOP_FIT_WIDTH = 'clamp(420px, calc((100svh - 68px - 184px) * 970 / 1044), 100%)';
+
+/**
+ * The media's width classes. The desktop band is its own media query (768px and wider, 704px and
+ * taller) so it never overlaps `md:`, and the two never depend on stylesheet order.
+ */
+const EXPLORE_MEDIA_WIDTH_CLASS =
+  'w-full [@media(min-width:768px)_and_(min-height:704px)]:w-[var(--explore-desktop-media-width)] md:w-[var(--explore-media-width)]';
+
+const EXPLORE_CARD_STYLE = {
+  '--explore-media-width': EXPLORE_MEDIA_WIDTH,
+  '--explore-desktop-media-width': EXPLORE_DESKTOP_FIT_WIDTH,
+} as React.CSSProperties;
 
 type DebateExploreFeedCardProps = {
   item: ExploreFeedItem;
@@ -576,7 +597,10 @@ export function DebateExploreFeedCard({
           data-debate-card-reel={showReel || undefined}
           className={
             surface === 'explore'
-              ? 'relative [isolation:isolate] mx-auto aspect-[970/1044] w-full max-w-full overflow-hidden rounded-[20px] bg-[#161616] md:w-[var(--explore-media-width)]'
+              ? cx(
+                  'relative [isolation:isolate] mx-auto aspect-[970/1044] max-w-full overflow-hidden rounded-[20px] bg-[#161616]',
+                  EXPLORE_MEDIA_WIDTH_CLASS
+                )
               : cx(
                   // A gallery tile is a rail's, not the viewport's: its media takes the tile's width.
                   compactChrome ? 'w-full' : 'mx-auto w-[var(--debate-card-media-width)] max-w-full',
