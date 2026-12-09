@@ -11,6 +11,7 @@ import { DebateClaimFooter } from '~/core/debates/browse/debate-claim-footer';
 import { DebateFeedPlayer } from '~/core/debates/browse/debate-feed-player';
 import { DebateInteractionBar } from '~/core/debates/browse/debate-interaction-bar';
 import { type ExploreMediaTools, ExploreRoundTool } from '~/core/debates/browse/explore-media-tools';
+import { DebateMediaModeToggle, useDebateMediaMode } from '~/core/debates/browse/debate-media-mode';
 import { DEBATE_FEED_HOLDS_FULL_PLAYBACK } from '~/core/debates/browse/feed-full-playback';
 import { Share } from '~/core/debates/browse/icons';
 import { useInlinePlaybackUnavailable } from '~/core/debates/browse/inline-playback';
@@ -19,6 +20,7 @@ import { useDebateShareAction } from '~/core/debates/browse/use-debate-share-act
 import { compositeTopSlot } from '~/core/debates/composite-top-slot';
 import { clickAsksToPlay, useDebateCardPlayback } from '~/core/debates/debate-playback-gate';
 import { useDebate, useDebateMedia } from '~/core/debates/hooks';
+import { MomentsCardPlayer } from '~/core/debates/moments-player/moments-card-player';
 import { hasProcessedVideo, isWatchableDebate } from '~/core/debates/playback-utils';
 import { fallBackToDurableStill, speakerStillContentUrl } from '~/core/debates/speaker-still';
 import type { ExploreFeedItem } from '~/core/explore/fetch-explore-feed';
@@ -105,7 +107,12 @@ type DebateExploreFeedCardProps = {
   hideJoinButton?: boolean;
   /** Whether the claim title opens the side panel rather than navigating (same semantics as ExploreFeedCard). */
   titleOpensSidePanel?: boolean;
-  /** Compact gallery chrome; comments and sharing are reached through the full-screen link. */
+  /**
+   * A ~300px gallery tile (a profile's Activity). The same card as everywhere else (GEO-3833), fitted
+   * to the tile: tighter padding and no shadow (the rail clips it), the media at the tile's width
+   * rather than the viewport's height, the compact meta row and Moments / Full debate button, and
+   * the player's reduced overlays. At this width the vote pills drop their labels, as the app's do.
+   */
   compactChrome?: boolean;
   /**
    * Raise the card's ceiling from 480px to the container's own width. For a surface whose column is
@@ -341,6 +348,18 @@ export function DebateExploreFeedCard({
 
   const readyDebate = debate != null && watchable && processed ? debate : null;
 
+  /*
+   * Moments or the full debate (GEO-3833). A card with moments starts on them, and the button at the
+   * video's top right switches; a debate without any, or one whose moments could not be read, has
+   * the full debate and no button. See `useDebateMediaMode`.
+   *
+   * Nothing that loads the recordings mounts until the moments read settles, so a card does not
+   * sign two recordings and then swap them for clips.
+   */
+  const media = useDebateMediaMode(debateId, { enabled: nearViewport });
+  const reelMoments = media.reel;
+  const reelPending = media.pending;
+
   /**
    * Whether this card is carrying a debate's resources at all.
    *
@@ -350,6 +369,8 @@ export function DebateExploreFeedCard({
    * and keeps the reads it has started, which are cheap and cached.
    */
   const mediaMounted = readyDebate != null && nearViewport && !notWatchable;
+
+  const showReel = mediaMounted && reelMoments !== null && media.mode === 'moments';
 
   // Feed cards only: a click on a card that is not playing yet scrolls it into view. A tap-to-play
   // card does the same from `tapToPlayNow`, which only the player's own play controls call.
@@ -375,6 +396,24 @@ export function DebateExploreFeedCard({
     tap();
     if (!active) container?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
   }, [active, container, tap]);
+
+  /*
+   * The mode button. The other mode's player unmounts, which stops it and lets its elements go (back
+   * to the gesture pool on iOS, already granted sound); the one shown starts as a player arriving in
+   * view does, with the viewer's sound. On a tap-to-play card the press is also its Play.
+   */
+  const { showFull, showMoments: showMomentsMode } = media;
+  const showFullDebate = React.useCallback(
+    (startSeconds: number | null) => {
+      showFull(startSeconds);
+      if (tapToPlay) tapToPlayNow();
+    },
+    [showFull, tapToPlay, tapToPlayNow]
+  );
+  const showMoments = React.useCallback(() => {
+    showMomentsMode();
+    if (tapToPlay) tapToPlayNow();
+  }, [showMomentsMode, tapToPlay, tapToPlayNow]);
 
   // The panel is drawn by `ExploreDebateClaimsPanelHost`, so the app has one of it and a card that
   // unmounts (paging, or sitting inside the entity side panel this replaces) doesn't take it along.
@@ -449,39 +488,41 @@ export function DebateExploreFeedCard({
    *    no debate, share does — so the row is present from the first paint and doesn't shift the
    *    card under the reader when the geo-chat lookups land.
    */
-  const actions =
-    compactChrome && !exploreLook ? null : (
-      <DebateInteractionBar
-        commentCount={commentCount}
-        commentsPanelOpen={commentsTarget?.entityId === item.entityId}
-        onComment={() => openComments(item.entityId, item.spaceId, 'debate')}
-        onShare={mediaMounted ? share.onOpen : undefined}
-        shareOpen={share.open}
-        variant={exploreLook ? 'explore' : 'circles'}
-        entityKind="debate"
-      />
-    );
-  // The explore card's surface replaces both of today's: `compactChrome` keeps only its meaning of
-  // "no meta row" there (see `look`).
+  const actions = (
+    <DebateInteractionBar
+      commentCount={commentCount}
+      commentsPanelOpen={commentsTarget?.entityId === item.entityId}
+      onComment={() => openComments(item.entityId, item.spaceId, 'debate')}
+      onShare={mediaMounted ? share.onOpen : undefined}
+      shareOpen={share.open}
+      variant={exploreLook ? 'explore' : 'circles'}
+      entityKind="debate"
+    />
+  );
+  // The explore card's surface replaces the app card's (GEO-3963).
   const surface = exploreLook ? 'explore' : compactChrome ? 'compact' : 'app';
 
   return (
     <ActionSurfaceArticle ref={setContainer} className={cx('flex flex-col', !compactChrome && !exploreLook && 'py-2')}>
-      {/* The debates app's card surface, or — in a gallery, which draws the tile's frame itself —
-          today's compact frame. See {@link DEBATE_CARD_MEDIA_WIDTH} for how the media is sized. */}
+      {/* The debates app's card surface, on every host — fitted to a gallery's tile there — or the
+          Explore redesign's. See {@link DEBATE_CARD_MEDIA_WIDTH} for how the media is sized. */}
       <div
         data-debate-card-surface={surface}
         className={cx(
           'flex w-full min-w-0 flex-col bg-white',
           surface === 'explore'
             ? cx(EXPLORE_CARD_SHELL_CLASS, 'max-w-full [--explore-card-chrome:200px] md:[--explore-card-chrome:160px]')
-            : surface === 'compact'
-              ? 'max-w-full overflow-hidden rounded-lg border border-grey-02'
-              : cx(
-                  'rounded-[26px] border border-[#e5e5e5] p-4 shadow-[0_8px_14px_rgba(0,0,0,0.075)]',
-                  '[--debate-card-chrome:240px] md:[--debate-card-chrome:212px]',
-                  fullWidth ? 'max-w-full' : 'max-w-[480px]'
-                )
+            : cx(
+                'rounded-[26px] border border-[#e5e5e5]',
+                surface === 'compact'
+                  ? // The toggle's compact width, so the player's top-left controls stop short of it.
+                    'max-w-full p-3 [--debate-top-right-width:5.75rem]'
+                  : cx(
+                      'p-4 shadow-[0_8px_14px_rgba(0,0,0,0.075)]',
+                      '[--debate-card-chrome:240px] md:[--debate-card-chrome:212px]',
+                      fullWidth ? 'max-w-full' : 'max-w-[480px]'
+                    )
+              )
         )}
         style={surface === 'explore' ? EXPLORE_CARD_STYLE : surface === 'compact' ? undefined : DEBATE_CARD_STYLE}
       >
@@ -490,16 +531,38 @@ export function DebateExploreFeedCard({
             here clips it, inset in the app's card at the app's 20px. */}
         <div
           data-debate-card-media=""
+          data-debate-card-reel={showReel || undefined}
           className={
             surface === 'explore'
               ? 'relative [isolation:isolate] mx-auto aspect-[970/1044] w-[var(--explore-media-width)] max-w-full overflow-hidden rounded-[20px] bg-[#161616]'
-              : surface === 'compact'
-                ? undefined
-                : 'mx-auto w-[var(--debate-card-media-width)] max-w-full overflow-hidden rounded-[20px] bg-[#151515]'
+              : cx(
+                  // A gallery tile is a rail's, not the viewport's: its media takes the tile's width.
+                  compactChrome ? 'w-full' : 'mx-auto w-[var(--debate-card-media-width)] max-w-full',
+                  // The reel draws its own moments row above its frame, so the frame is its own too.
+                  !showReel && 'overflow-hidden rounded-[20px] bg-[#151515]'
+                )
           }
           onClickCapture={mediaMounted && !tapToPlay ? requestPlayback : undefined}
         >
-          {mediaMounted ? (
+          {showReel ? (
+            <MomentsCardPlayer
+              debate={readyDebate}
+              moments={reelMoments}
+              stills={item.debatePosters}
+              topSlot={topSlot}
+              active={playerActive}
+              // Only the cards being watched or about to be hold clip elements: on screen (paused
+              // until tapped, outside a feed, so the tap that plays it gives sound), and in a feed
+              // the one up next. Further cards show their stills and download nothing.
+              mountMedia={!coveredBySheet && (tapToPlay ? onScreen : onScreen || upNext || active)}
+              upNext={!tapToPlay && upNext && !active && !coveredBySheet}
+              tapToPlay={tapToPlay}
+              onPlaybackRequest={tapToPlay ? tapToPlayNow : undefined}
+              onShowFullDebate={showFullDebate}
+              turns={mediaQuery.data?.turn_segments}
+              compact={compactChrome}
+            />
+          ) : mediaMounted && !reelPending ? (
             // The recordings resolve while the card is still approaching. Crossing back out of
             // that same window unmounts this subtree instead of retaining two paused videos forever.
             <DebateCardVideos
@@ -513,6 +576,11 @@ export function DebateExploreFeedCard({
               tapToPlay={tapToPlay}
               onPlaybackRequest={tapToPlay ? tapToPlayNow : undefined}
               exploreTools={exploreTools}
+              // With moments, the button back to them; chosen here, the full debate starts at the
+              // moment the viewer was on and without the feeds' hold, since they asked for it.
+              onShowMoments={reelMoments ? showMoments : undefined}
+              initialSeekSeconds={media.fullStartSeconds}
+              holdFullPlayback={DEBATE_FEED_HOLDS_FULL_PLAYBACK && !media.fullChosen}
             />
           ) : item.debatePosters ? (
             <DebatePosterSkeleton
@@ -574,7 +642,7 @@ export function DebateExploreFeedCard({
             />
           }
           actions={actions}
-          look={exploreLook ? 'explore' : compactChrome ? 'default' : 'app'}
+          look={exploreLook ? 'explore' : 'default'}
         />
       </div>
 
@@ -584,7 +652,7 @@ export function DebateExploreFeedCard({
           gating them on the window meant scrolling past the card they came from tore the panel
           away mid-read — and, because the open flags live on the card now rather than in a subtree
           that unmounted with them, left them set, so scrolling back reopened it unasked. */}
-      {readyDebate && (!compactChrome || exploreLook) ? (
+      {readyDebate ? (
         <DebateShareDialog
           open={share.open}
           onOpenChange={share.onOpenChange}
@@ -614,6 +682,9 @@ const DebateCardVideos = React.memo(function DebateCardVideos({
   tapToPlay,
   onPlaybackRequest,
   exploreTools,
+  onShowMoments,
+  initialSeekSeconds,
+  holdFullPlayback,
 }: {
   debate: Debate;
   stills: ExploreFeedItem['debatePosters'];
@@ -625,6 +696,10 @@ const DebateCardVideos = React.memo(function DebateCardVideos({
   tapToPlay: boolean;
   onPlaybackRequest?: () => void;
   exploreTools?: ExploreMediaTools;
+  /** Draws the Moments / Full debate button; absent for a debate with no moments. */
+  onShowMoments?: () => void;
+  initialSeekSeconds: number | null;
+  holdFullPlayback: boolean;
 }) {
   return (
     <DebateFeedPlayer
@@ -634,13 +709,24 @@ const DebateCardVideos = React.memo(function DebateCardVideos({
       preload
       buffer={upNext}
       releaseMedia={releaseMedia}
-      holdFullPlayback={DEBATE_FEED_HOLDS_FULL_PLAYBACK}
+      holdFullPlayback={holdFullPlayback}
+      initialSeekSeconds={initialSeekSeconds}
       reducedOverlays={reducedOverlays}
       framed
       onOpenClaims={onOpenClaims}
       tapToPlay={tapToPlay}
       onPlaybackRequest={onPlaybackRequest}
       exploreTools={exploreTools}
+      topRight={
+        onShowMoments ? (
+          <DebateMediaModeToggle
+            mode="full"
+            onChange={mode => mode === 'moments' && onShowMoments()}
+            // Reduced overlays are the gallery tile's, whose button is the compact one.
+            compact={reducedOverlays}
+          />
+        ) : undefined
+      }
     />
   );
 });

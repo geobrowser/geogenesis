@@ -20,6 +20,11 @@ import { useDebateClaimResponse } from './use-debate-claim-response';
  * frame with it, so the claim and the video read as one thing. The two differ only in their meta
  * row, their title link and the actions they carry, which the hosts pass in.
  *
+ * One look, the debates app's card (GEO-3833), on every surface that shows a debate card: Geo's meta
+ * row (space, Join, full screen) under the video, then the claim at the app's size, the vote row,
+ * the results once the viewer has voted and the "Not counted yet" note. The app has no meta row;
+ * Preston placed it above the claim. The host gives the padding.
+ *
  * Agree and Disagree publish the viewer's position on the debate's *claim* — the same response the
  * claim page, the claims panel and the end card record, through the same hook, so a side taken here
  * shows on all of them. They replace the up/down vote the debate used to carry. The comments and
@@ -49,17 +54,13 @@ export function DebateClaimFooter({
   /** `actions` carries a third control beside comments and share; see `PositionRow`'s `endSlotWraps`. */
   wideActions?: boolean;
   /**
-   * `'app'` is the debates app's card (GEO-3833): Geo's meta row (space, Join, full screen) under the
-   * video, then the claim at the app's size, the vote row, the results once the viewer has voted and
-   * the "Not counted yet" note. The app has no meta row; Preston placed it above the claim. The host
-   * gives the padding.
-   *
    * `'explore'` is the Explore redesign's card (GEO-3963): the claim one card-padding under the media,
    * then the split Agree/Disagree pill with the card's actions on the same line, then the results band
    * that slides open after a vote, with "Not counted yet" inside it. `meta` is drawn above the claim if
-   * the host passes one. The host gives the padding, through `ExploreCardShell`.
+   * the host passes one. The host gives the padding, through `ExploreCardShell`. Every other host has
+   * the debates app's card (GEO-3833).
    */
-  look?: 'default' | 'app' | 'explore';
+  look?: 'default' | 'explore';
   /** On the footer's root. */
   className?: string;
 }) {
@@ -95,43 +96,11 @@ export function DebateClaimFooter({
     );
   }
 
-  if (look === 'app') {
-    return (
-      <div className={className ? `${APP_FONT_CLASS_NAME} ${className}` : APP_FONT_CLASS_NAME}>
-        {meta != null ? <div className="mt-4">{meta}</div> : null}
-        {/* Without the meta row the claim takes the app's own 24px under the video. */}
-        <div className={`${meta != null ? 'mt-5' : 'mt-6'} ${APP_TITLE_CLASS_NAME}`}>{title}</div>
-        {claim ? (
-          <ClaimPositions
-            key={`${claim.space_id}:${claim.claim_entity_id}`}
-            claim={claim}
-            enabled={enabled}
-            actions={actions}
-            wideActions={wideActions}
-            look="app"
-          />
-        ) : (
-          <PositionRow
-            positions={[]}
-            responseKind={CLAIM_RESPONSE_KIND}
-            viewerPosition={null}
-            onRespond={IGNORE_RESPONSE}
-            disabled
-            showParticipants={false}
-            endSlot={actions}
-            look="app"
-          />
-        )}
-      </div>
-    );
-  }
-
   return (
-    <div>
-      <div className="flex flex-col gap-1.5 px-3 pt-3">
-        {meta}
-        {title}
-      </div>
+    <div className={className ? `${APP_FONT_CLASS_NAME} ${className}` : APP_FONT_CLASS_NAME}>
+      {meta != null ? <div className="mt-4">{meta}</div> : null}
+      {/* Without the meta row the claim takes the app's own 24px under the video. */}
+      <div className={`${meta != null ? 'mt-5' : 'mt-6'} ${APP_TITLE_CLASS_NAME}`}>{title}</div>
       {claim ? (
         <ClaimPositions
           key={`${claim.space_id}:${claim.claim_entity_id}`}
@@ -144,18 +113,16 @@ export function DebateClaimFooter({
         // Held at its finished size while the debate resolves, so the card does not grow under the
         // reader when it lands, and drawn in the disabled state the live pills open in until their
         // reads answer — so the row doesn't look pressable, then dim, then come back.
-        <div className="p-3">
-          <PositionRow
-            positions={[]}
-            responseKind={CLAIM_RESPONSE_KIND}
-            viewerPosition={null}
-            onRespond={IGNORE_RESPONSE}
-            disabled
-            showParticipants={false}
-            endSlot={actions}
-            endSlotWraps={wideActions ? 'wide' : 'compact'}
-          />
-        </div>
+        <PositionRow
+          positions={[]}
+          responseKind={CLAIM_RESPONSE_KIND}
+          viewerPosition={null}
+          onRespond={IGNORE_RESPONSE}
+          disabled
+          showParticipants={false}
+          endSlot={actions}
+          look="app"
+        />
       )}
     </div>
   );
@@ -192,9 +159,8 @@ function ClaimPositions({
   enabled: boolean;
   actions: React.ReactNode;
   wideActions: boolean;
-  look?: 'default' | 'app' | 'explore';
+  look?: 'default' | 'explore';
 }) {
-  const appLook = look === 'app';
   const exploreLook = look === 'explore';
   const [live, setLive] = React.useState(enabled);
   if (enabled && !live) setLive(true);
@@ -224,10 +190,8 @@ function ClaimPositions({
       endSlot={actions}
       wideEndSlot={wideActions}
       analyticsSurface="debate-card"
-      className={appLook || exploreLook ? undefined : 'p-3'}
-      summaryLayout={exploreLook ? 'results-reveal' : appLook ? 'results' : 'inline'}
-      summaryClassName={appLook || exploreLook ? undefined : 'claim-card-summary-band'}
-      look={look}
+      summaryLayout={exploreLook ? 'results-reveal' : 'results'}
+      look={exploreLook ? 'explore' : 'app'}
       // A card that has not asked yet, or whose read is in flight. Once the read settles without the
       // claim (an error, or nothing on the graph) the row says "Results unavailable".
       resultsPending={!response.isResponseKindResolved && (!live || claimRead.isLoading)}

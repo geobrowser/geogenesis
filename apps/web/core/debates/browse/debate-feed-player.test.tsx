@@ -4854,3 +4854,36 @@ describe("the explore card's round tools (GEO-3967)", () => {
     }
   });
 });
+
+// GEO-3833: on a ~300px gallery card, Play, Mute and Start over do not fit one row beside the
+// Moments / Full debate button. They stop short of it and wrap instead of running under it.
+describe('DebateFeedPlayer top-left controls beside a top-right button', () => {
+  const controlsRow = () => screen.getByRole('button', { name: 'Unmute' }).parentElement!;
+
+  it('stop short of the button and wrap', () => {
+    mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1 });
+    render(
+      <DebateFeedPlayer
+        debate={debate}
+        active
+        topRight={
+          <button type="button" data-testid="mode">
+            Full debate
+          </button>
+        }
+      />
+    );
+
+    expect(controlsRow().classList.contains('flex-wrap')).toBe(true);
+    expect(controlsRow().parentElement!.className).toContain(
+      'max-w-[calc(100%-var(--debate-top-right-width,7rem)-1.75rem)]'
+    );
+  });
+
+  it('keep the whole row without one', () => {
+    mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1 });
+    render(<DebateFeedPlayer debate={debate} active />);
+
+    expect(controlsRow().parentElement!.className).not.toContain('max-w-');
+  });
+});
