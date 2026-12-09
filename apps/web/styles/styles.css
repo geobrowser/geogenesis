@@ -570,6 +570,10 @@
   text-decoration-line: underline;
 }
 
+@utility focus-ring-on-dark {
+  --focus-ring-color: var(--color-white);
+}
+
 /* Background image utilities */
 @utility bg-cover-default {
   background-image: url('/images/placeholders/Cover_Default.svg');
@@ -722,7 +726,7 @@
   input[type='button']:focus-visible,
   input[type='reset']:focus-visible,
   input[type='submit']:focus-visible {
-    outline: 2px solid var(--color-text);
+    outline: 2px solid var(--focus-ring-color, var(--color-text));
     outline-offset: 2px;
   }
 

@@ -2247,7 +2247,7 @@ function DebaterVideo({
       // tile" is otherwise only checkable by counting DOM order.
       data-debate-slot={participant?.participant_slot}
       inert={inert}
-      className={cx('relative aspect-480/289 w-full overflow-hidden bg-grey-01', className)}
+      className={cx('relative aspect-480/289 w-full overflow-hidden bg-grey-01 focus-ring-on-dark', className)}
     >
       {/* Clicking anywhere on the video toggles pause/play. */}
       <button
@@ -2256,7 +2256,7 @@ function DebaterVideo({
         tabIndex={toggleHidden ? -1 : undefined}
         aria-hidden={toggleHidden || undefined}
         onClick={onToggle}
-        className="absolute inset-0 z-0 focus-visible:outline-none focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-0 focus-visible:after:border-2 focus-visible:after:border-white"
+        className="absolute inset-0 z-0 focus-visible:outline-none focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-0 focus-visible:after:border-2 focus-visible:after:border-(--focus-ring-color)"
       >
         {poster && (
           <img
