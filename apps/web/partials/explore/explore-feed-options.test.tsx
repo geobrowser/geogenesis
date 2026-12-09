@@ -88,6 +88,16 @@ describe('ExploreFeedOptions', () => {
     expect(viewport.className).not.toContain('--app-head-height');
   });
 
+  // The prototype's menus are a fixed 248px (`.feed-menu`), whatever their labels; without `!` the
+  // menu shell's own `w-full` won and each menu shrank to its longest label.
+  it('is the prototype’s fixed 248px wide, over the shell’s own width', async () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sort debates' }));
+    await flushFrame();
+    const shell = screen.getByRole('menuitemradio', { name: 'Best' }).closest('.overflow-hidden')!;
+    expect(shell.className.split(' ')).toContain('w-[min(248px,calc(100vw-74px))]!');
+  });
+
   it('closes on a pick, and on Escape', async () => {
     render(<Harness />);
     const trigger = screen.getByRole('button', { name: 'Sort debates' });

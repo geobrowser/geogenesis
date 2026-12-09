@@ -8,54 +8,62 @@ import { useLeftNavDrawer } from '~/partials/left-nav/left-nav-drawer-context';
 
 /**
  * The scope Explore's head sits over: wrap the head and the feed in an element with this class and
- * `--app-head-height` is the head's height everywhere inside it (the cards' `scroll-margin-top`, the
- * debate card's media fit). The head takes its height from the same variable, so the two cannot
- * disagree. One 74px row on desktop; at `md:` and below two rows, the 44px top row and the 44px tab row
- * (`h-11` tabs that scroll sideways and never wrap) plus 6px under it, in rem because those rows are
- * rem, so a larger browser font size grows the head and the variable together.
+ * `--app-head-height` is how much of the top of the window covers the feed everywhere inside it (the
+ * cards' `scroll-margin-top`, the debate card's media fit). On desktop the head scrolls away with the
+ * feed, as the prototype's does, so that is only the panel's top gutter (`--app-frame-top`, 16px). At
+ * `md:` and below the head is one sticky 60px row (3.75rem, so a larger browser font size grows the
+ * head and the variable together) under the gutter.
  *
  * `display: contents` adds no box, so the sticky head keeps its containing block. Anything portaled to
  * `<body>` (the entity side panel, menus) is outside the scope and keeps `:root`'s 44px.
  */
-export const EXPLORE_HEAD_SCOPE_CLASS = 'contents [--app-head-height:74px] md:[--app-head-height:5.875rem]';
+export const EXPLORE_HEAD_SCOPE_CLASS =
+  'contents [--app-head-height:var(--app-frame-top,0px)] md:[--app-head-height:calc(3.75rem+var(--app-frame-top,0px))]';
 
 /**
- * GEO-3966. Explore's head under `exploreRedesign` (prototype `.feed-head`): the category tabs
- * centered, the sort and filter icons pinned right, and on phones the ☰ that opens the left nav's
- * drawer, since the navbar is not drawn on /explore. Sticky, and as tall as `--app-head-height`,
- * which `EXPLORE_HEAD_SCOPE_CLASS` declares around it and the feed; the feed's cards take that as their
- * `scroll-margin-top` (explore-page.tsx), so a card scrolled into view lands under it.
+ * GEO-3966. Explore's head under `exploreRedesign` (prototype `.feed-head` and `.feed-options-anchor`).
  *
- * At `md:` and below it is two rows: ☰, the icons and (on phones) the account cluster in the top 44px
- * row, the icons left of the cluster (`--account-cluster-width`); the tab row full width under it,
- * centered while it fits and scrolling when it doesn't.
+ * Desktop: a 74px row with the category tabs centered, which scrolls away with the feed; the sort and
+ * filter icons are not in it but in a zero-height sticky anchor before it, so they stay pinned at the
+ * panel's top right while the tabs go.
+ *
+ * At `md:` and below: one sticky 60px row, ☰ (phones, where the navbar is not drawn on /explore and the
+ * drawer is the way to the nav), the tabs scrolling sideways, then sort and filter, left of the account
+ * cluster when a signed-in reader has one there. No Log in: signed out, sign-in is in the drawer.
  */
 export function ExploreFeedHead({ tabs, options }: { tabs: React.ReactNode; options: React.ReactNode }) {
   const drawer = useLeftNavDrawer();
 
   return (
-    <header className="pointer-events-none sticky top-0 z-60 flex h-[var(--app-head-height)] w-full items-center justify-center bg-white md:flex-col md:px-2.5 md:pt-11 md:pb-1.5">
-      <div className="pointer-events-auto absolute left-3 z-1 flex items-center mobile:left-1 md:top-0 md:h-11">
-        {drawer ? (
-          <button
-            ref={drawer.triggerRef}
-            type="button"
-            aria-label="Open browse menu"
-            aria-haspopup="dialog"
-            aria-expanded={drawer.open}
-            aria-controls="mobile-browse-drawer"
-            onClick={() => drawer.setOpen(true)}
-            className="hidden size-11 items-center justify-center rounded-lg text-grey-04 transition-colors hover:bg-grey-01 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text active:bg-divider mobile:flex"
-          >
-            <NavigationMenu />
-          </button>
-        ) : null}
-        <h1 className="sr-only">Explorer</h1>
+    <>
+      <div
+        data-explore-feed-options
+        className="pointer-events-none sticky top-[var(--app-frame-top,0px)] z-[61] h-0 w-full"
+      >
+        <div className="absolute top-[19px] right-[19px] flex mobile:top-2 mobile:right-[calc(var(--account-cluster-width,0px)+4px)] md:top-3 lg:min-[640px]:right-3">
+          {options}
+        </div>
       </div>
-      {tabs}
-      <div className="absolute top-1/2 right-[19px] z-1 -translate-y-1/2 mobile:right-[calc(var(--account-cluster-width,0px)+4px)] md:top-0 md:flex md:h-11 md:translate-y-0 md:items-center lg:min-[640px]:right-3">
-        {options}
-      </div>
-    </header>
+      <header className="pointer-events-none relative flex h-[74px] w-full items-center justify-center bg-white mobile:pr-[calc(var(--account-cluster-width,0px)+94px)] mobile:pl-[50px] md:sticky md:top-[var(--app-frame-top,0px)] md:z-60 md:h-15 md:pr-[94px]">
+        <div className="pointer-events-auto absolute left-3 z-1 flex items-center mobile:left-1">
+          {drawer ? (
+            <button
+              ref={drawer.triggerRef}
+              type="button"
+              aria-label="Open browse menu"
+              aria-haspopup="dialog"
+              aria-expanded={drawer.open}
+              aria-controls="mobile-browse-drawer"
+              onClick={() => drawer.setOpen(true)}
+              className="hidden size-11 items-center justify-center rounded-lg text-grey-04 transition-colors hover:bg-grey-01 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text active:bg-divider mobile:flex"
+            >
+              <NavigationMenu />
+            </button>
+          ) : null}
+          <h1 className="sr-only">Explorer</h1>
+        </div>
+        {tabs}
+      </header>
+    </>
   );
 }

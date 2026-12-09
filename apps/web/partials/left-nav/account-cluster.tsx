@@ -39,7 +39,7 @@ const NavbarAccountActions = dynamic(
  *
  * | | Desktop (left nav foot) | Phone (head, top right) |
  * |---|---|---|
- * | Signed out | "Login or Sign up" pill | Log in, as today (the drawer has the pill too) |
+ * | Signed out | "Login or Sign up" pill | nothing: the drawer has the pill (decision A11, reversed 8 Dec) |
  * | Signed in | Create, Debate, bell, avatar (a row; a column on the rail) | Debate, bell, avatar |
  *
  * Tab order: AppChrome renders this straight after the head and before the page, so on a phone focus
@@ -86,9 +86,12 @@ export function AccountCluster({ hidden = false }: { hidden?: boolean }) {
         'fixed bottom-0 left-0 z-[51] flex flex-col border-r bg-[#f9f9f9] pt-3 pb-4 transition-[width,padding] duration-300 motion-reduce:transition-none',
         rail ? 'px-2' : 'px-4',
         framed ? 'border-transparent' : 'border-divider',
-        // Phones: the head's top right, over the navbar's empty right side (on /explore, the feed
-        // head's 44px top row, GEO-3966). Above the sticky head (z-60) it sits on.
+        // Phones: the head's top right, over the navbar's empty right side (on /explore, centered in
+        // the feed head's 60px row under the panel's 4px gutter, GEO-3966). Above the sticky head
+        // (z-60) it sits on. Signed out there is nothing here on a phone: sign-in is in the drawer.
         'mobile:top-0 mobile:right-0 mobile:bottom-auto mobile:left-auto mobile:z-[61] mobile:h-11 mobile:w-auto! mobile:flex-row mobile:items-center mobile:border-0 mobile:bg-transparent mobile:p-0 mobile:pr-4',
+        framed && 'mobile:top-3',
+        !authenticated && 'mobile:hidden',
         hidden && 'hidden'
       )}
       style={{ width: rail ? LEFT_NAV_RAIL_WIDTH_PX : LEFT_NAV_WIDTH_PX }}
@@ -102,9 +105,9 @@ export function AccountCluster({ hidden = false }: { hidden?: boolean }) {
             // (hidden, not unmounted: it carries the lobby reminder replay).
             rail ? 'flex-col min-[640px]:[&_[data-debates-hub-opener]]:hidden' : 'flex-row flex-wrap justify-between',
             'mobile:flex-row mobile:flex-nowrap',
-            // Signed out on desktop the pill is the whole cluster; the Log in button (and the hub's
-            // reminder replay inside it) stays mounted for phones.
-            !authenticated && 'hidden mobile:flex'
+            // Signed out the pill is the whole cluster on desktop, and phones show none of it (the
+            // drawer has the pill). The controls stay mounted: the hub's reminder replay is inside.
+            !authenticated && 'hidden'
           )}
         >
           {authenticated ? (
