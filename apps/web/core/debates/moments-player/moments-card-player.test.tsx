@@ -488,6 +488,8 @@ describe('MomentsCardPlayer explore look', () => {
 
     expect(screen.queryByTestId('moments-poster')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Play debate' })).toBeNull();
+    // The card's box is wider than the clip: filled, not pillarboxed.
+    expect(videoIn(0).className).toContain('object-cover');
     expect(toolNames(container)).toEqual(['Unmute all videos', 'Watch this debate full screen', 'Share debate']);
     expect(container.querySelector('[data-explore-transport]')?.getAttribute('data-explore-transport')).toBe('playing');
 
@@ -529,6 +531,7 @@ describe('MomentsCardPlayer explore look', () => {
     expect(screen.getByTestId('moments-bar')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Unmute all videos' })).toBeInTheDocument();
     expect(document.querySelector('[data-explore-media-tools]')).toBeNull();
+    expect(videoIn(0).className).toContain('object-contain');
     expect(screen.getAllByTestId('reel-speaker')[0]!.textContent).toMatch(/Agree|Disagree/);
   });
 });

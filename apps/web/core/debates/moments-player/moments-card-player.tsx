@@ -742,7 +742,9 @@ function MomentsCardReel({
                 <FeedVideo
                   pooled={pooled}
                   videoRef={refs[slot]}
-                  className="absolute inset-0 size-full object-contain"
+                  // The explore card's box is wider than the clip: it fills it, as the prototype's
+                  // panes do, rather than pillarboxing.
+                  className={cx('absolute inset-0 size-full', exploreLook ? 'object-cover' : 'object-contain')}
                   // The clip on screen loads in full on the card in play and the one up next; a
                   // tap-to-play card only reads enough to start inside the tap. The spare holds the
                   // next moment, loading while this one plays.
@@ -756,7 +758,7 @@ function MomentsCardReel({
                   onPlay={() => onPlay(slot)}
                   onPause={() => onPause(slot)}
                 />
-                {topSlot === 2 ? <SwappedFrame videoRef={refs[slot]} src={src} /> : null}
+                {topSlot === 2 ? <SwappedFrame videoRef={refs[slot]} src={src} cover={exploreLook} /> : null}
               </div>
             );
           })}
@@ -972,17 +974,20 @@ function MomentsCardReel({
 function SwappedFrame({
   videoRef,
   src,
+  cover = false,
 }: {
   videoRef: React.RefObject<HTMLVideoElement | null>;
   src: string | undefined;
+  /** Fill the frame as the element's `object-cover` does (the explore card). */
+  cover?: boolean;
 }) {
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
   React.useLayoutEffect(() => {
     const video = videoRef.current;
     const canvas = canvasRef.current;
     if (!video || !canvas) return;
-    return renderSwappedVideo(video, canvas);
-  }, [videoRef, src]);
+    return renderSwappedVideo(video, canvas, cover ? 'cover' : 'contain');
+  }, [videoRef, src, cover]);
   return (
     <canvas
       ref={canvasRef}
