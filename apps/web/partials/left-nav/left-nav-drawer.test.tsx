@@ -120,6 +120,12 @@ describe('LeftNavDrawer', () => {
     expect(log).toEqual(['drawer:false', 'search']);
   });
 
+  it('opens at the prototype’s phone drawer width', () => {
+    render(<Harness onSearch={vi.fn()} log={[]} />);
+    // guest.css `@media (max-width:700px) { #sidebar { width: 220px } }`, capped for tiny screens.
+    expect(screen.getByRole('dialog')).toHaveClass('w-[min(220px,80vw)]');
+  });
+
   it('offers Create signed in and the pill signed out', () => {
     mocks.authenticated = true;
     const { unmount } = render(<Harness onSearch={vi.fn()} log={[]} />);
