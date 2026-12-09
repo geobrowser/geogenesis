@@ -67,6 +67,7 @@ import {
 } from '~/core/debates/debate-tab-claims';
 import { DebateVideoTile } from '~/core/debates/debate-video-tile';
 import { speakerLabel } from '~/core/debates/debater-name';
+import { formatTurnDuration } from '~/core/debates/formats';
 import {
   useAbortDebate,
   useClearDebateActivity,
@@ -4315,7 +4316,7 @@ function debateDebugPhases(debate: Debate, countdown: DebateCountdown) {
     ...debate.turn_durations_ms.map((durationMs, index) => ({
       id: `turn-${index}`,
       label: `Timed turn ${index + 1}`,
-      duration: formatDebugDuration(durationMs),
+      duration: formatTurnDuration(durationMs),
       current: countdown.effectiveStatus === 'in_progress' && countdown.turnIndex === index,
     })),
     {
@@ -4325,12 +4326,6 @@ function debateDebugPhases(debate: Debate, countdown: DebateCountdown) {
       current: countdown.effectiveStatus === 'thanking',
     },
   ];
-}
-
-function formatDebugDuration(durationMs: number) {
-  const seconds = Math.max(0, Math.round(durationMs / 1_000));
-  if (seconds > 0 && seconds % 60 === 0) return `${seconds / 60}m`;
-  return `${seconds}s`;
 }
 
 function participantIsInactive(
