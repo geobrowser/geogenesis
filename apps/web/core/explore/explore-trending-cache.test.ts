@@ -22,7 +22,7 @@ const SCOPE = ['a', 'b'];
 const topic = (id: string): ExploreTrendingTopic => ({ id, name: id, spaceId: 'a', imageUrl: null });
 
 function memoryStore(initial?: unknown) {
-  const values = new Map<string, unknown>(initial === undefined ? [] : [['explore:trending:v1', initial]]);
+  const values = new Map<string, unknown>(initial === undefined ? [] : [['explore:trending:v2', initial]]);
   const store: TrendingStore & { writes: string[] } = {
     writes: [],
     read: vi.fn(async (key: string) => values.get(key) ?? null),

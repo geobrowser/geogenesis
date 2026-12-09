@@ -25,7 +25,13 @@ const FEATURED_A = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const FEATURED_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 const ELSEWHERE = 'cccccccccccccccccccccccccccccccc';
 
-type TopicSpec = { id: string; name: string; spaceIds?: string[]; image?: { typeId: string; url: string }[] };
+type TopicSpec = {
+  id: string;
+  name: string;
+  spaceIds?: string[];
+  names?: { spaceId: string; text: string }[];
+  image?: { typeId: string; url: string; spaceId?: string }[];
+};
 
 function tagged(id: string, topics: TopicSpec[], tagSpace = FEATURED_A): TrendingSourceItem {
   return {
@@ -36,7 +42,9 @@ function tagged(id: string, topics: TopicSpec[], tagSpace = FEATURED_A): Trendin
         id: topic.id,
         name: topic.name,
         spaceIds: topic.spaceIds ?? [FEATURED_A],
+        names: topic.names,
         relationsList: (topic.image ?? []).map(image => ({
+          spaceId: image.spaceId,
           typeId: image.typeId,
           toEntity: { valuesList: [{ text: image.url }] },
         })),
@@ -86,6 +94,67 @@ describe('rankTrendingTopics', () => {
       ]),
     ]);
     expect(topics.map(topic => topic.spaceId)).toEqual([FEATURED_A, ELSEWHERE]);
+  });
+
+  it('shows the name and image from the space the chip opens, not the bare name', () => {
+    const [topic] = rank([
+      tagged('1', [
+        {
+          id: 'f72abaf3',
+          name: 'Relationship norms and culture',
+          spaceIds: [ELSEWHERE, FEATURED_B],
+          names: [
+            { spaceId: ELSEWHERE, text: 'Relationship norms and culture' },
+            { spaceId: FEATURED_B, text: 'Society and culture' },
+          ],
+          image: [
+            { typeId: COVER, url: 'ipfs://elsewhere', spaceId: ELSEWHERE },
+            { typeId: COVER, url: 'ipfs://featured-b', spaceId: FEATURED_B },
+          ],
+        },
+      ]),
+    ]);
+    expect(topic).toMatchObject({ spaceId: FEATURED_B, name: 'Society and culture', imageUrl: 'ipfs://featured-b' });
+  });
+
+  it("opens a topic named only outside the scope in its home space, under that space's name", () => {
+    const ROOT = 'a19c345ab9866679b001d7d2138d88a1';
+    const [topic] = rank([
+      tagged('1', [
+        {
+          id: 'out',
+          name: 'Elsewhere name',
+          // Held (cited) in a featured space, but named only outside it.
+          spaceIds: [FEATURED_A, ELSEWHERE, ROOT],
+          names: [
+            { spaceId: ELSEWHERE, text: 'Elsewhere name' },
+            { spaceId: ROOT, text: 'Root name' },
+          ],
+          image: [{ typeId: COVER, url: 'ipfs://elsewhere', spaceId: ELSEWHERE }],
+        },
+      ]),
+    ]);
+    expect(topic).toMatchObject({ spaceId: ROOT, name: 'Root name', imageUrl: null });
+  });
+
+  it('drops a topic by the name it shows in the space it opens', () => {
+    const topics = rank(
+      [
+        tagged('1', [
+          {
+            id: 'x',
+            name: 'Crypto',
+            spaceIds: [FEATURED_A, ELSEWHERE],
+            names: [
+              { spaceId: FEATURED_A, text: 'Markets' },
+              { spaceId: ELSEWHERE, text: 'Crypto' },
+            ],
+          },
+        ]),
+      ],
+      { featuredSpaceNames: ['Crypto'] }
+    );
+    expect(topics.map(topic => topic.name)).toEqual(['Markets']);
   });
 
   it('prefers the cover over the avatar, and has no image when neither has a url', () => {

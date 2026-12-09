@@ -8,6 +8,7 @@ import type { BrowseSidebarData } from '~/core/browse/fetch-browse-sidebar-data'
 import { TOPICS_PROPERTY_ID } from '~/core/claims/ontology';
 import { graphql } from '~/core/io/graphql-client';
 import { normId } from '~/core/utils/norm-id';
+import { entityHomeSpaceId } from '~/core/utils/space/entity-home-space';
 
 import { TRENDING_TOPICS_SHOWN } from './explore-rows';
 
@@ -42,9 +43,12 @@ export const TRENDING_TOPICS_SERVED = TRENDING_TOPICS_SHOWN + 1;
 
 const IMAGE_RELATION_TYPE_IDS = [SystemIds.COVER_PROPERTY, ContentIds.AVATAR_PROPERTY].map(normId);
 const IMAGE_URL_PROPERTY_ID = normId(SystemIds.IMAGE_URL_PROPERTY);
+const NAME_PROPERTY_ID = normId(SystemIds.NAME_PROPERTY);
 
 // The ranked feed's own fast path (`explore-best-document`): no `totalCount`, no filter, ids and
 // Topics relations only. The topic's cover or avatar comes along so a chip needs no second read.
+// The topic's name is read per space: the bare \`name\` is one space's name, not necessarily the
+// space the chip opens, and a topic can be named differently in each space that holds it.
 const TRENDING_SOURCE = /* GraphQL */ `
   query ExploreTrendingTopics($first: Int, $spaceIds: [UUID!]) {
     entitiesRankedForFeedConnection(first: $first, spaceIds: $spaceIds) {
@@ -56,7 +60,12 @@ const TRENDING_SOURCE = /* GraphQL */ `
             id
             name
             spaceIds
+            names: valuesList(filter: { propertyId: { is: "${NAME_PROPERTY_ID}" } }) {
+              spaceId
+              text
+            }
             relationsList(filter: { typeId: { in: [${IMAGE_RELATION_TYPE_IDS.map(id => `"${id}"`).join(', ')}] } }) {
+              spaceId
               typeId
               toEntity {
                 valuesList(filter: { propertyId: { is: "${IMAGE_URL_PROPERTY_ID}" } }) {
@@ -76,7 +85,10 @@ export type TrendingSourceTopic = {
   id: string;
   name?: string | null;
   spaceIds?: readonly string[] | null;
+  /** The topic's name in each space that names it. */
+  names?: readonly { spaceId?: string | null; text?: string | null }[] | null;
   relationsList?: readonly {
+    spaceId?: string | null;
     typeId?: string | null;
     toEntity?: { valuesList?: readonly { text?: string | null }[] | null } | null;
   }[];
@@ -92,15 +104,68 @@ function nameKey(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
-function imageOf(topic: NonNullable<TrendingSourceTopic>): string | null {
+/**
+ * The cover or avatar the topic carries in \`spaceId\`, the space the chip opens: another space's
+ * image would put one page's picture on a link to a different page.
+ */
+function imageOf(topic: NonNullable<TrendingSourceTopic>, spaceId: string): string | null {
   for (const typeId of IMAGE_RELATION_TYPE_IDS) {
     for (const relation of topic.relationsList ?? []) {
       if (normId(relation.typeId ?? '') !== typeId) continue;
+      if (relation.spaceId && normId(relation.spaceId) !== spaceId) continue;
       const url = relation.toEntity?.valuesList?.find(value => value.text?.trim())?.text?.trim();
       if (url) return url;
     }
   }
   return null;
+}
+
+/**
+ * The space a chip opens the topic in, and the name it shows, taken from that same space. The topic
+ * page reads its name per space, so a name from any other space labels the chip with a title the
+ * page it opens doesn't have.
+ *
+ * Spaces that name the topic come first: the first featured one, else the topic's home space by
+ * \`entityHomeSpaceId\`, as topic cards resolve it. Only a topic named nowhere falls back to its bare
+ * name and the first space holding it.
+ */
+function placeTopic(
+  topic: NonNullable<TrendingSourceTopic>,
+  scopeOrder: ReadonlyMap<string, number>,
+  taggedInSpaceId: string | null | undefined
+): { spaceId: string; name: string } | null {
+  const namesBySpace = new Map<string, string>();
+  for (const value of topic.names ?? []) {
+    const text = value.text?.trim();
+    if (!value.spaceId || !text) continue;
+    const spaceId = normId(value.spaceId);
+    if (!namesBySpace.has(spaceId)) namesBySpace.set(spaceId, text);
+  }
+
+  if (namesBySpace.size > 0) {
+    const named = [...namesBySpace.keys()];
+    const inScope = named
+      .filter(spaceId => scopeOrder.has(spaceId))
+      .sort((a, b) => scopeOrder.get(a)! - scopeOrder.get(b)!);
+    const home = entityHomeSpaceId({
+      values: named.map(spaceId => ({
+        property: { id: SystemIds.NAME_PROPERTY },
+        spaceId,
+        value: namesBySpace.get(spaceId),
+      })),
+    });
+    const spaceId = inScope[0] ?? (home ? normId(home) : named[0]!);
+    return { spaceId, name: namesBySpace.get(spaceId)! };
+  }
+
+  const name = topic.name?.trim();
+  if (!name) return null;
+  const ownSpaces = (topic.spaceIds ?? []).map(normId);
+  const inScope = ownSpaces
+    .filter(spaceId => scopeOrder.has(spaceId))
+    .sort((a, b) => scopeOrder.get(a)! - scopeOrder.get(b)!);
+  const spaceId = inScope[0] ?? ownSpaces[0] ?? (taggedInSpaceId ? normId(taggedInSpaceId) : null);
+  return spaceId ? { spaceId, name } : null;
 }
 
 /**
@@ -124,8 +189,7 @@ export function rankTrendingTopics(args: {
     const counted = new Set<string>();
     for (const relation of item?.relationsList ?? []) {
       const topic = relation.toEntity;
-      const name = topic?.name?.trim();
-      if (!topic?.id || !name || excluded.has(nameKey(name))) continue;
+      if (!topic?.id) continue;
       const id = normId(topic.id);
       if (counted.has(id)) continue;
       counted.add(id);
@@ -134,13 +198,13 @@ export function rankTrendingTopics(args: {
         existing.count += 1;
         continue;
       }
-      const ownSpaces = (topic.spaceIds ?? []).map(normId);
-      const inScope = ownSpaces
-        .filter(spaceId => scopeOrder.has(spaceId))
-        .sort((a, b) => scopeOrder.get(a)! - scopeOrder.get(b)!);
-      const spaceId = inScope[0] ?? ownSpaces[0] ?? (relation.spaceId ? normId(relation.spaceId) : null);
-      if (!spaceId) continue;
-      tallies.set(id, { topic: { id, name, spaceId, imageUrl: imageOf(topic) }, count: 1, first: itemIndex });
+      const placed = placeTopic(topic, scopeOrder, relation.spaceId);
+      if (!placed || excluded.has(nameKey(placed.name))) continue;
+      tallies.set(id, {
+        topic: { id, name: placed.name, spaceId: placed.spaceId, imageUrl: imageOf(topic, placed.spaceId) },
+        count: 1,
+        first: itemIndex,
+      });
     }
   });
 
