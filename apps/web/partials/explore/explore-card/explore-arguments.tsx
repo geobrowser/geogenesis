@@ -14,7 +14,7 @@ import { NavUtils } from '~/core/utils/utils';
 import { PrefetchLink as Link } from '~/design-system/prefetch-link';
 
 /**
- * "See arguments" under an Explore card's results (GEO-3975): a row that opens the claim's top three
+ * "See more" under an Explore card's results (GEO-3975): a row that opens the claim's top three
  * supporting and top three opposing claims, in the claim page's order (curated first, then newest),
  * each linking to its own claim page.
  *
@@ -39,7 +39,7 @@ const PREVIEW_SIZE = 3;
 const ExploreArgumentsEnabled = React.createContext(true);
 
 /**
- * Leaves "See arguments" off the Explore cards inside it. The claim page wraps itself in this: its
+ * Leaves "See more" off the Explore cards inside it. The claim page wraps itself in this: its
  * panel already lists every supporting and opposing claim beside the debate.
  */
 export function HideExploreArguments({ children }: { children: React.ReactNode }) {
@@ -109,11 +109,11 @@ export function ExploreArguments({
         aria-expanded={expanded}
         aria-controls={expanded ? panelId : undefined}
         onClick={toggle}
-        data-geo-analytics-label={expanded ? 'Explore hide arguments' : 'Explore see arguments'}
+        data-geo-analytics-label={expanded ? 'Explore arguments see less' : 'Explore arguments see more'}
         data-geo-analytics-intent={expanded ? 'collapse_arguments' : 'expand_arguments'}
         className="mt-[var(--card-pad,20px)] flex h-12 w-full items-center justify-center gap-1.5 border-t border-[#ececec] text-[14px] leading-5 font-medium tracking-[-0.15px] text-[#151515] md:h-11"
       >
-        {expanded ? 'Hide arguments' : 'See arguments'}
+        {expanded ? 'See less' : 'See more'}
         <svg
           aria-hidden="true"
           viewBox="0 0 12 12"

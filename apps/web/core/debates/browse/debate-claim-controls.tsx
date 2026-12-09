@@ -169,7 +169,7 @@ export function DebateClaimControls({
  * restored device vote with its note (a declined or failed save), or — only if the vote is gone
  * everywhere — it closes.
  *
- * Under the results, once open: "See arguments" (GEO-3975). `animate` doubles as its "voted here".
+ * Under the results, once open: "See more" (GEO-3975). `animate` doubles as its "voted here".
  */
 function ExploreResultsReveal({
   claimId,

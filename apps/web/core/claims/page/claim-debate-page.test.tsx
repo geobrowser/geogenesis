@@ -64,7 +64,7 @@ describe('ClaimDebatePage', () => {
     expect(section.querySelector('[data-claim-page-frame]')).toHaveClass('[:root:has([data-app-frame])_&]:hidden');
   });
 
-  // GEO-3975: the panel lists every argument, so the cards here leave out "See arguments". The wrapper
+  // GEO-3975: the panel lists every argument, so the cards here leave out "See more". The wrapper
   // has been re-resolved by hand in merges; one header, one card and one panel is the page drawn once.
   it('draws the page once, inside HideExploreArguments', () => {
     const { container } = render(<ClaimDebatePage claimId="c" spaceId="s" />);

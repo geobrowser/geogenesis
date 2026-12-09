@@ -62,7 +62,7 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
   const claimName = data.title ?? '';
   const startAtSec = arrivalStartAt(data.left, requestedDebateId, arrival.startAtSec);
 
-  // The panel lists every argument, so the cards here leave out "See arguments" (GEO-3975).
+  // The panel lists every argument, so the cards here leave out "See more" (GEO-3975).
   return (
     <HideExploreArguments>
       <section
