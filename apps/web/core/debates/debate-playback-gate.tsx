@@ -70,9 +70,8 @@ export function useFeedLeadCard(owner: string, active: boolean, enabled: boolean
   const lead = useAtomValue(feedLeadCardAtom);
   const setLead = useSetAtom(feedLeadCardAtom);
   React.useEffect(() => {
-    if (!enabled) return;
     // `lead` in the deps: an active card waiting behind another takes the lead once it is let go.
-    if (active) setLead(current => current ?? owner);
+    if (enabled && active) setLead(current => current ?? owner);
     else setLead(current => (current === owner ? null : current));
   }, [active, enabled, lead, owner, setLead]);
   React.useEffect(() => () => setLead(current => (current === owner ? null : current)), [owner, setLead]);

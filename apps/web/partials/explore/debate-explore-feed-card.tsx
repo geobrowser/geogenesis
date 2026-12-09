@@ -106,7 +106,11 @@ const DEBATE_CARD_STYLE = { '--debate-card-media-width': DEBATE_CARD_MEDIA_WIDTH
 const EXPLORE_MEDIA_WIDTH =
   'clamp(240px, calc((100svh - var(--explore-head-allowance) - var(--explore-card-chrome)) * 970 / 1044), 100%)';
 
-/** See {@link EXPLORE_MEDIA_WIDTH}: desktop, the larger of the sticky head's and the load-time head's. */
+/**
+ * See {@link EXPLORE_MEDIA_WIDTH}: desktop, the larger of the sticky head's and the load-time head's.
+ * The 82px is copied from Explore's head (GEO-3966): `explore-feed-head.tsx`'s `h-[74px]` header plus
+ * `explore-page.tsx`'s `pt-2` main. Change it with them (integration item 16).
+ */
 const EXPLORE_HEAD_ALLOWANCE_CLASS =
   '[--explore-head-allowance:max(calc(var(--app-head-height,44px)+32px),calc(var(--app-frame-top,16px)+82px))] md:[--explore-head-allowance:calc(var(--app-head-height,44px)+32px)]';
 
@@ -330,6 +334,17 @@ export function DebateExploreFeedCard({
   const playerActive = tapToPlay
     ? playbackAllowed && onScreen && !coveredBySheet
     : active && leadsFeed && playbackAllowed && !coveredBySheet;
+  // A press on a card that is not active yet scrolls it in (below) and asks it to play once it gets
+  // there, even if the card playing now is still in its held range: on a phone two cards fit on screen,
+  // and the scroll that brings this one in can leave the other above 40%.
+  const wantsFeedLeadRef = React.useRef(false);
+  React.useEffect(() => {
+    if (!onScreen) wantsFeedLeadRef.current = false;
+    else if (active && wantsFeedLeadRef.current) {
+      wantsFeedLeadRef.current = false;
+      takeFeedLead();
+    }
+  }, [active, onScreen, takeFeedLead]);
 
   // A tap lasts as long as the viewer is watching this card: it is given up once the card leaves
   // the screen, goes behind a sheet, or scrolls back out of the active range it reached — so it
@@ -420,8 +435,12 @@ export function DebateExploreFeedCard({
     // A feed card yielding to a debate tapped outside the feed takes playback back in this same
     // click, so the press reaches a player that may run rather than one held a render later.
     if (!playbackAllowed) reclaimPlayback();
-    // Active but waiting behind the card that holds the feed: the press makes this one the card playing.
-    if (active && !leadsFeed) takeFeedLead();
+    // Waiting behind the card that holds the feed: the press makes this one the card playing, now if
+    // it is active, else once its scroll into view activates it.
+    if (!leadsFeed) {
+      if (active) takeFeedLead();
+      else wantsFeedLeadRef.current = true;
+    }
     // Let the player's handler keep the play request, but leave activation to visibility. Forcing
     // this card active in place could play it over the previous card, and a toolbar resize would
     // immediately undo that activation while it was still below the lower threshold.

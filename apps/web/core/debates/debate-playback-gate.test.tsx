@@ -212,6 +212,24 @@ describe('feed lead card', () => {
     expect(screen.getByTestId('b')).toHaveTextContent('playing');
   });
 
+  it('lets go of the lead when a card stops taking part', () => {
+    const store = createStore();
+    const view = render(
+      <Provider store={store}>
+        <LeadProbe owner="a" active />
+        <LeadProbe owner="b" active />
+      </Provider>
+    );
+    expect(screen.getByTestId('b')).toHaveTextContent('waiting');
+    view.rerender(
+      <Provider store={store}>
+        <LeadProbe owner="a" active enabled={false} />
+        <LeadProbe owner="b" active />
+      </Provider>
+    );
+    expect(screen.getByTestId('b')).toHaveTextContent('playing');
+  });
+
   it("leaves every active card playing where it is not enabled (today's look)", () => {
     renderWith(<Feed a b enabled={false} />);
     expect(screen.getByTestId('a')).toHaveTextContent('playing');

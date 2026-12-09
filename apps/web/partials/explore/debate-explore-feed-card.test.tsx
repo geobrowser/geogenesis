@@ -1588,6 +1588,58 @@ describe("DebateExploreFeedCard's explore look (GEO-3967)", () => {
   };
   const media = (container: HTMLElement) => container.querySelector('[data-debate-card-media]') as HTMLElement;
 
+  // One card at a time (GEO-3967): a card pressed before it is active plays once its scroll brings
+  // it in, even if the card playing above is still held (on a phone both fit on screen).
+  it('plays a pressed card once it scrolls in, though the card above is still in its held range', () => {
+    ready();
+    const { container } = render(
+      <QueryClientProvider client={client}>
+        <Provider>
+          <DebateFeedAutoplay>
+            <DebateExploreFeedCard item={item} fallback={<div />} look="explore" />
+            <DebateExploreFeedCard item={{ ...item, entityId: 'debate-two' }} fallback={<div />} look="explore" />
+          </DebateFeedAutoplay>
+        </Provider>
+      </QueryClientProvider>
+    );
+    intersectAll(0.1);
+    const [firstCard, secondCard] = container.querySelectorAll('article');
+    const [firstPlayer, secondPlayer] = screen.getAllByTestId('player');
+    Object.defineProperty(secondCard, 'scrollIntoView', { value: vi.fn() });
+    intersectOnScreen(0.7, firstCard);
+    intersectOnScreen(0.5, secondCard);
+    expect(firstPlayer).toHaveAttribute('data-active', 'true');
+    expect(secondPlayer).toHaveAttribute('data-active', 'false');
+
+    fireEvent.click(secondPlayer);
+    intersectOnScreen(0.5, firstCard);
+    intersectOnScreen(1, secondCard);
+    expect(firstPlayer).toHaveAttribute('data-active', 'false');
+    expect(secondPlayer).toHaveAttribute('data-active', 'true');
+  });
+
+  it('keeps the card above playing when a card scrolls in without a press', () => {
+    ready();
+    const { container } = render(
+      <QueryClientProvider client={client}>
+        <Provider>
+          <DebateFeedAutoplay>
+            <DebateExploreFeedCard item={item} fallback={<div />} look="explore" />
+            <DebateExploreFeedCard item={{ ...item, entityId: 'debate-two' }} fallback={<div />} look="explore" />
+          </DebateFeedAutoplay>
+        </Provider>
+      </QueryClientProvider>
+    );
+    intersectAll(0.1);
+    const [firstCard, secondCard] = container.querySelectorAll('article');
+    const [firstPlayer, secondPlayer] = screen.getAllByTestId('player');
+    intersectOnScreen(0.7, firstCard);
+    intersectOnScreen(0.5, firstCard);
+    intersectOnScreen(1, secondCard);
+    expect(firstPlayer).toHaveAttribute('data-active', 'true');
+    expect(secondPlayer).toHaveAttribute('data-active', 'false');
+  });
+
   it('has no meta row: no space, no Join, and full screen sits in the media with share', () => {
     ready();
     const { container } = renderCard({ item: { ...item, isMemberOrEditor: false }, look: 'explore' });
