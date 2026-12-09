@@ -44,7 +44,13 @@ vi.mock('~/partials/browse-sidebar/browse-sidebar', () => ({
   PersonalSpaceNavLink: ({ personalSpaceId }: { personalSpaceId: string | null }) =>
     personalSpaceId ? <a href={`/space/${personalSpaceId}`}>Personal space</a> : null,
 }));
-vi.mock('~/partials/navbar/mobile-navbar-brand', () => ({ MobileNavbarBrand: () => <a href="/explore">Geo</a> }));
+vi.mock('~/partials/navbar/mobile-navbar-brand', () => ({
+  MobileNavbarBrand: ({ size }: { size?: string }) => (
+    <a href="/explore" data-brand-size={size}>
+      Geo
+    </a>
+  ),
+}));
 vi.mock('~/design-system/prefetch-link', () => ({
   PrefetchLink: ({ children, prefetch: _prefetch, ...props }: React.ComponentProps<'a'> & { prefetch?: boolean }) => (
     <a {...props}>{children}</a>
@@ -199,6 +205,28 @@ describe('LeftNav', () => {
     expect(row).not.toHaveClass('justify-between');
     expect(mark).toHaveClass('absolute');
     expect(row?.lastElementChild).toBe(screen.getByRole('button', { name: 'Expand navigation' }));
+  });
+
+  it('draws the wordmark at the prototype’s smaller nav size', () => {
+    const { container } = renderNav();
+    expect(container.querySelector('[data-left-nav-mark] a')).toHaveAttribute('data-brand-size', 'nav');
+  });
+
+  it('cross-fades the login pill’s label and icon instead of swapping them (no empty pill mid-collapse)', () => {
+    const { rerender } = render(<LeftNavLoginPill />);
+    const pill = screen.getByRole('button', { name: 'Login or Sign up' });
+    const label = pill.querySelector('[data-left-nav-login-label]');
+    const icon = pill.querySelector('[data-left-nav-login-icon]');
+    expect(label).not.toHaveClass('opacity-0');
+    expect(icon).toHaveClass('opacity-0');
+
+    rerender(<LeftNavLoginPill rail />);
+    // The same nodes stay mounted, so the icon is already loaded when the rail starts to close.
+    expect(pill.querySelector('[data-left-nav-login-label]')).toBe(label);
+    expect(pill.querySelector('[data-left-nav-login-icon]')).toBe(icon);
+    expect(label).toHaveClass('opacity-0');
+    expect(icon).not.toHaveClass('opacity-0');
+    expect(pill).toHaveClass('overflow-hidden');
   });
 
   it('lists the reader’s spaces signed in only, and not on the rail', async () => {

@@ -174,12 +174,33 @@ export function LeftNavLoginPill({
       data-geo-analytics-label="Left nav sign in"
       data-geo-analytics-intent="sign_in"
       className={cx(
-        'relative grid shrink-0 place-items-center overflow-hidden rounded-[32px] bg-[#151515] text-button whitespace-nowrap text-white transition-colors hover:bg-[#333] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text',
+        'relative grid shrink-0 place-items-center overflow-hidden rounded-[32px] bg-[#151515] text-button whitespace-nowrap text-white transition-[width,height,background-color] duration-300 ease-[cubic-bezier(.28,.75,.15,1)] hover:bg-[#333] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text motion-reduce:transition-none',
         rail ? 'h-11 w-[calc(100%-4px)] self-center' : 'h-[49px] w-full',
         className
       )}
     >
-      {rail ? <img src={LEFT_NAV_ICON.profile} alt="" width={24} height={24} /> : <span>Login or Sign up</span>}
+      {/* Both stay mounted and cross-fade (guest.css `.guest-login span/img`): swapping them made the
+          pill an empty black bar mid-collapse while the icon loaded, and the label overflowed it. */}
+      <span
+        data-left-nav-login-label
+        className={cx(
+          'transition-[opacity,transform] duration-150 motion-reduce:transition-none',
+          rail ? '-translate-x-1.5 opacity-0' : 'delay-[60ms]'
+        )}
+      >
+        Login or Sign up
+      </span>
+      <img
+        data-left-nav-login-icon
+        src={LEFT_NAV_ICON.profile}
+        alt=""
+        width={24}
+        height={24}
+        className={cx(
+          'absolute inset-0 m-auto h-6 w-6 transition-[opacity,transform] duration-150 motion-reduce:transition-none',
+          !rail && 'scale-[.85] opacity-0'
+        )}
+      />
     </button>
   );
 }
@@ -252,7 +273,7 @@ export function LeftNav({ presentation = 'desktop', onSearch, onDebate, onClose,
           })}
           inert={rail}
         >
-          <MobileNavbarBrand placement="navbar" />
+          <MobileNavbarBrand placement="navbar" size="nav" />
         </div>
         {mobile ? (
           <button
