@@ -108,7 +108,9 @@ export function writeFullscreenQueue(
   now: number = Date.now()
 ): string | null {
   const nonce = newNonce();
-  const next: FullscreenQueueRecord = { ...record, nonce, createdAt: now, lastDebateId: null, leftAt: null };
+  // Explore can show a debate twice (two pages, two spaces); full screen plays each once, where it came first.
+  const entries = appendQueueEntries([], record.entries);
+  const next: FullscreenQueueRecord = { ...record, entries, nonce, createdAt: now, lastDebateId: null, leftAt: null };
   return writeAll([...readAll(), next]) ? nonce : null;
 }
 

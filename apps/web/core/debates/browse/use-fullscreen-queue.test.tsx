@@ -94,6 +94,24 @@ describe('useFullscreenQueue', () => {
     expect(result.current.queue.backToSource).toBe(true);
   });
 
+  it('stays one to go Back from when the page remounts on an entry Next replaced without our keys', async () => {
+    const nonce = writeFullscreenQueue(
+      { source: 'explore', returnHref: '/explore', feed: null, entries },
+      Date.now() - 5 * 60_000
+    )!;
+    window.history.replaceState({ geoFrom: 'explore', geoFromQueue: nonce }, '');
+    const first = renderHook(() => useFullscreenQueue(nonce, 'd1'));
+    await waitFor(() => expect(first.result.current.status).toBe('queued'));
+    first.unmount();
+    // The route catching up with the URL (`ResyncRouteToUrl`): a router.replace, which drops our keys.
+    window.history.replaceState({ __NA: true }, '');
+    const { result } = renderHook(() => useFullscreenQueue(nonce, 'd2'));
+    await waitFor(() => expect(result.current.status).toBe('queued'));
+    if (result.current.status !== 'queued') throw new Error('not queued');
+    expect(result.current.queue.backToSource).toBe(true);
+    expect(window.history.state).toMatchObject({ geoFrom: 'explore', geoFromQueue: nonce });
+  });
+
   it('starts the coming-back clock when full screen is left, not at the last move', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     try {

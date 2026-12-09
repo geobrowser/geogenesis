@@ -28,6 +28,13 @@ import {
 /** A record this young was written by the click that opened this page, so Back returns to Explore. */
 const JUST_OPENED_MS = 60_000;
 
+/**
+ * Each queue's Back marker, once a page has latched it, for the life of the document. Next's own
+ * navigations replace `history.state` without our keys, and one of them (the route catching up with
+ * the URL, `ResyncRouteToUrl`) remounts the page, which would find the entry untagged.
+ */
+const latchedMarkers = new Map<string, FullscreenHistoryMarker>();
+
 export type FullscreenQueue = {
   entries: FullscreenQueueEntry[];
   /** No more debates will come: the feed has no next page, or asking for it failed. */
@@ -110,10 +117,11 @@ export function useFullscreenQueue(
     let historyMarker: FullscreenHistoryMarker | null = readFullscreenHistoryMarker().geoFrom
       ? { geoFrom: record.source, geoFromQueue: record.nonce }
       : null;
-    if (!historyMarker && Date.now() - record.createdAt < JUST_OPENED_MS) {
+    if (!historyMarker && (latchedMarkers.has(record.nonce) || Date.now() - record.createdAt < JUST_OPENED_MS)) {
       historyMarker = { geoFrom: record.source, geoFromQueue: record.nonce };
       tagFullscreenHistoryEntry(historyMarker);
     }
+    if (historyMarker) latchedMarkers.set(record.nonce, historyMarker);
     setEnded(record.feed?.nextPageParam == null);
     setState({ status: 'queued', record, entries, historyMarker });
     // Read once: the caller latches the nonce and the anchor for the life of the page.

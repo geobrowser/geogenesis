@@ -42,6 +42,12 @@ describe('fullscreen queue records', () => {
     expect(readFullscreenQueue(null)).toBeNull();
   });
 
+  it('records each debate once, where Explore showed it first (a repeat on a later page, or in another space)', () => {
+    const repeated = [...entries, { debateId: 'AAAA1111', spaceId: 's3' }, { debateId: 'bbbb2222', spaceId: 's2' }];
+    const nonce = writeFullscreenQueue(record({ entries: repeated }));
+    expect(readFullscreenQueue(nonce)?.entries).toEqual(entries);
+  });
+
   it(`keeps only the last ${FULLSCREEN_QUEUE_LIMIT}`, () => {
     const nonces = Array.from({ length: FULLSCREEN_QUEUE_LIMIT + 1 }, () => writeFullscreenQueue(record()));
     expect(readFullscreenQueue(nonces[0])).toBeNull();
