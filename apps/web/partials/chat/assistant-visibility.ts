@@ -37,8 +37,7 @@ export function useHideAssistant(): boolean {
 
 /**
  * Whether only the floating button stays off: on an entity page that uses a v2 template (GEO-3846),
- * where it competes with the template. The panel itself still opens there, from Cmd/Ctrl+K or from
- * a template's add-source "+", which hands its link to the assistant.
+ * where it competes with the template. The panel itself still opens there, from Cmd/Ctrl+K.
  */
 export function useHideAssistantLauncher(): boolean {
   return useAtomValue(entityTemplatePagesOnScreenAtom) > 0;

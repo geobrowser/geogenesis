@@ -16,8 +16,7 @@ import { recordAction } from '~/core/analytics-operations';
 import { applyInjectOpsToStore } from '~/core/chat/apply-inject-ops';
 import { hasPendingClientToolCall, shouldResubmitAfterClientExecution } from '~/core/chat/client-tools';
 import { useEditDispatcher } from '~/core/chat/edit-dispatcher';
-import { type IngestionLink, ingestionPromptText, stageIngestionLink } from '~/core/chat/ingestion-link';
-import { type IngestionWriteSpace, ingestionChatContext } from '~/core/chat/ingestion-space';
+import { ingestionPromptText } from '~/core/chat/ingestion-prompt';
 import type { InjectType } from '~/core/chat/inject-types';
 import {
   COMPACT_AT_INPUT_TOKENS,
@@ -247,9 +246,6 @@ export function ChatWidget({ openOnMount = null }: { openOnMount?: string | null
 
   // Persists across follow-up turns; reset by `handleNewChat`.
   const modeRef = React.useRef<ChatMode>('default');
-  // The space a Sources `+` import picked when it was pressed: the page's, or a non-member's own
-  // personal space (GEO-3819). Ingestion turns write there; reset by `handleNewChat`.
-  const writeSpaceRef = React.useRef<IngestionWriteSpace | null>(null);
 
   // Inject pipeline: when the seed signals an inject route, we hold its jobId
   // here and let `useInjectJob` drive the polling + status. The assistant
@@ -261,7 +257,6 @@ export function ChatWidget({ openOnMount = null }: { openOnMount?: string | null
     injectType: InjectType;
     assistantMessageId: string;
     applied: boolean;
-    link?: IngestionLink;
   } | null>(null);
   const injectState = useInjectJob({ jobId: injectJob?.jobId ?? null, enabled: injectJob !== null });
 
@@ -270,10 +265,7 @@ export function ChatWidget({ openOnMount = null }: { openOnMount?: string | null
       new DefaultChatTransport({
         api: '/api/chat',
         body: () => ({
-          context: ingestionChatContext(
-            contextRef.current,
-            modeRef.current === 'ingestion' ? writeSpaceRef.current : null
-          ),
+          context: contextRef.current,
           preloadedEntity: preloadedEntityRef.current,
           mode: modeRef.current,
         }),
@@ -722,7 +714,6 @@ export function ChatWidget({ openOnMount = null }: { openOnMount?: string | null
     // error from the prior chat would resurface on the fresh one.
     clearError();
     modeRef.current = 'default';
-    writeSpaceRef.current = null;
     stoppedRef.current = false;
     setInjectJob(null);
     setInjectInline(null);
@@ -917,8 +908,6 @@ export function ChatWidget({ openOnMount = null }: { openOnMount?: string | null
     stoppedRef.current = false;
     // Drop any stale error so the StatusBar retry doesn't regenerate the previous failed turn.
     clearError();
-    // A Sources `+` seed carries the space it picked at the press; other seeds write into the route's.
-    writeSpaceRef.current = seed.writeSpace ?? null;
 
     if (seed.mode === 'inject') {
       // Push a synthetic user + empty-assistant pair. The assistant slot is
@@ -935,19 +924,18 @@ export function ChatWidget({ openOnMount = null }: { openOnMount?: string | null
       setInjectInline({ assistantMessageId, status: 'pending', startedAt: Date.now() });
       setInjectJob({
         jobId: seed.jobId,
-        spaceId: seed.writeSpace?.spaceId ?? currentSpaceId ?? '',
+        spaceId: currentSpaceId ?? '',
         url: seed.url,
         injectType: seed.injectType,
         assistantMessageId,
         applied: false,
-        link: seed.link,
       });
       setSeed(null);
       return;
     }
 
     modeRef.current = seed.mode;
-    const text = ingestionPromptText(seed.url, seed.link, { personalSpace: writeSpaceRef.current?.personal === true });
+    const text = ingestionPromptText(seed.url);
     trackAssistantMessage(text, 'typed');
     sendMessageRef.current({ text });
     setSeed(null);
@@ -1038,17 +1026,6 @@ export function ChatWidget({ openOnMount = null }: { openOnMount?: string | null
         return;
       }
       const result = applyInjectOpsToStore(injectState.ops, injectJob.spaceId);
-      // Added from a page's Sources `+`: link the new source back to that page so it shows in the
-      // section it was added from (GEO-3819). Staged with the rest of the import.
-      if (injectJob.link) {
-        stageIngestionLink({
-          link: injectJob.link,
-          primaryEntityId: result.primaryEntityId,
-          primaryEntityName: result.primaryEntityName,
-          spaceId: injectJob.spaceId,
-          ops: injectState.ops,
-        });
-      }
       // Ingestion genuinely succeeded here (job polled to `completed` and its ops
       // applied to the store), so this is the only place we mark the daily upload
       // activity done — not at submission time, where the job could still fail.
@@ -1100,9 +1077,7 @@ export function ChatWidget({ openOnMount = null }: { openOnMount?: string | null
       updateAssistantText(`News pipeline didn't return results (${reason}) — falling back to the standard import.`);
       setInjectInline(null);
       modeRef.current = 'ingestion';
-      const fallbackText = ingestionPromptText(injectJob.url, injectJob.link, {
-        personalSpace: writeSpaceRef.current?.personal === true,
-      });
+      const fallbackText = ingestionPromptText(injectJob.url);
       trackAssistantMessage(fallbackText, 'typed');
       sendMessageRef.current({ text: fallbackText });
       setInjectJob(null);

@@ -1,9 +1,11 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 import * as React from 'react';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ResizeObserverStub, fireResize } from '~/core/debates/resize-observer-fixtures';
 
 import {
   type ClaimSummaryModel,
@@ -21,6 +23,7 @@ import {
   EntityContextAndDisputes,
   EntityFlagsSection,
   EntityOverflowMenu,
+  FittedChipRow,
   GraphConnectionsStrip,
   RelatedListSection,
   SourceChipList,
@@ -305,7 +308,7 @@ describe('ClaimExplorer rows carry no debate count', () => {
     ];
     render(
       <EntityActionProvider>
-        <ClaimExplorer contestedClaims={claims} agreedClaims={[]} />
+        <ClaimExplorer claims={claims} />
       </EntityActionProvider>
     );
 
@@ -332,7 +335,7 @@ describe('ClaimExplorer row layout (GEO-3845)', () => {
     ];
     render(
       <EntityActionProvider>
-        <ClaimExplorer contestedClaims={claims} agreedClaims={[]} />
+        <ClaimExplorer claims={claims} />
       </EntityActionProvider>
     );
 
@@ -350,15 +353,15 @@ describe('ClaimExplorer row layout (GEO-3845)', () => {
     expect(screen.getAllByText('71%').find(node => node.tagName === 'STRONG')).toHaveClass('text-[17px]');
     // The rank sits on the title's first baseline, and the row pads itself only on the wide card.
     const row = title.closest('div.py-4');
-    expect(row).toHaveClass('items-baseline', '@[760px]:px-5');
+    expect(row).toHaveClass('items-baseline', '@[640px]:px-5');
     expect(row).not.toHaveClass('px-5');
     // Phones lose the card for a hairline above only, so no empty divider sits under the list; wide
     // lists keep the card.
     const surface = title.closest('.border-t');
-    expect(surface).toHaveClass('border-t', 'border-divider', '@[760px]:rounded-xl', '@[760px]:border');
+    expect(surface).toHaveClass('border-t', 'border-divider', '@[640px]:rounded-xl', '@[640px]:border');
     // Only the wide card clips (its rounded corners); phone rows touch the edge, so a clip would cut
     // the buttons' and the "…" menu's focus rings.
-    expect(surface).toHaveClass('@[760px]:overflow-hidden');
+    expect(surface).toHaveClass('@[640px]:overflow-hidden');
     expect(surface).not.toHaveClass('overflow-hidden');
     expect(surface).not.toHaveClass('border-y');
     expect(surface).not.toHaveClass('rounded-xl');
@@ -370,17 +373,26 @@ describe('ClaimExplorer row layout (GEO-3845)', () => {
     // The result group holds the short bar, its percentage, the vote count and the kind together,
     // on the same line as the buttons, and is hidden on phones.
     const group = tag.parentElement!;
-    expect(group).toHaveClass('hidden', '@[760px]:flex');
+    expect(group).toHaveClass('hidden', '@[640px]:flex');
     expect(within(group).getByRole('meter')).toHaveAttribute('aria-valuenow', '71');
     expect(group).toHaveTextContent('71%·7 votes·Judgment');
     expect(group.parentElement).toContainElement(agree);
+
+    // The whole list switches layout at one width, 640px (GEO-3870), so a 640-760px column (the
+    // Space home beside its sidebar) gets no mix of phone and wide parts. The only other step is the
+    // bar's length: shorter below 760px so the result fits beside the buttons.
+    const classes = Array.from(surface!.querySelectorAll('[class]'), node => node.getAttribute('class') ?? '');
+    classes.push(surface!.getAttribute('class') ?? '');
+    const switches = new Set(classes.flatMap(name => name.match(/@\[\d+px\]/g) ?? []));
+    expect([...switches].sort()).toEqual(['@[640px]', '@[760px]']);
+    expect(within(group).getByRole('meter')).toHaveClass('w-[96px]', '@[760px]:w-[140px]');
   });
 
   it('says "No votes yet" beside the buttons when nobody has voted', () => {
     render(
       <EntityActionProvider>
         <ClaimExplorer
-          contestedClaims={[
+          claims={[
             {
               id: 'kind-2',
               title: 'A fresh claim',
@@ -389,7 +401,6 @@ describe('ClaimExplorer row layout (GEO-3845)', () => {
               onVote: vi.fn(),
             },
           ]}
-          agreedClaims={[]}
         />
       </EntityActionProvider>
     );
@@ -610,6 +621,117 @@ describe('RelatedListSection', () => {
     const dateOnly = screen.getByText('4 Nov 2026');
     expect(dateOnly.parentElement).toHaveTextContent('Plain Account');
   });
+
+  it('gives every Source card kind the same title, description and meta text (GEO-3874)', () => {
+    const excerpt = 'A long excerpt that runs on for a while.';
+    render(
+      <RelatedListSection
+        section={{
+          id: 'mixed-sources',
+          title: 'Sources',
+          layout: 'cards',
+          items: [
+            {
+              id: 'a',
+              kind: 'source',
+              kindLabel: 'Article',
+              mediaType: 'article',
+              title: 'Article title',
+              publisher: 'Reuters',
+              date: '1 Nov 2026',
+              excerpt,
+              thumbnailUrl: 'https://example.com/a.jpg',
+            },
+            {
+              id: 'v',
+              kind: 'source',
+              kindLabel: 'Video',
+              mediaType: 'video',
+              title: 'Video title',
+              publisher: 'ICJ',
+              date: '2 Nov 2026',
+              excerpt,
+            },
+            {
+              id: 't',
+              kind: 'post',
+              kindLabel: 'Post',
+              mediaType: 'tweet',
+              title: 'Post',
+              publisher: 'Stella',
+              authorHandle: '@stella',
+              date: '3 Nov 2026',
+              excerpt,
+            },
+            {
+              id: 'p',
+              kind: 'episode',
+              kindLabel: 'Episode',
+              title: 'Episode title',
+              publisher: 'The Daily',
+              date: '4 Nov 2026',
+              excerpt,
+            },
+            {
+              id: 'n',
+              kind: 'news-story',
+              kindLabel: 'News story',
+              title: 'Story title',
+              publisher: 'Geo',
+              date: '5 Nov 2026',
+              excerpt,
+            },
+            {
+              id: 'd',
+              kind: 'source',
+              kindLabel: 'Dataset',
+              mediaType: 'dataset',
+              title: 'Dataset title',
+              publisher: 'UN',
+              date: '6 Nov 2026',
+              excerpt,
+            },
+            {
+              id: 'r',
+              kind: 'source',
+              kindLabel: 'Report',
+              title: 'Report title',
+              publisher: 'UN',
+              date: '7 Nov 2026',
+              meta: 'A report meta line long enough to wrap on a phone column',
+            },
+          ],
+        }}
+      />
+    );
+
+    const classesOf = (els: Element[]) => new Set(els.map(el => el.className));
+
+    const titles = screen.getAllByRole('heading', { level: 3 });
+    expect(titles).toHaveLength(6); // a post has no title; its body is its description
+    expect(classesOf(titles).size).toBe(1);
+    expect(titles[0]!.className).toContain('line-clamp-3');
+
+    const descriptions = [...document.querySelectorAll('[data-card-description]')];
+    expect(descriptions).toHaveLength(6);
+    expect(descriptions.every(el => el.textContent === excerpt)).toBe(true);
+    expect(classesOf(descriptions).size).toBe(1);
+    expect(descriptions[0]!.className).toContain('line-clamp-3');
+
+    const metas = [...document.querySelectorAll('[data-card-meta]')];
+    expect(metas).toHaveLength(8); // the report card shows its eyebrow and its trailing meta line
+    expect(metas.every(el => el.className.includes('truncate'))).toBe(true);
+    // The meta text style sits on the line itself or on the row wrapping the card's kind icon.
+    const metaStyle = (el: Element) => (el.className.includes('text-[') ? el.className : el.parentElement!.className);
+    const styles = new Set(
+      metas.map(el =>
+        metaStyle(el)
+          .match(/text-\[\S+\]|leading-\[\S+\]|font-\S+|text-grey-\d+/g)!
+          .join(' ')
+      )
+    );
+    expect(styles.size).toBe(1);
+  });
 });
 
 describe('TemplateBreadcrumb', () => {
@@ -755,7 +877,7 @@ describe('Context & Disputes empty states, inline pill +, and pagination', () =>
       </EntityActionProvider>
     );
 
-    expect(screen.getByText('No properties added yet.')).toBeInTheDocument();
+    expect(screen.getByText('No context added yet.')).toBeInTheDocument();
     const noDisputes = screen.getByText('No disputes');
     expect(noDisputes).toBeInTheDocument();
     expect(noDisputes.closest('section')?.querySelectorAll('svg')).toHaveLength(1); // only the '+' icon button
@@ -817,7 +939,7 @@ describe('ListRanking header control & workspace', () => {
     // Save a personal ranking with the flag on, so this browser holds one.
     render(
       <EntityActionProvider>
-        <ClaimExplorer contestedClaims={RANKING_CLAIMS} agreedClaims={[]} />
+        <ClaimExplorer claims={RANKING_CLAIMS} />
       </EntityActionProvider>
     );
     fireEvent.click(screen.getByRole('button', { name: 'Rank Claims' }));
@@ -834,7 +956,7 @@ describe('ListRanking header control & workspace', () => {
     flagMocks.templateListRanking = false;
     render(
       <EntityActionProvider>
-        <ClaimExplorer contestedClaims={RANKING_CLAIMS} agreedClaims={[]} />
+        <ClaimExplorer claims={RANKING_CLAIMS} />
       </EntityActionProvider>
     );
 
@@ -871,7 +993,7 @@ describe('ListRanking header control & workspace', () => {
 
     render(
       <EntityActionProvider>
-        <ClaimExplorer contestedClaims={claims} agreedClaims={[]} />
+        <ClaimExplorer claims={claims} />
       </EntityActionProvider>
     );
 
@@ -920,35 +1042,44 @@ describe('ClaimExplorer one list (GEO-3854)', () => {
     kind: 'fact',
     split: { rows: [], isSplit, totalVotes: 5 },
   });
-  const contested = [claim('s-a', 'Split A', true), claim('s-b', 'Split B', true)];
-  const agreed = [claim('a-a', 'Settled A', false), claim('s-b', 'Split B', false), claim('a-b', 'Settled B', false)];
+  // In the order given, as a ranked feed hands it over: accepted and disputed mixed, one repeat.
+  const listed = [
+    claim('a-a', 'Settled A', false),
+    claim('s-a', 'Split A', true),
+    claim('s-b', 'Split B', true),
+    claim('a-b', 'Settled B', false),
+    claim('s-b', 'Split B', false),
+  ];
   /** The phone rank that leads a title, e.g. `3` for the third row. */
   const rankOf = (title: string) =>
     screen.getByText((_, el) => el?.tagName === 'SPAN' && el.textContent === `${el.firstChild?.textContent}${title}`)
       .firstChild?.textContent;
 
-  it('shows disputed then accepted claims in one list, ranked 1..N, with no Disputed / Accepted toggle', () => {
+  it('keeps the order given, ranked 1..N, with no Disputed / Accepted regrouping or toggle (GEO-3868)', () => {
     const { container } = render(
       <EntityActionProvider>
-        <ClaimExplorer contestedClaims={contested} agreedClaims={agreed} />
+        <ClaimExplorer claims={listed} />
       </EntityActionProvider>
     );
 
     expect(screen.queryByRole('tablist')).toBeNull();
     expect(screen.queryByRole('tab')).toBeNull();
     const text = container.textContent ?? '';
-    const order = ['Split A', 'Split B', 'Settled A', 'Settled B'].map(title => text.indexOf(title));
+    const order = ['Settled A', 'Split A', 'Split B', 'Settled B'].map(title => text.indexOf(title));
     expect(order.every(at => at >= 0)).toBe(true);
+    // An accepted claim given above a disputed one stays above it.
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    // A claim in both groups shows once, where it is disputed.
+    // A claim listed twice shows once, at its first place.
     expect(text.split('Split B').length - 1).toBe(1);
-    expect(['Split A', 'Split B', 'Settled A', 'Settled B'].map(rankOf)).toEqual(['1', '2', '3', '4']);
+    expect(['Settled A', 'Split A', 'Split B', 'Settled B'].map(rankOf)).toEqual(['1', '2', '3', '4']);
+    // No check mark next to accepted claims (Preston).
+    expect(container.querySelectorAll('svg.text-ctaPrimary')).toHaveLength(0);
   });
 
   it('puts an added claim at the top of the one list', () => {
     const { container } = render(
       <EntityActionProvider callbacks={{ onAddClaim: () => new Promise<never>(() => {}) }}>
-        <ClaimExplorer contestedClaims={contested} agreedClaims={agreed} />
+        <ClaimExplorer claims={listed} />
       </EntityActionProvider>
     );
 
@@ -959,7 +1090,7 @@ describe('ClaimExplorer one list (GEO-3854)', () => {
 
     const text = container.textContent ?? '';
     expect(text.indexOf('Brand new claim')).toBeGreaterThanOrEqual(0);
-    expect(text.indexOf('Brand new claim')).toBeLessThan(text.indexOf('Split A'));
+    expect(text.indexOf('Brand new claim')).toBeLessThan(text.indexOf('Settled A'));
     expect(rankOf('Brand new claim')).toBe('1');
     expect(rankOf('Settled B')).toBe('5');
   });
@@ -968,7 +1099,7 @@ describe('ClaimExplorer one list (GEO-3854)', () => {
     const many = Array.from({ length: 12 }, (_, i) => claim(`m-${i}`, `Many ${i + 1}`, true));
     const { container } = render(
       <EntityActionProvider callbacks={{ onAddClaim: () => new Promise<never>(() => {}) }}>
-        <ClaimExplorer contestedClaims={many} agreedClaims={[]} />
+        <ClaimExplorer claims={many} />
       </EntityActionProvider>
     );
 
@@ -1050,7 +1181,7 @@ describe('Add context and Dispute switch (GEO-3819)', () => {
         <EntityFlagsSection target={target} />
       </EntityActionProvider>
     );
-    expect(screen.queryByRole('region', { name: 'Properties' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Context' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Disputes' })).toBeNull();
 
     rerender(
@@ -1058,7 +1189,7 @@ describe('Add context and Dispute switch (GEO-3819)', () => {
         <GraphConnectionsStrip groups={groups} target={target} />
       </EntityActionProvider>
     );
-    const context = screen.getByRole('region', { name: 'Properties' });
+    const context = screen.getByRole('region', { name: 'Context' });
     expect(within(context).getByText('UN OCHA')).toBeInTheDocument();
     expect(within(context).queryByRole('button', { name: 'Add context' })).toBeNull();
     expect(within(context).queryByRole('button', { name: 'Add Related actors' })).toBeNull();
@@ -1103,7 +1234,7 @@ describe('Add claim on a live page (GEO-3836)', () => {
     const holdAddDraft = vi.fn();
     render(
       <EntityActionProvider callbacks={{ holdAddDraft, onAddClaim: vi.fn(() => new Promise<never>(() => {})) }}>
-        <ClaimExplorer contestedClaims={listed} agreedClaims={[]} />
+        <ClaimExplorer claims={listed} />
       </EntityActionProvider>
     );
 
@@ -1119,7 +1250,7 @@ describe('Add claim on a live page (GEO-3836)', () => {
     const onAddClaim = vi.fn(() => new Promise<never>(resolve => (settle = resolve as never)));
     render(
       <EntityActionProvider callbacks={{ holdAddDraft, onAddClaim }}>
-        <ClaimExplorer contestedClaims={listed} agreedClaims={[]} />
+        <ClaimExplorer claims={listed} />
       </EntityActionProvider>
     );
 
@@ -1141,7 +1272,7 @@ describe('Add claim on a live page (GEO-3836)', () => {
     const onAddClaim = vi.fn(() => new Promise<never>(resolve => (settle = resolve as never)));
     render(
       <EntityActionProvider callbacks={{ onAddClaim }}>
-        <ClaimExplorer contestedClaims={listed} agreedClaims={[]} />
+        <ClaimExplorer claims={listed} />
       </EntityActionProvider>
     );
 
@@ -1193,5 +1324,263 @@ describe('Context drawer dispute votes (GEO-3845)', () => {
     expect(agree).not.toHaveClass('bg-text');
     fireEvent.click(agree);
     expect(agree).toHaveAttribute('aria-pressed', 'false');
+  });
+});
+
+describe('template click labels (autocaptured element_clicked)', () => {
+  const label = (el: Element) => [
+    el.getAttribute('data-geo-analytics-label'),
+    el.getAttribute('data-geo-analytics-intent'),
+  ];
+
+  it('labels a claim row title as opening the claim', () => {
+    const claims: ClaimSummaryModel[] = [
+      {
+        id: 'c-1',
+        title: 'Aid entered on Monday',
+        href: '/space/s/c-1',
+        split: { rows: [], isSplit: false, totalVotes: 0 },
+      },
+    ];
+    render(
+      <EntityActionProvider>
+        <ClaimExplorer claims={claims} />
+      </EntityActionProvider>
+    );
+    expect(label(screen.getByRole('link', { name: /Aid entered on Monday/ }))).toEqual([
+      'Template claim row',
+      'open_claim',
+    ]);
+  });
+
+  it('tells an outbound source chip from one that opens the source page', () => {
+    render(
+      <SourceChipList
+        sources={[
+          { id: 's-1', index: 1, title: 'UNOSAT damage survey', href: 'https://unosat.org/report' },
+          { id: 's-2', index: 2, title: 'IPC Famine Review', href: '/space/s/s-2' },
+        ]}
+      />
+    );
+    expect(label(screen.getByRole('link', { name: /UNOSAT/ }))).toEqual(['Template source chip', 'outbound_source']);
+    expect(label(screen.getByRole('link', { name: /IPC/ }))).toEqual(['Template source chip', 'open_source']);
+  });
+
+  it('labels related items by kind, outbound links apart', () => {
+    render(
+      <RelatedListSection
+        section={{
+          id: 'sources',
+          title: 'Sources',
+          items: [
+            { id: 's1', kind: 'source', kindLabel: 'Source', title: 'Primary report A', href: '/space/s/s1' },
+            { id: 'n1', kind: 'news-story', kindLabel: 'News', title: 'Coverage', href: '/space/s/n1' },
+          ],
+        }}
+      />
+    );
+    expect(label(screen.getByRole('link', { name: /Primary report A/ }))[1]).toBe('open_source');
+    expect(label(screen.getByRole('link', { name: /Coverage/ }))[1]).toBe('open_news_story');
+  });
+
+  it('labels breadcrumb ancestors', () => {
+    render(
+      <TemplateBreadcrumb
+        items={[
+          { id: 'topic', label: 'Topic root', href: '/space/s/topic' },
+          { id: 'claim', label: 'Current claim' },
+        ]}
+      />
+    );
+    expect(screen.getByRole('link', { name: 'Topic root' })).toHaveAttribute(
+      'data-geo-analytics-label',
+      'Template breadcrumb'
+    );
+  });
+});
+
+describe('FittedChipRow (GEO-3910)', () => {
+  const chips = (n: number, label = (i: number) => `Topic ${i}`) =>
+    Array.from({ length: n }, (_, i) => ({ id: `t${i}`, label: label(i), href: `/space/s/t${i}` }));
+
+  const nav = () => screen.getByRole('navigation', { name: 'Subtopics' });
+  const ruler = (container: HTMLElement) => container.querySelector<HTMLElement>('[inert]')!;
+
+  /**
+   * jsdom lays nothing out. Every element gets the width `chipWidth` says for its text, and every
+   * element (so the row) a `clientWidth` of `row`. Returns a setter to change them mid-test.
+   */
+  function layOut(initial: { row: number; chipWidth: (text: string) => number }) {
+    const current = { ...initial };
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const width = current.chipWidth(this.textContent ?? '');
+      return {
+        width,
+        height: 28,
+        top: 0,
+        left: 0,
+        right: width,
+        bottom: 28,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      } as DOMRect;
+    });
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => current.row);
+    return (next: Partial<typeof initial>) => Object.assign(current, next);
+  }
+
+  function renderRow(items: React.ComponentProps<typeof FittedChipRow>['items']) {
+    return render(
+      <FittedChipRow
+        items={items}
+        label="Subtopics"
+        noun="subtopics"
+        chipAnalytics={{ label: 'Template subtopic', intent: 'open_subtopic' }}
+        toggleAnalytics={{
+          more: { label: 'Template subtopics show more', intent: 'expand_subtopics' },
+          less: { label: 'Template subtopics show less', intent: 'collapse_subtopics' },
+        }}
+      />
+    );
+  }
+
+  beforeEach(() => {
+    ResizeObserverStub.instances = [];
+    vi.stubGlobal('ResizeObserver', ResizeObserverStub);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('draws every chip, held to two lines high, before anything is measured', () => {
+    renderRow(chips(20));
+
+    expect(within(nav()).getAllByRole('link')).toHaveLength(20);
+    expect(within(nav()).queryByRole('button')).toBeNull();
+    expect(nav()).toHaveClass('overflow-hidden');
+    // Two 28px lines and the 6px gap between them.
+    expect(nav()).toHaveStyle({ maxHeight: '62px' });
+  });
+
+  it('holds an unmeasured row to the lines it was given, not always two', () => {
+    render(<FittedChipRow items={chips(20)} label="Subtopics" noun="subtopics" lines={1} />);
+
+    expect(nav()).toHaveStyle({ maxHeight: '28px' });
+  });
+
+  it('fills its container, so the fit is to the space and not to the chips drawn', () => {
+    const { container } = renderRow(chips(3));
+
+    expect(container.firstElementChild).toHaveClass('w-full', 'min-w-0');
+  });
+
+  it('fits again once the web fonts have loaded, even if no observer fires', async () => {
+    let loaded!: () => void;
+    const ready = new Promise<void>(resolve => (loaded = resolve));
+    Object.defineProperty(document, 'fonts', { configurable: true, value: { ready } });
+    try {
+      const setLayout = layOut({ row: 320, chipWidth: () => 100 });
+      renderRow(chips(10));
+      expect(within(nav()).getAllByRole('link')).toHaveLength(5);
+
+      // Two 150px chips to a line: three chips and the control fill two.
+      setLayout({ chipWidth: () => 150 });
+      await act(async () => {
+        loaded();
+        await ready;
+      });
+      expect(within(nav()).getAllByRole('link')).toHaveLength(3);
+    } finally {
+      delete (document as { fonts?: unknown }).fonts;
+    }
+  });
+
+  it('fits two lines with "Show more", opens to all with "Show less", and closes again', () => {
+    // 100px chips with 6px gaps: three to a 320px line. Five chips and the control fill two lines.
+    layOut({ row: 320, chipWidth: () => 100 });
+    renderRow(chips(10));
+
+    expect(within(nav()).getAllByRole('link')).toHaveLength(5);
+    // Measured, so the height cap that would clip focus rings is gone.
+    expect(nav()).not.toHaveClass('overflow-hidden');
+    const more = within(nav()).getByRole('button', { name: 'Show more subtopics' });
+    expect(more).toHaveTextContent('Show more');
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(more).toHaveAttribute('aria-controls', nav().id);
+    expect(more).toHaveAttribute('data-geo-analytics-label', 'Template subtopics show more');
+    expect(more).toHaveAttribute('data-geo-analytics-intent', 'expand_subtopics');
+
+    fireEvent.click(more);
+    expect(within(nav()).getAllByRole('link')).toHaveLength(10);
+    const less = within(nav()).getByRole('button', { name: 'Show less subtopics' });
+    expect(less).toHaveTextContent('Show less');
+    expect(less).toHaveAttribute('aria-expanded', 'true');
+    expect(less).toHaveAttribute('data-geo-analytics-label', 'Template subtopics show less');
+    expect(less).toHaveAttribute('data-geo-analytics-intent', 'collapse_subtopics');
+
+    fireEvent.click(less);
+    expect(within(nav()).getAllByRole('link')).toHaveLength(5);
+  });
+
+  it('draws no control when every chip fits on two lines', () => {
+    layOut({ row: 320, chipWidth: () => 100 });
+    renderRow(chips(6));
+
+    expect(within(nav()).getAllByRole('link')).toHaveLength(6);
+    expect(within(nav()).queryByRole('button')).toBeNull();
+  });
+
+  it('fits again when the row is resized', () => {
+    const setLayout = layOut({ row: 320, chipWidth: () => 100 });
+    const { container } = renderRow(chips(10));
+    expect(within(nav()).getAllByRole('link')).toHaveLength(5);
+
+    // Six to a 650px line: all ten fit on two.
+    setLayout({ row: 650 });
+    act(() => fireResize(container.firstElementChild!));
+    expect(within(nav()).getAllByRole('link')).toHaveLength(10);
+    expect(within(nav()).queryByRole('button')).toBeNull();
+  });
+
+  it('fits again when the chips change width with the row unchanged, as a late web font does', () => {
+    const setLayout = layOut({ row: 320, chipWidth: () => 100 });
+    const { container } = renderRow(chips(10));
+    expect(within(nav()).getAllByRole('link')).toHaveLength(5);
+
+    // Two 150px chips to a line: three chips and the control fill two.
+    setLayout({ chipWidth: () => 150 });
+    act(() => fireResize(ruler(container).firstElementChild!));
+    expect(within(nav()).getAllByRole('link')).toHaveLength(3);
+  });
+
+  it('measures again when the labels change and the count does not', () => {
+    layOut({ row: 320, chipWidth: text => (text.startsWith('Long') ? 310 : 100) });
+    const { rerender } = renderRow(chips(6));
+    expect(within(nav()).getAllByRole('link')).toHaveLength(6);
+
+    rerender(<FittedChipRow items={chips(6, i => `Long topic ${i}`)} label="Subtopics" noun="subtopics" />);
+    // One 310px chip to a line: one chip, then the control on the second.
+    expect(within(nav()).getAllByRole('link')).toHaveLength(1);
+    expect(within(nav()).getByRole('button', { name: 'Show more subtopics' })).toBeInTheDocument();
+  });
+
+  it('measures with an inert ruler that holds no links, and names truncated chips in full', () => {
+    const { container } = renderRow([
+      { id: 'long', label: 'A very long subtopic name that runs past a phone', href: '/space/s/long' },
+      { id: 'plain', label: 'Plain' },
+    ]);
+
+    const measurer = ruler(container);
+    expect(measurer).toHaveAttribute('aria-hidden', 'true');
+    expect(measurer.querySelector('a, button')).toBeNull();
+    expect(measurer.children).toHaveLength(3);
+
+    const link = within(nav()).getByRole('link', { name: 'A very long subtopic name that runs past a phone' });
+    expect(link).toHaveAttribute('title', 'A very long subtopic name that runs past a phone');
+    expect(link).toHaveClass('max-w-full');
+    expect(link.firstElementChild).toHaveClass('truncate');
+    expect(within(nav()).getByText('Plain').parentElement).toHaveAttribute('title', 'Plain');
   });
 });

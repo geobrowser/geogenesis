@@ -3,7 +3,9 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { DebateEntityView, debatePageSeedEntries } from './debate-entity-view';
+import type { Debate } from '~/core/debates/api';
+
+import { DebateEntityView, debatePageSeedEntries, debatedClaimContent } from './debate-entity-view';
 import { writeFullscreenQueue } from './fullscreen-queue';
 
 const mocks = vi.hoisted(() => ({
@@ -16,6 +18,13 @@ const mocks = vi.hoisted(() => ({
   search: '',
   /** The queue each render handed the feed (GEO-3973). */
   queues: [] as Array<{ entries: Array<{ debateId: string }> } | undefined>,
+  belowLinkedDebate: undefined as ((debate: Debate) => unknown) | undefined,
+}));
+
+vi.mock('~/core/templates/views/live-claim-template-view', () => ({
+  LiveClaimSectionsView: (props: { entityId: string; spaceId: string }) => (
+    <div data-testid="claim-sections">{`${props.spaceId}/${props.entityId}`}</div>
+  ),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -32,9 +41,11 @@ vi.mock('./debate-feed', () => ({
     fallback?: unknown;
     removedView?: unknown;
     queue?: { entries: Array<{ debateId: string }> };
+    belowLinkedDebate?: (debate: Debate) => unknown;
   }) => {
     mocks.anchors.push(props.initialDebateId);
     mocks.queues.push(props.queue);
+    mocks.belowLinkedDebate = props.belowLinkedDebate;
     mocks.feedViews = { fallback: props.fallback, removedView: props.removedView };
     return null;
   },
@@ -215,5 +226,34 @@ describe('DebateEntityView opened from Explore (GEO-3973)', () => {
     );
     // Never the single debate under space-1's comments, badge and URL.
     expect(mocks.anchors).toEqual([]);
+  });
+});
+
+describe('DebateEntityView claim below the debate (GEO-3869)', () => {
+  const debateAbout = (claim: Partial<Debate['claim']>) =>
+    ({
+      id: 'debate-1',
+      claim: {
+        id: 'c',
+        space_id: 'space-2',
+        claim_entity_id: 'claim-1',
+        claim: 'Debates are useful',
+        description: null,
+        ...claim,
+      },
+    }) as Debate;
+
+  it('hands the feed the debated claim’s content to scroll into, in the claim’s own space', () => {
+    mocks.pathname = '/space/space-1/debate-1';
+    render(<DebateEntityView spaceId="space-1" debateId="debate-1" editView={null} />);
+    expect(mocks.belowLinkedDebate).toBe(debatedClaimContent);
+
+    render(<>{debatedClaimContent(debateAbout({}))}</>);
+    expect(screen.getByTestId('claim-sections')).toHaveTextContent('space-2/claim-1');
+  });
+
+  it('adds nothing for a debate with no claim', () => {
+    expect(debatedClaimContent(debateAbout({ claim_entity_id: '' }))).toBeNull();
+    expect(debatedClaimContent({ id: 'debate-1' } as unknown as Debate)).toBeNull();
   });
 });

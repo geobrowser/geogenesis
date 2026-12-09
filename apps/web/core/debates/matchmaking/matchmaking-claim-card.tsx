@@ -1546,6 +1546,7 @@ function PositionButton({
   if (look !== 'default') {
     return (
       <AppPositionButton
+        viewer={look === 'viewer'}
         label={label}
         responseKind={responseKind}
         position={position}
@@ -1622,7 +1623,11 @@ function PositionButton({
   );
 }
 
-export type PositionLook = 'default' | 'app';
+/**
+ * `'viewer'` is `'app'` on the full-screen viewer's dark vote overlay (GEO-3973, the prototype's
+ * `.overlay-vote`): the same pills, filled white at 16% with white type instead of outlined.
+ */
+export type PositionLook = 'default' | 'app' | 'viewer';
 
 /**
  * One of the debates app's vote pills (debates-react-native `VoteChoice.tsx`): 44px, a 1px #8a8a8a
@@ -1634,6 +1639,7 @@ export type PositionLook = 'default' | 'app';
  * the app's pills carry none, and every surface using this look turns them off anyway.
  */
 function AppPositionButton({
+  viewer = false,
   label,
   responseKind,
   position,
@@ -1645,6 +1651,7 @@ function AppPositionButton({
   localOnly,
   analytics,
 }: {
+  viewer?: boolean;
   label: string;
   responseKind: ResponseKind;
   position: boolean;
@@ -1657,9 +1664,10 @@ function AppPositionButton({
   analytics?: DebateAnalyticsAttributes;
 }) {
   const className = cx(
-    'flex h-11 min-w-0 items-center justify-center gap-1 rounded-full border bg-transparent px-1 text-[14px] leading-none tracking-[-0.3px]',
-    'text-[#151515]',
-    selected ? 'border-[#151515] font-bold' : 'border-[#8a8a8a] font-semibold'
+    'flex h-11 min-w-0 items-center justify-center gap-1 rounded-full border px-1 text-[14px] leading-none tracking-[-0.3px]',
+    viewer
+      ? cx('bg-white/16 text-white', selected ? 'border-white font-bold' : 'border-transparent font-semibold')
+      : cx('bg-transparent text-[#151515]', selected ? 'border-[#151515] font-bold' : 'border-[#8a8a8a] font-semibold')
   );
   const content = (
     <>
@@ -1683,7 +1691,7 @@ function AppPositionButton({
       actionTitle={title}
       onPress={() => onRespond(position)}
       className={cx(className, 'transition-colors disabled:opacity-60')}
-      hoverClassName={selected ? undefined : 'hover:border-[#151515]'}
+      hoverClassName={selected ? undefined : viewer ? 'hover:bg-white/25' : 'hover:border-[#151515]'}
       buttonProps={analytics}
     >
       {content}

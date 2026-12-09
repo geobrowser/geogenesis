@@ -16,7 +16,7 @@ export function graphExplorerHref({
 }
 
 /** Bumped when the card's layout changes, so unfurlers fetch the new image. */
-export const GRAPH_CARD_VERSION = 1;
+export const GRAPH_CARD_VERSION = 2;
 
 /** The shareable URL: centre, topic and space only, so filter params never fork a link. */
 export function graphExplorerCanonicalHref(ids: { entityId: string; topicId: string; spaceId?: string | null }) {
@@ -30,6 +30,19 @@ export function graphExplorerCardHref(ids: { entityId: string; topicId: string; 
   if (spaceId) params.set('space', spaceId);
   params.set('v', String(GRAPH_CARD_VERSION));
   return `/explore/graph/${entityId}/card?${params.toString()}`;
+}
+
+/** Bumped when the Topic link preview's layout changes. Its own number: the two cards change apart. */
+export const TOPIC_CARD_VERSION = 2;
+
+/** A Topic page's link preview: the same route drawing the topic card, scoped to the page's space. */
+export function topicCardHref({ topicId, spaceId }: { topicId: string; spaceId: string }) {
+  const ids = normIds({ entityId: topicId, topicId, spaceId });
+  const params = new URLSearchParams({ topic: ids.topicId });
+  if (ids.spaceId) params.set('space', ids.spaceId);
+  params.set('variant', 'topic');
+  params.set('v', String(TOPIC_CARD_VERSION));
+  return `/explore/graph/${ids.entityId}/card?${params.toString()}`;
 }
 
 function normIds({ entityId, topicId, spaceId }: { entityId: string; topicId: string; spaceId?: string | null }) {

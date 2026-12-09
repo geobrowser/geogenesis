@@ -1,0 +1,321 @@
+import '@testing-library/jest-dom/vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+
+import * as React from 'react';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { Debate } from '~/core/debates/api';
+import type { DebateMoment } from '~/core/debates/moments-player/debate-moments';
+
+import { ImmersiveViewerItem, ImmersiveViewerShell } from './immersive-viewer';
+import { OVERLAY_VISIBLE_MS } from './immersive-viewer-model';
+
+const mocks = vi.hoisted(() => ({
+  back: vi.fn(),
+  push: vi.fn(),
+  reel: null as DebateMoment[] | null,
+  mode: 'full' as 'full' | 'moments',
+  showFull: vi.fn(),
+  showMoments: vi.fn(),
+  playerProps: null as Record<string, unknown> | null,
+  reelProps: null as Record<string, unknown> | null,
+  player: { replay: vi.fn(), scrub: vi.fn(), endMs: () => 600_000 as number | null },
+  reelHandle: { replay: vi.fn(), showFullDebate: vi.fn() },
+  transcriptClaims: [] as Array<{ id: string; text: string; spaceId: string | null }>,
+  landscape: false,
+  holdsSide: false,
+}));
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ back: mocks.back, push: mocks.push }) }));
+vi.mock('~/core/debates/hooks', () => ({ useDebateMedia: () => ({ data: { turn_segments: [] } }) }));
+vi.mock('~/core/hooks/use-comments', () => ({ useComments: () => ({ totalCount: 3 }) }));
+vi.mock('~/core/hooks/use-media-query', () => ({ useMediaQuery: () => mocks.landscape }));
+vi.mock('~/core/debates/use-drawable-debate-claims', () => ({
+  useDrawableDebateClaims: () => ({ transcript: { claims: { all: mocks.transcriptClaims } } }),
+}));
+vi.mock('./lazy-share-dialog', () => ({ DebateShareDialog: () => null }));
+vi.mock('./use-debate-share-action', () => ({
+  useDebateShareAction: () => ({ open: false, onOpen: vi.fn(), onOpenChange: vi.fn(), openerRef: { current: null } }),
+}));
+vi.mock('./debate-media-mode', () => ({
+  useDebateMediaMode: () => ({
+    reel: mocks.reel,
+    pending: false,
+    mode: mocks.reel ? mocks.mode : 'full',
+    fullStartSeconds: null,
+    fullChosen: false,
+    showFull: mocks.showFull,
+    showMoments: mocks.showMoments,
+  }),
+}));
+vi.mock('./debate-claim-footer', async () => {
+  const React = await import('react');
+  return {
+    ClaimPositions: ({
+      claim,
+      onHoldsSideChange,
+      actions,
+    }: {
+      claim: Debate['claim'];
+      onHoldsSideChange?: (holds: boolean) => void;
+      actions: React.ReactNode;
+    }) => {
+      React.useEffect(() => onHoldsSideChange?.(mocks.holdsSide), [onHoldsSideChange]);
+      return (
+        <div data-testid="positions" data-claim={claim.claim_entity_id} data-space={claim.space_id}>
+          <button type="button">Agree</button>
+          {actions}
+        </div>
+      );
+    },
+  };
+});
+vi.mock('./debate-feed-player', async () => {
+  const React = await import('react');
+  return {
+    DebateFeedPlayer: (props: Record<string, unknown> & { ref?: React.Ref<unknown> }) => {
+      mocks.playerProps = props;
+      React.useImperativeHandle(props.ref, () => mocks.player);
+      return <div data-testid="full-player" data-chrome={String(props.chrome)} />;
+    },
+  };
+});
+vi.mock('~/core/debates/moments-player/moments-card-player', async () => {
+  const React = await import('react');
+  return {
+    MomentsCardPlayer: (props: Record<string, unknown> & { ref?: React.Ref<unknown> }) => {
+      mocks.reelProps = props;
+      React.useImperativeHandle(props.ref, () => mocks.reelHandle);
+      return <div data-testid="reel-player" />;
+    },
+  };
+});
+
+class FakeIntersectionObserver {
+  observe() {}
+  disconnect() {}
+}
+
+function debate(): Debate {
+  return {
+    id: 'debate-1',
+    claim: { id: 'c', claim: 'Cities should ban cars', claim_entity_id: 'claim-1', space_id: 'space-1' },
+    participants: [
+      { participant_slot: 1, position: 'agree' },
+      { participant_slot: 2, position: 'disagree' },
+    ],
+  } as unknown as Debate;
+}
+
+function moment(index: number, claimText: string, startMs: number, participantSlot = 1): DebateMoment {
+  return {
+    id: `clip-${index}`,
+    momentIndex: index,
+    claimIndex: index,
+    claimText,
+    participantSlot,
+    clipUrl: `https://clips/${index}`,
+    durationMs: 10_000,
+    debateStartMs: startMs,
+    debateEndMs: startMs + 10_000,
+    cutStartMs: startMs,
+    cutEndMs: startMs + 10_000,
+    captions: [],
+  };
+}
+
+function renderItem(overrides: Partial<React.ComponentProps<typeof ImmersiveViewerItem>> = {}) {
+  const props: React.ComponentProps<typeof ImmersiveViewerItem> = {
+    debate: debate(),
+    spaceId: 'space-1',
+    active: true,
+    mode: 'full',
+    onModeChange: vi.fn(),
+    initialSeekSeconds: null,
+    preload: false,
+    buffer: false,
+    releaseMedia: false,
+    root: null,
+    onActivate: vi.fn(),
+    onPlaybackRequest: vi.fn(),
+    onOpenComments: vi.fn(),
+    ...overrides,
+  };
+  return { props, ...render(<ImmersiveViewerItem {...props} />) };
+}
+
+const overlay = () => document.querySelector('[data-viewer-overlay]');
+
+beforeEach(() => {
+  vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver);
+  mocks.reel = null;
+  mocks.mode = 'full';
+  mocks.transcriptClaims = [];
+  mocks.landscape = false;
+  mocks.holdsSide = false;
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.clearAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe('ImmersiveViewerShell (GEO-3973)', () => {
+  function renderShell(overrides: Partial<React.ComponentProps<typeof ImmersiveViewerShell>> = {}) {
+    const onStep = vi.fn();
+    render(
+      <ImmersiveViewerShell
+        sidePanel={null}
+        labelledBy={undefined}
+        hasPrevious={false}
+        hasNext
+        onStep={onStep}
+        returnHref="/explore"
+        backToSource
+        {...overrides}
+      >
+        <input aria-label="Seek" />
+      </ImmersiveViewerShell>
+    );
+    return { onStep };
+  }
+
+  it('is a modal dialog with Close and the pager, Previous disabled at the start', () => {
+    renderShell();
+    expect(screen.getByRole('dialog')).toHaveAttribute('aria-modal', 'true');
+    expect(screen.getByRole('button', { name: 'Previous debate' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Next debate' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Close full view' })).toHaveAttribute(
+      'data-geo-analytics-intent',
+      'close_fullscreen'
+    );
+  });
+
+  it('steps with the arrow keys, but not from the seek bar or past an end', () => {
+    const { onStep } = renderShell();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'ArrowDown' });
+    expect(onStep).toHaveBeenCalledWith(1);
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'ArrowUp' });
+    expect(onStep).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(screen.getByLabelText('Seek'), { key: 'ArrowDown' });
+    expect(onStep).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes on Escape: Back to Explore when the tab came from it, else to the Explore view', () => {
+    renderShell();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(mocks.back).toHaveBeenCalledTimes(1);
+    cleanup();
+    renderShell({ backToSource: false });
+    fireEvent.click(screen.getByRole('button', { name: 'Close full view' }));
+    expect(mocks.push).toHaveBeenCalledWith('/explore');
+  });
+});
+
+describe('ImmersiveViewerItem (GEO-3973)', () => {
+  it('opens on the full debate with the title, timecode and seek bar in the header and the viewer player', () => {
+    mocks.reel = [moment(0, 'Cars kill', 0)];
+    renderItem();
+    expect(screen.getByRole('heading', { name: 'Cities should ban cars' })).toBeInTheDocument();
+    expect(screen.getByText('00:00')).toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: 'Debate playback position' })).toBeInTheDocument();
+    expect(screen.getByTestId('full-player')).toHaveAttribute('data-chrome', 'viewer');
+    expect(screen.getByRole('button', { name: 'Switch to moments' })).toHaveTextContent('Moments');
+  });
+
+  it('switches to the moment the full debate is in, and the reel draws its bars in the header', () => {
+    mocks.reel = [moment(0, 'First', 0), moment(1, 'Second', 30_000), moment(2, 'Third', 60_000)];
+    const { props, rerender } = renderItem();
+    act(() => (mocks.playerProps!.onPlayheadChange as (s: number) => void)(65));
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to moments' }));
+    expect(mocks.showMoments).toHaveBeenCalled();
+    expect(props.onModeChange).toHaveBeenCalledWith('moments');
+
+    mocks.mode = 'moments';
+    rerender(<ImmersiveViewerItem {...props} mode="moments" />);
+    const viewer = mocks.reelProps!.viewer as { header: HTMLElement | null; initialIndex: number };
+    expect(viewer.initialIndex).toBe(2);
+    expect(viewer.header).toBeInstanceOf(HTMLElement);
+    fireEvent.click(screen.getByRole('button', { name: 'Watch full debate' }));
+    expect(mocks.reelHandle.showFullDebate).toHaveBeenCalled();
+  });
+
+  it('a seek lands once, on release, through the player', () => {
+    renderItem();
+    const seek = screen.getByRole('slider', { name: 'Debate playback position' });
+    fireEvent.change(seek, { target: { value: '120' } });
+    expect(screen.getByText('02:00')).toBeInTheDocument();
+    expect(mocks.player.scrub).not.toHaveBeenCalled();
+    fireEvent.pointerUp(seek);
+    expect(mocks.player.scrub).toHaveBeenCalledWith(120);
+  });
+
+  it("puts the current moment's claim over the video and votes on that claim", () => {
+    mocks.reel = [moment(0, 'Cars kill people', 0, 2)];
+    mocks.transcriptClaims = [{ id: 'claim-9', text: 'cars kill  people', spaceId: 'space-7' }];
+    renderItem();
+    expect(overlay()).toHaveTextContent('Cars kill people');
+    expect(screen.getByTestId('positions')).toHaveAttribute('data-claim', 'claim-9');
+    expect(screen.getByTestId('positions')).toHaveAttribute('data-space', 'space-7');
+  });
+
+  it("falls back to the debate's own claim without moments", () => {
+    renderItem();
+    expect(overlay()).toHaveTextContent('Cities should ban cars');
+    expect(screen.getByTestId('positions')).toHaveAttribute('data-claim', 'claim-1');
+  });
+
+  it('fades the overlay after 7 s of the full debate playing, and a press on the video brings it back', () => {
+    vi.useFakeTimers();
+    renderItem();
+    act(() => (mocks.playerProps!.onPlaybackState as (s: unknown) => void)({ playing: true }));
+    act(() => vi.advanceTimersByTime(OVERLAY_VISIBLE_MS - 400));
+    expect(overlay()).not.toHaveAttribute('data-away');
+    act(() => vi.advanceTimersByTime(600));
+    expect(overlay()).toHaveAttribute('data-away', 'true');
+    fireEvent.pointerDown(screen.getByTestId('full-player'));
+    expect(overlay()).not.toHaveAttribute('data-away');
+  });
+
+  it('keeps the overlay up once the viewer holds a side, in Moments mode, and docked on a landscape phone', () => {
+    vi.useFakeTimers();
+    mocks.holdsSide = true;
+    renderItem();
+    act(() => (mocks.playerProps!.onPlaybackState as (s: unknown) => void)({ playing: true }));
+    act(() => vi.advanceTimersByTime(20_000));
+    expect(overlay()).not.toHaveAttribute('data-away');
+    cleanup();
+
+    mocks.holdsSide = false;
+    mocks.landscape = true;
+    renderItem();
+    act(() => (mocks.playerProps!.onPlaybackState as (s: unknown) => void)({ playing: true }));
+    act(() => vi.advanceTimersByTime(20_000));
+    expect(overlay()).not.toHaveAttribute('data-away');
+  });
+
+  it('shows the end screen when the debate ends, and Replay starts it again', () => {
+    renderItem();
+    act(() => (mocks.playerProps!.onEndedChange as (e: boolean) => void)(true));
+    fireEvent.click(screen.getByRole('button', { name: 'Replay' }));
+    expect(mocks.player.replay).toHaveBeenCalled();
+  });
+
+  it('replays the reel from the end screen in Moments mode', () => {
+    mocks.reel = [moment(0, 'First', 0)];
+    mocks.mode = 'moments';
+    renderItem({ mode: 'moments' });
+    act(() => (mocks.reelProps!.viewer as { onFinishedChange: (f: boolean) => void }).onFinishedChange(true));
+    fireEvent.click(screen.getByRole('button', { name: 'Replay' }));
+    expect(mocks.reelHandle.replay).toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Watch full debate' })).toBeDisabled();
+  });
+
+  it('is inert off screen, so only the debate shown is in the dialog', () => {
+    renderItem({ active: false });
+    expect(document.querySelector('[data-viewer-item]')).toHaveAttribute('inert');
+  });
+});

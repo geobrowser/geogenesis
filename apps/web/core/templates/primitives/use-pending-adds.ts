@@ -21,11 +21,37 @@ function normId(id: string) {
 }
 
 /**
+ * The rows the list does not hold yet, by `idOf` (stable; null: not published). Once listed, a row is
+ * gone for good: a later list that leaves it out mustn't bring it back.
+ */
+export function useUnlistedRows<Row>(
+  rows: readonly Row[],
+  setRows: React.Dispatch<React.SetStateAction<readonly Row[]>>,
+  listedIds: readonly string[],
+  idOf: (row: Row) => string | null
+): readonly Row[] {
+  const isUnlisted = React.useMemo(() => {
+    const listed = new Set(listedIds.map(normId));
+    return (row: Row) => {
+      const id = idOf(row);
+      return id === null || !listed.has(normId(id));
+    };
+  }, [idOf, listedIds]);
+  const unlisted = React.useMemo(() => rows.filter(isUnlisted), [isUnlisted, rows]);
+  React.useEffect(() => {
+    if (unlisted.length !== rows.length) setRows(prev => prev.filter(isUnlisted));
+  }, [isUnlisted, rows.length, setRows, unlisted.length]);
+  return unlisted;
+}
+
+const rowId = (row: { id: string }) => row.id;
+
+/**
  * Rows a template `+` added, drawn until the list holds their id: pending, then the published entity,
  * dropped on failure. Without a publish (fixture pages) the row is added as it is.
  */
 export function usePendingAdds<Row extends { id: string }>(listedIds: readonly string[]) {
-  const [rows, setRows] = React.useState<Row[]>([]);
+  const [rows, setRows] = React.useState<readonly Row[]>([]);
 
   const add = React.useCallback(
     (build: (state: PendingAddState) => Omit<Row, 'id'>, publish: Promise<TemplateAddResult> | undefined) => {
@@ -56,12 +82,7 @@ export function usePendingAdds<Row extends { id: string }>(listedIds: readonly s
     []
   );
 
-  const listed = React.useMemo(() => new Set(listedIds.map(normId)), [listedIds]);
-  const visible = React.useMemo(() => rows.filter(row => !listed.has(normId(row.id))), [listed, rows]);
-  // Once listed, a row is gone for good: a later list that leaves it out mustn't bring it back.
-  React.useEffect(() => {
-    if (visible.length !== rows.length) setRows(visible);
-  }, [rows.length, visible]);
+  const visible = useUnlistedRows(rows, setRows, listedIds, rowId);
 
   return { rows: visible, add };
 }

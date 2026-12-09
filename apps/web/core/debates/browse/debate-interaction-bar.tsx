@@ -37,6 +37,8 @@ type InteractionBarProps = {
    * in the accessible name instead of shown.
    */
   variant?: 'pills' | 'circles';
+  /** `'viewer'`: the circles on the full-screen viewer's dark vote overlay (GEO-3973), white at 16%. */
+  tone?: 'light' | 'viewer';
 };
 
 type DebateActionKind = 'comments' | 'share';
@@ -64,11 +66,12 @@ export function DebateInteractionBar({
   overflow,
   className,
   variant = 'pills',
+  tone = 'light',
 }: InteractionBarProps) {
   if (variant === 'circles') {
     const circleClass = cx(
       'flex size-11 shrink-0 items-center justify-center rounded-full transition-colors [&_svg]:size-5',
-      'bg-[#efefef] text-[#151515] hover:bg-[#e3e3e3]'
+      tone === 'viewer' ? 'bg-white/16 text-white hover:bg-white/25' : 'bg-[#efefef] text-[#151515] hover:bg-[#e3e3e3]'
     );
     return (
       <div className={cx('flex items-center gap-1.5', className)}>

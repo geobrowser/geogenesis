@@ -56,6 +56,17 @@ export const featureFlagDefinitions = [
     enabledByDefault: false,
   },
   {
+    id: 'spaceHomepageSidePanel',
+    label: 'Space homepage side panel',
+    description:
+      'Bring back the right side panel on space homepages: subspaces, daily activities and community calls. Off by default (GEO-3908).',
+    // Hidden rather than deleted, as `exploreSidePanel` is: the panel is still built and the Community
+    // tab still shows it. The header's first-paint width on the homepage routes follows this default
+    // (`useIsSidebarSeedRoute` in space-chrome-gate.tsx), so turning it on for everyone needs no
+    // other change.
+    enabledByDefault: false,
+  },
+  {
     id: 'forYouFeed',
     label: 'For you feed',
     description:

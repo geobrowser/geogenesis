@@ -54,6 +54,8 @@ function fakePlayer() {
     livePositionMs: vi.fn((): number | null => position()),
     endMs: vi.fn((): number | null => end),
     unmute: vi.fn(),
+    scrub: vi.fn(),
+    replay: vi.fn(),
   } satisfies DebateFeedPlayerHandle;
   return Object.assign(state, {
     pausedAt,

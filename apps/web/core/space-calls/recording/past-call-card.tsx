@@ -13,8 +13,11 @@ import { EXPLORE_CARD_CLASS } from '~/partials/explore/explore-card-chrome';
 
 import { CallEntityLink } from '../call-entity-link';
 import { spaceCallPath } from '../routes';
+import { pastCallDurationLabel } from '../series/format';
 import type { PastCall } from './api';
 import { CallRecordingPlayer } from './call-recording-player';
+
+export { pastCallDurationLabel };
 
 export const PAST_CALL_CARD_COPY = {
   kind: 'Community call',
@@ -27,12 +30,15 @@ export function pastCallDateLabel(iso: string): string | null {
   return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(ms);
 }
 
-/** "1h 31m", "45m"; `null` when unknown. */
-export function pastCallDurationLabel(seconds: number | null | undefined): string | null {
-  if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds <= 0) return null;
-  const minutes = Math.max(1, Math.round(seconds / 60));
-  const hours = Math.floor(minutes / 60);
-  return hours > 0 ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
+/** An ended call's length: its recording's, once published and ready, else the call's. */
+export function pastCallLengthLabel({
+  recording,
+  duration_seconds,
+}: {
+  recording: { duration_seconds: number | null } | null;
+  duration_seconds: number | null;
+}) {
+  return pastCallDurationLabel(recording?.duration_seconds ?? duration_seconds);
 }
 
 /**
@@ -42,7 +48,7 @@ export function pastCallDurationLabel(seconds: number | null | undefined): strin
 export function PastCallCard({ call }: { call: PastCall }) {
   const { ref, nearViewport } = useNearViewport();
   const date = pastCallDateLabel(call.ended_at);
-  const duration = pastCallDurationLabel(call.recording?.duration_seconds ?? call.duration_seconds);
+  const duration = pastCallLengthLabel(call);
   const meta = [PAST_CALL_CARD_COPY.kind, date, duration].filter(Boolean).join(' · ');
 
   return (

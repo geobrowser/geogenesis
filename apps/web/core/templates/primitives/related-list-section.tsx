@@ -5,21 +5,28 @@ import * as React from 'react';
 import cx from 'classnames';
 import Link from 'next/link';
 
+import { useNearViewport } from '~/core/hooks/use-near-viewport';
+
 import type {
   EntityLinkKind,
   EntityLinkRowModel,
   EntityListSectionModel,
+  SectionMoreModel,
   SourceMediaKind,
   SourceQuoteModel,
 } from '../models';
 import { resolveTemplateImageUrl } from '../ontology';
 import { TEMPLATE_ACTIONS } from '../template-actions';
-import { EntityInlineContext, EntityOverflowMenu, InlinePagination } from './entity-overflow-menu';
+import {
+  EntityInlineContext,
+  EntityOverflowMenu,
+  InlinePagination,
+  useEntityActionContext,
+} from './entity-overflow-menu';
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
   ArrowUpRightIcon,
-  ArticleIcon,
   ChevronRightIcon,
   DatasetIcon,
   DocumentIcon,
@@ -27,7 +34,16 @@ import {
   TweetIcon,
 } from './icons';
 import { ListRankingHeaderControl, ListRankingWorkspace, type RankableListItem, useListRanking } from './list-ranking';
-import { SourceIngestionPopover } from './source-ingestion-popover';
+import {
+  type ShowMoreMark,
+  ShowMoreTile,
+  firstFocusableIn,
+  markShowMore,
+  showMoreOutcome,
+  useFocusFirstAppended,
+} from './show-more';
+import { AddSourcePopover, SourceAddRows, useSourceAdds } from './source-add';
+import { SourceCardImage } from './source-card-image';
 import {
   TEMPLATE_CARD_SURFACE,
   TEMPLATE_INTERACTIVE_CARD_SURFACE,
@@ -67,7 +83,7 @@ function MediaIcon({ type }: { type: SourceMediaKind }) {
     case 'dataset':
       return <DatasetIcon className="size-4 text-ctaPrimary" />;
     case 'article':
-      return <ArticleIcon className="size-4 text-ctaPrimary" />;
+      return null;
     default:
       return <DocumentIcon className="size-4 text-grey-04" />;
   }
@@ -90,20 +106,27 @@ const LIST_PAGE_SIZE = 8;
 export function RelatedListSection({ section, className }: RelatedListSectionProps) {
   const { title, subtitle, items, emptyText = 'Nothing linked yet.', action, layout } = section;
   const [page, setPage] = React.useState(1);
-  const allItems = items;
-  // The rows this section shows, so a pasted link that enriches one of them isn't linked a second
-  // time (GEO-3819).
-  const ingestionLink = React.useMemo(
-    () => section.ingestionLink && { ...section.ingestionLink, listedEntityIds: items.map(item => item.id) },
-    [section.ingestionLink, items]
+  const callbacks = useEntityActionContext()?.callbacks;
+  const isSourceSection = /source|evidence/i.test(title);
+  const sourceAdds = useSourceAdds(items, callbacks, section.ingestionLink);
+  const allItems = React.useMemo(
+    () => (sourceAdds.addedItems.length > 0 ? [...sourceAdds.addedItems, ...items] : items),
+    [items, sourceAdds.addedItems]
   );
+  // A live page's Sources section names the page it belongs to; fixture pages have no callbacks at all.
+  const canAddSource =
+    isSourceSection &&
+    TEMPLATE_ACTIONS.addSource &&
+    (!callbacks || Boolean(section.ingestionLink && callbacks.onAddSource));
   const rankingKey = React.useMemo(() => {
-    const sig = allItems
-      .slice(0, 3)
-      .map(item => item.id)
-      .join(',');
+    const sig =
+      section.rankingKey ??
+      items
+        .slice(0, 3)
+        .map(item => item.id)
+        .join(',');
     return `section:${section.id}:${title}:${sig}`;
-  }, [allItems, section.id, title]);
+  }, [items, section.id, section.rankingKey, title]);
 
   const ranking = useListRanking({ listKey: rankingKey, items: allItems });
 
@@ -171,7 +194,42 @@ export function RelatedListSection({ section, className }: RelatedListSectionPro
       observer?.disconnect();
       window.removeEventListener('resize', schedule);
     };
-  }, [orderedItems.length, useCards]);
+    // The tile is measured as the rail's last column, so its coming and going re-measures too.
+  }, [orderedItems.length, useCards, section.more?.hasMore]);
+
+  // "Show more" (GEO-3920). The rail puts its scroll position back after an append: a phone's tile is
+  // a snap target, and a browser re-snapping to it would carry the rail past the new cards. Declared
+  // before the focus hook, so the position is restored before focus scrolls a new card into view.
+  const more = section.more;
+  const showMoreRef = React.useRef<HTMLButtonElement | null>(null);
+  const visibleIds = React.useMemo(() => visibleItems.map(item => item.id), [visibleItems]);
+  const railScrollBeforeMore = React.useRef<{ mark: ShowMoreMark; left: number } | null>(null);
+  React.useLayoutEffect(() => {
+    const saved = railScrollBeforeMore.current;
+    const scroller = railRef.current;
+    if (!saved || !scroller) return;
+    const outcome = showMoreOutcome(saved.mark, visibleIds);
+    if (outcome === 'waiting') return;
+    railScrollBeforeMore.current = null;
+    // A list that changed some other way first (another topic, a "+" add) keeps its own position.
+    if (outcome === 'appended' && scroller.scrollLeft !== saved.left) scroller.scrollLeft = saved.left;
+  }, [visibleIds]);
+  // Only a card rail pages (Topic Sources is `layout: 'cards'`): the list layout's numbered pager
+  // would put appended rows on a page the reader isn't on.
+  const focusRow = React.useCallback(
+    (index: number) => firstFocusableIn(railRef.current?.querySelectorAll('[data-masonry-col] > article')[index]),
+    []
+  );
+  const markFocusPending = useFocusFirstAppended({
+    ids: visibleIds,
+    controlRef: showMoreRef,
+    focusRow,
+  });
+  const beforeShowMore = React.useCallback(() => {
+    const scroller = railRef.current;
+    railScrollBeforeMore.current = scroller ? { mark: markShowMore(visibleIds), left: scroller.scrollLeft } : null;
+    markFocusPending();
+  }, [markFocusPending, visibleIds]);
 
   const scrollRailByColumn = React.useCallback((direction: -1 | 1) => {
     const scroller = railRef.current;
@@ -180,9 +238,6 @@ export function RelatedListSection({ section, className }: RelatedListSectionPro
     const colWidth = firstCol?.getBoundingClientRect().width || 360;
     scroller.scrollBy({ left: direction * (colWidth + 16), behavior: 'smooth' });
   }, []);
-
-  const isSourceSection = /source|evidence/i.test(title);
-  const addLabel = 'Add source';
 
   return (
     <section aria-label={title} className={cx('flex flex-col gap-3', className)}>
@@ -248,12 +303,9 @@ export function RelatedListSection({ section, className }: RelatedListSectionPro
             disabled={allItems.length < 2}
           />
 
-          {/* Only Sources has a `+`: a pasted link becomes a source linked to this page through the same
-              ingestion as the Add data panel (GEO-3819). Other sections have no entity type to publish a
-              free-text row as, so they have none. */}
-          {isSourceSection && TEMPLATE_ACTIONS.addSource && (
-            <SourceIngestionPopover label={addLabel} link={ingestionLink} />
-          )}
+          {/* Only Sources has a `+`: a pasted link is published as a source of this page (GEO-3862).
+              Other sections have no entity type to publish a row as. */}
+          {canAddSource && <AddSourcePopover label="Add source" adds={sourceAdds} />}
         </div>
       </div>
 
@@ -270,10 +322,28 @@ export function RelatedListSection({ section, className }: RelatedListSectionPro
         }}
       />
 
+      <SourceAddRows adds={sourceAdds} />
+
       {allItems.length === 0 ? (
-        <TemplateEmptyState>{emptyText}</TemplateEmptyState>
+        sourceAdds.rows.length > 0 ? null : (
+          <TemplateEmptyState>{emptyText}</TemplateEmptyState>
+        )
       ) : useCards ? (
-        <HorizontalMasonryRail items={visibleItems} scrollerRef={railRef} />
+        <HorizontalMasonryRail
+          items={visibleItems}
+          scrollerRef={railRef}
+          more={more}
+          tile={
+            more ? (
+              <ShowMoreTile
+                ref={showMoreRef}
+                more={more}
+                section={section.id === 'coverage' ? 'sources' : section.id}
+                onBeforeShowMore={beforeShowMore}
+              />
+            ) : null
+          }
+        />
       ) : (
         <div className={cx('divide-y divide-divider overflow-hidden', TEMPLATE_CARD_SURFACE)}>
           {visibleItems.map(item => (
@@ -316,21 +386,44 @@ function estimateCardWeight(item: EntityLinkRowModel): number {
 const RAIL_COLUMN_WIDTH_CLASS = 'w-[84cqw] @[540px]:w-[calc((100cqw-1rem)/2)] @[1000px]:w-[calc((100cqw-2rem)/3)]';
 
 /**
+ * Cards two to a column, in order: column i holds cards 2i and 2i + 1. Appending never moves a card
+ * — it fills the bottom of a one-card last column, then adds columns — and every column keeps its
+ * first card, so its key, too. Used by a rail that pages ("Show more"), where the balanced packing
+ * below would reshuffle every card on each append. 1–3 cards keep one card per column.
+ *
+ * Exported for tests.
+ */
+export function pairColumnsInOrder<T>(items: readonly T[]): T[][] {
+  if (items.length <= 3) return items.map(item => [item]);
+  const cols: T[][] = [];
+  for (let i = 0; i < items.length; i += 2) cols.push(items.slice(i, i + 2));
+  return cols;
+}
+
+/**
  * Horizontally scrollable masonry rail:
  * - For 1–3 cards (e.g. News story Sources), renders a single horizontal snap-scroll row with
  *   one card per column (widths from `RAIL_COLUMN_WIDTH_CLASS`).
  * - For 4+ cards (e.g. Topic `Evidence`), packs cards into balanced 2-card vertical
  *   masonry columns inside a horizontal snap-scroll strip so tall media cards never leave awkward
  *   vertical whitespace AND users can smoothly swipe or click `←` `→` horizontally through all cards.
+ * - A rail that pages (`more`) pairs cards in order instead (`pairColumnsInOrder`), and ends with the
+ *   "Show more" `tile`.
  */
 function HorizontalMasonryRail({
   items,
   scrollerRef,
+  more,
+  tile,
 }: {
   items: readonly EntityLinkRowModel[];
   scrollerRef: React.RefObject<HTMLDivElement | null>;
+  more?: SectionMoreModel;
+  tile?: React.ReactNode;
 }) {
+  const pairInOrder = Boolean(more);
   const columns = React.useMemo<EntityLinkRowModel[][]>(() => {
+    if (pairInOrder) return pairColumnsInOrder(items);
     if (items.length <= 3) {
       return items.map(item => [item]);
     }
@@ -354,7 +447,7 @@ function HorizontalMasonryRail({
     }
 
     return cols.filter(col => col.length > 0);
-  }, [items]);
+  }, [items, pairInOrder]);
 
   return (
     <div className="@container relative">
@@ -373,6 +466,7 @@ function HorizontalMasonryRail({
             ))}
           </div>
         ))}
+        {tile}
       </div>
     </div>
   );
@@ -388,6 +482,11 @@ function SourceQuoteBlock({ quote }: { quote: SourceQuoteModel }) {
   );
 }
 
+/** `open_source`, `outbound_source`, `open_news_story`…: what pressing a related item does, by its kind. */
+function relatedItemIntent(item: EntityLinkRowModel, outbound = false): string {
+  return `${outbound ? 'outbound' : 'open'}_${item.kind.replace(/-/g, '_')}`;
+}
+
 function CardClickable({
   item,
   className,
@@ -399,7 +498,12 @@ function CardClickable({
 }) {
   if (!item.plain && item.href) {
     return (
-      <Link href={item.href} className={cx('group/link block text-left text-text no-underline', className)}>
+      <Link
+        href={item.href}
+        className={cx('group/link block text-left text-text no-underline', className)}
+        data-geo-analytics-label="Template related card"
+        data-geo-analytics-intent={relatedItemIntent(item)}
+      >
         {children}
       </Link>
     );
@@ -409,6 +513,8 @@ function CardClickable({
       <button
         type="button"
         onClick={item.onSelect}
+        data-geo-analytics-label="Template related card"
+        data-geo-analytics-intent={relatedItemIntent(item)}
         className={cx(
           'group/link block w-full cursor-pointer border-0 bg-transparent p-0 text-left text-text',
           className
@@ -424,6 +530,8 @@ function CardClickable({
         href={item.externalUrl}
         target="_blank"
         rel="noopener noreferrer"
+        data-geo-analytics-label="Template related card"
+        data-geo-analytics-intent={relatedItemIntent(item, true)}
         className={cx('group/link block text-left text-text no-underline', className)}
       >
         {children}
@@ -474,7 +582,64 @@ function TweetAuthorAvatar({ name, avatarUrl }: { name: string; avatarUrl?: stri
   );
 }
 
+/**
+ * One set of text styles for every Source card kind (article, post, video, podcast, news story,
+ * document, dataset), so a rail of mixed kinds reads as one list (GEO-3874). Cards still differ in
+ * height (thumbnails, quotes, shorter text); only the text is uniform.
+ *
+ * - Title: 3 lines at most.
+ * - Description: the excerpt, 3 lines at most. A post has no separate title, so its body text is
+ *   its description and takes the same style and clamp.
+ * - Meta: publisher, author, date (and a post's handle), one line.
+ * - Spacing: meta row, then title, then description, each `CARD_TEXT_GAP` apart.
+ */
+const CARD_TITLE_CLASS =
+  'm-0 line-clamp-3 text-[18px] leading-[24px] font-semibold text-text transition-colors group-hover/link:text-[#4c1fd4]';
+const CARD_DESCRIPTION_CLASS = 'm-0 line-clamp-3 text-[15px] leading-[22px] text-grey-04';
+const CARD_META_CLASS = 'text-[14px] leading-[20px] font-medium text-grey-04';
+const CARD_TEXT_GAP = 'gap-1.5';
+
+function CardMetaRow({
+  item,
+  mediaType,
+  label,
+  actions,
+}: {
+  item: EntityLinkRowModel;
+  mediaType: SourceMediaKind;
+  label: string;
+  actions: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <span className={cx('inline-flex min-w-0 items-center gap-2', CARD_META_CLASS)}>
+        <MediaIcon type={mediaType} />
+        <span className="truncate" data-card-meta>
+          {label || item.kindLabel}
+        </span>
+      </span>
+      <div className="flex shrink-0 items-center gap-1">{actions}</div>
+    </div>
+  );
+}
+
+function CardText({ item, title, description }: { item: EntityLinkRowModel; title?: string; description?: string }) {
+  return (
+    <CardClickable item={item}>
+      <div className={cx('flex flex-col', CARD_TEXT_GAP)}>
+        {title && <h3 className={CARD_TITLE_CLASS}>{title}</h3>}
+        {description && (
+          <p className={CARD_DESCRIPTION_CLASS} data-card-description>
+            {description}
+          </p>
+        )}
+      </div>
+    </CardClickable>
+  );
+}
+
 function RichMediaCard({ item }: { item: EntityLinkRowModel }) {
+  const { ref, nearViewport } = useNearViewport({ rootMargin: '300px' });
   const mediaType = inferMediaType(item);
   const leadQuote = item.quotes?.[0];
   const resolvedThumb = resolveTemplateImageUrl(item.thumbnailUrl);
@@ -512,25 +677,14 @@ function RichMediaCard({ item }: { item: EntityLinkRowModel }) {
             </div>
           </CardClickable>
 
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex min-w-0 items-center gap-1.5 text-[14px] text-grey-04">
-                <PlayIcon className="size-3.5 text-purple" />
-                <span className="truncate">
-                  {[item.publisher, item.date].filter(Boolean).join(' · ') || item.meta || 'Video'}
-                </span>
-              </span>
-              {overflow}
-            </div>
-
-            <CardClickable item={item}>
-              <h3 className="m-0 text-[18px] leading-[24px] font-semibold text-text transition-colors group-hover/link:text-[#4c1fd4]">
-                {item.title}
-              </h3>
-              {item.excerpt && (
-                <p className="m-0 mt-1 line-clamp-2 text-[15px] leading-[22px] text-grey-04">{item.excerpt}</p>
-              )}
-            </CardClickable>
+          <div className={cx('flex flex-col', CARD_TEXT_GAP)}>
+            <CardMetaRow
+              item={item}
+              mediaType={mediaType}
+              label={[item.publisher, item.date].filter(Boolean).join(' · ') || item.meta || 'Video'}
+              actions={overflow}
+            />
+            <CardText item={item} title={item.title} description={item.excerpt} />
           </div>
 
           {leadQuote && <SourceQuoteBlock quote={leadQuote} />}
@@ -553,39 +707,39 @@ function RichMediaCard({ item }: { item: EntityLinkRowModel }) {
     return (
       <article className={cardClasses}>
         <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <CardClickable item={item} className="min-w-0 flex-1">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <TweetAuthorAvatar name={accountName} avatarUrl={item.authorAvatarUrl} />
-                <div className="flex min-w-0 flex-col">
-                  <span className="truncate text-[15px] leading-[19px] font-semibold text-text group-hover/link:text-[#4c1fd4]">
-                    {accountName}
-                  </span>
-                  {/* The date sits under the name with the handle (as on X), not beside the actions,
-                      so a narrow card doesn't cut the name to a few letters. */}
-                  {(secondaryHandle || item.date) && (
-                    <span className="truncate text-[13.5px] leading-[17px] text-grey-04">
-                      {[secondaryHandle, item.date].filter(Boolean).join(' · ')}
+          <div className={cx('flex flex-col', CARD_TEXT_GAP)}>
+            <div className="flex items-center justify-between gap-2">
+              <CardClickable item={item} className="min-w-0 flex-1">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <TweetAuthorAvatar name={accountName} avatarUrl={item.authorAvatarUrl} />
+                  <div className="flex min-w-0 flex-col">
+                    <span className="truncate text-[15px] leading-[19px] font-semibold text-text group-hover/link:text-[#4c1fd4]">
+                      {accountName}
                     </span>
-                  )}
+                    {/* The date sits under the name with the handle (as on X), not beside the actions,
+                      so a narrow card doesn't cut the name to a few letters. */}
+                    {(secondaryHandle || item.date) && (
+                      <span className={cx('truncate', CARD_META_CLASS)} data-card-meta>
+                        {[secondaryHandle, item.date].filter(Boolean).join(' · ')}
+                      </span>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </CardClickable>
-
-            <div className="flex shrink-0 items-center gap-1">
-              {overflow}
-              <CardClickable
-                item={item}
-                className="inline-grid size-7 !w-7 shrink-0 place-items-center rounded-full text-grey-03 hover:text-text"
-              >
-                <ArrowUpRightIcon className="size-4" />
               </CardClickable>
-            </div>
-          </div>
 
-          <CardClickable item={item}>
-            <p className="m-0 line-clamp-4 text-[15px] leading-[23px] text-text">{item.excerpt ?? item.title}</p>
-          </CardClickable>
+              <div className="flex shrink-0 items-center gap-1">
+                {overflow}
+                <CardClickable
+                  item={item}
+                  className="inline-grid size-7 !w-7 shrink-0 place-items-center rounded-full text-grey-03 hover:text-text"
+                >
+                  <ArrowUpRightIcon className="size-4" />
+                </CardClickable>
+              </div>
+            </div>
+
+            <CardText item={item} description={item.excerpt ?? item.title} />
+          </div>
 
           {leadQuote && <SourceQuoteBlock quote={leadQuote} />}
           <EntityInlineContext targetId={item.id} targetTitle={item.title} targetKind={item.kindLabel || 'Source'} />
@@ -597,46 +751,46 @@ function RichMediaCard({ item }: { item: EntityLinkRowModel }) {
   // Article, Report, Court Document, or Dataset
   const eyebrow = [item.publisher, item.date].filter(Boolean).join(' · ') || item.meta;
   return (
-    <article className={cardClasses}>
-      <div className="flex flex-col gap-2.5">
-        {resolvedThumb && (
-          <CardClickable item={item}>
-            <div className="aspect-[16/9] w-full overflow-hidden rounded-lg bg-grey-01">
-              <img src={resolvedThumb} alt={item.title} className="h-full w-full object-cover" />
-            </div>
-          </CardClickable>
+    <article ref={ref} className={cardClasses}>
+      <div className="flex flex-col gap-3">
+        {(resolvedThumb || (mediaType === 'article' && item.externalUrl)) && (
+          <SourceCardImage
+            value={item.thumbnailUrl}
+            pageUrl={mediaType === 'article' ? item.externalUrl : undefined}
+            title={item.title}
+            enabled={nearViewport}
+          >
+            {image => <CardClickable item={item}>{image}</CardClickable>}
+          </SourceCardImage>
         )}
-        <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex min-w-0 items-center gap-2 text-[14px] text-grey-04">
-            <MediaIcon type={mediaType} />
-            <span className="truncate font-medium">{eyebrow || item.kindLabel}</span>
-          </span>
-          <div className="flex shrink-0 items-center gap-1">
-            {overflow}
-            <CardClickable
-              item={item}
-              className="inline-grid size-7 !w-7 shrink-0 place-items-center rounded-full text-grey-03 hover:text-text"
-            >
-              <ArrowUpRightIcon className="size-4" />
-            </CardClickable>
-          </div>
+        <div className={cx('flex flex-col', CARD_TEXT_GAP)}>
+          <CardMetaRow
+            item={item}
+            mediaType={mediaType}
+            label={eyebrow ?? ''}
+            actions={
+              <>
+                {overflow}
+                <CardClickable
+                  item={item}
+                  className="inline-grid size-7 !w-7 shrink-0 place-items-center rounded-full text-grey-03 hover:text-text"
+                >
+                  <ArrowUpRightIcon className="size-4" />
+                </CardClickable>
+              </>
+            }
+          />
+          <CardText item={item} title={item.title} description={item.excerpt} />
         </div>
-
-        <CardClickable item={item}>
-          <h3 className="m-0 text-[18px] leading-[24px] font-semibold text-text transition-colors group-hover/link:text-[#4c1fd4]">
-            {item.title}
-          </h3>
-          {item.excerpt && (
-            <p className="m-0 mt-1 line-clamp-2 text-[15px] leading-[22px] text-grey-04">{item.excerpt}</p>
-          )}
-        </CardClickable>
 
         {leadQuote && <SourceQuoteBlock quote={leadQuote} />}
         <EntityInlineContext targetId={item.id} targetTitle={item.title} targetKind={item.kindLabel || 'Source'} />
       </div>
 
       {!item.excerpt && !leadQuote && item.meta && item.publisher && (
-        <span className="text-[14px] text-grey-04">{item.meta}</span>
+        <span className={cx('truncate', CARD_META_CLASS)} data-card-meta>
+          {item.meta}
+        </span>
       )}
     </article>
   );
@@ -673,13 +827,20 @@ function RelatedListRow({ item, showKindBadge }: { item: EntityLinkRowModel; sho
   return (
     <div className={rowClasses}>
       {!item.plain && item.href ? (
-        <Link href={item.href} className="group/row flex min-w-0 flex-1 items-center gap-3.5 text-text no-underline">
+        <Link
+          href={item.href}
+          className="group/row flex min-w-0 flex-1 items-center gap-3.5 text-text no-underline"
+          data-geo-analytics-label="Template related row"
+          data-geo-analytics-intent={relatedItemIntent(item)}
+        >
           {mainContent}
         </Link>
       ) : !item.plain && item.onSelect ? (
         <button
           type="button"
           onClick={item.onSelect}
+          data-geo-analytics-label="Template related row"
+          data-geo-analytics-intent={relatedItemIntent(item)}
           className="group/row flex min-w-0 flex-1 cursor-pointer items-center gap-3.5 border-0 bg-transparent p-0 text-left text-text"
         >
           {mainContent}

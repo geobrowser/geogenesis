@@ -21,10 +21,17 @@ import { geoNotificationsApiUrl } from '~/core/notifications/api';
 import { useEditable } from '~/core/state/editable-store';
 import { usePendingPersonalSpace } from '~/core/state/pending-personal-space';
 import type { SaveVotesPressReason } from '~/core/state/save-votes-prompt';
+import type { Profile } from '~/core/types';
 import { NavUtils } from '~/core/utils/utils';
 import { GeoConnectButton } from '~/core/wallet';
 import { useAccountReadiness } from '~/core/wallet/account-readiness';
 import { useLogout, usePrivy } from '~/core/wallet/auth-hooks';
+import {
+  type RememberedIdentity,
+  forgetRememberedIdentity,
+  readRememberedIdentity,
+  rememberIdentity,
+} from '~/core/wallet/remembered-identity';
 import { useWalletStall } from '~/core/wallet/use-wallet-stall';
 import { navbarAccountState } from '~/core/wallet/wallet-stall';
 
@@ -60,6 +67,9 @@ function useUser() {
     error,
   };
 }
+
+/** Who the navbar shows while the account is still resolving. */
+type HeldIdentity = { address: `0x${string}`; profile: Pick<Profile, 'name' | 'avatarUrl'> | null };
 
 const MOBILE_NAVBAR_QUERY = '(max-width: 639px)';
 
@@ -124,7 +134,7 @@ export function NavbarActions({ compact = false, signInComponent }: NavbarAction
   const { personalSpaceId } = usePersonalSpaceId();
   const { isPending, topicId } = usePendingPersonalSpace();
   const pendingAvatar = useAtomValue(avatarAtom);
-  const { user, authenticated } = usePrivy();
+  const { user, authenticated, ready: privyReady } = usePrivy();
   // Signed in with no smart account is not signed out (GEO-3245): Log in does nothing for it.
   const walletStall = useWalletStall({ authenticated, address: signingAddress, error: smartAccountError });
   // The compact bar only exists on phones, so it always takes the phone layout: the edit mode toggle
@@ -141,16 +151,38 @@ export function NavbarActions({ compact = false, signInComponent }: NavbarAction
   useDebateSchedule();
 
   // A re-resolve mid-session (see below) would swap the avatar for the skeleton, unmounting the node
-  // the dialogs below return focus to. The last resolved identity stands in for that window, and is
-  // null on a cold start, so the skeleton still covers first load.
-  const lastIdentity = React.useRef<{
-    address: NonNullable<typeof resolvedAddress>;
-    profile: typeof resolvedProfile;
-  } | null>(null);
+  // the dialogs below return focus to. The last resolved identity stands in for that window. It is
+  // null on a cold start, which the remembered identity below covers instead.
+  const lastIdentity = React.useRef<HeldIdentity | null>(null);
   React.useEffect(() => {
     if (!isUserLoading && resolvedAddress)
       lastIdentity.current = { address: resolvedAddress, profile: resolvedProfile };
   }, [isUserLoading, resolvedAddress, resolvedProfile]);
+
+  // A cold start has no last identity, so it used to wait for Privy (4–5s for many readers) behind the
+  // skeleton. Whoever this browser last showed stands in instead, while a Privy session is stored and
+  // until Privy says otherwise. Read after mount, so the server render and hydration still agree.
+  const [remembered, setRemembered] = React.useState<RememberedIdentity | null>(null);
+  React.useEffect(() => setRemembered(readRememberedIdentity()), []);
+  React.useEffect(() => {
+    if (privyReady && !authenticated) {
+      forgetRememberedIdentity();
+      setRemembered(null);
+      return;
+    }
+    if (!authenticated || isUserLoading || !resolvedAddress) return;
+    rememberIdentity({
+      address: resolvedAddress,
+      name: resolvedProfile?.name ?? null,
+      avatarUrl: resolvedProfile?.avatarUrl ?? null,
+    });
+  }, [privyReady, authenticated, isUserLoading, resolvedAddress, resolvedProfile]);
+  // Only before Privy answers, or for the same person it then names: never someone else's avatar.
+  const rememberedHeld: HeldIdentity | null =
+    remembered &&
+    (!privyReady || (authenticated && resolvedAddress?.toLowerCase() === remembered.address.toLowerCase()))
+      ? { address: remembered.address, profile: { name: remembered.name, avatarUrl: remembered.avatarUrl } }
+      : null;
 
   // The navbar's own content is swapped inside one stable tree rather than being
   // returned from competing branches. Returning a `<div>` from one branch and a
@@ -162,7 +194,7 @@ export function NavbarActions({ compact = false, signInComponent }: NavbarAction
   // reopen on failure, nothing to roll back, and the rows stranded in the space.
   // The keys hold each slot's identity as the content beside it changes.
   const navbarContent = (() => {
-    const held = isUserLoading ? lastIdentity.current : null;
+    const held = isUserLoading ? (lastIdentity.current ?? rememberedHeld) : null;
     const address = resolvedAddress ?? held?.address;
     const profile = resolvedProfile ?? held?.profile;
 

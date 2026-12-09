@@ -23,7 +23,6 @@ import {
   InlinePagination,
   useEntityActionContext,
 } from './entity-overflow-menu';
-import { CheckCircleIcon } from './icons';
 import { ListRankingHeaderControl, ListRankingWorkspace, type RankableListItem, useListRanking } from './list-ranking';
 import { SplitBars } from './split-bars';
 import { ClaimVoteBinding, ClaimVotePills, type TemplateVoteBinding, TemplateVoteRows } from './template-claim-vote';
@@ -38,56 +37,62 @@ const CLAIM_KIND_TONE: Record<ClaimKind, TemplateBadgeTone> = {
 };
 
 export interface ClaimExplorerProps {
-  contestedClaims: readonly ClaimSummaryModel[];
-  agreedClaims: readonly ClaimSummaryModel[];
+  /**
+   * The claims in the order to show them, ranked 1..N as given (GEO-3868). The list never regroups
+   * them: an accepted claim keeps its place, with no mark of its own.
+   */
+  claims: readonly ClaimSummaryModel[];
   title?: string;
   /**
-   * Below 760px the Factual / Judgment tag is dropped to keep each row short (GEO-3819). On for
+   * Below 640px the Factual / Judgment tag is dropped to keep each row short (GEO-3819). On for
    * every template claim list (GEO-3837); pass `false` for a list where the kind matters on phones.
    */
   hideKindOnPhone?: boolean;
+  /** Rows per page. The Topic template shows 5 (GEO-3958); other templates keep the default 10. */
+  pageSize?: number;
   className?: string;
 }
 
-const PAGE_SIZE = 10;
+const DEFAULT_PAGE_SIZE = 10;
 
 type ExplorerClaim = ClaimSummaryModel & { section: 'split' | 'agreed' };
 
+/** Accepted: at least two votes and not split (75% or more on one side). Only labels the analytics section. */
+function isAcceptedClaim(claim: ClaimSummaryModel): boolean {
+  return !claim.split.isSplit && (claim.split.totalVotes ?? 0) >= 2;
+}
+
 /**
  * Calm ranked Claims list styled identically to the Rankings panel: soft-shadow card container,
- * plain tabular rank numbers, one list (disputed claims first, then accepted), right-aligned split bars,
+ * plain tabular rank numbers, one list in the order given, right-aligned split bars,
  * anchored `+` claim proposal popover, and automatic pagination when more claims exist than fit on one page.
  */
 export function ClaimExplorer({
-  contestedClaims,
-  agreedClaims,
+  claims,
   title = 'Claims',
   hideKindOnPhone = true,
+  pageSize = DEFAULT_PAGE_SIZE,
   className,
 }: ClaimExplorerProps) {
   const ctx = useEntityActionContext();
-  const listedIds = React.useMemo(
-    () => [...contestedClaims, ...agreedClaims].map(claim => claim.id),
-    [agreedClaims, contestedClaims]
-  );
+  const listedIds = React.useMemo(() => claims.map(claim => claim.id), [claims]);
   const added = usePendingAdds<ClaimSummaryModel>(listedIds);
   const [page, setPage] = React.useState(1);
 
-  // One list (GEO-3854): new claims on top, then disputed, then accepted, each in its own order. A
-  // claim listed in both groups shows once, in the first group it appears in.
+  // One list (GEO-3854): new claims on top, then the claims in the order given (GEO-3868), never
+  // regrouped into disputed then accepted. A claim listed twice shows once, at its first place.
   const allClaims = React.useMemo<ExplorerClaim[]>(() => {
     const seen = new Set<string>();
     const rows: ExplorerClaim[] = [];
-    const push = (claim: ClaimSummaryModel, section: ExplorerClaim['section']) => {
+    const push = (claim: ClaimSummaryModel) => {
       if (seen.has(claim.id)) return;
       seen.add(claim.id);
-      rows.push({ ...claim, section });
+      rows.push({ ...claim, section: isAcceptedClaim(claim) ? 'agreed' : 'split' });
     };
-    added.rows.forEach(claim => push(claim, 'split'));
-    contestedClaims.forEach(claim => push(claim, 'split'));
-    agreedClaims.forEach(claim => push(claim, 'agreed'));
+    added.rows.forEach(push);
+    claims.forEach(push);
     return rows;
-  }, [added.rows, agreedClaims, contestedClaims]);
+  }, [added.rows, claims]);
   const voteTargets = React.useMemo(() => allClaims.map(claim => claim.voteTarget), [allClaims]);
 
   const rankingKey = React.useMemo(() => {
@@ -116,10 +121,10 @@ export function ClaimExplorer({
   );
 
   const displayList = ranking.orderedItems;
-  const totalPages = Math.max(1, Math.ceil(displayList.length / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(displayList.length / pageSize));
   const safePage = Math.min(page, totalPages);
-  const startIndex = (safePage - 1) * PAGE_SIZE;
-  const visible = displayList.slice(startIndex, startIndex + PAGE_SIZE);
+  const startIndex = (safePage - 1) * pageSize;
+  const visible = displayList.slice(startIndex, startIndex + pageSize);
   if (allClaims.length === 0) return null;
 
   return (
@@ -173,7 +178,7 @@ export function ClaimExplorer({
         }}
       />
 
-      <div className={cx('flex flex-col @[760px]:overflow-hidden', TEMPLATE_CLAIM_LIST_SURFACE)}>
+      <div className={cx('flex flex-col @[640px]:overflow-hidden', TEMPLATE_CLAIM_LIST_SURFACE)}>
         {/* Every row, so switching page keeps the same lookup and batch. */}
         <TemplateVoteRows targets={voteTargets}>
           <div className="divide-y divide-divider">
@@ -188,19 +193,14 @@ export function ClaimExplorer({
                   item_position: startIndex + index + 1,
                 }}
               >
-                <ClaimListRow
-                  rank={startIndex + index + 1}
-                  claim={claim}
-                  isAgreed={claim.section === 'agreed'}
-                  hideKindOnPhone={hideKindOnPhone}
-                />
+                <ClaimListRow rank={startIndex + index + 1} claim={claim} hideKindOnPhone={hideKindOnPhone} />
               </ActionContextProvider>
             ))}
           </div>
         </TemplateVoteRows>
 
         {totalPages > 1 && (
-          <div className="border-t border-divider py-2.5 @[760px]:px-5">
+          <div className="border-t border-divider py-2.5 @[640px]:px-5">
             <InlinePagination page={safePage} totalPages={totalPages} onPageChange={setPage} label="Claims pages" />
           </div>
         )}
@@ -212,8 +212,6 @@ export function ClaimExplorer({
 export interface ClaimListRowProps {
   rank: number;
   claim: ClaimSummaryModel;
-  /** Marks the title with a check, for a list's Accepted tab. */
-  isAgreed?: boolean;
   /** See {@link ClaimExplorerProps.hideKindOnPhone}. */
   hideKindOnPhone?: boolean;
   /** Extra lines under the vote controls, such as a sub-claim's note and source chips. */
@@ -228,8 +226,14 @@ export interface ClaimListRowProps {
  * One column at every width (GEO-3845): the title across the row, then Agree / Disagree with the
  * result beside them on wide rows ("bar 71% · 7 votes · Judgment"), so nothing floats at the far
  * right. Phones keep the split as its own line under the buttons, as the Claim page's vote box draws it.
+ *
+ * Wide starts at a 640px template (GEO-3870): with the short bar the wide row needs about 650px
+ * (rank gutter, two 112px buttons, the bar, "71% · 7 votes · Judgment", the "…" menu), so the Space
+ * home's 680-750px column gets it, while phones and the 600px side panel keep the phone row. Every
+ * part of the row, the list card and its pager switch at the same width, so no width mixes the two
+ * layouts.
  */
-export function ClaimListRow({ rank, claim, isAgreed = false, hideKindOnPhone = true, details }: ClaimListRowProps) {
+export function ClaimListRow({ rank, claim, hideKindOnPhone = true, details }: ClaimListRowProps) {
   const voteMetaIndex = claim.meta?.findIndex(part => /\bvotes?\b/i.test(part)) ?? -1;
   // Debate counts aren't shown in claim lists (GEO-3845); a "N debates" meta part is dropped too.
   const debateMetaIndex = claim.meta?.findIndex(part => /\bdebates?\b/i.test(part)) ?? -1;
@@ -260,11 +264,10 @@ export function ClaimListRow({ rank, claim, isAgreed = false, hideKindOnPhone = 
   const titleNode = (
     <span className="block max-w-[720px] text-[19px] leading-[26px] font-normal text-pretty text-text transition-colors group-hover/claim:text-[#4c1fd4]">
       {/* Phones: the rank leads the title instead of holding a column, so the row keeps its width. */}
-      <span aria-hidden className="mr-2 text-[17.5px] font-semibold text-grey-04 tabular-nums @[760px]:hidden">
+      <span aria-hidden className="mr-2 text-[17.5px] font-semibold text-grey-04 tabular-nums @[640px]:hidden">
         {rank}
       </span>
       {claim.title}
-      {isAgreed && <CheckCircleIcon className="ml-1.5 inline-block size-3.5 align-[-0.15em] text-ctaPrimary" />}
     </span>
   );
 
@@ -320,15 +323,15 @@ export function ClaimListRow({ rank, claim, isAgreed = false, hideKindOnPhone = 
         {(voteButtons || hasWideResult) && (
           <div
             className={cx(
-              'flex-wrap items-center gap-x-4 gap-y-2 @[760px]:mt-2.5 @[760px]:flex',
+              'flex-wrap items-center gap-x-4 gap-y-2 @[640px]:mt-2.5 @[640px]:flex',
               voteButtons ? 'mt-2.5 flex' : 'hidden'
             )}
           >
             {/* The debates app's Agree / Disagree (GEO-3845), across the row on phones. */}
-            {voteButtons && <div className="basis-full @[760px]:basis-auto">{voteButtons}</div>}
+            {voteButtons && <div className="basis-full @[640px]:basis-auto">{voteButtons}</div>}
 
             {hasWideResult && (
-              <div className="hidden min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[15px] leading-[20px] text-grey-04 tabular-nums @[760px]:flex">
+              <div className="hidden min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[15px] leading-[20px] text-grey-04 tabular-nums @[640px]:flex">
                 {primaryRow && <InlineSplit row={primaryRow} />}
                 {wideMeta.map((node, i) => (
                   <React.Fragment key={i}>
@@ -342,13 +345,13 @@ export function ClaimListRow({ rank, claim, isAgreed = false, hideKindOnPhone = 
         )}
 
         {extraRows.length > 0 && (
-          <span className="hidden @[760px]:contents">
+          <span className="hidden @[640px]:contents">
             <SplitBars rows={extraRows} density="compact" className="mt-2.5 w-full max-w-[420px]" />
           </span>
         )}
 
         {phoneSplitRows.length > 0 && (
-          <SplitBars rows={phoneSplitRows} density="full" className="mt-3 @[760px]:hidden" />
+          <SplitBars rows={phoneSplitRows} density="full" className="mt-3 @[640px]:hidden" />
         )}
       </>
     );
@@ -357,15 +360,20 @@ export function ClaimListRow({ rank, claim, isAgreed = false, hideKindOnPhone = 
   return (
     // Baseline alignment keeps the rank on the title's first line at every size (Preston, GEO-3857).
     // Phones drop the side padding: the list loses its card there and runs to the page gutter.
-    <div className="flex items-baseline gap-3 py-4 transition-colors @[760px]:gap-4 @[760px]:px-5 @[760px]:hover:bg-bg">
-      <span className="hidden w-6 shrink-0 text-center text-[17.5px] leading-[26px] font-semibold text-grey-04 tabular-nums @[760px]:block">
+    <div className="flex items-baseline gap-3 py-4 transition-colors @[640px]:gap-4 @[640px]:px-5 @[640px]:hover:bg-bg">
+      <span className="hidden w-6 shrink-0 text-center text-[17.5px] leading-[26px] font-semibold text-grey-04 tabular-nums @[640px]:block">
         {rank}
       </span>
 
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="min-w-0">
           {claim.href ? (
-            <Link href={claim.href} className="group/claim text-left text-text no-underline">
+            <Link
+              href={claim.href}
+              className="group/claim text-left text-text no-underline"
+              data-geo-analytics-label="Template claim row"
+              data-geo-analytics-intent="open_claim"
+            >
               {titleNode}
             </Link>
           ) : claim.onSelect ? (
@@ -373,6 +381,8 @@ export function ClaimListRow({ rank, claim, isAgreed = false, hideKindOnPhone = 
               type="button"
               onClick={claim.onSelect}
               className="group/claim cursor-pointer border-0 bg-transparent p-0 text-left text-text"
+              data-geo-analytics-label="Template claim row"
+              data-geo-analytics-intent="open_claim"
             >
               {titleNode}
             </button>
@@ -382,7 +392,7 @@ export function ClaimListRow({ rank, claim, isAgreed = false, hideKindOnPhone = 
         </div>
 
         {phoneMeta.length > 0 && (
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-grey-04 @[760px]:hidden">
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-grey-04 @[640px]:hidden">
             {phoneMeta.map((node, i) => (
               <React.Fragment key={i}>
                 {i > 0 && <span aria-hidden>·</span>}
@@ -413,7 +423,7 @@ export function ClaimListRow({ rank, claim, isAgreed = false, hideKindOnPhone = 
           targetId={claim.id}
           targetTitle={claim.title}
           targetKind="Claim"
-          className="mt-3 @[760px]:mt-2"
+          className="mt-3 @[640px]:mt-2"
         />
       </div>
 
@@ -422,7 +432,7 @@ export function ClaimListRow({ rank, claim, isAgreed = false, hideKindOnPhone = 
         // Level with the title's first line. A pending row's id isn't an entity yet; the menu keeps
         // its space but can't be used.
         className={cx(
-          '-my-[3px] shrink-0 self-start @[760px]:-my-px [&>button[aria-haspopup]]:size-8 @[760px]:[&>button[aria-haspopup]]:size-7',
+          '-my-[3px] shrink-0 self-start @[640px]:-my-px [&>button[aria-haspopup]]:size-8 @[640px]:[&>button[aria-haspopup]]:size-7',
           claim.pending && 'invisible'
         )}
       />
@@ -469,7 +479,12 @@ export function claimRowResult(
   return { splitRows: totalVotes !== 0 ? claim.split.rows : [], totalVotes };
 }
 
-/** The overall split drawn inline beside the vote buttons on a wide row: a short bar and its percentage. */
+/**
+ * The overall split drawn inline beside the vote buttons on a wide row: a short bar and its percentage.
+ * The bar is shorter below a 760px template so a row in the Space home's 680-750px column (beside its
+ * sidebar, GEO-3870) keeps its buttons and result on one line. Full pages pad the list 24px a side, so
+ * a 640-700px page still wraps the result under the buttons.
+ */
 function InlineSplit({ row }: { row: SplitRow }) {
   const clamped = Math.max(0, Math.min(100, row.percent));
   return (
@@ -480,7 +495,7 @@ function InlineSplit({ row }: { row: SplitRow }) {
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(clamped)}
-        className="block h-2 w-[140px] overflow-hidden rounded-full bg-grey-01"
+        className="block h-2 w-[96px] overflow-hidden rounded-full bg-grey-01 @[760px]:w-[140px]"
       >
         <span
           className="block h-full rounded-full transition-[width] duration-200"

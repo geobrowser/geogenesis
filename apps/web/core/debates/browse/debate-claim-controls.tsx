@@ -105,6 +105,7 @@ export function DebateClaimControls({
             responseKind={responseKind}
             summary={resultsPending ? { ...summary, isLoading: true } : summary}
             layout="results"
+            tone={look === 'viewer' ? 'dark' : 'light'}
             className={summaryClassName}
           />
         ) : null

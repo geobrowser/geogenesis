@@ -10,7 +10,12 @@
  *
  * Returns a cleanup that stops painting and frees the backing stores.
  */
-export function renderSwappedVideo(video: HTMLVideoElement, canvas: HTMLCanvasElement): () => void {
+export function renderSwappedVideo(
+  video: HTMLVideoElement,
+  canvas: HTMLCanvasElement,
+  /** `cover` fills the canvas, cropping the frame's sides, as `object-cover` does (the full-screen viewer). */
+  fit: 'contain' | 'cover' = 'contain'
+): () => void {
   const source = document.createElement('canvas');
   const input = source.getContext('2d', { alpha: false });
   const output = canvas.getContext('2d', { alpha: false });
@@ -29,7 +34,7 @@ export function renderSwappedVideo(video: HTMLVideoElement, canvas: HTMLCanvasEl
       source.height = canvas.height = h;
     }
     // The element's own contain fit, letterboxing included, before the halves are exchanged.
-    const scale = Math.min(w / video.videoWidth, h / video.videoHeight);
+    const scale = (fit === 'cover' ? Math.max : Math.min)(w / video.videoWidth, h / video.videoHeight);
     input.fillStyle = '#151515';
     input.fillRect(0, 0, w, h);
     input.drawImage(

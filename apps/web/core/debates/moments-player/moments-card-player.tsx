@@ -3,6 +3,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 
 import cx from 'classnames';
 
@@ -83,6 +84,33 @@ export type MomentsCardPlayerProps = {
   surface?: 'explore' | 'debate_feed';
   /** A ~300px gallery card's: the Moments / Full debate button at its compact size. */
   compact?: boolean;
+  /**
+   * The full-screen viewer's reel (GEO-3973, the prototype's `#immersive`): the moment bars and
+   * "Moment X of N" are drawn in the viewer's header instead of over the clip, the Moments / Full
+   * debate button is the viewer's, the clip fills the viewer's media area, and the viewer learns
+   * which moment is on screen and when the reel has finished.
+   */
+  viewer?: MomentsViewerChrome;
+  /** The viewer's controls: its header button and its end screen's Replay. */
+  ref?: React.Ref<MomentsCardPlayerHandle>;
+};
+
+export type MomentsViewerChrome = {
+  /** Where the bars go: the viewer header's playback row. Null until it has mounted. */
+  header: HTMLElement | null;
+  /** The moment to start on: the one the full debate was at when the viewer switched. */
+  initialIndex?: number;
+  /** The moment on screen, as it changes (and once on mount). */
+  onMomentChange?: (index: number) => void;
+  /** The last moment has ended (true), or the reel was started again (false). */
+  onFinishedChange?: (finished: boolean) => void;
+};
+
+export type MomentsCardPlayerHandle = {
+  /** The header's "Full debate": to the full debate at the moment on screen. */
+  showFullDebate: () => void;
+  /** The end screen's Replay: the reel from its first moment. */
+  replay: () => void;
 };
 
 type SlotIndex = 0 | 1;
@@ -127,15 +155,24 @@ function MomentsCardReel({
   framed = false,
   surface = 'explore',
   compact = false,
+  viewer,
+  ref,
 }: MomentsCardPlayerProps) {
   const queryClient = useQueryClient();
-  const [story, dispatch] = React.useReducer(storyReducer, moments.length, initialStoryState);
+  // The viewer can start the reel on a later moment; every card starts on the first.
+  const [startIndex] = React.useState(() =>
+    Math.min(Math.max(0, Math.floor(viewer?.initialIndex ?? 0)), Math.max(0, moments.length - 1))
+  );
+  const [story, dispatch] = React.useReducer(storyReducer, moments.length, count => ({
+    ...initialStoryState(count),
+    index: startIndex,
+  }));
   const count = moments.length;
   const index = Math.min(story.index, count - 1);
   const moment = moments[index]!;
 
-  /** Which moment each element holds. Slot 0 starts on the first. */
-  const [slots, setSlots] = React.useState<[number | null, number | null]>([0, null]);
+  /** Which moment each element holds. Slot 0 starts on the first one shown. */
+  const [slots, setSlots] = React.useState<[number | null, number | null]>([startIndex, null]);
   /** The element holding the moment on screen. */
   const [currentSlot, setCurrentSlot] = React.useState<SlotIndex>(0);
   /** The element drawn on top. It becomes `currentSlot` once that one has a frame to show. */
@@ -148,7 +185,7 @@ function MomentsCardReel({
   const [blocked, setBlocked] = React.useState(false);
   /** The browser made this card play muted though the viewer wants sound (iOS, per element). */
   const [soundBlocked, setSoundBlocked] = React.useState(false);
-  const [clip, setClip] = React.useState({ index: 0, ms: 0, durationMs: null as number | null });
+  const [clip, setClip] = React.useState({ index: startIndex, ms: 0, durationMs: null as number | null });
   const [failed, setFailed] = React.useState(false);
   const [retrying, setRetrying] = React.useState(false);
   const [retryError, setRetryError] = React.useState<string | null>(null);
@@ -610,6 +647,26 @@ function MomentsCardReel({
     onShowFullDebate(momentExpandSeconds(moment, clipMs, turns));
   };
 
+  // The viewer's header button and end screen drive the reel from outside it.
+  const controlsRef = React.useRef({ showFullDebate, replay: restart });
+  controlsRef.current = { showFullDebate, replay: restart };
+  React.useImperativeHandle(
+    ref,
+    (): MomentsCardPlayerHandle => ({
+      showFullDebate: () => controlsRef.current.showFullDebate(),
+      replay: () => controlsRef.current.replay(),
+    }),
+    []
+  );
+  const onMomentChange = viewer?.onMomentChange;
+  React.useEffect(() => {
+    onMomentChange?.(index);
+  }, [index, onMomentChange]);
+  const onFinishedChange = viewer?.onFinishedChange;
+  React.useEffect(() => {
+    onFinishedChange?.(story.finished);
+  }, [onFinishedChange, story.finished]);
+
   // Remember the place as it plays, for when the card lets its elements go and takes them back.
   React.useEffect(() => {
     resumeRef.current = clipMs > 0 ? { index, ms: clipMs } : null;
@@ -617,7 +674,9 @@ function MomentsCardReel({
 
   const caption = !blocked && !failed ? momentCaptionAt(moment.captions, clipMs) : null;
   const waitingForTap = !active && tapToPlay;
-  const showPlayIndicator = !waitingForTap && !blocked && !failed && (story.finished || (userPaused && active));
+  // In the viewer a finished reel is under its end screen, which has its own Replay.
+  const showPlayIndicator =
+    !waitingForTap && !blocked && !failed && ((story.finished && !viewer) || (userPaused && active));
   const starting = wantPlay && !playing && !failed;
 
   const participants = debate.participants ?? [];
@@ -633,9 +692,7 @@ function MomentsCardReel({
   const posterTop = topSlot === 2 ? stills?.slot2 : stills?.slot1;
   const posterBottom = topSlot === 2 ? stills?.slot1 : stills?.slot2;
 
-  return (
-    <div className="relative w-full" data-moments-card-player="" data-debate-slot={topSlot}>
-      {/* The moments: a row of bars above the clip on a desktop, over its top edge on a phone. */}
+  const cardBars = (
       <div
         data-testid="moments-bar"
         className={cx(
@@ -671,11 +728,53 @@ function MomentsCardReel({
           </button>
         ))}
       </div>
+  );
+  const viewerBars = (
+    // The prototype's header row in Moments mode: "Moment X of N", then a 5px bar per moment.
+    <span className="flex min-w-0 flex-1 items-center gap-1.5" data-testid="moments-bar">
+      <span className="text-[13px] whitespace-nowrap text-[#c6c6c6]" data-viewer-moment-label="">
+        Moment {index + 1} of {count}
+      </span>
+      <span role="group" aria-label="Debate moments" className="flex min-w-0 flex-1 gap-1">
+        {moments.map((m, i) => (
+          <button
+            key={m.id}
+            type="button"
+            aria-label={`Moment ${i + 1} of ${count}`}
+            aria-current={i === index ? 'true' : undefined}
+            data-viewer-bar=""
+            data-geo-analytics-label="Moment bar"
+            data-geo-analytics-intent="debate_viewer_moment"
+            onClick={() => jump(i)}
+            className="block min-w-0 flex-1 cursor-pointer py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
+            <span className="block h-[5px] w-full overflow-hidden rounded-full bg-white/[0.19]">
+              <span
+                data-testid={`moment-segment-${i}`}
+                className="block h-full rounded-full bg-white"
+                style={{ width: `${segmentFill(i, index, clipMs, clipLengthMs) * 100}%` }}
+              />
+            </span>
+          </button>
+        ))}
+      </span>
+    </span>
+  );
+
+  return (
+    <div
+      className={cx('relative w-full', viewer && 'h-full')}
+      data-moments-card-player=""
+      data-debate-slot={topSlot}
+    >
+      {viewer ? (viewer.header ? createPortal(viewerBars, viewer.header) : null) : cardBars}
 
       <div
         data-testid="moments-clip"
         className={cx(
-          'relative isolate aspect-[480/578] w-full overflow-hidden bg-[#151515] select-none',
+          'relative isolate w-full overflow-hidden bg-[#151515] select-none',
+          // The viewer's media area sets the size; the clip covers it.
+          viewer ? 'h-full' : 'aspect-[480/578]',
           !framed && 'rounded-[20px]'
         )}
       >
@@ -695,7 +794,7 @@ function MomentsCardReel({
                 <FeedVideo
                   pooled={pooled}
                   videoRef={refs[slot]}
-                  className="absolute inset-0 size-full object-contain"
+                  className={cx('absolute inset-0 size-full', viewer ? 'object-cover' : 'object-contain')}
                   // The clip on screen loads in full on the card in play and the one up next; a
                   // tap-to-play card only reads enough to start inside the tap. The spare holds the
                   // next moment, loading while this one plays.
@@ -709,7 +808,7 @@ function MomentsCardReel({
                   onPlay={() => onPlay(slot)}
                   onPause={() => onPause(slot)}
                 />
-                {topSlot === 2 ? <SwappedFrame videoRef={refs[slot]} src={src} /> : null}
+                {topSlot === 2 ? <SwappedFrame videoRef={refs[slot]} src={src} cover={viewer != null} /> : null}
               </div>
             );
           })}
@@ -831,20 +930,26 @@ function MomentsCardReel({
           aria-label={muted ? 'Unmute all videos' : 'Mute all videos'}
           onClick={toggleMute}
           className={cx(
-            'absolute left-3 z-[10] grid size-9 place-items-center rounded-full bg-[#151515]/60 text-white backdrop-blur-sm',
-            barOverClip ? 'top-6' : 'top-3 md:top-6'
+            'absolute z-[10] grid size-9 place-items-center rounded-full text-white',
+            viewer
+              ? // The prototype's viewer: sound alone, 36px at the top right of the stage.
+                'top-[22px] right-4 bg-[#101010]/[0.38] md:top-2.5 md:right-2.5'
+              : cx('left-3 bg-[#151515]/60 backdrop-blur-sm', barOverClip ? 'top-6' : 'top-3 md:top-6')
           )}
         >
           {muted ? <SpeakerMuted size={18} /> : <Speaker size={18} />}
         </button>
 
-        {/* Moments or the full debate, top-right: the same button the full player draws there. */}
-        <DebateMediaModeToggle
-          mode="moments"
-          onChange={showFullDebate}
-          compact={compact}
-          className={cx('absolute right-3', barOverClip ? 'top-6' : 'top-3 md:top-6')}
-        />
+        {/* Moments or the full debate, top-right: the same button the full player draws there. The
+            viewer has its own, in its header. */}
+        {viewer ? null : (
+          <DebateMediaModeToggle
+            mode="moments"
+            onChange={showFullDebate}
+            compact={compact}
+            className={cx('absolute right-3', barOverClip ? 'top-6' : 'top-3 md:top-6')}
+          />
+        )}
       </div>
     </div>
   );
@@ -854,17 +959,19 @@ function MomentsCardReel({
 function SwappedFrame({
   videoRef,
   src,
+  cover = false,
 }: {
   videoRef: React.RefObject<HTMLVideoElement | null>;
   src: string | undefined;
+  cover?: boolean;
 }) {
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
   React.useLayoutEffect(() => {
     const video = videoRef.current;
     const canvas = canvasRef.current;
     if (!video || !canvas) return;
-    return renderSwappedVideo(video, canvas);
-  }, [videoRef, src]);
+    return renderSwappedVideo(video, canvas, cover ? 'cover' : 'contain');
+  }, [videoRef, src, cover]);
   return (
     <canvas
       ref={canvasRef}

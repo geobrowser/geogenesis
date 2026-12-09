@@ -56,8 +56,9 @@ export function DebateClaimFooter({
 }) {
   return (
     <div className={className ? `${APP_FONT_CLASS_NAME} ${className}` : APP_FONT_CLASS_NAME}>
-      <div className="mt-4">{meta}</div>
-      <div className={APP_TITLE_CLASS_NAME}>{title}</div>
+      {meta != null ? <div className="mt-4">{meta}</div> : null}
+      {/* Without the meta row the claim takes the app's own 24px under the video. */}
+      <div className={`${meta != null ? 'mt-5' : 'mt-6'} ${APP_TITLE_CLASS_NAME}`}>{title}</div>
       {claim ? (
         <ClaimPositions
           key={`${claim.space_id}:${claim.claim_entity_id}`}
@@ -89,12 +90,13 @@ const IGNORE_RESPONSE = () => {};
 
 /**
  * The debates app's claim (`LiveMomentCard.tsx`): 23/27 medium at -0.65px, 20px below. 20px above
- * rather than the app's 24, since Geo's meta row sits between it and the video. Set from here, over
+ * rather than the app's 24 where Geo's meta row sits between it and the video, and the app's 24
+ * where a host leaves the row out (the debate's own page). Set from here, over
  * whichever heading the host passes, so the explore card's and the full screen's titles — two components with their own links and clamps — take the same metrics. The
  * hosts' classes carry `!`, and these out-rank them by specificity.
  */
 const APP_TITLE_CLASS_NAME =
-  "mt-5 mb-5 [&_h2]:[font-family:'Helvetica_Neue',Arial,sans-serif]! [&_h2]:text-[23px]! [&_h2]:leading-[27px]! [&_h2]:font-medium! [&_h2]:tracking-[-0.65px]! [&_h2]:text-[#151515]!";
+  "mb-5 [&_h2]:[font-family:'Helvetica_Neue',Arial,sans-serif]! [&_h2]:text-[23px]! [&_h2]:leading-[27px]! [&_h2]:font-medium! [&_h2]:tracking-[-0.65px]! [&_h2]:text-[#151515]!";
 
 /**
  * The debates app on the web has no font of its own: its text is React Native Web's system stack, and
@@ -104,16 +106,25 @@ const APP_TITLE_CLASS_NAME =
 const APP_FONT_CLASS_NAME =
   "[font-family:-apple-system,BlinkMacSystemFont,'Segoe_UI',Roboto,Helvetica,Arial,sans-serif]";
 
-function ClaimPositions({
+/**
+ * Agree/Disagree on a claim with the debate's actions at the end of the row, and the results once a
+ * side is held. The footer's own row, and the full-screen viewer's vote overlay (GEO-3973), which
+ * draws it in the `'viewer'` look and keeps itself up while the viewer holds a side.
+ */
+export function ClaimPositions({
   claim,
   enabled,
   actions,
   wideActions,
+  look = 'app',
+  onHoldsSideChange,
 }: {
   claim: Debate['claim'];
   enabled: boolean;
   actions: React.ReactNode;
   wideActions: boolean;
+  look?: 'app' | 'viewer';
+  onHoldsSideChange?: (holdsSide: boolean) => void;
 }) {
   const [live, setLive] = React.useState(enabled);
   if (enabled && !live) setLive(true);
@@ -131,6 +142,10 @@ function ClaimPositions({
     entity: live ? (entities[0] ?? null) : null,
     savePromptSurface: 'feed',
   });
+  const holdsSide = response.control.viewerPosition !== null || response.control.localVoteSide != null;
+  React.useEffect(() => {
+    onHoldsSideChange?.(holdsSide);
+  }, [holdsSide, onHoldsSideChange]);
 
   return (
     <DebateClaimControls
@@ -144,7 +159,7 @@ function ClaimPositions({
       wideEndSlot={wideActions}
       analyticsSurface="debate-card"
       summaryLayout="results"
-      look="app"
+      look={look}
       // A card that has not asked yet, or whose read is in flight. Once the read settles without the
       // claim (an error, or nothing on the graph) the row says "Results unavailable".
       resultsPending={!response.isResponseKindResolved && (!live || claimRead.isLoading)}

@@ -18,8 +18,14 @@
  * - `smart_account_error`: building the smart account failed (Privy signing, ZeroDev RPC).
  */
 
-/** How long a signed-in navbar waits for the account before offering Reconnect. */
-export const WALLET_STALL_GRACE_MS = 5_000;
+/**
+ * How long a signed-in navbar waits for the account before offering Reconnect. It was 5s until
+ * 2026-12-01, when the embedded wallet's median arrival rose to 5.9s (p90 18.3s, from 2.5–4.1s and
+ * 7–14s the week before), so about half of all loads crossed it and most of those stalls then
+ * resolved by themselves. Kept well below `AUTO_RESTART_MS`, so a wallet that never arrives is still offered
+ * Reconnect long before Privy is restarted for it.
+ */
+export const WALLET_STALL_GRACE_MS = 10_000;
 
 /**
  * How long a Reconnect is given before it counts as failed. Long enough for a restarted Privy to

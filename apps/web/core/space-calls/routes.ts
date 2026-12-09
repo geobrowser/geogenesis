@@ -18,8 +18,13 @@ export function spaceCallSeriesEditPath(spaceId: string, seriesId: string) {
   return `/space/${spaceId}/community/${seriesId}/edit`;
 }
 
-/** `/space/{id}/calls/{callId}` and anything under it. */
+/** A series' page of all its calls (GEO-3885): an ordinary space page, not a call. */
+export function spaceCallSeriesPath(spaceId: string, seriesId: string) {
+  return `/space/${spaceId}/calls/series/${seriesId}`;
+}
+
+/** `/space/{id}/calls/{callId}` and anything under it; a series' page is not one. */
 export function isSpaceCallPath(pathname: string): boolean {
   const segments = pathname.split(/[?#]/, 1)[0].split('/').filter(Boolean);
-  return segments[0] === 'space' && segments[2] === 'calls' && segments.length > 3;
+  return segments[0] === 'space' && segments[2] === 'calls' && segments.length > 3 && segments[3] !== 'series';
 }

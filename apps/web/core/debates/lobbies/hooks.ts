@@ -1,7 +1,9 @@
 'use client';
 
 import {
+  type QueryClient,
   type UseQueryResult,
+  queryOptions,
   replaceEqualDeep,
   useMutation,
   useMutationState,
@@ -19,6 +21,7 @@ import {
   type DebateLobbySummary,
   type DebateLobbyView,
   GeoChatRequestError,
+  type GetPrivyIdentityToken,
   type UpdateDebateLobbyRequest,
   createDebateLobby,
   dashlessId,
@@ -215,15 +218,19 @@ function shareLobbyViewWithFreshRoster(previous: unknown, next: unknown): unknow
   return { ...shared, members };
 }
 
-/**
- * One lobby. Kept current by `debate.lobby_changed` and the heartbeat's own view. That event only
- * reaches people in the lobby, so a lobby not yet open is refetched at `opens_at`.
- */
-export function useDebateLobby(lobbyId: string, enabled = true) {
-  const { accountKey, authenticated, ready, getPrivyIdentityToken } = useGeoChatAuth();
-  const queryClient = useQueryClient();
-
-  const query = useQuery({
+/** One lobby's read, for `useDebateLobby` and for one-off reads (`fetchQuery`) sharing its cache. */
+export function debateLobbyQuery({
+  queryClient,
+  lobbyId,
+  accountKey,
+  getPrivyIdentityToken,
+}: {
+  queryClient: QueryClient;
+  lobbyId: string;
+  accountKey: string | null;
+  getPrivyIdentityToken: GetPrivyIdentityToken;
+}) {
+  return queryOptions({
     ...debateQueryNetworkOptions,
     // Waits out a new account geo-chat does not know yet; a guest signing in listens meanwhile.
     ...viewerReadRetryOptions(accountKey),
@@ -237,8 +244,21 @@ export function useDebateLobby(lobbyId: string, enabled = true) {
         fetched
       );
     },
-    enabled: enabled && Boolean(lobbyId) && ready && authenticated,
     structuralSharing: shareLobbyViewWithFreshRoster,
+  });
+}
+
+/**
+ * One lobby. Kept current by `debate.lobby_changed` and the heartbeat's own view. That event only
+ * reaches people in the lobby, so a lobby not yet open is refetched at `opens_at`.
+ */
+export function useDebateLobby(lobbyId: string, enabled = true) {
+  const { accountKey, authenticated, ready, getPrivyIdentityToken } = useGeoChatAuth();
+  const queryClient = useQueryClient();
+
+  const query = useQuery({
+    ...debateLobbyQuery({ queryClient, lobbyId, accountKey, getPrivyIdentityToken }),
+    enabled: enabled && Boolean(lobbyId) && ready && authenticated,
     refetchInterval: ({ state }) => (state.data?.call?.held ? HELD_CALL_REFETCH_MS : false),
   });
 

@@ -241,6 +241,15 @@ type DebateFeedPlayerProps = {
    * tile's turn timer and round label move down under it.
    */
   topRight?: React.ReactNode;
+  /**
+   * The full-screen viewer's player (GEO-3973, the prototype's `#immersive`): the viewer draws the
+   * timeline, the claim over the video and the end screen, so the player draws no scrubber, no claim
+   * cards, no end card and no centred Replay. Its corner keeps only sound, at the top right, and
+   * the paused glyph shows at every width. Implies nothing about `reducedOverlays`.
+   */
+  chrome?: 'card' | 'viewer';
+  /** Told when the debate plays to its end (true) and when it leaves the end again (false). */
+  onEndedChange?: (ended: boolean) => void;
   /** The editor's controls. Null on the combined-video fallback, which plays another clock. */
   ref?: React.Ref<DebateFeedPlayerHandle>;
 };
@@ -266,6 +275,10 @@ export type DebateFeedPlayerHandle = {
   endMs: () => number | null;
   /** Lift a refused sound from inside the click, without touching the feed's sound setting. */
   unmute: () => void;
+  /** The viewer's seek bar (GEO-3973): a measured seek, as the player's own scrubber makes. */
+  scrub: (seconds: number) => void;
+  /** The viewer's end screen Replay: from the start, as the player's own Replay. */
+  replay: () => void;
 };
 
 /** The longest `activateBothInGesture` holds pause ticks while its re-plays settle. */
@@ -325,9 +338,12 @@ function PairedDebateFeedPlayer({
   onJumpTransition,
   onSoundBlockedChange,
   topRight,
+  chrome = 'card',
+  onEndedChange,
   ref,
 }: DebateFeedPlayerProps) {
   const reducedOverlays = reducedOverlaysProp || editorMode;
+  const viewerChrome = chrome === 'viewer';
   // Read first, so whatever decides how the debate opens can see a saved position.
   const resumeSeconds = useDebateResume(debate.id);
   // A tap-to-play card has its own hold, below, and keeps out of the feeds' one entirely.
@@ -493,10 +509,12 @@ function PairedDebateFeedPlayer({
    * Lifting the hold is all it takes: the recordings attach, the pair waits until both can play,
    * and the autoplay effect starts them muted, as on any card before the hold. Muted because the
    * elements do not exist yet inside this tap, and iOS lets an element make sound only from a
-   * gesture made on it; the mute control appears with the video.
+   * gesture made on it; the mute control appears with the video. The `play` is reported once they
+   * are attached and ready, as a tap-to-play card's is: `measurement` binds only to attached elements.
    */
+  const pendingTapReportRef = React.useRef(false);
   const startFullPlayback = () => {
-    measurement.control('play');
+    pendingTapReportRef.current = true;
     setFullPlaybackStarted(true);
     setStartedDebateId(debate.id);
     if (!active) onPlaybackRequest?.();
@@ -520,7 +538,6 @@ function PairedDebateFeedPlayer({
    * started, and otherwise as soon as there is media for the report to be about — reporting it now
    * would go nowhere, since `measurement` binds only to attached elements.
    */
-  const pendingTapReportRef = React.useRef(false);
   const playFromTap = () => {
     onPlaybackRequest?.();
     if (detached || !ready || !slot1VideoRef.current || !slot2VideoRef.current) {
@@ -534,8 +551,9 @@ function PairedDebateFeedPlayer({
     togglePlayback();
   };
   // After `usePlaybackAnalytics` in this component, so its effect has bound to the attached
-  // elements by the time this one reports to it. Only `playFromTap` arms it, and it re-arms or
-  // disarms on every tap, so a tap whose card never became active cannot be reported twice.
+  // elements by the time this one reports to it. Only `playFromTap` and `startFullPlayback` arm it,
+  // and `playFromTap` re-arms or disarms on every tap, so a tap whose card never became active cannot
+  // be reported twice.
   //
   // The autoplay effect starts only a debate that is neither ended nor paused, so a tap that waited
   // on one of those — an ended debate whose URLs lapsed while it was off screen, or one the viewer
@@ -908,6 +926,8 @@ function PairedDebateFeedPlayer({
       activateBothInGesture();
       clearSoundBlocked();
     },
+    scrub: seconds => seekBoth(seconds),
+    replay: () => playFromStart('replay'),
   };
   const editorControlsRef = React.useRef(editorControls);
   React.useLayoutEffect(() => {
@@ -923,6 +943,8 @@ function PairedDebateFeedPlayer({
       livePositionMs: () => editorControlsRef.current.livePositionMs(),
       endMs: () => editorControlsRef.current.endMs(),
       unmute: () => editorControlsRef.current.unmute(),
+      scrub: seconds => editorControlsRef.current.scrub(seconds),
+      replay: () => editorControlsRef.current.replay(),
     }),
     []
   );
@@ -946,7 +968,10 @@ function PairedDebateFeedPlayer({
   const showReplay = ready && playbackEnded && !tapHeld;
   // The end card is where an ended debate lands, except on a compact gallery tile — which has no
   // room for it and keeps the plain centred replay.
-  const endCardShown = showReplay && !reducedOverlays;
+  const endCardShown = showReplay && !reducedOverlays && !viewerChrome;
+  React.useEffect(() => {
+    onEndedChange?.(showReplay);
+  }, [onEndedChange, showReplay]);
   type AnnouncementPhase = 'clear' | 'covered' | 'returning';
   const [announcementPhase, setAnnouncementPhase] = React.useState<AnnouncementPhase>('clear');
   const announcementShown = stamped && announcementPhase === 'covered';
@@ -1316,6 +1341,8 @@ function PairedDebateFeedPlayer({
   }, [slot1StackShown, slot2StackShown]);
 
   const claimsFor = (slot: number) => {
+    // The viewer draws the moment's claim over the video itself.
+    if (viewerChrome) return null;
     const cards = ticker.cardsBySlot.get(slot) ?? [];
     const history = ticker.historyBySlot.get(slot) ?? [];
     if (!stackShownFor(slot)) return null;
@@ -1400,8 +1427,33 @@ function PairedDebateFeedPlayer({
         };
   // Not on a held card: there is nothing to pause, and an unmute there would have no element to make
   // audible inside the tap.
+  const toggleSound = () => {
+    measurement.control(mutedByUser ? 'unmute' : 'mute');
+    // On a refused card, Unmute starts it with sound.
+    if (mutedByUser && autoplayBlocked && !playing) {
+      togglePlayback('explicit');
+      return;
+    }
+    if (mutedByUser && playing) unmuteInGesture('explicit');
+    else setMutedByUser(current => !current);
+  };
+  // The viewer's corner (the prototype's `.stage.expanded .tools`): sound alone, 36px, top right.
+  const viewerSound =
+    viewerChrome && ready && !held && !editorMode ? (
+      <button
+        type="button"
+        aria-label={mutedByUser ? 'Unmute' : 'Mute'}
+        onClick={event => {
+          event.stopPropagation();
+          toggleSound();
+        }}
+        className="grid size-9 place-items-center rounded-full bg-[#101010]/[0.38] text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+      >
+        {mutedByUser ? <SpeakerMuted /> : <Speaker />}
+      </button>
+    ) : null;
   const topControls =
-    ready && !playbackEnded && !held && !editorMode ? (
+    ready && !playbackEnded && !held && !editorMode && !viewerChrome ? (
       <div className="flex flex-wrap items-center gap-2">
         {/* Desktop: a persistent play/pause beside the mute control. Mobile keeps the
                   centred paused glyph and tap-to-toggle instead. */}
@@ -1425,16 +1477,7 @@ function PairedDebateFeedPlayer({
                   play/pause muted the debate instead, with nothing able to bring the control back. */}
         <ControlCircle
           ariaLabel={mutedByUser ? 'Unmute' : 'Mute'}
-          onClick={() => {
-            measurement.control(mutedByUser ? 'unmute' : 'mute');
-            // On a refused card, Unmute starts it with sound.
-            if (mutedByUser && autoplayBlocked && !playing) {
-              togglePlayback('explicit');
-              return;
-            }
-            if (mutedByUser && playing) unmuteInGesture('explicit');
-            else setMutedByUser(current => !current);
-          }}
+          onClick={toggleSound}
           className={
             mutedByUser
               ? undefined
@@ -1481,7 +1524,7 @@ function PairedDebateFeedPlayer({
       </div>
     ) : null;
   const scrubberControl =
-    ready && !held && !refusedPrompt && !editorMode ? (
+    ready && !held && !refusedPrompt && !editorMode && !viewerChrome ? (
       // Always available so the viewer can seek. During playback it recedes to
       // hover-only and drops pointer-events so it can't swallow play/pause taps.
       // `pointer-events-none` does not stop keyboard focus reaching the range input, which
@@ -1613,7 +1656,7 @@ function PairedDebateFeedPlayer({
           claimsOpen={claimsOpenFor(1)}
           onClaimsHoverChange={onTileHover(1)}
           topLeft={topSlot === 1 ? topControls : undefined}
-          topRight={topSlot === 1 ? topRight : undefined}
+          topRight={topSlot === 1 ? (viewerChrome ? viewerSound : topRight) : undefined}
           scrubber={topSlot === 1 ? undefined : scrubberControl}
           {...tilePositionProps(1)}
         />
@@ -1658,7 +1701,7 @@ function PairedDebateFeedPlayer({
           onClaimsHoverChange={onTileHover(2)}
           {...tilePositionProps(2)}
           topLeft={topSlot === 2 ? topControls : undefined}
-          topRight={topSlot === 2 ? topRight : undefined}
+          topRight={topSlot === 2 ? (viewerChrome ? viewerSound : topRight) : undefined}
           scrubber={topSlot === 1 ? scrubberControl : undefined}
         />
 
@@ -1743,7 +1786,7 @@ function PairedDebateFeedPlayer({
         {/* The replay and resume states are mutually exclusive, so they share one centered control.
           Replay is shown at every width; the ordinary paused control stays mobile-only because
           desktop retains its persistent corner play/pause control while playback is in progress. */}
-        {((showReplay && !endCardShown && !editorMode) || showPausedGlyph) && (
+        {((showReplay && !endCardShown && !editorMode && !viewerChrome) || showPausedGlyph) && (
           <button
             type="button"
             aria-label={showReplay ? 'Replay debate' : 'Resume debate'}
@@ -1751,7 +1794,7 @@ function PairedDebateFeedPlayer({
             className={cx(
               CENTERED_PLAYBACK_CONTROL_CLASS,
               'z-30',
-              showReplay ? 'grid [&>svg]:scale-[2]' : 'hidden md:grid'
+              showReplay && !viewerChrome ? 'grid [&>svg]:scale-[2]' : viewerChrome ? 'grid' : 'hidden md:grid'
             )}
           >
             {showReplay ? <RetrySmall /> : <Play />}

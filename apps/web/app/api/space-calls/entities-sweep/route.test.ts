@@ -14,7 +14,7 @@ vi.mock('~/core/debates/server/acceptor-lock', () => ({
     return mocks.lockRan ? { ran: true, value: await fn() } : { ran: false };
   },
 }));
-vi.mock('~/core/debates/server/editor-spaces', () => ({ listEditorSpaceIds: async () => ['space-1'] }));
+vi.mock('~/core/debates/server/editor-spaces', () => ({ listSweepEditorSpaceIds: async () => ['space-1'] }));
 vi.mock('~/core/space-calls/entities/sweep', () => ({ sweepCallEntities: mocks.sweep }));
 
 const { GET } = await import('./route');
