@@ -27,6 +27,7 @@ import { DebateMediaModeToggle } from '../browse/debate-media-mode';
 import {
   type ExploreMediaTools,
   ExplorePlayGlyph,
+  ExploreReservedTool,
   ExploreRoundTool,
   ExploreSoundGlyph,
   ExploreToolsCluster,
@@ -887,21 +888,7 @@ function MomentsCardReel({
         {/* The stills, in the order the clip is drawn, until the first frame. The explore card does
             not hold them till play: the clip's own first frame shows as soon as it is decoded, so
             the card up next scrolls in on the frame it starts from rather than swapping at rest. */}
-        {!painted ? (
-          <div
-            className="pointer-events-none absolute inset-0 z-[2] flex flex-col"
-            aria-hidden="true"
-            data-testid="moments-poster"
-          >
-            {[posterTop, posterBottom].map((src, i) => (
-              <div key={i} className="relative w-full flex-1 overflow-hidden bg-grey-01">
-                {src ? (
-                  <img src={src} alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
-                ) : null}
-              </div>
-            ))}
-          </div>
-        ) : null}
+        <ReelStills top={posterTop ?? null} bottom={posterBottom ?? null} painted={painted} />
 
         <ReelSpeaker
           participant={top}
@@ -1062,14 +1049,15 @@ function MomentsCardReel({
 
         {exploreTools ? (
           <ExploreToolsCluster>
-            {/* Before it has played only full screen, as the prototype has it under its Play. */}
-            {played ? (
+            {/* Before it has played only full screen, as the prototype has it under its Play. Sound and
+                share hold their slots hidden until then, so full screen does not move when they join. */}
+            <ExploreReservedTool shown={played}>
               <ExploreRoundTool aria-label={muted ? 'Unmute all videos' : 'Mute all videos'} onClick={toggleMute}>
                 <ExploreSoundGlyph muted={muted} />
               </ExploreRoundTool>
-            ) : null}
+            </ExploreReservedTool>
             {exploreTools.fullScreen}
-            {played ? exploreTools.share : null}
+            <ExploreReservedTool shown={played}>{exploreTools.share}</ExploreReservedTool>
           </ExploreToolsCluster>
         ) : null}
 
@@ -1219,6 +1207,82 @@ function ReelSpeaker({
           ) : null}
         </button>
       </div>
+    </div>
+  );
+}
+
+/** How long the stills take to fade off the clip's first frame. */
+const STILLS_FADE_MS = 200;
+
+const subscribeNothing = () => () => {};
+
+/**
+ * The speakers' stills over the media box until the clip has a frame to show.
+ *
+ * They fade off that frame over `STILLS_FADE_MS` rather than cut: on a card that was not preloaded the
+ * clip paints moments after the stills, in another pose, and a cut there reads as a jump (GEO-3992 has
+ * the per-moment image that would match it). Under `prefers-reduced-motion` it is a cut. A card that
+ * was preloaded painted its frame before it came on screen, so its fade is over by then.
+ *
+ * The two halves show together: on a card mounted in the browser both stay grey until both images
+ * have loaded (or failed), rather than the top half and then the bottom. A card that came with the
+ * server's HTML shows its stills as they arrive: they may already be on screen at hydration (the lead
+ * card's are its largest paint), and hiding a painted half would be a flash of its own.
+ */
+function ReelStills({ top, bottom, painted }: { top: string | null; bottom: string | null; painted: boolean }) {
+  const [gone, setGone] = React.useState(false);
+  React.useEffect(() => {
+    if (!painted) {
+      setGone(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setGone(true), STILLS_FADE_MS);
+    return () => window.clearTimeout(timer);
+  }, [painted]);
+
+  const mountedInBrowser = React.useSyncExternalStore(
+    subscribeNothing,
+    () => true,
+    () => false
+  );
+  // Read once: whether this card was rendered in the browser, or came with the server's HTML.
+  const [pairHalves] = React.useState(mountedInBrowser);
+  const [loaded, setLoaded] = React.useState<ReadonlySet<string>>(() => new Set());
+  const markLoaded = React.useCallback(
+    (src: string) => setLoaded(current => (current.has(src) ? current : new Set(current).add(src))),
+    []
+  );
+  const together = [top, bottom].every(src => !src || loaded.has(src));
+
+  if (painted && gone) return null;
+  return (
+    <div
+      className={cx(
+        'pointer-events-none absolute inset-0 z-[2] flex flex-col',
+        painted && 'opacity-0 transition-opacity duration-200 ease-out motion-reduce:transition-none'
+      )}
+      aria-hidden="true"
+      data-testid={painted ? 'moments-poster-leaving' : 'moments-poster'}
+    >
+      {[top, bottom].map((src, i) => (
+        <div key={i} className="relative w-full flex-1 overflow-hidden bg-grey-01">
+          {src ? (
+            <img
+              src={src}
+              alt=""
+              draggable={false}
+              // A cached image is complete before it can fire `load`; a failed one is complete too, and
+              // lets the other half show rather than holding it back.
+              ref={image => {
+                if (image?.complete) markLoaded(src);
+              }}
+              onLoad={() => markLoaded(src)}
+              onError={() => markLoaded(src)}
+              className={cx('absolute inset-0 h-full w-full object-cover', pairHalves && !together && 'opacity-0')}
+            />
+          ) : null}
+        </div>
+      ))}
     </div>
   );
 }

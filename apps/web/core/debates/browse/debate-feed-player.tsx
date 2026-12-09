@@ -66,6 +66,7 @@ import { DebateEndCard } from './debate-end-card';
 import { DebateRoundBadge, DebateRoundBanner, DebateRoundCard } from './debate-round-cues';
 import {
   type ExploreMediaTools,
+  ExploreReservedTool,
   ExploreRoundTool,
   ExploreSoundGlyph,
   ExploreToolsCluster,
@@ -1941,14 +1942,15 @@ function PairedDebateFeedPlayer({
 
         {exploreTools && (
           <ExploreToolsCluster>
-            {/* Before the debate starts only full screen, as the prototype has it. */}
-            {soundControlShown && (
+            {/* Before the debate starts only full screen, as the prototype has it. Sound and share hold
+                their slots hidden meanwhile, so full screen does not move when they join. */}
+            <ExploreReservedTool shown={soundControlShown}>
               <ExploreRoundTool aria-label={mutedByUser ? 'Unmute' : 'Mute'} onClick={toggleMute}>
                 <ExploreSoundGlyph muted={mutedByUser} />
               </ExploreRoundTool>
-            )}
+            </ExploreReservedTool>
             {exploreTools.fullScreen}
-            {held ? null : exploreTools.share}
+            <ExploreReservedTool shown={!held}>{exploreTools.share}</ExploreReservedTool>
           </ExploreToolsCluster>
         )}
 

@@ -37,14 +37,16 @@ export const EXPLORE_ROUND_TOOL_CLASS = cx(
  *    nothing to reveal them with.
  *
  * Hidden tools also stop taking the pointer, so a click on their corner reaches the video under
- * them. The host needs `group/stage`, which the player's root carries.
+ * them. The cluster's own box never takes it, only the tools in it (`*:`), so a slot held for a tool
+ * that has not joined yet (`ExploreReservedTool`) passes a tap through to the media as well. The host
+ * needs `group/stage`, which the player's root carries.
  */
 export const EXPLORE_TOOLS_CLUSTER_CLASS = cx(
-  'absolute top-3 right-3 z-30 flex items-center gap-2',
-  'pointer-events-none opacity-0 transition-opacity duration-[160ms] ease-out motion-reduce:transition-none',
-  'group-focus-within/stage:pointer-events-auto group-focus-within/stage:opacity-100',
-  'group-hover/stage:pointer-events-auto group-hover/stage:opacity-100',
-  'no-hover:pointer-events-auto no-hover:opacity-100'
+  'pointer-events-none absolute top-3 right-3 z-30 flex items-center gap-2',
+  'opacity-0 transition-opacity duration-[160ms] ease-out motion-reduce:transition-none',
+  'group-focus-within/stage:opacity-100 group-focus-within/stage:*:pointer-events-auto',
+  'group-hover/stage:opacity-100 group-hover/stage:*:pointer-events-auto',
+  'no-hover:opacity-100 no-hover:*:pointer-events-auto'
 );
 
 export function ExploreToolsCluster({ children }: { children: React.ReactNode }) {
@@ -53,6 +55,27 @@ export function ExploreToolsCluster({ children }: { children: React.ReactNode })
     <div data-explore-media-tools="" className={EXPLORE_TOOLS_CLUSTER_CLASS}>
       {children}
     </div>
+  );
+}
+
+/**
+ * A tool that joins the cluster later (sound and share, once the card has played). Its slot is held
+ * from the start, so the tools already shown do not move left when it arrives: the cluster is anchored
+ * at the right. Until then it is laid out but `visibility: hidden` and `inert`, so it is out of the
+ * accessibility tree and the tab order and takes no taps: a tap on its corner reaches the media under
+ * it, never a tool. With no tool to hold yet (share before the card can share), an empty 38px slot
+ * holds its place. The wrapper is `display: contents` either way, so the tool is not remounted when
+ * it shows and the cluster lays it out as its own child.
+ */
+export function ExploreReservedTool({ shown, children }: { shown: boolean; children: React.ReactNode }) {
+  return (
+    <span
+      data-explore-tool-reserved={shown ? undefined : ''}
+      inert={!shown}
+      className={cx('contents', !shown && 'pointer-events-none! invisible')}
+    >
+      {children ?? (shown ? null : <span className="block size-[38px] shrink-0" />)}
+    </span>
   );
 }
 

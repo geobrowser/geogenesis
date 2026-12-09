@@ -514,7 +514,13 @@ describe('MomentsCardPlayer explore look', () => {
       </button>
     ),
   };
+  /** The tools shown: a slot held for a tool that has not joined yet is laid out but not shown. */
   const toolNames = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll('[data-explore-media-tools] [aria-label]'))
+      .filter(tool => tool.closest('[data-explore-tool-reserved]') === null)
+      .map(tool => tool.getAttribute('aria-label'));
+  /** Every tool laid out in the cluster, shown or held, in order. */
+  const laidOutTools = (container: HTMLElement) =>
     Array.from(container.querySelectorAll('[data-explore-media-tools] [aria-label]')).map(tool =>
       tool.getAttribute('aria-label')
     );
@@ -535,6 +541,71 @@ describe('MomentsCardPlayer explore look', () => {
     expect(play.hasAttribute('data-explore-poster-play')).toBe(true);
     expect(toolNames(container)).toEqual(['Watch this debate full screen']);
     expect(screen.queryByTestId('moment-tap-controls')).toBeNull();
+  });
+
+  it('holds the slots of sound and share from the start, hidden and out of reach, so full screen never moves', () => {
+    const { container, update } = renderPlayer({ exploreTools, active: false, upNext: true });
+    const order = ['Unmute all videos', 'Watch this debate full screen', 'Share debate'];
+    // Before it has played only full screen shows, but sound and share are laid out either side of it.
+    expect(laidOutTools(container)).toEqual(order);
+    const reserved = Array.from(container.querySelectorAll('[data-explore-tool-reserved]'));
+    expect(reserved).toHaveLength(2);
+    for (const slot of reserved) {
+      // Hidden (out of the accessibility tree), out of the tab order and taking no taps.
+      expect(slot).toHaveClass('invisible', 'pointer-events-none!');
+      expect(slot.hasAttribute('inert')).toBe(true);
+    }
+    // The cluster's own box never takes a tap either: a tap on a held slot reaches the media.
+    expect(container.querySelector('[data-explore-media-tools]')).toHaveClass('pointer-events-none');
+
+    update({ active: true, upNext: false });
+    playing(videoIn(0), 2);
+    expect(laidOutTools(container)).toEqual(order);
+    expect(toolNames(container)).toEqual(order);
+    expect(container.querySelector('[data-explore-tool-reserved]')).toBeNull();
+    expect(container.querySelector('[inert]')).toBeNull();
+  });
+
+  it('fades the stills off the first frame over 200ms, a cut under reduced motion', () => {
+    vi.useFakeTimers();
+    renderPlayer({ exploreTools, active: false, upNext: true });
+    Object.defineProperty(videoIn(0), 'readyState', { configurable: true, value: 2 });
+    fireEvent(videoIn(0), new Event('loadeddata'));
+    // The stills stay over the frame, going transparent with a transition rather than at once.
+    expect(screen.queryByTestId('moments-poster')).toBeNull();
+    const leaving = screen.getByTestId('moments-poster-leaving');
+    expect(leaving).toHaveClass('opacity-0', 'transition-opacity', 'duration-200', 'motion-reduce:transition-none');
+    act(() => {
+      vi.advanceTimersByTime(199);
+    });
+    expect(screen.getByTestId('moments-poster-leaving')).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(screen.queryByTestId('moments-poster-leaving')).toBeNull();
+  });
+
+  it('brings the stills back at once, not fading in, when the media is let go', () => {
+    const { update } = renderPlayer({ exploreTools });
+    playing(videoIn(0), 2);
+    update({ active: false, mountMedia: false });
+    expect(screen.getByTestId('moments-poster')).not.toHaveClass('transition-opacity');
+    expect(screen.getByTestId('moments-poster')).not.toHaveClass('opacity-0');
+  });
+
+  it('shows the two speakers’ stills together, once both have loaded', () => {
+    renderPlayer({ exploreTools, active: false, mountMedia: false });
+    const [first, second] = Array.from(screen.getByTestId('moments-poster').querySelectorAll('img'));
+    // Grey until both are in, rather than the top half and then the bottom.
+    expect(first).toHaveClass('opacity-0');
+    expect(second).toHaveClass('opacity-0');
+    fireEvent.load(first!);
+    expect(first).toHaveClass('opacity-0');
+    expect(second).toHaveClass('opacity-0');
+    // A still that fails lets the other show rather than holding it back.
+    fireEvent.error(second!);
+    expect(first).not.toHaveClass('opacity-0');
+    expect(second).not.toHaveClass('opacity-0');
   });
 
   it('keeps the stills over a clip that fails before its first frame', () => {

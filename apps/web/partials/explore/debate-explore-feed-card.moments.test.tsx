@@ -12,7 +12,7 @@ import { DebateFeedAutoplay } from '~/core/debates/debate-playback-gate';
 import type { DebateMomentsState } from '~/core/debates/moments-player/use-debate-moments';
 import type { ExploreFeedItem } from '~/core/explore/fetch-explore-feed';
 
-import { DebateExploreFeedCard } from './debate-explore-feed-card';
+import { DebateExploreFeedCard, MOMENTS_READ_AHEAD_MARGIN } from './debate-explore-feed-card';
 
 /**
  * The card's video (GEO-3833): the moments read decides whether there is a reel, a reel starts on
@@ -460,6 +460,22 @@ describe("DebateExploreFeedCard's explore look on the moments reel", () => {
       { text: 'The first moment’s claim', hidden: true },
       { text: 'The second moment’s claim, which runs long enough to take a second line', hidden: true },
     ]);
+  });
+
+  it('reads its moments two screens ahead, so the heading holds their room before the card is near', () => {
+    mocks.moments = READY;
+    renderCard(true, { look: 'explore' });
+    const readAhead = (record: Record) => record.options?.rootMargin === MOMENTS_READ_AHEAD_MARGIN;
+    expect(observers.some(readAhead)).toBe(true);
+    expect(mocks.momentsEnabled.every(enabled => !enabled)).toBe(true);
+    // Inside the read-ahead margin but not the media window: the read starts, no media mounts yet.
+    intersect(0.1, 2000, readAhead);
+    expect(mocks.momentsEnabled).toContain(true);
+    expect(screen.queryByTestId('reel')).toBeNull();
+    const heading = screen.getByRole('heading', { level: 2 });
+    expect(Array.from(heading.querySelectorAll('[data-heading-candidate]')).map(c => c.textContent)).toContain(
+      'The second moment’s claim, which runs long enough to take a second line'
+    );
   });
 
   it('heads the card with the moment on screen, and goes back to the debate claim on the full debate', () => {
