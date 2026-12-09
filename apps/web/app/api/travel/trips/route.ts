@@ -24,8 +24,8 @@ export const GET = relayRoute({
 export const POST = relayRoute({
   method: 'POST',
   keys: TRIPS_BODY_KEYS,
-  // An import carries a trip's whole place list.
-  maxBody: 128 * 1024,
+  // One place at most, every text at its longest (~4 KB).
+  maxBody: 8 * 1024,
   handler: async ({ runtime, body }) => {
     const { jar, geoWallet } = await requestCookies();
     const { status, body: answer } = await runTripsOperation(await relayTripsFor(runtime, jar, geoWallet), body);
