@@ -109,12 +109,17 @@ export function isCustomGeoDbEntitySpace(spaceId: string, gate: GeoDbSpaceGate):
   return findGeoDbEntitySpace(spaceId, gate) !== null;
 }
 
+/** Next's file-based share images (`opengraph-image`, plus its hashed variant) on a home or entity route. */
+const SHARE_IMAGE_SEGMENT = /^(?:opengraph|twitter)-image(?:-[\w-]+)?$/;
+
 /**
  * True for a `/space/...` path under a gated GeoDB space that no template serves (anything but a
- * home or an entity page). Its layouts are bypassed, so `proxy.ts` 404s it.
+ * home or an entity page, or their share images). Its layouts are bypassed, so `proxy.ts` 404s it.
  */
 export function isUnservedGeoDbSpacePath(pathname: string, gate: GeoDbSpaceGate): boolean {
-  const [root, spaceId, second, third] = pathname.split('/').filter(Boolean);
+  const segments = pathname.split('/').filter(Boolean);
+  if (segments.length > 2 && SHARE_IMAGE_SEGMENT.test(segments[segments.length - 1]!)) segments.pop();
+  const [root, spaceId, second, third] = segments;
   if (root !== 'space' || !spaceId || second === undefined) return false;
   if (findGeoDbHomeSpace(spaceId, gate) && !isValidId(second)) return true;
   return third !== undefined && isValidId(second) && findGeoDbEntitySpace(spaceId, gate) !== null;

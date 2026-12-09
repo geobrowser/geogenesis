@@ -34,6 +34,8 @@ export interface SpaceEntityRenderProps {
 export interface SpaceHomeModule {
   /** Server-side renderer for the Space's home route (code-split per space). */
   renderSpaceHome: (props: SpaceHomeRenderProps) => Promise<React.ReactNode>;
+  /** The home's share-card image as a src `next/og` can render, or null for the default card. */
+  getHomeOgImage?: () => Promise<string | null>;
 }
 
 export interface SpaceEntityModule {
@@ -41,6 +43,8 @@ export interface SpaceEntityModule {
   renderSpaceEntity: (props: SpaceEntityRenderProps) => Promise<React.ReactNode>;
   /** Server-side SEO metadata generator for an Entity detail page inside this Space. */
   getEntityMetadata: (props: SpaceEntityRenderProps) => Promise<Metadata>;
+  /** The entity's share-card image as a src `next/og` can render, or null for the default card. */
+  getEntityOgImage?: (props: SpaceEntityRenderProps) => Promise<string | null>;
 }
 
 /** A manifest entry (`space-ids.ts`) plus its code-split modules. */

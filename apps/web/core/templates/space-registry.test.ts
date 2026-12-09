@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { isUnservedGeoDbSpacePath } from './space-ids';
 import {
   SPACE_TEMPLATE_REGISTRY,
   TRAVEL_ENTITY_SPACE_IDS,
@@ -68,5 +69,16 @@ describe('space-registry', () => {
       expect(ids.has(id)).toBe(true);
     }
     expect(ids.size).toBe(FLAGSHIP_CITY_SPACES.length + 3);
+  });
+
+  it('serves share images under a gated space but still 404s its other sub-routes', () => {
+    const entity = '44eab03585ee46f6a264995d53faeb50';
+    const city = TRAVEL_ENTITY_SPACE_IDS[1]!;
+    expect(isUnservedGeoDbSpacePath(`/space/${TRAVEL_SPACE_ID}/opengraph-image`, ON)).toBe(false);
+    expect(isUnservedGeoDbSpacePath(`/space/${city}/${entity}/opengraph-image-7wh9xe`, ON)).toBe(false);
+    expect(isUnservedGeoDbSpacePath(`/space/${city}/${entity}/twitter-image`, ON)).toBe(false);
+    expect(isUnservedGeoDbSpacePath(`/space/${TRAVEL_SPACE_ID}/governance`, ON)).toBe(true);
+    expect(isUnservedGeoDbSpacePath(`/space/${city}/${entity}/comments`, ON)).toBe(true);
+    expect(isUnservedGeoDbSpacePath(`/space/${TRAVEL_SPACE_ID}/governance`, OFF)).toBe(false);
   });
 });

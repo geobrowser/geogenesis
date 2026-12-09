@@ -3,6 +3,8 @@ import { fetchDebateVisibility } from '~/core/debates/server/debate-visibility';
 import { isHiddenEntity } from '~/core/moderation/hidden';
 import { ogShareImageSrc } from '~/core/og-share-image';
 import { OG_IMAGE_CONTENT_TYPE, OG_IMAGE_SIZE, generateOgImage } from '~/core/opengraph';
+import { geoDbSpacesDefault } from '~/core/templates/geodb-spaces-gate';
+import { resolveSpaceEntityTemplate } from '~/core/templates/space-registry';
 
 import { cachedFetchEntityPage } from './cached-fetch-entity';
 
@@ -15,6 +17,13 @@ type Props = { params: Promise<{ id: string; entityId: string }> };
 
 export default async function Image({ params }: Props) {
   const { id, entityId } = await params;
+  // A GeoDB template's card follows the deployment default only: crawlers carry no tester cookie,
+  // and reading cookies would make this route dynamic.
+  const template = resolveSpaceEntityTemplate(id, { enabled: geoDbSpacesDefault() });
+  if (template) {
+    const mod = await template.loadEntityModule();
+    return generateOgImage((await mod.getEntityOgImage?.({ spaceId: id, entityId })) ?? undefined);
+  }
   const result = await cachedFetchEntityPage(entityId, id);
   const entity = result?.entity;
   // A withheld entity gets the generic card, never its own key frame. The page already

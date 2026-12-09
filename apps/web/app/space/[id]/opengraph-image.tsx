@@ -1,5 +1,7 @@
 import { ogShareImageSrc } from '~/core/og-share-image';
 import { OG_IMAGE_CONTENT_TYPE, OG_IMAGE_SIZE, generateOgImage } from '~/core/opengraph';
+import { geoDbSpacesDefault } from '~/core/templates/geodb-spaces-gate';
+import { resolveSpaceTemplate } from '~/core/templates/space-registry';
 
 import { cachedFetchSpace } from './cached-fetch-space';
 
@@ -12,6 +14,13 @@ type Props = { params: Promise<{ id: string }> };
 
 export default async function Image({ params }: Props) {
   const { id } = await params;
+  // Deployment default only, as in the entity card: no cookies here.
+  const template = resolveSpaceTemplate(id, { enabled: geoDbSpacesDefault() });
+  if (template) {
+    const mod = await template.loadHomeModule();
+    const src = await mod.getHomeOgImage?.();
+    if (src) return generateOgImage(src);
+  }
   const space = await cachedFetchSpace(id);
   const entity = space?.entity;
   return generateOgImage(ogShareImageSrc(entity?.relations));

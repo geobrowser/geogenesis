@@ -4,6 +4,8 @@ import type { Metadata } from 'next';
 
 import { notFound } from 'next/navigation';
 
+import { fetchShareCardImage, unproxiedImageUrl } from '~/core/io/geodb/allowed-image';
+
 import { SpaceLoadError } from '../../space-app/space-load-error';
 import type { SpaceEntityRenderProps } from '../../space-registry';
 import { loadTravelEntityDetail } from './entity-queries.server';
@@ -44,6 +46,24 @@ export async function renderSpaceEntity({ spaceId, entityId }: SpaceEntityRender
     default:
       return <DestinationDetailView model={model} />;
   }
+}
+
+/** Wikimedia thumbnails come at 330px; the share card is 600px wide, so try a larger step first. */
+function shareCardCandidates(imageUrl: string): string[] {
+  const upstream = unproxiedImageUrl(imageUrl);
+  const larger = upstream.replace(/\/330px-/, '/960px-');
+  return larger === upstream ? [upstream] : [larger, upstream];
+}
+
+export async function getEntityOgImage({ spaceId, entityId }: SpaceEntityRenderProps): Promise<string | null> {
+  const result = await loadTravelEntityDetail(spaceId, entityId);
+  const imageUrl = result.status === 'ok' ? result.model.imageUrl : null;
+  if (!imageUrl) return null;
+  for (const candidate of shareCardCandidates(imageUrl)) {
+    const src = await fetchShareCardImage(candidate);
+    if (src) return src;
+  }
+  return null;
 }
 
 export async function getEntityMetadata({ spaceId, entityId }: SpaceEntityRenderProps): Promise<Metadata> {

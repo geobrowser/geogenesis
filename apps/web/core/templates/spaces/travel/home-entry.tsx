@@ -1,9 +1,12 @@
 import * as React from 'react';
 
+import { fetchShareCardImage } from '~/core/io/geodb/allowed-image';
+
 import { SpaceSocialHeader } from '../../space-app/space-social-header';
 import type { SpaceHomeRenderProps } from '../../space-registry';
 import { normalizeTravelTab } from './home-tabs';
 import { TravelSpaceHome } from './home/travel-space-home';
+import { FLAGSHIP_CITY_SPACES } from './ontology';
 import { startTravelHomeShelves } from './queries.server';
 
 /**
@@ -30,4 +33,10 @@ export async function renderSpaceHome({
       }
     />
   );
+}
+
+/** The first flagship city's photo, the same one that leads the Cities shelf. */
+export async function getHomeOgImage(): Promise<string | null> {
+  const lead = FLAGSHIP_CITY_SPACES[0];
+  return lead ? fetchShareCardImage(lead.imageUrl) : null;
 }
