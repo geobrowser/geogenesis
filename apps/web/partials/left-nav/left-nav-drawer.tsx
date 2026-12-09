@@ -11,6 +11,8 @@ import { flushSync } from 'react-dom';
 import { useDebatesHub } from '~/core/debates/matchmaking/use-debates-hub';
 import { usePrivy } from '~/core/wallet/auth-hooks';
 
+import { ElevatedPopoverPortalContext } from '~/design-system/use-elevated-popover-portal';
+
 import { LeftNav, LeftNavLoginPill } from './left-nav';
 
 const CreateEntityDropdown = dynamic(
@@ -94,6 +96,11 @@ export function LeftNavDrawer({
     [onOpenChange]
   );
 
+  // Menus opened from the drawer (More, the create menu) portal into it rather than into <body>.
+  // The modal dialog locks scrolling to its own content, so a menu portaled outside could not be
+  // swiped, and More, capped to the room under it, could never scroll down to its Links.
+  const [popoverContainer, setPopoverContainer] = React.useState<HTMLDivElement | null>(null);
+
   const closeAfterNavigation = (event: React.MouseEvent<HTMLDivElement>) => {
     if (event.target instanceof Element && event.target.closest('a')) {
       onOpenChange(false);
@@ -105,6 +112,7 @@ export function LeftNavDrawer({
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-100 hidden bg-text/30 mobile:block" />
         <Dialog.Content
+          ref={setPopoverContainer}
           id="mobile-browse-drawer"
           onClickCapture={closeAfterNavigation}
           onCloseAutoFocus={event => {
@@ -117,21 +125,23 @@ export function LeftNavDrawer({
         >
           <Dialog.Title className="sr-only">Browse Geo</Dialog.Title>
           <Dialog.Description className="sr-only">Navigate Geo destinations, apps, and spaces.</Dialog.Description>
-          <LeftNav
-            presentation="mobile"
-            onClose={() => onOpenChange(false)}
-            onSearch={() => handOff(onSearch)}
-            onDebate={() => handOff(() => hub.open())}
-            footer={
-              authenticated ? (
-                <div className="flex justify-start">
-                  <CreateEntityDropdown />
-                </div>
-              ) : (
-                <LeftNavLoginPill handOff={handOff} />
-              )
-            }
-          />
+          <ElevatedPopoverPortalContext.Provider value={popoverContainer}>
+            <LeftNav
+              presentation="mobile"
+              onClose={() => onOpenChange(false)}
+              onSearch={() => handOff(onSearch)}
+              onDebate={() => handOff(() => hub.open())}
+              footer={
+                authenticated ? (
+                  <div className="flex justify-start">
+                    <CreateEntityDropdown />
+                  </div>
+                ) : (
+                  <LeftNavLoginPill handOff={handOff} />
+                )
+              }
+            />
+          </ElevatedPopoverPortalContext.Provider>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
