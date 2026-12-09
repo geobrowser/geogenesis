@@ -41,9 +41,8 @@ export function openSpaceAppChat() {
 let closing = false;
 
 /**
- * Closes the chat, then calls `then`. Steps back past the chat's own entries first, so Back from
- * the next app tab never reopens the chat; they stay as Forward entries. Ignored while a close is
- * under way, so a double tap can't step back twice and leave the app.
+ * Closes the chat, then calls `then`. Steps back past the chat's entries so Back never reopens it;
+ * ignored while a close is under way, so a double tap can't step back twice and leave the app.
  */
 export function closeSpaceAppChat(then: () => void) {
   if (closing) return;

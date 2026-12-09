@@ -3,11 +3,8 @@ import { ID } from '~/core/id';
 import { TRAVEL_SPACE_ID } from './space-ids';
 
 /**
- * Space app (GeoDB home space id) -> an existing Gaia DAO space. The link backs the app's
- * Editors/Members/Join bar and its Chat tab; an unlinked app has neither (GeoDB ids are not Gaia
- * spaces). Client-safe and dependency-free.
- *
- * PROVISIONAL until Preston/Yaniv send the final list.
+ * Space app (GeoDB home id) -> existing Gaia DAO space, backing its social bar and Chat tab; an
+ * unlinked app has neither. PROVISIONAL until Preston/Yaniv send the final list.
  */
 export const GAIA_SPACE_LINKS: Readonly<Record<string, string>> = {
   // The Gaia DAO space "Travel".
