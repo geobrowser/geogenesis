@@ -8,7 +8,7 @@ import { usePrivy, useWallets } from '~/core/wallet/auth-hooks';
 import type { WalletsValue } from '~/core/wallet/auth-store';
 import { embeddedWalletAddress, findEmbeddedWallet } from '~/core/wallet/embedded-wallet';
 
-import { type ImportReport, importLocalTrips, importableTrips, remoteIdFor } from './trips/import-local-trips';
+import { importLocalTrips, importableTrips, remoteIdFor, resetImportSkipsForTests } from './trips/import-local-trips';
 import { LOCAL_TRIPS_STORAGE_KEY, LocalTripsRepository } from './trips/local-trips-repository';
 import { type RelaySessionStatus, fetchRelaySession, providerSigner, signInToRelay } from './trips/relay-sign-in';
 import { RemoteTripsRepository } from './trips/remote-trips-repository';
@@ -26,8 +26,8 @@ export {
 } from './trips/trip-model';
 
 /**
- * Trips over React Query, from the Relay workspace when configured and signed in, else localStorage.
- * With Relay on, a save signs in and imports local trips first; un-imported ones stay listed.
+ * Trips over React Query: the Relay workspace when it is on and reachable, else localStorage. A
+ * signed-in person is signed in to Relay on mount and their local trips are imported once.
  */
 
 export const TRIPS_QUERY_ROOT = ['travel-trips'] as const;
@@ -91,18 +91,17 @@ async function applyToRepository(repository: TripsRepository, change: TripChange
 const localRepository = new LocalTripsRepository();
 const remoteRepository = new RemoteTripsRepository();
 
+type Source = 'local' | 'relay';
+
 const EMPTY: readonly TravelTrip[] = [];
 const MUTATION_KEY = [...TRIPS_QUERY_ROOT, 'change'] as const;
 const relaySessionKey = (geoWallet: string | null) => [...TRIPS_QUERY_ROOT, 'relay-session', geoWallet] as const;
-const listKey = (kind: 'local' | 'relay', geoWallet: string | null): QueryKey =>
-  [...TRIPS_QUERY_ROOT, 'list', kind, kind === 'relay' ? geoWallet : null] as const;
+const workspaceKey = (geoWallet: string | null) => [...TRIPS_QUERY_ROOT, 'workspace', geoWallet] as const;
+const listKey = (source: Source, geoWallet: string | null): QueryKey =>
+  [...TRIPS_QUERY_ROOT, 'list', source, geoWallet] as const;
 
-/** After a failed Relay sign-in, saves stay local this long before trying again. */
+/** After a failed Relay sign-in, the workspace is not tried again for this long. */
 const SIGN_IN_RETRY_MS = 60_000;
-let signInFailedAt = 0;
-/** One sign-in and one import at a time, shared by every caller on the page. */
-let pendingSignIn: Promise<boolean> | null = null;
-let pendingImport: Promise<ImportReport> | null = null;
 
 type RelayContext = {
   readonly geoWallet: string;
@@ -111,85 +110,57 @@ type RelayContext = {
   readonly queryClient: QueryClient;
 };
 
+type Attempt = { readonly wallet: string; ready: Promise<boolean>; settled: boolean; failedAt: number | null };
+/** The page's one attempt at the workspace, shared by the list and every change. */
+let attempt: Attempt | null = null;
+
 function signedIn(ctx: RelayContext): boolean {
   return ctx.queryClient.getQueryData<RelaySessionStatus>(relaySessionKey(ctx.geoWallet))?.signedIn === true;
 }
 
-/** Signs in to Relay unless the session is known to be live; `renew` after Relay said it ended. */
-function signIn(ctx: RelayContext, renew = false): Promise<boolean> {
-  if (!renew && signedIn(ctx)) return Promise.resolve(true);
-  pendingSignIn ??= (async () => {
-    const wallet = findEmbeddedWallet(ctx.wallets);
-    if (!wallet || Date.now() - signInFailedAt < SIGN_IN_RETRY_MS) return false;
-    try {
-      await signInToRelay(providerSigner(wallet.address, await wallet.getEthereumProvider()), ctx.relay.chains);
-    } catch (error) {
-      signInFailedAt = Date.now();
-      console.warn('[trips] Relay sign-in failed; keeping trips on this device', error);
-      return false;
-    }
-    ctx.queryClient.setQueryData(relaySessionKey(ctx.geoWallet), { ...ctx.relay, signedIn: true });
-    return true;
-  })().finally(() => {
-    pendingSignIn = null;
-  });
-  return pendingSignIn;
-}
-
-function markSignedOut(ctx: RelayContext): void {
-  ctx.queryClient.setQueryData(relaySessionKey(ctx.geoWallet), { ...ctx.relay, signedIn: false });
-}
-
-/** Moves this account's local trips into the workspace; those that did not go in stay local for the next try. */
-function importLeftovers(owner: string): Promise<ImportReport> {
-  pendingImport ??= importLocalTrips(localRepository, remoteRepository, { owner })
-    .then(report => {
-      if (report.error)
-        console.warn('[trips] Import of local trips stopped; they stay on this device', report.error.code);
-      return report;
-    })
-    .finally(() => {
-      pendingImport = null;
-    });
-  return pendingImport;
-}
-
-/** This account's local trips: other accounts' trips on a shared browser are never listed or moved. */
-async function localTripsOf(owner: string): Promise<TravelTrip[]> {
-  return importableTrips(unwrap(await localRepository.list()), owner);
-}
-
 /**
- * Where a change to `tripId` goes. The workspace copy is the truth when it exists (a local copy is
- * then dropped); a local trip with no workspace copy yet is changed where it lives.
+ * Signs in to Relay when needed (`renew` after Relay said the session ended), then imports this
+ * account's local trips. True when the workspace can be used.
  */
-async function routeChange(ctx: RelayContext, tripId: string): Promise<{ local: true } | { local: false; id: string }> {
-  const id = await remoteIdFor(tripId);
-  const held = (await localTripsOf(ctx.geoWallet)).some(trip => trip.id === tripId);
-  if (!held) return { local: false, id };
-  const remote = await withRelaySession(ctx, async () => unwrap(await remoteRepository.list()));
-  if (!remote.some(trip => trip.id === id)) return { local: true };
-  unwrap(await localRepository.delete(tripId));
-  return { local: false, id };
+function ensureWorkspace(ctx: RelayContext, renew = false): Promise<boolean> {
+  const current = attempt?.wallet === ctx.geoWallet ? attempt : null;
+  if (current && !current.settled) return current.ready;
+  if (current?.failedAt != null && Date.now() - current.failedAt < SIGN_IN_RETRY_MS) return current.ready;
+  if (current && current.failedAt === null && !renew && signedIn(ctx)) return current.ready;
+
+  const next: Attempt = { wallet: ctx.geoWallet, ready: Promise.resolve(false), settled: false, failedAt: null };
+  next.ready = (async () => {
+    if ((renew || !signedIn(ctx)) && !(await signIn(ctx))) return false;
+    const report = await importLocalTrips(localRepository, remoteRepository, { owner: ctx.geoWallet });
+    if (report.error)
+      console.warn('[trips] Import of local trips stopped; they stay on this device', report.error.code);
+    return true;
+  })()
+    .catch(() => false)
+    .then(ready => {
+      next.settled = true;
+      if (!ready) {
+        next.failedAt = Date.now();
+        ctx.queryClient.setQueryData(relaySessionKey(ctx.geoWallet), { ...ctx.relay, signedIn: false });
+      }
+      ctx.queryClient.setQueryData(workspaceKey(ctx.geoWallet), ready);
+      return ready;
+    });
+  attempt = next;
+  return next.ready;
 }
 
-/** `remote` plus this account's local trips that have no workspace copy. */
-async function withLeftovers(remote: readonly TravelTrip[], owner: string): Promise<readonly TravelTrip[]> {
-  const remoteIds = new Set(remote.map(trip => trip.id));
-  const leftovers: TravelTrip[] = [];
-  for (const trip of await localTripsOf(owner)) {
-    if (!remoteIds.has(await remoteIdFor(trip.id))) leftovers.push(trip);
+async function signIn(ctx: RelayContext): Promise<boolean> {
+  const wallet = findEmbeddedWallet(ctx.wallets);
+  if (!wallet) return false;
+  try {
+    await signInToRelay(providerSigner(wallet.address, await wallet.getEthereumProvider()), ctx.relay.chains);
+  } catch (error) {
+    console.warn('[trips] Relay sign-in failed; keeping trips on this device', error);
+    return false;
   }
-  return leftovers.length ? [...remote, ...leftovers] : remote;
-}
-
-/** Queued changes not yet settled, oldest first, as the screen shows them. */
-function pendingChanges(queryClient: QueryClient): TripChange[] {
-  return queryClient
-    .getMutationCache()
-    .findAll({ mutationKey: MUTATION_KEY, status: 'pending' })
-    .map(mutation => mutation.state.variables as TripChange | undefined)
-    .filter((change): change is TripChange => change !== undefined);
+  ctx.queryClient.setQueryData(relaySessionKey(ctx.geoWallet), { ...ctx.relay, signedIn: true });
+  return true;
 }
 
 /** Runs `work` against the workspace, signing in again quietly once if the Relay session ended. */
@@ -198,26 +169,31 @@ async function withRelaySession<T>(ctx: RelayContext, work: () => Promise<T>): P
     return await work();
   } catch (error) {
     if (!(error instanceof TripsError && error.code === 'sign_in_required')) throw error;
-    if (!(await signIn(ctx, true))) {
-      markSignedOut(ctx);
-      throw error;
-    }
+    if (!(await ensureWorkspace(ctx, true))) throw error;
     return work();
   }
 }
 
-/** The workspace trips, plus local trips an import has not yet moved. */
+/** This browser's trips the person may see: their own (see importableTrips), or untagged when signed out. */
+function localTripsOf(owner: string | null): TravelTrip[] {
+  const all = localRepository.store.getSnapshot();
+  return owner ? importableTrips(all, owner) : all.filter(trip => trip.owner === undefined);
+}
+
+/** The workspace trips, plus this account's local trips with no workspace copy, marked `device`. */
 async function listRelayTrips(ctx: RelayContext): Promise<readonly TravelTrip[]> {
-  let remote = await withRelaySession(ctx, async () => unwrap(await remoteRepository.list()));
-  if ((await localTripsOf(ctx.geoWallet)).length === 0) return remote;
-  const report = await importLeftovers(ctx.geoWallet);
-  if (report.imported.size > 0) remote = unwrap(await remoteRepository.list());
-  return withLeftovers(remote, ctx.geoWallet);
+  const remote = await withRelaySession(ctx, async () => unwrap(await remoteRepository.list()));
+  const remoteIds = new Set(remote.map(trip => trip.id));
+  const leftovers: TravelTrip[] = [];
+  for (const trip of localTripsOf(ctx.geoWallet)) {
+    if (!remoteIds.has(await remoteIdFor(trip.id))) leftovers.push({ ...trip, source: 'device' });
+  }
+  return leftovers.length ? [...remote, ...leftovers] : remote;
 }
 
 function useTripsSource() {
   const { ready, authenticated, user } = usePrivy();
-  const { wallets } = useWallets();
+  const { ready: walletsReady, wallets } = useWallets();
   const queryClient = useQueryClient();
   const geoWallet = ready && authenticated ? embeddedWalletAddress(user) : null;
   const relay = useQuery({
@@ -227,83 +203,81 @@ function useTripsSource() {
     staleTime: 5 * 60_000,
     retry: false,
   });
-  const kind: 'local' | 'relay' = relay.data?.enabled && relay.data.signedIn ? 'relay' : 'local';
   const ctx: RelayContext | null =
     geoWallet && relay.data?.enabled ? { geoWallet, relay: relay.data, wallets, queryClient } : null;
+  const ctxRef = React.useRef(ctx);
+  ctxRef.current = ctx;
+  // Signs in on mount (no prompt with the embedded wallet), so the workspace trips show on any device.
+  const workspace = useQuery({
+    queryKey: workspaceKey(geoWallet),
+    queryFn: () => (ctxRef.current ? ensureWorkspace(ctxRef.current) : false),
+    enabled: Boolean(ctx) && (relay.data?.signedIn || walletsReady),
+    staleTime: Infinity,
+    retry: false,
+  });
+  const source: Source = ctx && workspace.data === true ? 'relay' : 'local';
   return {
     geoWallet,
-    ctx,
-    // Until the session is known, a signed-in person's list waits rather than flash local trips.
-    settled: !geoWallet || relay.isFetched,
-    kind,
-    key: listKey(kind, geoWallet),
+    ctxRef,
+    source,
+    // A signed-in person's list waits for the workspace rather than flash this device's trips.
+    settled: !geoWallet || (relay.isFetched && (!relay.data?.enabled || workspace.isFetched)),
+    key: listKey(source, geoWallet),
   };
 }
 
 /** The trips list with its loading and error state. */
 export function useTravelTripsQuery() {
-  const source = useTripsSource();
+  const { ctxRef, source, settled, key, geoWallet } = useTripsSource();
   const queryClient = useQueryClient();
-  const ctxRef = React.useRef(source.ctx);
-  ctxRef.current = source.ctx;
   const query = useQuery({
-    queryKey: source.key,
-    queryFn: async () => {
-      const ctx = ctxRef.current;
-      if (source.kind === 'relay' && ctx) return listRelayTrips(ctx);
-      return unwrap(await localRepository.list());
-    },
-    enabled: source.settled,
-    staleTime: source.kind === 'local' ? Infinity : 30_000,
+    queryKey: key,
+    queryFn: async () =>
+      source === 'relay' && ctxRef.current ? listRelayTrips(ctxRef.current) : localTripsOf(geoWallet),
+    enabled: settled,
+    staleTime: source === 'local' ? Infinity : 30_000,
     retry: (count, error) => !(error instanceof TripsError && error.code !== 'unavailable') && count < 2,
   });
 
   // Another tab changed the local trips.
   React.useEffect(() => {
-    if (source.kind !== 'local' || typeof window === 'undefined') return;
+    if (typeof window === 'undefined') return;
     const onStorage = (event: StorageEvent) => {
-      if (event.key === LOCAL_TRIPS_STORAGE_KEY) void queryClient.invalidateQueries({ queryKey: source.key });
+      if (event.key === LOCAL_TRIPS_STORAGE_KEY) void queryClient.invalidateQueries({ queryKey: key });
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, [queryClient, source.kind, source.key]);
+  }, [queryClient, key]);
 
-  return { ...query, kind: source.kind };
+  return query;
 }
 
 export function useTravelTrips(): readonly TravelTrip[] {
   return useTravelTripsQuery().data ?? EMPTY;
 }
 
+/** A change as queued: who made it, and whether the trip it touches lives on this device. */
+type QueuedChange = { readonly change: TripChange; readonly wallet: string | null; readonly device: boolean };
+
+async function saveToWorkspace(ctx: RelayContext, { change, device }: QueuedChange): Promise<void> {
+  let mapped = change;
+  if (change.type !== 'create') {
+    const { tripId } = change;
+    const held = localRepository.store.getSnapshot().some(trip => trip.id === tripId);
+    if (device && held) return applyToRepository(localRepository, change);
+    // A stale local id names its imported copy.
+    mapped = { ...change, tripId: await remoteIdFor(tripId) };
+  }
+  // Two devices writing at once: the last write wins.
+  return withRelaySession(ctx, () => applyToRepository(remoteRepository, mapped));
+}
+
 /** Trip changes, each optimistic and run one at a time. `error` is the last refusal, for the caller to show. */
 export function useTripActions() {
-  const source = useTripsSource();
+  const { ctxRef, source, key, geoWallet } = useTripsSource();
   const queryClient = useQueryClient();
-  const ctxRef = React.useRef(source.ctx);
-  ctxRef.current = source.ctx;
-
-  /** The workspace when signed in (after importing local trips), else this browser. */
-  const target = React.useCallback(async (): Promise<'local' | 'relay'> => {
-    const ctx = ctxRef.current;
-    if (!ctx) return 'local';
-    if (!(await signIn(ctx))) return 'local';
-    if ((await localTripsOf(ctx.geoWallet)).length > 0) await importLeftovers(ctx.geoWallet);
-    return 'relay';
-  }, []);
-
-  const saveToWorkspace = React.useCallback(
-    async (ctx: RelayContext, change: TripChange) => {
-      let mapped: TripChange = change;
-      if (change.type !== 'create') {
-        const route = await routeChange(ctx, change.tripId);
-        if (route.local) return applyToRepository(localRepository, change);
-        mapped = { ...change, tripId: route.id };
-      }
-      // Two devices writing at once: the last write wins.
-      return withRelaySession(ctx, () => applyToRepository(remoteRepository, mapped));
-    },
-    []
-  );
+  const live = React.useRef({ geoWallet, source, key });
+  live.current = { geoWallet, source, key };
 
   // Kept apart from the mutation's own error, which follows only the latest call: an earlier queued
   // change can fail after a later one started.
@@ -312,29 +286,28 @@ export function useTripActions() {
   const mutation = useMutation({
     mutationKey: MUTATION_KEY,
     scope: { id: MUTATION_KEY.join(':') },
-    mutationFn: async (change: TripChange) => {
+    // The source is settled here, before the change shows, so it never lands on one list and saves to another.
+    onMutate: async (queued: QueuedChange) => {
       const ctx = ctxRef.current;
-      if ((await target()) === 'relay' && ctx) return saveToWorkspace(ctx, change);
-      return applyToRepository(localRepository, change);
+      const toRelay = ctx ? await ensureWorkspace(ctx) : false;
+      const target = listKey(toRelay ? 'relay' : 'local', queued.wallet);
+      await queryClient.cancelQueries({ queryKey: target });
+      const previous = queryClient.getQueryData<readonly TravelTrip[]>(target);
+      if (previous) queryClient.setQueryData(target, applyTripChange(previous, queued.change));
+      return { key: target, previous };
     },
-    onMutate: async change => {
-      const key = source.key;
-      await queryClient.cancelQueries({ queryKey: key });
-      const previous = queryClient.getQueryData<readonly TravelTrip[]>(key);
-      queryClient.setQueryData<readonly TravelTrip[]>(key, applyTripChange(previous ?? EMPTY, change));
-      return { key, previous };
+    mutationFn: async (queued: QueuedChange) => {
+      if (live.current.geoWallet !== queued.wallet) throw new TripsError('account_changed');
+      const ctx = ctxRef.current;
+      if (ctx && (await ensureWorkspace(ctx))) return saveToWorkspace(ctx, queued);
+      return applyToRepository(localRepository, queued.change);
     },
-    // Undo only the failed change: with others queued, rebuild from fresh data plus theirs.
-    onError: async (failure, change, context) => {
+    // With other changes queued, the cache is left alone; the refetch once they settle corrects it.
+    onError: (failure, _queued, context) => {
       setError(failure instanceof TripsError ? failure : new TripsError('unavailable'));
-      if (!context) return;
-      const others = pendingChanges(queryClient).filter(pending => pending !== change);
-      if (others.length === 0) return void queryClient.setQueryData(context.key, context.previous);
-      const ctx = ctxRef.current;
-      const base = await (
-        context.key[2] === 'relay' && ctx ? listRelayTrips(ctx) : localRepository.list().then(unwrap)
-      ).catch(() => context.previous ?? EMPTY);
-      queryClient.setQueryData<readonly TravelTrip[]>(context.key, others.reduce(applyTripChange, base));
+      if (context?.previous && queryClient.isMutating({ mutationKey: MUTATION_KEY }) <= 1) {
+        queryClient.setQueryData(context.key, context.previous);
+      }
     },
     // Refetch once the last queued change settles, so a refetch never drops a pending change.
     onSettled: () =>
@@ -348,11 +321,13 @@ export function useTripActions() {
   const mutate = React.useCallback(
     (change: TripChange) => {
       setError(null);
-      run(change);
+      const { geoWallet: wallet, source: shownFrom, key: shown } = live.current;
+      const tripId = change.type === 'create' ? null : change.tripId;
+      const trip = queryClient.getQueryData<readonly TravelTrip[]>(shown)?.find(t => t.id === tripId);
+      run({ change, wallet, device: shownFrom === 'local' || trip?.source === 'device' });
     },
-    [run]
+    [run, queryClient]
   );
-  const { geoWallet } = source;
   const dismissError = React.useCallback(() => setError(null), []);
 
   return React.useMemo(
@@ -396,11 +371,10 @@ export function useTripActions() {
   );
 }
 
-/** Forgets the local trips and the page's sign-in state: tests only. */
+/** Forgets the local trips and the page's workspace state: tests only. */
 export function resetTravelTripsForTests(queryClient?: QueryClient): void {
   localRepository.clear();
-  signInFailedAt = 0;
-  pendingSignIn = null;
-  pendingImport = null;
+  attempt = null;
+  resetImportSkipsForTests();
   queryClient?.clear();
 }
