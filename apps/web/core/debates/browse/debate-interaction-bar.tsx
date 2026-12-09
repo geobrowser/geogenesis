@@ -6,6 +6,7 @@ import cx from 'classnames';
 
 import { Text } from '~/design-system/text';
 
+import { ExploreCommentGlyph, ExploreShareGlyph } from './explore-reaction-glyphs';
 import { Comment, Share } from './icons';
 import { PILL_ACTION_CLASS } from './pill-action';
 
@@ -103,7 +104,7 @@ export function DebateInteractionBar({
             'flex w-[50px] shrink-0 items-center justify-center disabled:opacity-50 md:w-11 reactions-narrow:w-11'
           )}
         >
-          <Share />
+          <ExploreShareGlyph />
         </button>
         <button
           type="button"
@@ -122,7 +123,7 @@ export function DebateInteractionBar({
             'reactions-narrow:min-w-[46px] reactions-narrow:px-[5px] reactions-narrow:text-[14px]'
           )}
         >
-          <Comment />
+          <ExploreCommentGlyph />
           {commentCount === null ? null : <span aria-hidden="true">{commentCount}</span>}
         </button>
         {overflow}
