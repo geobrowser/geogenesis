@@ -69,7 +69,7 @@ export class LocalTripsRepository implements TripsRepository {
     return okVoid;
   }
 
-  /** Forgets every local trip: after an import into the workspace. */
+  /** Forgets every local trip: tests only. */
   clear(): void {
     this.store.reset();
   }
