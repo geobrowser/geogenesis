@@ -218,6 +218,34 @@ describe('ClaimPageSections', () => {
     expect(screen.getByRole('region', { name: 'More claims in this topic' })).toBeInTheDocument();
   });
 
+  // A related-debate card opens another claim's page in the same tree: what settled for the last
+  // claim says nothing about this one, so its sections wait for its own reads again.
+  it('waits again for a new claim', () => {
+    mocks.signedIn = true;
+    mocks.data = settled({ sources: [source(1)] });
+    const { rerender } = renderSections();
+    expect(screen.getByRole('region', { name: 'Sources' })).toBeInTheDocument();
+
+    mocks.data = settled({ sources: [source(1)], sourcesSettled: false });
+    rerender(<ClaimPageSections claimId="other-claim" spaceId="space" className="pb-10" />);
+    expect(screen.queryByRole('region', { name: 'Sources' })).toBeNull();
+  });
+
+  it('starts the wait over for a new claim, and leaves no timer behind on unmount', () => {
+    vi.useFakeTimers();
+    mocks.data = settled({ moreClaims: [claimItem(1)], sourcesSettled: false });
+    const { rerender, unmount } = renderSections();
+    act(() => vi.advanceTimersByTime(SECTIONS_SETTLE_DEADLINE_MS));
+    expect(screen.getByRole('region', { name: 'More claims in this topic' })).toBeInTheDocument();
+
+    rerender(<ClaimPageSections claimId="other-claim" spaceId="space" className="pb-10" />);
+    expect(screen.queryByRole('region', { name: 'More claims in this topic' })).toBeNull();
+    expect(vi.getTimerCount()).toBe(1);
+
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('names a single hidden topic in the singular', () => {
     mocks.data = settled({ topics: Array.from({ length: VISIBLE_TOPICS + 1 }, (_, i) => topic(i)) });
     renderSections();
