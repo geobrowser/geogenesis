@@ -703,7 +703,10 @@ export function DebateExploreFeedCard({
               // It keeps the debate claim's own height, the moment's claim clamped to those lines, so
               // the card's height never changes as the moments play (CLS, scroll-diagnosis) and holds
               // no room for a longer claim (Preston's round 8).
-              text={exploreLook && showReel ? (momentClaim ?? undefined) : undefined}
+              // Not where the card heads its page (the claim page's h1): the reel reports its first
+              // moment on mount, so the page heading, and what a screen reader announces as the page,
+              // would be some moment's claim cut to fit. The h1 is always the page's own claim, whole.
+              text={exploreLook && showReel && titleAs !== 'h1' ? (momentClaim ?? undefined) : undefined}
             />
           }
           actions={actions}

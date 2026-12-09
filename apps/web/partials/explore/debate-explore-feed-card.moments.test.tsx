@@ -243,7 +243,10 @@ function intersect(ratio: number, top = 0, filter: (record: Record) => boolean =
   });
 }
 
-function renderCard(feed = true, props: { compactChrome?: boolean; look?: 'default' | 'explore' } = {}) {
+function renderCard(
+  feed = true,
+  props: { compactChrome?: boolean; look?: 'default' | 'explore'; titleAs?: 'h2' | 'h1' } = {}
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const card = <DebateExploreFeedCard item={item} fallback={<div data-testid="fallback" />} {...props} />;
   const tree = (
@@ -523,6 +526,26 @@ describe("DebateExploreFeedCard's explore look on the moments reel", () => {
     intersect(0.7);
     expect(screen.getByTestId('reel')).toBeInTheDocument();
     expect(shownHeading(heading())).toBe(debateClaim);
+  });
+
+  // The claim page's card heads the page: its h1 is the page's own claim, in full, whatever plays.
+  it('keeps the page heading (h1) the debate claim, whole, while the moments play', () => {
+    mocks.moments = READY;
+    renderCard(true, { look: 'explore', titleAs: 'h1' });
+    intersect(0.7);
+    expect(screen.getByTestId('reel')).toBeInTheDocument();
+    const heading = () => screen.getByRole('heading', { level: 1 });
+    const debateClaim = heading().textContent;
+    expect(debateClaim).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next moment' }));
+    expect(heading()).toHaveTextContent(debateClaim!);
+    expect(heading()).not.toHaveTextContent('The second moment’s claim');
+    expect(heading()).toHaveAccessibleName(debateClaim!);
+    // Shown whole: not drawn over its own room, and no line clamp.
+    expect(heading().querySelector('[data-held-heading]')).toBeNull();
+    expect(heading()).not.toHaveClass('line-clamp-2');
+    expect(heading().querySelector('.line-clamp-2')).toBeNull();
   });
 
   it('keeps the default card headed by the debate claim', () => {
