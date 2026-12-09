@@ -877,8 +877,10 @@ export function EntityFeed({
     // Idempotent: composing the same inputs again decides nothing new, so a discarded render that
     // wrote here leaves the next one the same rows.
     if (!onServer) writeExploreRowLedger(result.ledger);
-    // Where the strip sits (-1: none), so the cards below it keep the positions they had without it.
-    return { ...result, trendingRowIndex: result.rows.findIndex(row => row.kind === 'trending') };
+    // Each row's item position: strips are not cards, so the cards keep the positions they had without them.
+    let position = 0;
+    const positions = result.rows.map(row => (row.kind === 'trending' ? position : position++));
+    return { ...result, positions };
   }, [
     mix,
     ledgerKey,
@@ -1111,10 +1113,10 @@ export function EntityFeed({
             )
           ) : composed ? (
             composed.rows.map((row, index) => {
-              // The strip is not a card: it takes no item position.
-              const rowIndex = index - (composed.trendingRowIndex !== -1 && index > composed.trendingRowIndex ? 1 : 0);
+              // A strip is not a card: it takes no item position.
+              const rowIndex = composed.positions[index]!;
               return row.kind === 'trending' ? (
-                <ExploreTrendingTopics key="trending" topics={row.topics} />
+                <ExploreTrendingTopics key={`trending-${row.afterIndex}`} topics={row.topics} />
               ) : row.kind === 'text' ? (
                 <ExploreFeedCard
                   key={`text-${row.item.entityId}`}

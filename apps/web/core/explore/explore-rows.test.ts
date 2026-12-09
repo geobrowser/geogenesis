@@ -698,46 +698,64 @@ describe('composeExploreRows trending strip (GEO-3970)', () => {
       row.kind === 'trending' ? 'TRENDING' : row.kind === 'text' ? `T:${row.item.entityId}` : row.item.entityId
     );
 
-  it('sits directly above the first topic card, once, without the chip that card is about', () => {
-    const rows = trendingSession()(
-      debates('d', 22),
-      streams(10, 10),
-      chips('t0', 'x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7', 'x8')
-    );
-    const strips = rows.filter(row => row.kind === 'trending');
-    expect(strips).toHaveLength(1);
-    const at = rows.findIndex(row => row.kind === 'trending');
-    const below = rows[at + 1]!;
-    expect(below.kind === 'text' && below.textKind).toBe('topic');
-    expect(below.kind === 'text' && below.item.entityId).toBe('t0');
-    // No earlier topic card.
-    expect(rows.slice(0, at).some(row => row.kind === 'text' && row.textKind === 'topic')).toBe(false);
-    const strip = strips[0]!;
-    expect(strip.kind === 'trending' && strip.topics.map(topic => topic.id)).toEqual([
-      'x1',
-      'x2',
-      'x3',
-      'x4',
-      'x5',
-      'x6',
-      'x7',
-      'x8',
-    ]);
+  const strips = (rows: ExploreRow[]) =>
+    rows.flatMap(row => (row.kind === 'trending' ? [row.topics.map(topic => topic.id)] : []));
+  /** Every topic card has a strip directly above it, and nothing else does. */
+  const expectStripAboveEveryTopicCard = (rows: ExploreRow[]) => {
+    rows.forEach((row, at) => {
+      const isTopic = row.kind === 'text' && row.textKind === 'topic';
+      expect(isTopic).toBe(at > 0 && rows[at - 1]!.kind === 'trending');
+      if (row.kind === 'trending') {
+        const below = rows[at + 1]!;
+        expect(below.kind === 'text' && below.textKind).toBe('topic');
+      }
+    });
+  };
+  const list = (n: number, prefix = 'x') => chips(...Array.from({ length: n }, (_, i) => `${prefix}${i}`));
+
+  it('sits directly above every topic card, without the chip that card is about', () => {
+    const rows = trendingSession()(debates('d', 22), streams(10, 10), chips('t0', ...list(8).map(c => c.id)));
+    const topicCards = rows.filter(row => row.kind === 'text' && row.textKind === 'topic');
+    expect(topicCards.length).toBeGreaterThan(1);
+    expectStripAboveEveryTopicCard(rows);
+    // The first card is t0: its strip leaves t0 out.
+    expect(strips(rows)[0]).toEqual(['x0', 'x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7']);
   });
 
-  it('is decided once: later pages and later trending answers never move or change it', () => {
+  it('gives each strip the next chips of the list, wrapping round, and never two strips the same chips', () => {
+    const rows = trendingSession()([...debates('d', 22), ...debates('e', 22)], streams(20, 20), list(20));
+    const shown = strips(rows);
+    expect(shown.length).toBeGreaterThanOrEqual(4);
+    expect(shown[0]).toEqual(['x0', 'x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7']);
+    expect(shown[1]).toEqual(['x8', 'x9', 'x10', 'x11', 'x12', 'x13', 'x14', 'x15']);
+    expect(shown[2]).toEqual(['x16', 'x17', 'x18', 'x19', 'x0', 'x1', 'x2', 'x3']);
+    const keys = shown.map(ids => [...ids].sort().join(','));
+    expect(new Set(keys).size).toBe(keys.length);
+    expectStripAboveEveryTopicCard(rows);
+  });
+
+  it('moves a start on when it would repeat an earlier strip (a list of exactly two strips)', () => {
+    const rows = trendingSession()([...debates('d', 22), ...debates('e', 22)], streams(20, 20), list(16));
+    const shown = strips(rows);
+    expect(shown.length).toBeGreaterThanOrEqual(3);
+    // The third would start at x0 again, the first strip's chips: it starts one later.
+    expect(shown[2]).toEqual(['x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7', 'x8']);
+    const keys = shown.map(ids => [...ids].sort().join(','));
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it('shows one strip, then none, when the list only has chips for one', () => {
+    const rows = trendingSession()(debates('d', 22), streams(10, 10), chips('p', 'q', 'r', 's'));
+    expect(strips(rows)).toEqual([['p', 'q', 'r', 's']]);
+  });
+
+  it('is decided once: later pages and later trending answers never move or change a strip', () => {
     const compose = trendingSession();
-    const first = compose(debates('a', 22), streams(10, 10), chips('p', 'q', 'r', 's', 'u'));
-    const next = compose(
-      [...debates('a', 22), ...debates('b', 22)],
-      streams(20, 20),
-      chips('other1', 'other2', 'other3', 'other4')
-    );
-    // Append-only: the first page's rows, strip included, are a prefix of the next compose.
+    const first = compose(debates('a', 22), streams(10, 10), list(20, 'p'));
+    const next = compose([...debates('a', 22), ...debates('b', 22)], streams(20, 20), list(20, 'o'));
+    // Append-only: the first page's rows, strips included, are a prefix of the next compose.
     expect(kinds(next).slice(0, kinds(first).length)).toEqual(kinds(first));
-    expect(next.filter(row => row.kind === 'trending')).toHaveLength(1);
-    const strip = next.find(row => row.kind === 'trending')!;
-    expect(strip.kind === 'trending' && strip.topics.map(topic => topic.id)).toEqual(['p', 'q', 'r', 's', 'u']);
+    expect(strips(next).slice(0, strips(first).length)).toEqual(strips(first));
   });
 
   it('shows nothing when this view has no strip, none could be had, or too few chips are left', () => {
@@ -745,29 +763,33 @@ describe('composeExploreRows trending strip (GEO-3970)', () => {
       false
     );
     expect(trendingSession()(debates('d', 22), streams(10, 10), null).some(r => r.kind === 'trending')).toBe(false);
-    // Four chips, one of them the card below: three left.
+    // Four chips, one of them the card below: three left. The next card's strip takes all four.
+    const rows = trendingSession()(debates('d', 22), streams(10, 10), chips('t0', 'a', 'b', 'c'));
+    const firstTopic = rows.findIndex(row => row.kind === 'text' && row.textKind === 'topic');
+    expect(rows[firstTopic - 1]!.kind).not.toBe('trending');
+    expect(strips(rows)).toEqual([['t0', 'a', 'b', 'c']]);
     expect(
-      trendingSession()(debates('d', 22), streams(10, 10), chips('t0', 'a', 'b', 'c')).some(r => r.kind === 'trending')
+      trendingSession()(debates('d', 22), streams(10, 10), chips('a', 'b', 'c')).some(r => r.kind === 'trending')
     ).toBe(false);
   });
 
-  it('does not arrive late: a strip missing at the first topic card stays missing for the scroll', () => {
+  it('does not arrive late: a card decided without a strip keeps none; later topic cards get theirs', () => {
     const compose = trendingSession();
-    compose(debates('a', 22), streams(10, 10), null);
-    const next = compose([...debates('a', 22), ...debates('b', 22)], streams(20, 20), chips('p', 'q', 'r', 's'));
-    expect(next.some(row => row.kind === 'trending')).toBe(false);
+    const first = compose(debates('a', 22), streams(10, 10), null);
+    const next = compose([...debates('a', 22), ...debates('b', 22)], streams(20, 20), list(20));
+    expect(kinds(next).slice(0, kinds(first).length)).toEqual(kinds(first));
+    const firstStrip = next.findIndex(row => row.kind === 'trending');
+    expect(firstStrip).toBeGreaterThanOrEqual(kinds(first).length - 1);
+    expect(strips(next)[0]).toEqual(['x0', 'x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7']);
   });
 
   it("is decided again when the rows under it change (the reader's own page opens with a claim)", () => {
     const compose = trendingSession();
-    compose(debates('a', 22), streams(10, 10), chips('p', 'q', 'r', 's'));
-    // The reader's own page replaces every row: the strip's slot is released and decided anew, once.
-    const next = compose([claim('entry'), ...debates('z', 21)], streams(10, 10), chips('p', 'q', 'r', 's'));
-    expect(next.filter(row => row.kind === 'trending')).toHaveLength(1);
-    const at = next.findIndex(row => row.kind === 'trending');
-    const below = next[at + 1]!;
-    expect(below.kind === 'text' && below.textKind).toBe('topic');
-    expect(next.slice(0, at).some(row => row.kind === 'text' && row.textKind === 'topic')).toBe(false);
+    compose(debates('a', 22), streams(10, 10), list(20));
+    // The reader's own page replaces every row: the strips' slots are released and decided anew.
+    const next = compose([claim('entry'), ...debates('z', 21)], streams(10, 10), list(20));
+    expectStripAboveEveryTopicCard(next);
+    expect(strips(next)[0]).toEqual(['x0', 'x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7']);
   });
 
   function trendingCallSession() {

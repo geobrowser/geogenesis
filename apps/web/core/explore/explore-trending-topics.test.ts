@@ -174,9 +174,9 @@ describe('rankTrendingTopics', () => {
     expect(topics.map(topic => topic.imageUrl)).toEqual(['ipfs://cover', null]);
   });
 
-  it('serves one more than the strip shows', () => {
-    const many = Array.from({ length: 20 }, (_, i) => ({ id: `t${i}`, name: `Topic ${i}` }));
-    expect(rank([tagged('1', many)])).toHaveLength(9);
+  it('serves five strips of chips, plus one for the topic card each strip leaves out', () => {
+    const many = Array.from({ length: 60 }, (_, i) => ({ id: `t${i}`, name: `Topic ${i}` }));
+    expect(rank([tagged('1', many)])).toHaveLength(41);
   });
 
   it('survives missing relations and targets', () => {

@@ -43,7 +43,7 @@ export type ExploreRow =
       mixed: boolean;
     }
   | { kind: 'text'; item: ExploreFeedItem; textKind: ExploreTextKind; afterIndex: number }
-  /** GEO-3970. The trending strip, directly above the topic card that follows feed row `afterIndex`. */
+  /** GEO-3970. A trending strip, directly above the topic card that follows feed row `afterIndex`. */
   | { kind: 'trending'; topics: readonly ExploreTrendingTopic[]; afterIndex: number };
 
 /**
@@ -54,6 +54,12 @@ export const TRENDING_TOPICS_SHOWN = 8;
 
 /** Fewer chips than this and there is no strip: two rows need two chips each. */
 export const TRENDING_TOPICS_MIN = 4;
+
+/**
+ * A strip's chips, and where in the trending list the next strip starts (past the last chip this one
+ * looked at, unwrapped).
+ */
+export type ExploreTrendingStrip = { readonly topics: readonly ExploreTrendingTopic[]; readonly end: number };
 
 export type ExploreRowLedger = {
   /** What the ledger belongs to (the debate query key). A different key starts a fresh ledger. */
@@ -74,10 +80,10 @@ export type ExploreRowLedger = {
   /** The feed rows the decided gaps were decided on (rows 0 to `decidedThrough`), by normalized id. */
   readonly rowIds: readonly string[];
   /**
-   * GEO-3970. Decided with the first topic slot, once per scroll: the strip above that slot's card
-   * (its chips frozen), or null for none. Undefined until then.
+   * GEO-3970. Decided with each topic slot, as the prototype draws one above every topic card: the
+   * strip above that slot's card (its chips frozen), or null for none, by the slot's feed index.
    */
-  readonly trending?: { afterIndex: number; topics: readonly ExploreTrendingTopic[] } | null;
+  readonly trending?: ReadonlyMap<number, ExploreTrendingStrip | null>;
 };
 
 export function emptyExploreRowLedger(key: string, mix: ExploreMix = EXPLORE_MIX): ExploreRowLedger {
@@ -192,8 +198,8 @@ function truncateLedger(
     mixedRows: new Set([...ledger.mixedRows].filter(index => index < keep)),
     consumed,
     rowIds: keep > 0 ? ledger.rowIds.slice(0, keep + 1) : [],
-    // A strip above a released slot is decided again with the first topic slot from here on.
-    trending: ledger.trending && ledger.trending.afterIndex < keep ? ledger.trending : undefined,
+    // A strip above a released slot is decided again with the slot.
+    trending: new Map([...(ledger.trending ?? [])].filter(([index]) => index < keep)),
   };
 }
 
@@ -380,8 +386,10 @@ export function composeExploreRows({
         if (item) {
           nextSlots.set(index, { item, kind });
           rhythm = afterCard(rhythm, kind);
-          if (kind === 'topic' && trending === undefined && trendingInput !== undefined) {
-            trending = trendingStrip(trendingInput, index, item.entityId);
+          if (kind === 'topic' && trendingInput !== undefined) {
+            const strips = new Map(trending);
+            strips.set(index, trendingStrip(trendingInput, strips, item.entityId));
+            trending = strips;
           }
           break;
         }
@@ -421,9 +429,8 @@ export function composeExploreRows({
     // and a gap another card took after it was decided shows that card alone.
     const slot = index < feed.length - 1 && !(closedGaps?.(index) ?? false) ? composed.slots.get(index) : undefined;
     if (!slot) return;
-    if (composed.trending?.afterIndex === index) {
-      rows.push({ kind: 'trending', topics: composed.trending.topics, afterIndex: index });
-    }
+    const strip = composed.trending?.get(index);
+    if (strip) rows.push({ kind: 'trending', topics: strip.topics, afterIndex: index });
     rows.push({ kind: 'text', item: slot.item, textKind: slot.kind, afterIndex: index });
   });
 
@@ -438,18 +445,49 @@ export function composeExploreRows({
 }
 
 /**
- * The strip above a topic card: the trending topics without that card's own topic, as many as the
- * strip shows, or null when too few are left to fill its two rows.
+ * The strip above a topic card: the next chips of the trending list after the strips decided before
+ * it (wrapping round at the end), without that card's own topic, as many as the strip shows. Never the
+ * same chips as an earlier strip: a start that would repeat one moves on a topic. Null when too few
+ * are left to fill its two rows, or every start repeats a strip.
  */
 function trendingStrip(
   topics: readonly ExploreTrendingTopic[] | null,
-  afterIndex: number,
+  earlier: ReadonlyMap<number, ExploreTrendingStrip | null>,
   cardTopicId: string
-): ExploreRowLedger['trending'] {
+): ExploreTrendingStrip | null {
+  const list = topics ?? [];
   const card = normId(cardTopicId);
-  const chips = (topics ?? []).filter(topic => normId(topic.id) !== card).slice(0, TRENDING_TOPICS_SHOWN);
-  return chips.length >= TRENDING_TOPICS_MIN ? { afterIndex, topics: chips } : null;
+  let cursor = 0;
+  let latest = -1;
+  const seen = new Set<string>();
+  for (const [index, strip] of earlier) {
+    if (!strip) continue;
+    seen.add(chipsKey(strip.topics));
+    if (index > latest) {
+      latest = index;
+      cursor = strip.end;
+    }
+  }
+  for (let shift = 0; shift < list.length; shift += 1) {
+    const start = cursor + shift;
+    const chips: ExploreTrendingTopic[] = [];
+    let looked = 0;
+    while (chips.length < TRENDING_TOPICS_SHOWN && looked < list.length) {
+      const topic = list[(start + looked) % list.length]!;
+      looked += 1;
+      if (normId(topic.id) !== card) chips.push(topic);
+    }
+    if (chips.length < TRENDING_TOPICS_MIN) return null;
+    if (!seen.has(chipsKey(chips))) return { topics: chips, end: start + looked };
+  }
+  return null;
 }
+
+const chipsKey = (topics: readonly ExploreTrendingTopic[]) =>
+  topics
+    .map(topic => normId(topic.id))
+    .sort()
+    .join(',');
 
 /** The debates in the order the reader sees them: what full screen steps through (contract item 1). */
 export function exploreDebateOrder(rows: readonly ExploreRow[]): ExploreFeedItem[] {

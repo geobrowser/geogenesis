@@ -18,7 +18,7 @@ import { upstashRedis } from './fresh-slot/shared-fresh-list';
  * "nothing kept".
  */
 
-const KEY = 'explore:trending:v2';
+const KEY = 'explore:trending:v3';
 
 /** Older than this, a copy is served but refreshed. */
 export const TRENDING_FRESH_MS = 10 * 60 * 1000;

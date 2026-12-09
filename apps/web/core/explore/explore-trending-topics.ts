@@ -36,10 +36,11 @@ export const TRENDING_COMPUTE_TIMEOUT_MS = 10_000;
 export const TRENDING_TOPICS_SOURCE_ITEMS = 60;
 
 /**
- * One more than the strip shows, so dropping the chip that equals the topic card right below it
- * still leaves a full strip.
+ * Enough for five strips with no chip repeated (a strip sits above every topic card, as in the
+ * prototype, each with the next chips of this list), plus one so dropping the chip that equals the
+ * topic card below a strip still leaves it full.
  */
-export const TRENDING_TOPICS_SERVED = TRENDING_TOPICS_SHOWN + 1;
+export const TRENDING_TOPICS_SERVED = TRENDING_TOPICS_SHOWN * 5 + 1;
 
 const IMAGE_RELATION_TYPE_IDS = [SystemIds.COVER_PROPERTY, ContentIds.AVATAR_PROPERTY].map(normId);
 const IMAGE_URL_PROPERTY_ID = normId(SystemIds.IMAGE_URL_PROPERTY);
