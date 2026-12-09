@@ -81,39 +81,27 @@ const DEBATE_CARD_STYLE = { '--debate-card-media-width': DEBATE_CARD_MEDIA_WIDTH
 
 /**
  * The Explore redesign's media (GEO-3967): the prototype's `.media-space`, 970 wide by 1044 tall, the
- * two speakers split at a 50% seam. Its width is held so the whole card — the media, the claim and
- * the vote row — fits the window it is watched in, as {@link DEBATE_CARD_MEDIA_WIDTH} does for
- * today's card:
+ * two speakers split at a 50% seam.
+ *
+ * On desktop it takes the card's full width (480 in the 520 column) at every window height, as the
+ * prototype's does: a short window scrolls to the vote row rather than shrinking the video. At
+ * 1280×720 the vote row of a card resting at its snap point (the 16px gutter plus the 24px scroll
+ * margin) ends at 40 + 680 = 720 with a two-line claim, so it is still in the window there; at
+ * load, under Explore's head, it is below the fold, as in the prototype.
+ *
+ * On phones (`md:` and below) the width is held so the whole card fits the window it is watched in:
  *
  *   `(100svh − head allowance − chrome) × 970/1044`
  *
- * The head allowance is where the card's top can sit when it is watched. On a phone (`md:` and
- * below) the head is sticky, so that is `--app-head-height` (GEO-3963; 44px where no shell sets it)
- * plus the 32px feed gap. On desktop Explore's head scrolls away, so `--app-head-height` there is only
- * the panel's 16px gutter — but the first card is watched at load with the head still on screen: the
- * gutter, the 74px head and the feed's 8px top padding. The allowance is the larger of the two, so
- * the vote row is in the window both at load and once a card is scrolled under the gone head
- * (integration item 16). It is {@link EXPLORE_HEAD_ALLOWANCE_CLASS}, on the card's surface.
- *
- * The chrome is everything in the card that is not the media: 40 (the shell's 20px padding top and
- * bottom) + 20 (one card padding above the claim) + 50 (two 25px claim lines, the clamp) + 24 (above
- * the vote row) + 50 (the vote row) + 16 to spare = **200px on desktop**; on phones 32 + 16 + 46 + 20
- * + 44 + 2 = **160px**. At 1280×720 with the head on screen that is (720 − 98 − 200) × 0.929 = 392px
- * wide and 422px tall, the vote row's bottom at 684; at 1366×768, 437 × 470, at 732. Never under
- * 240px, and never wider than the card. The results band that slides open after a vote is not
- * reserved: it grows the card downward from the vote row, so the card's top and everything above it
- * stay where they were.
+ * The head allowance is the sticky head (`--app-head-height`, GEO-3963; 44px where no shell sets it)
+ * plus the 32px feed gap. The chrome is 32 (the shell's 16px padding top and bottom) + 16 (one card
+ * padding above the claim) + 46 (two 23px claim lines) + 20 (above the vote row) + 44 (the vote row)
+ * + 2 to spare = 160px. Never under 240px, and never wider than the card. The results band that
+ * slides open after a vote is not reserved: it grows the card downward from the vote row, so the
+ * card's top and everything above it stay where they were.
  */
 const EXPLORE_MEDIA_WIDTH =
-  'clamp(240px, calc((100svh - var(--explore-head-allowance) - var(--explore-card-chrome)) * 970 / 1044), 100%)';
-
-/**
- * See {@link EXPLORE_MEDIA_WIDTH}: desktop, the larger of the sticky head's and the load-time head's.
- * The 82px is copied from Explore's head (GEO-3966): `explore-feed-head.tsx`'s `h-[74px]` header plus
- * `explore-page.tsx`'s `pt-2` main. Change it with them (integration item 16).
- */
-const EXPLORE_HEAD_ALLOWANCE_CLASS =
-  '[--explore-head-allowance:max(calc(var(--app-head-height,44px)+32px),calc(var(--app-frame-top,16px)+82px))] md:[--explore-head-allowance:calc(var(--app-head-height,44px)+32px)]';
+  'clamp(240px, calc((100svh - var(--app-head-height,44px) - 32px - 160px) * 970 / 1044), 100%)';
 
 const EXPLORE_CARD_STYLE = { '--explore-media-width': EXPLORE_MEDIA_WIDTH } as React.CSSProperties;
 
@@ -565,11 +553,7 @@ export function DebateExploreFeedCard({
         className={cx(
           'flex w-full min-w-0 flex-col bg-white',
           surface === 'explore'
-            ? cx(
-                EXPLORE_CARD_SHELL_CLASS,
-                EXPLORE_HEAD_ALLOWANCE_CLASS,
-                'max-w-full [--explore-card-chrome:200px] md:[--explore-card-chrome:160px]'
-              )
+            ? cx(EXPLORE_CARD_SHELL_CLASS, 'max-w-full')
             : cx(
                 'rounded-[26px] border border-[#e5e5e5]',
                 surface === 'compact'
@@ -592,7 +576,7 @@ export function DebateExploreFeedCard({
           data-debate-card-reel={showReel || undefined}
           className={
             surface === 'explore'
-              ? 'relative [isolation:isolate] mx-auto aspect-[970/1044] w-[var(--explore-media-width)] max-w-full overflow-hidden rounded-[20px] bg-[#161616]'
+              ? 'relative [isolation:isolate] mx-auto aspect-[970/1044] w-full max-w-full overflow-hidden rounded-[20px] bg-[#161616] md:w-[var(--explore-media-width)]'
               : cx(
                   // A gallery tile is a rail's, not the viewport's: its media takes the tile's width.
                   compactChrome ? 'w-full' : 'mx-auto w-[var(--debate-card-media-width)] max-w-full',

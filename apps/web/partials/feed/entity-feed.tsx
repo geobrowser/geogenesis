@@ -1063,12 +1063,12 @@ function ExploreCardColumn({ look, children }: { look: ExploreCardLook; children
 /**
  * Where a feed card rests when the feed snaps (GEO-3867). Today's look centers every card. The
  * explore look rests a debate by its top, a column gap under the navbar, and never lets a swipe pass
- * it, so the vote row that grows under it moves nothing above; claims and topics are stops a fast
- * swipe passes (GEO-3967, Preston's B2 snap decision).
+ * it, so the vote row that grows under it moves nothing above; claims and topics rest by their top
+ * with the same gap but are stops a fast swipe passes (GEO-3967, Preston's B2 snap decision).
  */
 function feedSnapFor(look: ExploreCardLook, isDebate: boolean): string {
   if (look !== 'explore') return FEED_SNAP_ITEM_CLASS_NAME;
-  return isDebate ? EXPLORE_DEBATE_SNAP_CLASS_NAME : 'snap-start';
+  return isDebate ? EXPLORE_DEBATE_SNAP_CLASS_NAME : EXPLORE_INTERLEAVED_SNAP_CLASS_NAME;
 }
 
 /**

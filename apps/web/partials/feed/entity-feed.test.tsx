@@ -1121,7 +1121,7 @@ describe('EntityFeed interleave', () => {
   });
 
   // GEO-3967 (Preston's B2 snap): in the explore look a debate rests by its top and can't be skipped,
-  // other cards are stops a fast swipe passes, and so is what sits between cards (past calls), resting
+  // other cards are stops a fast swipe passes (with the debate's gap), and so is what sits between cards (past calls), resting
   // with the debate's gap so a slow scroll can show a call a tall debate above pushes off screen.
   it('rests explore-look debates by their top and lets other cards and extras pass', () => {
     mocks.pages = [
@@ -1140,7 +1140,10 @@ describe('EntityFeed interleave', () => {
     const slots = Array.from(column.children).map(node => node.className);
     expect(slots[0]).toBe(EXPLORE_DEBATE_SNAP_CLASS_NAME);
     expect(slots[0]).toContain('snap-start snap-always');
-    expect(slots[1]).toBe('snap-start');
+    // A claim or topic rests by its top with the debate's scroll margin, and a fast swipe passes it.
+    expect(slots[1]).toBe(EXPLORE_INTERLEAVED_SNAP_CLASS_NAME);
+    expect(slots[1]).toContain('scroll-mt-6 md:scroll-mt-[18px]');
+    expect(slots[1]).not.toContain('snap-always');
     // The extra after card 2 is a passable stop by its top, with the debate's scroll margin.
     const extraSlot = screen.getByText('extra after 2 of 3').parentElement!;
     expect(extraSlot.parentElement).toBe(column);

@@ -1792,61 +1792,21 @@ describe("DebateExploreFeedCard's explore look (GEO-3967)", () => {
     expect(screen.getAllByRole('link', { name: 'Watch this debate full screen' })).toHaveLength(1);
   });
 
-  it("sizes the media to the prototype's box, capped by the window's height", () => {
+  it("sizes the media to the prototype's box: the card's width on desktop, capped by the window's height on phones", () => {
     ready();
     const { container } = renderCard({ look: 'explore' });
 
-    expect(media(container).className).toContain('aspect-[970/1044]');
-    expect(media(container).className).toContain('w-[var(--explore-media-width)]');
+    const classes = media(container).className.split(/\s+/);
+    expect(classes).toContain('aspect-[970/1044]');
+    // Desktop: the card's full width at any window height, as the prototype's (480 at 1080x639 too).
+    expect(classes).toContain('w-full');
+    expect(classes.filter(c => !c.includes(':') && c.startsWith('w-'))).toEqual(['w-full']);
+    // Phones: held so the card fits the window under the sticky head.
+    expect(classes).toContain('md:w-[var(--explore-media-width)]');
     const surface = container.querySelector('[data-debate-card-surface="explore"]') as HTMLElement;
     expect(surface.style.getPropertyValue('--explore-media-width')).toBe(
-      'clamp(240px, calc((100svh - var(--explore-head-allowance) - var(--explore-card-chrome)) * 970 / 1044), 100%)'
+      'clamp(240px, calc((100svh - var(--app-head-height,44px) - 32px - 160px) * 970 / 1044), 100%)'
     );
-    expect(surface.className).toContain('[--explore-card-chrome:200px]');
-    expect(surface.className).toContain('md:[--explore-card-chrome:160px]');
-  });
-
-  // Integration item 16: on Explore's redesign `--app-head-height` is 16px on desktop (the head scrolls
-  // away) and 60 + 16 on phones; the first card is watched at load under the 74px head all the same.
-  it('keeps the vote row in the window at 1280x720 and 1366x768, at load and scrolled, and on phones', () => {
-    ready();
-    const { container } = renderCard({ look: 'explore' });
-    const surface = container.querySelector('[data-debate-card-surface="explore"]') as HTMLElement;
-    const allowance = (prefix: '' | 'md:') => {
-      const token = surface.className.split(/\s+/).find(c => c.startsWith(`${prefix}[--explore-head-allowance:`));
-      expect(token).toBeDefined();
-      return token!.slice(`${prefix}[--explore-head-allowance:`.length, -1);
-    };
-    // Evaluates the allowance with Explore's values: its CSS is calc/max over px and two variables.
-    const evaluate = (css: string, vars: { head: number; frame: number }) =>
-      Function(
-        `return ${css
-          .replace(/var\(--app-head-height,44px\)/g, String(vars.head))
-          .replace(/var\(--app-frame-top,16px\)/g, String(vars.frame))
-          .replace(/max\(/g, 'Math.max(')
-          .replace(/calc\(/g, '(')
-          .replace(/px/g, '')}`
-      )() as number;
-    // The vote row's bottom: the card's top + the media + the chrome less its 16px spare and the
-    // shell's 20px bottom padding.
-    const voteRowBottom = (vh: number, cardTop: number, allowanceValue: number, chrome: number) =>
-      cardTop + (vh - allowanceValue - chrome) + chrome - 36;
-
-    const desktop = evaluate(allowance(''), { head: 16, frame: 16 });
-    for (const [width, vh] of [
-      [1280, 720],
-      [1366, 768],
-    ] as const) {
-      // At load: the 16px gutter, the 74px head and the feed's 8px padding above the first card.
-      expect(voteRowBottom(vh, 16 + 74 + 8, desktop, 200), `${width}x${vh} at load`).toBeLessThanOrEqual(vh);
-      // Scrolled into view under the gone head: the card's top at its 16px scroll margin.
-      expect(voteRowBottom(vh, 16, desktop, 200), `${width}x${vh} scrolled`).toBeLessThanOrEqual(vh);
-    }
-    // Without Explore's head (another host, 44px navbar): the card's top at 44 + 32 still fits.
-    expect(voteRowBottom(720, 76, evaluate(allowance(''), { head: 44, frame: 16 }), 200)).toBeLessThanOrEqual(720);
-    // Phones: the sticky 60px head under the gutter, then the feed's padding.
-    const phone = evaluate(allowance('md:'), { head: 76, frame: 16 });
-    expect(voteRowBottom(844, 76 + 8, phone, 160)).toBeLessThanOrEqual(844);
   });
 
   it('keeps the stills in the same box while the debate loads', () => {

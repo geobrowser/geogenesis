@@ -129,18 +129,8 @@ export function ExploreExpandGlyph() {
   );
 }
 
-export function ExploreShareGlyph() {
-  return (
-    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" data-explore-glyph="share">
-      <path
-        d="M11.1104 3.33199L18.1949 9.68987C18.3794 9.85545 18.3794 10.1445 18.1949 10.3101L11.1104 16.668C10.8421 16.9087 10.4154 16.7183 10.4154 16.3579V12.9166C3.33211 12.9166 2.70711 14.375 1.45711 16.875C1.45711 9.79164 3.33211 7.08331 10.4154 7.08331V3.64209C10.4154 3.28164 10.8421 3.09124 11.1104 3.33199Z"
-        stroke="currentColor"
-        strokeWidth="1.25"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
+/** The tools' share button draws the reaction row's curved arrow (one glyph for both). */
+export { ExploreShareGlyph } from './explore-reaction-glyphs';
 
 function SkipGlyph({ back }: { back: boolean }) {
   return (
