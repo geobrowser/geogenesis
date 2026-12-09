@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:cr
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import 'server-only';
 
+import type { AgentGrant } from './agent-signer';
 import type { Credentials, SiweChallenge } from './relay-client';
 
 /**
@@ -18,6 +19,8 @@ export type RelaySessionValue = {
     readonly credentials: Credentials;
     /** The person's "My trips" workspace, once found or made. */
     readonly workspace: { readonly id: string; readonly branch: string } | null;
+    /** `agent` write path only: the person's agent and its delegation. */
+    readonly agent?: AgentGrant;
   } | null;
 };
 

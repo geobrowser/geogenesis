@@ -1,6 +1,7 @@
 import 'server-only';
 import { getAddress, isAddress } from 'viem';
 
+import { type AgentGrant, type AgentSigner, DELEGATION_MARGIN_MS } from './agent-signer';
 import type { RelayConfig } from './config';
 import { type Credentials, type RelayClient, RelayError } from './relay-client';
 import { type RelaySessionValue, SessionCookieCodec } from './session-cookie';
@@ -58,10 +59,12 @@ export class RelaySessions {
   readonly client: RelayClient;
   readonly codec: SessionCookieCodec;
   private readonly config: RelayConfig;
+  private readonly agents: AgentSigner | null;
 
-  constructor(config: RelayConfig, client: RelayClient) {
+  constructor(config: RelayConfig, client: RelayClient, agents: AgentSigner | null = null) {
     this.config = config;
     this.client = client;
+    this.agents = agents;
     this.codec = new SessionCookieCodec(config.sessionKey, config);
   }
 
@@ -73,7 +76,7 @@ export class RelaySessions {
       this.clear(jar);
       return { signedIn: false };
     }
-    return { signedIn: held.value.account !== null };
+    return { signedIn: held.value.account !== null && this.usable(held.value.account) };
   }
 
   /** Starts SIWE for the Geo account's own wallet; answers Relay's message for the wallet to sign. */
@@ -125,17 +128,27 @@ export class RelaySessions {
         throw new RelayAuthError('sign_in_required', { cause: error });
       throw error;
     }
+    let agent: AgentGrant | null = null;
+    if (this.agents) {
+      // Relay enrols and delegates only under a fresh sign-in: this one.
+      try {
+        agent = await this.agents.setUp(credentials);
+      } catch (error) {
+        await this.client.revoke(credentials).catch(() => {});
+        throw error;
+      }
+    }
     const value: RelaySessionValue = {
       v: 1,
       geoWallet: held.value.geoWallet,
       ceremony: null,
-      account: { credentials, workspace: null },
+      account: { credentials, workspace: null, ...(agent ? { agent } : {}) },
     };
     const expiresAt = this.client.now() + SESSION_LIFETIME_MS;
     // The cookie must also fit the workspace remembered later; else end the session rather than 500.
     const withWorkspace = {
       ...value,
-      account: { credentials, workspace: { id: 'f'.repeat(32), branch: 'f'.repeat(32) } },
+      account: { ...value.account!, workspace: { id: 'f'.repeat(32), branch: 'f'.repeat(32) } },
     };
     if (!this.codec.fits(withWorkspace, expiresAt)) {
       await this.client.revoke(credentials).catch(() => {});
@@ -153,6 +166,8 @@ export class RelaySessions {
       this.clear(jar);
       throw new RelayAuthError('account_changed');
     }
+    // An ended delegation needs a fresh sign-in, which makes a new one.
+    if (!this.usable(held.value.account)) throw new RelayAuthError('sign_in_required');
     let { credentials } = held.value.account;
     if (credentials.expiresAt - this.client.now() < REFRESH_MARGIN_MS) {
       try {
@@ -180,7 +195,7 @@ export class RelaySessions {
     if (!session.value.account) return;
     const value: RelaySessionValue = {
       ...session.value,
-      account: { credentials: session.credentials, workspace },
+      account: { ...session.value.account, credentials: session.credentials, workspace },
     };
     this.write(jar, value, session.expiresAt);
   }
@@ -189,13 +204,28 @@ export class RelaySessions {
   async signOut(jar: CookieJar): Promise<{ revoked: boolean }> {
     const held = this.open(jar);
     this.clear(jar);
-    if (!held?.value.account) return { revoked: true };
+    const account = held?.value.account;
+    if (!account) return { revoked: true };
+    // The delegation first: it is what lets the agent act; both best effort.
+    const delegation =
+      this.agents && account.agent
+        ? await this.agents.revoke(account.credentials, account.agent).then(
+            () => true,
+            () => false
+          )
+        : true;
     try {
-      await this.client.revoke(held.value.account.credentials);
-      return { revoked: true };
+      await this.client.revoke(account.credentials);
+      return { revoked: delegation };
     } catch {
       return { revoked: false };
     }
+  }
+
+  /** Under the `agent` write path, a session is usable only while its delegation lasts. */
+  private usable(account: NonNullable<RelaySessionValue['account']>): boolean {
+    if (this.config.writePath !== 'agent') return true;
+    return account.agent !== undefined && account.agent.expiresAt - this.client.now() > DELEGATION_MARGIN_MS;
   }
 
   /** Clears the session cookie with the attributes it was set with: browsers ignore a `__Host-` delete without `Secure`. */

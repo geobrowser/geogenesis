@@ -40,7 +40,9 @@ describe('relayConfig', () => {
   it('reads a full configuration, defaulting the SIWE chains to 1 and 8453', () => {
     const config = relayConfig(env)!;
     expect(config.siweChains).toEqual([1, 8453]);
-    expect(config.signer.subject).toBe('0f3c1b2a9d8e4c7ba6f5e4d3c2b1a090');
+    expect(config.writePath).toBe('signer');
+    expect(config.agent).toBeNull();
+    expect(config.signer?.subject).toBe('0f3c1b2a9d8e4c7ba6f5e4d3c2b1a090');
     expect(config.apiOrigin).toBe('https://relay.geobrowser.io');
   });
 

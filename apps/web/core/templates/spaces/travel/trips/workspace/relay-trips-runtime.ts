@@ -20,7 +20,7 @@ export async function relayTripsFor(runtime: RelayRuntime, jar: CookieJar, geoWa
   const session = await runtime.sessions.session(jar, geoWallet);
   return new RelayTripsRepository({
     client: runtime.client,
-    signer: runtime.signer,
+    access: await runtime.access(session),
     reader: readerFor(runtime),
     codec: await geodbTripsCodec(),
     session,

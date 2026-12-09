@@ -19,7 +19,15 @@ export type RelayConfig = {
   readonly webOrigin: string;
   readonly siweChains: readonly number[];
   readonly sessionKey: Uint8Array;
-  readonly signer: { readonly subject: string; readonly kid: string; readonly seed: Uint8Array };
+  /**
+   * `RELAY_WRITE_PATH`: `signer` (default) proves writes with the app's registered web signer;
+   * `agent`, for testing only, with a per-person agent key under a short delegation.
+   */
+  readonly writePath: 'signer' | 'agent';
+  /** The web signer: set in `signer` mode only. */
+  readonly signer: { readonly subject: string; readonly kid: string; readonly seed: Uint8Array } | null;
+  /** The agent keys' master seed and how long each delegation lasts: set in `agent` mode only. */
+  readonly agent: { readonly masterSeed: Uint8Array; readonly delegationMinutes: number } | null;
   readonly geodb: { readonly url: string; readonly nodePin: string };
 };
 
@@ -60,15 +68,8 @@ export function relayConfig(env: Env = process.env): RelayConfig | null {
     throw new RelayNotConfigured('RELAY_SIWE_CHAINS');
   }
   const sessionKey = hexBytes(env.RELAY_SESSION_KEY, 'RELAY_SESSION_KEY');
-  let subject: string;
-  try {
-    subject = subjectHex(env.RELAY_SIGNER_SUBJECT ?? '');
-  } catch {
-    throw new RelayNotConfigured('RELAY_SIGNER_SUBJECT');
-  }
-  const kid = env.RELAY_SIGNER_KID ?? '';
-  if (!/^[A-Za-z0-9._:-]{1,64}$/.test(kid)) throw new RelayNotConfigured('RELAY_SIGNER_KID');
-  const seed = hexBytes(env.RELAY_SIGNER_SEED, 'RELAY_SIGNER_SEED');
+  const writePath = env.RELAY_WRITE_PATH ?? 'signer';
+  if (writePath !== 'signer' && writePath !== 'agent') throw new RelayNotConfigured('RELAY_WRITE_PATH');
   const geodbUrl = env.GEODB_NODE_WS_URL ?? '';
   let parsed: URL;
   try {
@@ -90,9 +91,36 @@ export function relayConfig(env: Env = process.env): RelayConfig | null {
     webOrigin,
     siweChains: siweChains as number[],
     sessionKey,
-    signer: { subject, kid, seed },
+    writePath,
+    signer: writePath === 'signer' ? signerConfig(env) : null,
+    agent: writePath === 'agent' ? agentConfig(env) : null,
     geodb: { url: geodbUrl, nodePin },
   };
+}
+
+function signerConfig(env: Env): NonNullable<RelayConfig['signer']> {
+  let subject: string;
+  try {
+    subject = subjectHex(env.RELAY_SIGNER_SUBJECT ?? '');
+  } catch {
+    throw new RelayNotConfigured('RELAY_SIGNER_SUBJECT');
+  }
+  const kid = env.RELAY_SIGNER_KID ?? '';
+  if (!/^[A-Za-z0-9._:-]{1,64}$/.test(kid)) throw new RelayNotConfigured('RELAY_SIGNER_KID');
+  return { subject, kid, seed: hexBytes(env.RELAY_SIGNER_SEED, 'RELAY_SIGNER_SEED') };
+}
+
+/** Delegations always expire: one hour by default, never past a day. */
+export const AGENT_DELEGATION_MAX_MINUTES = 24 * 60;
+
+function agentConfig(env: Env): NonNullable<RelayConfig['agent']> {
+  const masterSeed = hexBytes(env.RELAY_AGENT_MASTER_SEED, 'RELAY_AGENT_MASTER_SEED');
+  const raw = env.RELAY_AGENT_DELEGATION_MINUTES ?? '60';
+  const delegationMinutes = /^\d{1,5}$/.test(raw) ? Number(raw) : NaN;
+  if (!(delegationMinutes >= 1 && delegationMinutes <= AGENT_DELEGATION_MAX_MINUTES)) {
+    throw new RelayNotConfigured('RELAY_AGENT_DELEGATION_MINUTES');
+  }
+  return { masterSeed, delegationMinutes };
 }
 
 function secureOrigin(value: string, name: string): string {

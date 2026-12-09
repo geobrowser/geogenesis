@@ -129,14 +129,14 @@ function seedLocalTrip(name: string, items: TravelTripItem[] = [], owner?: strin
   return store.getSnapshot().find(t => t.id === trip.id)!;
 }
 
-function workspaceRepository(
+async function workspaceRepository(
   runtime: RelayRuntime,
   jar: CookieJar,
   session: Awaited<ReturnType<RelayRuntime['sessions']['session']>>
 ) {
   return new RelayTripsRepository({
     client: runtime.client,
-    signer: runtime.signer,
+    access: await runtime.access(session),
     reader: fakeReader(server.relay as FakeRelay),
     codec: fakeCodec,
     session,
