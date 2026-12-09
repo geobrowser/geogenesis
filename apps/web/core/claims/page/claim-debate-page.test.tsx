@@ -14,11 +14,16 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock('./use-claim-debate-page-data', () => ({
-  useClaimDebatePageData: () => ({ title: 'A claim', left: null, isLeftMissing: true }),
+  useClaimDebatePageData: () => ({ title: 'A claim', left: { item: {} }, isLeftMissing: false }),
   arrivalStartAt: () => null,
 }));
-vi.mock('./claim-argument-panel', () => ({ ClaimArgumentPanel: () => null }));
-vi.mock('~/partials/explore/explore-feed-card', () => ({ ExploreFeedCard: () => null }));
+vi.mock('./claim-argument-panel', () => ({ ClaimArgumentPanel: () => <div data-testid="argument-panel" /> }));
+vi.mock('~/partials/explore/explore-feed-card', () => ({ ExploreFeedCard: () => <div data-testid="left-card" /> }));
+vi.mock('~/partials/explore/explore-card/explore-arguments', () => ({
+  HideExploreArguments: ({ children }: { children: React.ReactNode }) => (
+    <div data-testid="hide-arguments">{children}</div>
+  ),
+}));
 
 afterEach(cleanup);
 
@@ -28,6 +33,20 @@ describe('ClaimDebatePage', () => {
     const header = screen.getByRole('button', { name: 'Back to Explorer' }).closest('header') as HTMLElement;
     expect(header).toHaveClass('sticky', 'top-[var(--app-head-height,44px)]');
     expect(header.closest('[data-claim-page]')).toHaveClass('[--app-head-height:0px]');
+  });
+
+  // GEO-3975: the panel lists every argument, so the cards here leave out "See arguments". The wrapper
+  // has been re-resolved by hand in merges; one header, one card and one panel is the page drawn once.
+  it('draws the page once, inside HideExploreArguments', () => {
+    const { container } = render(<ClaimDebatePage claimId="c" spaceId="s" />);
+    const hidden = screen.getByTestId('hide-arguments');
+    expect(container.querySelectorAll('[data-claim-page]')).toHaveLength(1);
+    expect(container.querySelectorAll('[data-claim-back-header]')).toHaveLength(1);
+    expect(screen.getAllByTestId('left-card')).toHaveLength(1);
+    expect(screen.getAllByTestId('argument-panel')).toHaveLength(1);
+    expect(hidden).toContainElement(container.querySelector('[data-claim-page]') as HTMLElement);
+    expect(hidden).toContainElement(screen.getByTestId('left-card'));
+    expect(hidden).toContainElement(screen.getByTestId('argument-panel'));
   });
 
   it("takes the navbar's place while mounted, so the page has one head", () => {
