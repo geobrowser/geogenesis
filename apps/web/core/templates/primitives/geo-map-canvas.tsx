@@ -224,8 +224,9 @@ export function GeoMapCanvas({
           pins: initialPins,
           initialViewMode: viewModeRef.current,
           showModeSwitch: false,
-          // Pinned with the module; it otherwise fetches the tiles host's latest.
-          wasmUrl: GEO_MAPS_WASM_PATH,
+          // Pinned with the module, else it fetches the tiles host's latest. Absolute: the decode
+          // workers run from blob: URLs, where a relative path can't resolve.
+          wasmUrl: new URL(GEO_MAPS_WASM_PATH, window.location.href).href,
           ...(mountBounds ? { initialBounds: mountBounds } : {}),
           onOpenEntity: id => {
             const matched = latestPinsRef.current.find(pin => pin.id === id);
