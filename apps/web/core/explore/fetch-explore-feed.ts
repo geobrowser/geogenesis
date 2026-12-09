@@ -844,6 +844,14 @@ export async function fetchExploreFeed(args: {
    * is on, so with it off the page is exactly what it was.
    */
   markPlayableLeads?: boolean;
+  /**
+   * GEO-3964. Serve the debate rows only, for the `exploreRedesign` mix, which takes every claim and
+   * topic from its own query. Each window is fetched, ranked, mixed, fresh-merged and led exactly as
+   * without it and the other rows are left out after, so the debates keep today's order among
+   * themselves. A window holding fewer debates than a page needs is followed by the next ones
+   * (bounded like the empty-window scan), so a page is never short while the feed has more.
+   */
+  debatesOnly?: boolean;
 }): Promise<ExploreFeedResult> {
   const spaceMeta = browseSpaceRowsToMap(args.browse);
   const baseIds = exploreBrowseSpaceIds(args.browse, args.spaceFilterIds);
@@ -933,6 +941,15 @@ export async function fetchExploreFeed(args: {
       : null;
   const bestFiltersServerSide = rankedTopicSort === null && args.sort === 'best' && (args.typeIds?.length ?? 0) > 0;
 
+  // GEO-3964. New and Top filter by type in the query and reorder nothing, so debates only there is
+  // the query's own type filter: the same debates in the same order, from one request a page rather
+  // than a read-on through windows of claims (New took up to 4.7 s a page that way). Best keeps the
+  // mixed window, whose order the debates must keep; the row filter below still applies to all.
+  const queryTypeIds =
+    args.debatesOnly && (args.typeIds === undefined || args.typeIds.some(id => normId(id) === normId(DEBATE_TYPE_ID)))
+      ? [DEBATE_TYPE_ID]
+      : args.typeIds;
+
   const windowOffsetOf = (windowAfter: string | null) =>
     Number.isSafeInteger(Number(windowAfter)) && Number(windowAfter) >= 0 ? Number(windowAfter) : 0;
 
@@ -976,7 +993,7 @@ export async function fetchExploreFeed(args: {
                 time: args.time,
                 limit: windowSize,
                 after: windowAfter,
-                typeIds: args.typeIds,
+                typeIds: queryTypeIds,
                 topicIds: args.topicIds,
                 requireName: args.requireName,
                 requireDebateTagOnClaims: args.requireDebateTagOnClaims,
@@ -988,7 +1005,7 @@ export async function fetchExploreFeed(args: {
                 limit: windowSize,
                 after: windowAfter,
                 orderBy: [EntitiesOrderBy.CreatedAtDesc],
-                typeIds: args.typeIds,
+                typeIds: queryTypeIds,
                 topicIds: args.topicIds,
                 requireName: args.requireName,
                 requireDebateTagOnClaims: args.requireDebateTagOnClaims,
@@ -1054,6 +1071,12 @@ export async function fetchExploreFeed(args: {
     return { rows: arrangeBest(rows), feed: bestFeed };
   };
 
+  const isServedType = (row: { types: readonly { id: string }[] }): boolean =>
+    !args.debatesOnly || entityMatchesExploreTypeIds(row, [DEBATE_TYPE_ID]);
+  // Applied to a window's final order, so a page's offsets index the rows that are served.
+  const servedRows = <Row extends ExploreFeedRow>(rows: Row[]): Row[] =>
+    args.debatesOnly ? rows.filter(isServedType) : rows;
+
   const forYouTopicIds = args.forYouTopicIds ?? [];
   // An explicit explore-dropdown topic is served by the ranked topic path (`rankedTopicIds`), which
   // makes `bestFiltersServerSide` false anyway; the For-you stream keys on followed topics
@@ -1076,6 +1099,7 @@ export async function fetchExploreFeed(args: {
         fetchForYouStreamPage({ ...streamArgs, stream: withTopics ? 'best' : 'plainBest', offset }),
       windowRows,
       mixTypes,
+      isServedType,
       leadWithPlayableDebate: args.leadWithPlayableDebate ?? false,
       attachMeta,
     });
@@ -1166,7 +1190,7 @@ export async function fetchExploreFeed(args: {
   let page = await fetchWindow(windowAfter);
   let window = await orderWindow(page.entities, windowAfter);
   let merged = mergeFresh(window, shownAtWindowStart);
-  let ordered = merged ? mergedRows(merged) : window.rows;
+  let ordered = servedRows(merged ? mergedRows(merged) : window.rows);
 
   const scanDeadline = Date.now() + MAX_EMPTY_WINDOW_SCAN_MS;
 
@@ -1186,7 +1210,7 @@ export async function fetchExploreFeed(args: {
     page = await fetchWindow(windowAfter);
     window = await orderWindow(page.entities, windowAfter);
     merged = mergeFresh(window, shownAtWindowStart);
-    ordered = merged ? mergedRows(merged) : window.rows;
+    ordered = servedRows(merged ? mergedRows(merged) : window.rows);
   }
 
   // GEO-3070. Only on the first ranked window, which is where page one comes from. Every page cut
@@ -1210,18 +1234,44 @@ export async function fetchExploreFeed(args: {
     // The merge's page boundaries depend only on which rows Best holds, never their order, so
     // merging the led order again moves no boundary (GEO-3221).
     merged = mergeFresh({ ...window, rows: led }, shownAtWindowStart);
-    ordered = merged ? mergedRows(merged) : led;
+    ordered = servedRows(merged ? mergedRows(merged) : led);
     leadPosters = postersOfLead(led, stills);
   }
 
   // Serving a prefix and advancing the cursor past the whole scan is what dropped ranks
   // 23-30 of every page before (GEO-2695). The offset keeps the rest reachable.
-  const served = ordered.slice(windowOffset, windowOffset + pageSize);
+  let served = ordered.slice(windowOffset, windowOffset + pageSize);
+  // GEO-3964. Debates only: a window past Best's hand-ranked debates can hold far fewer debates than
+  // a page (measured on 8 Dec: 14 in the window at ranked offset 132), so the page goes on into the
+  // next windows, which are fetched and ordered exactly as the next page would have done, so nothing
+  // moves. Short only when the budget runs out; the cursor then resumes where this page stopped.
+  const fromEarlierWindows: ExploreFeedRow[] = [];
+  while (
+    args.debatesOnly &&
+    !scanBudgetSpent &&
+    fromEarlierWindows.length + served.length < pageSize &&
+    page.hasNextPage &&
+    page.endCursor &&
+    extraScans < MAX_EMPTY_WINDOW_SCANS &&
+    Date.now() < scanDeadline
+  ) {
+    extraScans += 1;
+    fromEarlierWindows.push(...served);
+    if (merged) shownAtWindowStart = merged.shownAfter;
+    windowAfter = page.endCursor;
+    windowOffset = 0;
+    page = await fetchWindow(windowAfter);
+    window = await orderWindow(page.entities, windowAfter);
+    merged = mergeFresh(window, shownAtWindowStart);
+    ordered = servedRows(merged ? mergedRows(merged) : window.rows);
+    served = ordered.slice(0, pageSize - fromEarlierWindows.length);
+  }
+  const pageRows = fromEarlierWindows.length > 0 ? [...fromEarlierWindows, ...served] : served;
   const leadIds = playableLeads.ids;
   const marked =
     leadIds !== null && window.feed?.name === 'best'
-      ? served.map(row => (leadIds.has(normId(row.entityId)) ? { ...row, playableLead: true } : row))
-      : served;
+      ? pageRows.map(row => (leadIds.has(normId(row.entityId)) ? { ...row, playableLead: true } : row))
+      : pageRows;
   // GEO-3234. The rest of this window, capped at a page, for the browser to fill from. Never a fresh
   // card: those hold their own positions.
   const reserved =
@@ -1243,14 +1293,14 @@ export async function fetchExploreFeed(args: {
     : nextExploreWindowCursor({
         after: windowAfter,
         offset: windowOffset,
-        served: slice.length,
+        served: served.length,
         windowLength: ordered.length,
         hasNextPage: page.hasNextPage,
         endCursor: page.endCursor,
       });
   // Pages inside one window share its starting mask; stepping to the next window carries what this
   // one showed, so nothing it showed comes round again.
-  const staysInWindow = windowOffset + slice.length < ordered.length;
+  const staysInWindow = windowOffset + served.length < ordered.length;
   const nextCursor =
     nextWindowCursor !== null && freshApplies
       ? encodeFreshSlotCursor({
@@ -1281,6 +1331,8 @@ async function serveForYouPage(args: {
   fetchBest: (offset: number, withTopics: boolean) => Promise<ForYouStreamPage>;
   windowRows: (entities: ExploreCardEntity[]) => ExploreFeedRow[];
   mixTypes: (rows: ExploreFeedRow[]) => ExploreFeedRow[];
+  /** GEO-3964. Whether a row of this type is served at all (debates only, for the mix). */
+  isServedType: (row: { types: readonly { id: string }[] }) => boolean;
   leadWithPlayableDebate: boolean;
   attachMeta: (rows: ExploreFeedRow[]) => Promise<ExploreFeedItem[]>;
 }): Promise<ExploreFeedResult> {
@@ -1300,7 +1352,7 @@ async function serveForYouPage(args: {
   ) => {
     const rawOf = new Map(page.entities.map((entity, i) => [normId(entity.id), page.rawIndex[i]]));
     const index = (row: ExploreFeedRow) => rawOf.get(normId(row.entityId)) ?? -1;
-    const rows = args.windowRows(page.entities).filter(servableHere);
+    const rows = args.windowRows(page.entities).filter(row => args.isServedType(row) && servableHere(row));
     const servable = new Set(rows.map(index));
     const consumed = new Set(served);
     for (let i = 0; i < page.fetched; i += 1) if (!servable.has(i)) consumed.add(i);
@@ -1329,7 +1381,9 @@ async function serveForYouPage(args: {
       if (chunk.fetched < lookahead) break;
       const servable = page.entities.filter(
         (entity, i) =>
-          !served.has(page.rawIndex[i]) && !(skipFollowed && page.matchedTopicIds.get(normId(entity.id))?.length)
+          args.isServedType(entity) &&
+          !served.has(page.rawIndex[i]) &&
+          !(skipFollowed && page.matchedTopicIds.get(normId(entity.id))?.length)
       );
       if (servable.length >= pageSize) break;
     }

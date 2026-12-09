@@ -76,6 +76,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  // The rail choice is an atomWithStorage: don't let one test's collapse leak into the next.
+  window.localStorage.clear();
   mocks.pathname = '/explore';
   mocks.address = null;
   mocks.hub = { isOpen: false, toggle: vi.fn(), open: vi.fn() };
@@ -181,6 +183,22 @@ describe('LeftNav', () => {
 
     await user.click(screen.getByRole('button', { name: 'Expand navigation' }));
     expect(store.get(browseSidebarShownAtom)).toBe(true);
+  });
+
+  it('keeps the rail toggle inside the rail: the hidden mark is out of the row’s flow', async () => {
+    const user = userEvent.setup();
+    const { container } = renderNav();
+
+    await user.click(screen.getByRole('button', { name: 'Collapse navigation' }));
+    // jsdom has no layout, so check the guest.css `.brand` rules that place the toggle: the mark is
+    // absolute (it took ~55px of the 48px rail row and pushed the toggle past the rail, under the
+    // head) and the row packs the toggle to its end.
+    const row = container.querySelector('[data-left-nav-brand]');
+    const mark = container.querySelector('[data-left-nav-mark]');
+    expect(row).toHaveClass('justify-end');
+    expect(row).not.toHaveClass('justify-between');
+    expect(mark).toHaveClass('absolute');
+    expect(row?.lastElementChild).toBe(screen.getByRole('button', { name: 'Expand navigation' }));
   });
 
   it('lists the reader’s spaces signed in only, and not on the rail', async () => {

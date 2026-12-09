@@ -36,6 +36,16 @@ export const PUBLIC_FEED_PARAM = 'public';
 export const PUBLIC_BEST_FEED_PATH = `/api/explore/feed?sort=best&${PUBLIC_FEED_PARAM}=1`;
 
 /**
+ * GEO-3964. Asks the feed route for its debate rows only. With the `exploreRedesign` mix on, every
+ * claim and topic card comes from `/api/explore/feed/inserts`; the debate stream serving claims too
+ * put runs of text cards side by side and showed an inserted claim a second time further down.
+ */
+export const DEBATES_ONLY_PARAM = 'debatesOnly';
+
+/** The mixed feed's signed-out first page: {@link PUBLIC_BEST_FEED_PATH} with debates only. */
+export const PUBLIC_MIXED_BEST_FEED_PATH = `/api/explore/feed?sort=best&${DEBATES_ONLY_PARAM}=1&${PUBLIC_FEED_PARAM}=1`;
+
+/**
  * GEO-3964 (A/C contract item 1). What names one Explore feed in a URL: the tab (a featured space id,
  * or null for Featured), the sort, Top's time range and the format. Full screen carries it through
  * `?from=explore&...` so it can page the same feed the reader left.

@@ -332,12 +332,36 @@ describe('GET /api/explore/feed', () => {
       ['a filtered page', 'sort=best&public=1&typeIds=x'],
       ['a stray parameter', 'sort=best&public=1&x=1'],
       ['public set to something else', 'sort=best&public=0'],
+      ['a debates-only page that is not the first', 'sort=best&debatesOnly=1&public=1&cursor=abc'],
+      ['debatesOnly set to something else', 'sort=best&debatesOnly=0&public=1'],
+      ['the debates-only personal URL', 'sort=best&debatesOnly=1'],
+      ['a repeated debatesOnly', 'sort=best&debatesOnly=1&debatesOnly=x&public=1'],
     ])('does not cache %s', async (_name, query) => {
       mocks.fetchFeed.mockResolvedValue(page);
 
       const response = await GET(new Request(`https://example.com/api/explore/feed?${query}`));
 
       expect(response.headers.get('cache-control')).toBeNull();
+    });
+
+    it("caches the Explore mix's debates-only first page too (GEO-3964), and asks the feed for debates only", async () => {
+      mocks.fetchFeed.mockResolvedValue(page);
+
+      const response = await GET(new Request('https://example.com/api/explore/feed?sort=best&debatesOnly=1&public=1'));
+
+      expect(response.headers.get('cache-control')).toBe(
+        'public, s-maxage=60, stale-while-revalidate=600, stale-if-error=86400'
+      );
+      expect(mocks.context).toHaveBeenCalledWith(undefined, { anonymous: true });
+      expect((sentArgs() as { debatesOnly?: boolean }).debatesOnly).toBe(true);
+    });
+
+    it('leaves the old feed request exactly as it was', async () => {
+      mocks.fetchFeed.mockResolvedValue(page);
+
+      await GET(new Request(url));
+
+      expect(sentArgs()).not.toHaveProperty('debatesOnly');
     });
 
     it('does not cache an empty page', async () => {
@@ -463,6 +487,39 @@ describe('GET /api/explore/feed', () => {
       const response = await GET(new Request(`https://example.com/api/explore/feed?${query}`));
 
       expect(response.status).toBe(503);
+    });
+
+    describe("the Explore mix's debates-only page (GEO-3964)", () => {
+      const mixedPublicUrl = 'https://example.com/api/explore/feed?sort=best&debatesOnly=1&public=1';
+      const debatesPage = { items: [{ entityId: 'd1' }], nextCursor: 'd', feed: { name: 'best', version: 'best-1' } };
+
+      it.each([
+        ['its public first page', mixedPublicUrl, 'public, s-maxage=30'],
+        [
+          'its signed-in first page',
+          'https://example.com/api/explore/feed?sort=best&debatesOnly=1',
+          'private, no-store',
+        ],
+      ])('serves its own last good page for %s, never the whole feed', async (_name, url, cacheControl) => {
+        await rememberPublicPage();
+        mocks.fetchFeed.mockResolvedValueOnce(debatesPage);
+        expect((await GET(new Request(mixedPublicUrl))).status).toBe(200);
+        mocks.fetchFeed.mockRejectedValue(new Error('gaia 503'));
+
+        const mixed = await GET(new Request(url));
+        expect((await mixed.json()).items).toEqual([{ entityId: 'd1', ranking: { version: 'best-1' } }]);
+        expect(mixed.headers.get('cache-control')).toBe(cacheControl);
+        // And the whole feed keeps its own.
+        const whole = await GET(new Request(publicUrl));
+        expect((await whole.json()).items).toEqual([{ entityId: 'e1', ranking: { version: 'best-1' } }]);
+      });
+
+      it('answers 503 rather than the whole feed when only that is kept', async () => {
+        await rememberPublicPage();
+        mocks.fetchFeed.mockRejectedValue(new Error('gaia 503'));
+
+        expect((await GET(new Request(mixedPublicUrl))).status).toBe(503);
+      });
     });
 
     it('answers 503 when there is no last good page', async () => {

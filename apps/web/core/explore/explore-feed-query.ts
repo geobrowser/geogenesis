@@ -1,4 +1,4 @@
-import { type ExplorePageSort, PUBLIC_FEED_PARAM } from './explore-feed-params';
+import { DEBATES_ONLY_PARAM, type ExplorePageSort, PUBLIC_FEED_PARAM } from './explore-feed-params';
 import type { ExploreFeedResult, ExploreTime } from './fetch-explore-feed';
 
 /**
@@ -16,6 +16,8 @@ export type FeedQueryParams = {
   fixedParams: Record<string, string>;
   cursor: string | undefined;
   anonymous?: boolean;
+  /** GEO-3964. Debate rows only: the mix serves every text card from its own query. */
+  debatesOnly?: boolean;
 };
 
 export function buildFeedQuery(params: FeedQueryParams): string {
@@ -33,7 +35,11 @@ export function buildFeedQuery(params: FeedQueryParams): string {
   if (params.sort === 'for-you' && params.pendingTopicFollows) sp.set('pendingTopicFollows', '1');
   for (const [key, value] of Object.entries(params.fixedParams)) sp.set(key, value);
   if (params.cursor) sp.set('cursor', params.cursor);
-  if (params.anonymous && sp.toString() === 'sort=best') sp.set(PUBLIC_FEED_PARAM, '1');
+  // The public marker goes on the plain first page of Best whether or not it is debates only: the
+  // route caches both, apart, so the marker is decided before the debates-only flag is added.
+  const plainFirstBest = sp.toString() === 'sort=best';
+  if (params.debatesOnly) sp.set(DEBATES_ONLY_PARAM, '1');
+  if (params.anonymous && plainFirstBest) sp.set(PUBLIC_FEED_PARAM, '1');
   return sp.toString();
 }
 
@@ -77,7 +83,7 @@ export async function fetchFeedPage(
 }
 
 /** Everything that names one debate feed, besides who is reading it. */
-export type ExploreFeedQueryInput = Omit<FeedQueryParams, 'cursor' | 'anonymous'> & {
+export type ExploreFeedQueryInput = Omit<FeedQueryParams, 'cursor' | 'anonymous' | 'debatesOnly'> & {
   apiEndpoint: string;
   /** GEO-3964: the `exploreRedesign` mix is on. Its pages are cached apart from the old feed's. */
   mix?: boolean;
@@ -91,6 +97,18 @@ export type ExploreFeedViewer = {
   /** Ask for the CDN-cached signed-out first page (`public=1`) where it applies. */
   anonymousFirstPage: boolean;
 };
+
+/**
+ * GEO-3964. Whether text cards are mixed into this feed: the flag is on and the feed is not narrowed
+ * by the old menus (hidden while the mix is on, but a guard all the same). Where they are, the debate
+ * query asks for debates only and every claim and topic comes from the inserts query, so no claim
+ * shows twice and the debate stream never puts text cards side by side.
+ */
+export function exploreMixApplies(
+  input: Pick<ExploreFeedQueryInput, 'mix' | 'typeIds' | 'topicIds' | 'spaceIds'>
+): boolean {
+  return Boolean(input.mix) && input.typeIds === undefined && input.topicIds.length === 0 && input.spaceIds.length <= 1;
+}
 
 function joinedKey(values: readonly string[] | undefined): string | null {
   return values === undefined ? null : values.join(',');
@@ -129,6 +147,7 @@ export function exploreFeedQueryKey(input: ExploreFeedQueryInput, viewerAddress:
  */
 export function exploreFeedQueryOptions(input: ExploreFeedQueryInput, viewer: ExploreFeedViewer) {
   const { apiEndpoint, mix: _mix, ...feedParams } = input;
+  const debatesOnly = exploreMixApplies(input);
   return {
     queryKey: exploreFeedQueryKey(input, viewer.viewerAddress),
     queryFn: async ({ pageParam, signal }: { pageParam: string | undefined; signal?: AbortSignal }) =>
@@ -138,6 +157,7 @@ export function exploreFeedQueryOptions(input: ExploreFeedQueryInput, viewer: Ex
         identityToken: viewer.identityToken ? await viewer.identityToken() : null,
         anonymous: viewer.anonymousFirstPage,
         cursor: pageParam,
+        ...(debatesOnly ? { debatesOnly } : {}),
       }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last: ExploreFeedResult) => last.nextCursor ?? undefined,

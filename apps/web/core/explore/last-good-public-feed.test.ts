@@ -114,3 +114,32 @@ describe('last good public feed', () => {
     expect((await readLastGoodPublicFeed())?.body).toEqual(page('e1'));
   });
 });
+
+describe("the Explore mix's debates-only page (GEO-3964)", () => {
+  it('is kept and shared apart from the whole feed, under the old key for the whole feed', async () => {
+    const { store, values } = memoryStore();
+    resetLastGoodPublicFeedForTests(store);
+    await rememberPublicFeedPage(page('whole'));
+    await rememberPublicFeedPage(page('debates'), 'debates');
+
+    expect((await readLastGoodPublicFeed())?.body).toEqual(page('whole'));
+    expect((await readLastGoodPublicFeed('debates'))?.body).toEqual(page('debates'));
+    // Each is shared at once: one variant's write does not hold the other's back a minute.
+    expect([...values.keys()].sort()).toEqual([
+      'explore:feed:last-good-public',
+      'explore:feed:last-good-public:debates',
+    ]);
+
+    const cold = memoryStore();
+    for (const [key, value] of values) cold.values.set(key, value);
+    resetLastGoodPublicFeedForTests(cold.store);
+    expect((await readLastGoodPublicFeed('debates'))?.body).toEqual(page('debates'));
+  });
+
+  it('has none while only the whole feed is kept', async () => {
+    resetLastGoodPublicFeedForTests(memoryStore().store);
+    await rememberPublicFeedPage(page('whole'));
+
+    expect(await readLastGoodPublicFeed('debates')).toBeNull();
+  });
+});

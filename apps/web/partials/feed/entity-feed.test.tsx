@@ -14,7 +14,7 @@ import {
   EXPLORE_ENTITY_TYPE_IDS,
   PAPER_TYPE_ID,
 } from '~/core/explore/explore-constants';
-import { PUBLIC_BEST_FEED_PATH } from '~/core/explore/explore-feed-params';
+import { PUBLIC_BEST_FEED_PATH, PUBLIC_MIXED_BEST_FEED_PATH } from '~/core/explore/explore-feed-params';
 import { resetExploreRowLedgers } from '~/core/explore/explore-rows';
 
 import { EntityFeed, FEED_REQUEST_TIMEOUT_MS, buildFeedQuery, leadFirst } from './entity-feed';
@@ -1329,11 +1329,12 @@ describe('EntityFeed mix', () => {
     renderFeed({ mix: false });
     expect(mocks.queryOptions?.queryKey).toEqual(['/api/explore/feed', 'best', undefined, '', null, '', '', null]);
     expect(await requestedUrl()).toBe(PUBLIC_BEST_FEED_PATH);
+    expect(await requestedUrl()).not.toContain('debatesOnly');
     expect(mocks.insertsOptions?.enabled).toBe(false);
     expect(screen.getByRole('button', { name: 'More filters' })).toBeTruthy();
   });
 
-  it('keys the debate pages apart with a mix segment before the viewer, and sends the same request', async () => {
+  it('keys the debate pages apart with a mix segment before the viewer, and asks for debates only', async () => {
     renderFeed();
     expect(mocks.queryOptions?.queryKey).toEqual([
       '/api/explore/feed',
@@ -1346,7 +1347,42 @@ describe('EntityFeed mix', () => {
       'mix',
       null,
     ]);
-    expect(await requestedUrl()).toBe(PUBLIC_BEST_FEED_PATH);
+    // Every claim and topic comes from the inserts query, so the debate stream serves no claim of
+    // its own: none side by side, none a second time.
+    expect(await requestedUrl()).toBe(PUBLIC_MIXED_BEST_FEED_PATH);
+  });
+
+  it('asks for debates only on every page and sort, signed in or out', async () => {
+    const pageUrl = async (pageParam: string | undefined) => {
+      const queryFn = mocks.queryOptions?.queryFn as (args: { pageParam?: string }) => Promise<unknown>;
+      await queryFn({ pageParam });
+      return mocks.fetch.mock.calls.at(-1)?.[0] as string;
+    };
+    const view = renderFeed({ walletAddress: '0xabc' });
+    expect(await pageUrl(undefined)).toBe('/api/explore/feed?sort=best&debatesOnly=1');
+    expect(await pageUrl('w1:22:')).toBe('/api/explore/feed?sort=best&cursor=w1%3A22%3A&debatesOnly=1');
+    view.unmount();
+    renderFeed({ initialSort: 'new' });
+    expect(await pageUrl(undefined)).toBe('/api/explore/feed?sort=new&debatesOnly=1');
+  });
+
+  it('keeps the flag-off public placeholder on its old key and URL', async () => {
+    renderFeed({ mix: false, walletAddress: '0x00000000000000000000000000000000000000aa' });
+    expect(mocks.publicQueryOptions?.queryKey).toEqual(['/api/explore/feed', 'public']);
+    await (mocks.publicQueryOptions?.queryFn as (ctx: { signal: AbortSignal }) => Promise<unknown>)({
+      signal: new AbortController().signal,
+    });
+    expect(mocks.fetch.mock.calls.at(-1)?.[0]).toBe(PUBLIC_BEST_FEED_PATH);
+  });
+
+  it("paints a signed-in reader from the mix's own public page, cached apart from the old one", async () => {
+    renderFeed({ walletAddress: '0x00000000000000000000000000000000000000aa' });
+    expect(mocks.publicQueryOptions?.enabled).toBe(true);
+    expect(mocks.publicQueryOptions?.queryKey).toEqual(['/api/explore/feed', 'public', 'mix']);
+    await (mocks.publicQueryOptions?.queryFn as (ctx: { signal: AbortSignal }) => Promise<unknown>)({
+      signal: new AbortController().signal,
+    });
+    expect(mocks.fetch.mock.calls.at(-1)?.[0]).toBe(PUBLIC_MIXED_BEST_FEED_PATH);
   });
 
   it('hides the old type, space and topic menus', () => {
@@ -1731,7 +1767,7 @@ describe('EntityFeed controlled by the top bar', () => {
 
   it('asks for the tab space, the sort and Top’s range, with the default range when none is picked', async () => {
     renderControlled({ sort: 'top', time: null, spaceId: SPACE, format: 'all' });
-    expect(await requestedUrl()).toBe(`/api/explore/feed?sort=top&time=month&spaceIds=${SPACE}`);
+    expect(await requestedUrl()).toBe(`/api/explore/feed?sort=top&time=month&spaceIds=${SPACE}&debatesOnly=1`);
     // The one tab space still gets claims and topics between its debates.
     expect(mocks.insertsOptions?.enabled).toBe(true);
     expect(mocks.insertsOptions?.queryKey).toEqual(['explore-inserts', 'mix.1', 'top', 'month', SPACE]);
@@ -1739,7 +1775,7 @@ describe('EntityFeed controlled by the top bar', () => {
 
   it('keeps Featured, Best, All formats on the same request as the uncontrolled mixed feed', async () => {
     renderControlled({ sort: 'best', time: null, spaceId: null, format: 'all' });
-    expect(await requestedUrl()).toBe(PUBLIC_BEST_FEED_PATH);
+    expect(await requestedUrl()).toBe(PUBLIC_MIXED_BEST_FEED_PATH);
   });
 
   it.each([
