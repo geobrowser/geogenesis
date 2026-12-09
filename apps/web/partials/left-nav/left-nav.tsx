@@ -23,6 +23,7 @@ import { CollapsibleSection, PersonalSpaceNavLink, SpaceRowLink } from '~/partia
 import { useBrowseSidebarBackground } from '~/partials/browse-sidebar/use-browse-sidebar-background';
 import { MobileNavbarBrand } from '~/partials/navbar/mobile-navbar-brand';
 
+import { isFramedPath } from './app-frame';
 import { LEFT_NAV_ICON, leftNavMoreLinks } from './left-nav-links';
 
 /** guest.css `--side`: 220px open, 64px as an icon rail. */
@@ -227,8 +228,10 @@ export function LeftNav({ presentation = 'desktop', onSearch, onDebate, onClose,
         mobile
           ? 'h-full w-full overflow-hidden px-4 pt-[env(safe-area-inset-top)] pb-[max(16px,env(safe-area-inset-bottom))]'
           : cx(
-              'sticky top-0 z-50 h-dvh border-r border-divider transition-[width,padding] duration-300 ease-[cubic-bezier(.28,.75,.15,1)] motion-reduce:transition-none',
-              rail ? 'px-2' : 'px-4'
+              'sticky top-0 z-50 h-dvh border-r transition-[width,padding] duration-300 ease-[cubic-bezier(.28,.75,.15,1)] motion-reduce:transition-none',
+              rail ? 'px-2' : 'px-4',
+              // Explore's panel draws its own left edge on the gray, so a divider here would double it.
+              isFramedPath(pathname) ? 'border-transparent' : 'border-divider'
             )
       )}
       style={mobile ? undefined : { width: rail ? LEFT_NAV_RAIL_WIDTH_PX : LEFT_NAV_WIDTH_PX }}
