@@ -202,11 +202,9 @@ export class RelaySessions {
     return this.endSession(jar, this.open(jar)?.value.account ?? null, 'sign_out');
   }
 
-  /**
-   * The one way a held session ends: clears the cookie (unless `replaced`), then, best effort, revokes
-   * the delegation (agent mode) and the person's session, refreshing their credentials if near expiry.
-   * With no usable person credentials (`unusable`, or a refused refresh) the delegation ends at its expiry.
-   */
+  // Every session end: clears the cookie (unless `replaced`), refreshes near-expired person credentials,
+  // then revokes the delegation and the session, best effort. Without usable credentials the delegation
+  // ends at its expiry.
   async endSession(
     jar: CookieJar,
     account: RelaySessionValue['account'],

@@ -26,11 +26,8 @@ export type RelayConfig = {
   readonly writePath: 'signer' | 'agent';
   /** The web signer: set in `signer` mode only. */
   readonly signer: { readonly subject: string; readonly kid: string; readonly seed: Uint8Array } | null;
-  /**
-   * The agent keys' master seed and delegation length: `agent` mode only, refused in production. A
-   * revoked agent needs a master-seed rotation (its kid is never re-enrolled). Delegations cover the
-   * community root; a narrower resource is a later option.
-   */
+  // Agent master seed and delegation length; `agent` mode only, refused in production. A revoked
+  // agent needs a new master seed (Relay never re-enrols a kid). Delegations cover the community root.
   readonly agent: { readonly masterSeed: Uint8Array; readonly delegationMinutes: number } | null;
   readonly geodb: { readonly url: string; readonly nodePin: string };
 };
