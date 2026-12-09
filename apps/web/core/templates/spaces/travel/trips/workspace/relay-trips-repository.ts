@@ -128,7 +128,14 @@ export class RelayTripsRepository implements TripsRepository {
     next: (items: readonly TravelTripItem[]) => readonly TravelTripItem[] | null
   ): Promise<TripsResult<void>> {
     return this.run(async () => {
-      const trip = toTravelTrip(await this.existing(tripId));
+      const stored = await this.existing(tripId);
+      // A rewrite stores every place's snapshot again: one missing from the read would be saved as
+      // the placeholder, over the real one. Refuse rather than write what was not read.
+      const snapshots = new Set((parseTripDetails(stored.details)?.items ?? []).map(item => item.id));
+      if (!stored.itemIds.every(id => snapshots.has(id))) {
+        throw new TripsError('unavailable', "This trip's places could not be read. Try again.");
+      }
+      const trip = toTravelTrip(stored);
       const items = next(trip.items);
       if (!items) return;
       await this.write(ctx => setTripItemsEdit(ctx, { tripId, items, createdAt: trip.createdAt, now: this.now() }));

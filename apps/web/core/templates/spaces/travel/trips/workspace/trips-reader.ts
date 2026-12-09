@@ -7,7 +7,7 @@ import { TRIP_GRAPH } from './trip-graph';
 import { GeodbHost, type Proof, encoders, pagesOf } from '~/vendor/geodb-host/host';
 import { SPEAKS_READS_AND_SEARCH } from '~/vendor/geodb-host/module';
 import { createNodeWebSocket } from '~/vendor/geodb-host/node-socket';
-import { textOf } from '~/vendor/geoql-state/cell';
+import { type Cell, textOf } from '~/vendor/geoql-state/cell';
 import { list, scalar } from '~/vendor/geoql-state/fragment';
 import { prepare } from '~/vendor/geoql-state/prepare';
 import { type Delta, type Stored, readPage } from '~/vendor/geoql-state/reader';
@@ -113,7 +113,7 @@ export class GeodbTripsReader implements TripsWorkspaceReader {
           reading,
         });
         const delta = readPage(tripsScreen, pagesOf(codec, frames));
-        trips.push(...tripsOf(delta));
+        trips.push(...(await tripsWithDetails(delta, ticket => session.readBlob({ space: access.branch, ...ticket }))));
         if (delta.cursor === null) break;
         // Later pages read at the first page's reading, so the list is one consistent cut.
         after = delta.cursor;
@@ -148,21 +148,56 @@ export class GeodbTripsReader implements TripsWorkspaceReader {
   }
 }
 
-/** The trips a page answer holds, in the page's order. Exported for tests. */
-export function tripsFromPage(response: unknown): WorkspaceTrip[] {
-  return tripsOf(readPage(tripsScreen, response));
+/** A detached text's ticket: GeoDB answers a text over 2 KiB by reference, read with `ReadBlob`. */
+export type DetachedText = { blob: string; byteLength: number; codec: number; flags: number };
+
+/** A details JSON at the place limit is ~45 KB; anything far past it is not ours to fetch. */
+const TRIP_DETAILS_MAX_BYTES = 256 * 1024;
+
+/**
+ * A page's trips in page order, fetching details that came back detached (past about six places).
+ * Exported so the fake reader decodes through it too.
+ */
+export async function tripsWithDetails(
+  delta: Delta,
+  readBlob: (ticket: DetachedText) => Promise<Uint8Array>
+): Promise<WorkspaceTrip[]> {
+  const trips: WorkspaceTrip[] = [];
+  for (const id of delta.rootIds) {
+    const record = delta.entities.get(id);
+    const items = record?.get(signatures.items);
+    const details = record?.get(signatures.details);
+    const ticket = detachedText(details);
+    trips.push({
+      id,
+      // Names are at most TRIP_NAME_MAX (80) characters, always inline; a detached one reads as none.
+      name: scalarText(record?.get(signatures.name)) ?? '',
+      itemIds: items?.kind === 'list' ? [...items.ids] : [],
+      details: ticket ? new TextDecoder('utf-8', { fatal: true }).decode(await readBlob(ticket)) : scalarText(details),
+    });
+  }
+  return trips;
 }
 
-function tripsOf(delta: Delta): WorkspaceTrip[] {
-  return delta.rootIds.map(id => {
-    const record = delta.entities.get(id);
-    const name = scalarText(record?.get(signatures.name));
-    const items = record?.get(signatures.items);
-    const itemIds = items?.kind === 'list' ? [...items.ids] : [];
-    return { id, name: name ?? '', itemIds, details: scalarText(record?.get(signatures.details)) };
-  });
+/** One trip's record as a page carries it, keyed by this screen's signatures: for the fake reader. */
+export function tripRecord(fields: { name: Cell | null; itemIds: readonly string[]; details: Cell | null }) {
+  return new Map<string, Stored>([
+    [signatures.name, { kind: 'scalar', cell: fields.name }],
+    [signatures.items, { kind: 'list', ids: fields.itemIds }],
+    [signatures.details, { kind: 'scalar', cell: fields.details }],
+  ]);
 }
 
 function scalarText(stored: Stored | undefined): string | null {
   return stored?.kind === 'scalar' ? textOf(stored.cell) : null;
+}
+
+/** The ticket of a detached text within the size we fetch; null for anything else. */
+function detachedText(stored: Stored | undefined): DetachedText | null {
+  const cell = stored?.kind === 'scalar' ? stored.cell : null;
+  if (cell?.type !== 'value' || cell.valueType !== 'text' || cell.detached !== true) return null;
+  const { blob, byteLength, codec, flags } = cell;
+  if (typeof blob !== 'string' || typeof byteLength !== 'number' || byteLength > TRIP_DETAILS_MAX_BYTES) return null;
+  if (typeof codec !== 'number' || typeof flags !== 'number') return null;
+  return { blob, byteLength, codec, flags };
 }

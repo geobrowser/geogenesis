@@ -155,6 +155,33 @@ describe('RelayTripsRepository', () => {
     expect(after.ok && after.value[0]?.items.map(i => i.id)).toEqual([PANTHEON.id]);
   });
 
+  it('refuses to rewrite places whose snapshots it could not read, rather than save placeholders', async () => {
+    const { request, relay, reader } = await setup();
+    await (await request()).create({ id: TRIP, name: 'Rome', initialItem: COLOSSEUM });
+    const read = reader.readTrips.bind(reader);
+    reader.readTrips = async access => {
+      const reading = await read(access);
+      return { ...reading, trips: reading.trips.map(trip => ({ ...trip, details: null })) };
+    };
+    const added = await (await request()).addItem(TRIP, PANTHEON);
+    expect(added.ok ? null : added.error.code).toBe('unavailable');
+    expect(relay.edits).toHaveLength(1);
+  });
+
+  it('reads details that came back detached, and keeps every place through later changes', async () => {
+    const { request, reader } = await setup();
+    const places = Array.from({ length: 8 }, (_, i) => place(`${'d'.repeat(31)}${i}`, `Place ${i}`));
+    expect((await (await request()).create({ id: TRIP, name: 'Long', items: places })).ok).toBe(true);
+    expect((await (await request()).addItem(TRIP, COLOSSEUM)).ok).toBe(true);
+    expect((await (await request()).removeItem(TRIP, places[0]!.id)).ok).toBe(true);
+    const listed = await (await request()).list();
+    expect(reader.blobReads).toBeGreaterThan(0);
+    expect(listed.ok && listed.value[0]!.items.map(i => i.name)).toEqual([
+      ...places.slice(1).map(p => p.name),
+      'Colosseum',
+    ]);
+  });
+
   it('keeps the places as Collection Item relations to the public entities', async () => {
     const { request, relay } = await setup();
     await (await request()).create({ id: TRIP, name: 'Rome', initialItem: COLOSSEUM });
