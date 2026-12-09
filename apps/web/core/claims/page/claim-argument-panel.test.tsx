@@ -166,6 +166,9 @@ describe('ClaimArgumentPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add a claim' }));
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveClass('rounded-[24px]', 'text-[15px]', 'font-medium');
     expect(screen.getByRole('button', { name: 'Add supporting claim' })).toHaveClass('rounded-[24px]');
+    // `.composer-field :is(input,textarea)`: 12px, not the theme's rounded-xl (16px here).
+    expect(screen.getByRole('textbox', { name: 'Claim' })).toHaveClass('rounded-[12px]');
+    expect(screen.getByRole('textbox', { name: /Context note/ })).toHaveClass('rounded-[12px]');
   });
 
   it('roots the next-page observer on the list, which scrolls inside the panel at every width', () => {
