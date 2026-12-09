@@ -62,13 +62,21 @@ function renderCluster(store = createStore(), hidden = false) {
 }
 
 describe('AccountCluster', () => {
-  it('signed out: the pill on desktop; the Log in controls stay mounted for phones', () => {
-    renderCluster();
+  it('signed out: the pill on desktop; nothing in the phone head (sign-in is in the drawer), still mounted', () => {
+    const { container } = renderCluster();
 
     expect(screen.getByRole('button', { name: 'Login or Sign up' })).toHaveClass('mobile:hidden');
     const actions = screen.getByTestId('account-actions');
-    expect(actions.parentElement).toHaveClass('hidden', 'mobile:flex');
+    expect(actions.parentElement).toHaveClass('hidden');
+    expect(actions.parentElement).not.toHaveClass('mobile:flex');
+    expect(container.querySelector('[data-account-cluster]')).toHaveClass('mobile:hidden');
     expect(screen.queryByRole('button', { name: 'Create' })).not.toBeInTheDocument();
+  });
+
+  it('signed in: stays in the phone head', () => {
+    mocks.authenticated = true;
+    const { container } = renderCluster();
+    expect(container.querySelector('[data-account-cluster]')).not.toHaveClass('mobile:hidden');
   });
 
   it('signed in: Create (desktop only) and the account controls, no pill', () => {

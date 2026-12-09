@@ -53,7 +53,9 @@ export function Navbar({
       tabIndex={-1}
       data-app-navbar
       className={cx(
-        'sticky top-0 z-60 flex h-11 w-full items-center justify-between gap-1 border-b border-divider bg-white px-4 py-1 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text',
+        // Under the redesign, a framed page (Explore's panel) holds the bar below its top gutter.
+        redesign ? 'top-[var(--app-frame-top,0px)]' : 'top-0',
+        'sticky z-60 flex h-11 w-full items-center justify-between gap-1 border-b border-divider bg-white px-4 py-1 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text',
         isExplore ? 'md:gap-0 md:border-0 md:py-0' : 'max-[359px]:gap-0 max-[359px]:px-2',
         // The account cluster sits over the bar's right end on a phone (GEO-3965).
         redesign && 'mobile:pr-[calc(var(--account-cluster-width,0px)+8px)]'
