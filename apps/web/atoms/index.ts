@@ -558,7 +558,7 @@ export const rankingFullscreenFocusTargetAtom = atom<HTMLElement | null>(null);
 export const debateFullscreenActiveAtom = atom<boolean>(false);
 
 // Set while the redesigned claim page (GEO-3974, `exploreRedesign`) is on screen. Like the
-// prototype's detail view, it draws its own "← Explorer" head, so the app's navbar (the space
+// prototype's detail view, it draws its own "← Explore" head, so the app's navbar (the space
 // breadcrumb and its controls) and the page's top padding step aside, as they do on Explore.
 export const claimPageOwnsHeadAtom = atom<boolean>(false);
 

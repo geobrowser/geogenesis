@@ -89,10 +89,6 @@ type ExploreFeedCardProps = {
   /** A debate's opening second and arrival playback; see `DebateExploreFeedCard`. The claim page only. */
   debateStartAtSec?: number | null;
   debatePlayOnMount?: boolean;
-  /** A debate card with no claim heading: the claim page's rail (GEO-3974). See `DebateExploreFeedCard`. */
-  hideDebateTitle?: boolean;
-  /** See `DebateExploreFeedCard`'s `posterPriority`. */
-  debatePosterPriority?: 'high' | 'low';
 };
 
 /** The analytics surface's `variant` for the redesigned cards, so the two looks can be told apart. */
@@ -270,8 +266,6 @@ function ExploreFeedCardBody(props: ExploreFeedCardProps) {
         titleLinked={props.titleLinked}
         startAtSec={props.debateStartAtSec}
         playOnMount={props.debatePlayOnMount}
-        hideTitle={props.hideDebateTitle}
-        posterPriority={props.debatePosterPriority}
       />
     );
   }

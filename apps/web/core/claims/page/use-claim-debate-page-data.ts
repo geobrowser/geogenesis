@@ -20,16 +20,16 @@ export type ClaimPageLeft = { kind: 'debate' | 'claim'; item: ExploreFeedItem };
 /**
  * Which debate a claim page leads with (GEO-3974): the `?debate=` one when it argued this claim,
  * else the best-ranked of the claim's debates (GEO-3963 C2) that features nobody Geo never leads
- * with (`featuresUnfeaturedDebater`), else none (the claim card leads). The skipped debates still
- * list on the page; only an explicit `?debate=` puts one of them first.
+ * with (`featuresUnfeaturedDebater`), else none (the claim card leads). Related debates leaves the
+ * skipped debates out too; only an explicit `?debate=` puts one of them first.
  *
  * Pure so the rule can be tested without the queries around it. `requestedRow` is the requested
  * debate looked up by id — `undefined` while that lookup has not answered, `null` when it found no
  * debate of this claim.
  *
  * `heldId` is the debate already on the left in this page view. A fallback keeps it while it is
- * still among the claim's debates, so a refetch (window focus, the rail's Retry) that reorders Best
- * does not swap the debate out from under the reader.
+ * still among the claim's debates, so a refetch (window focus) that reorders Best does not swap the
+ * debate out from under the reader.
  */
 export function pickClaimPageDebate({
   claimId,
@@ -118,9 +118,16 @@ export function useClaimDebatePageData({
     staleTime: 60_000,
   });
 
-  // The debate on the left so far in this view of this claim (see `heldId` on the picker).
-  const [held, setHeld] = React.useState<{ claimId: string; debateId: string } | null>(null);
-  const heldId = held && normId(held.claimId) === normId(claimId) ? held.debateId : null;
+  // The debate on the left so far in this view of this claim and this `?debate=` (see `heldId` on
+  // the picker). Keyed by the requested id too: a Related debates card swaps the lead with a new
+  // `?debate=` on this same page, and Back to the plain URL must lead with Best again, not keep the
+  // card's debate under the original address.
+  const [held, setHeld] = React.useState<{ claimId: string; requestedId: string | null; debateId: string } | null>(
+    null
+  );
+  const requestedKey = requestedDebateId ? normId(requestedDebateId) : null;
+  const heldId =
+    held && normId(held.claimId) === normId(claimId) && held.requestedId === requestedKey ? held.debateId : null;
 
   const pick = pickClaimPageDebate({
     claimId,
@@ -134,8 +141,8 @@ export function useClaimDebatePageData({
 
   const pickedId = pick.status === 'debate' ? normId(pick.row.entityId) : null;
   React.useEffect(() => {
-    if (pickedId && pickedId !== heldId) setHeld({ claimId, debateId: pickedId });
-  }, [claimId, heldId, pickedId]);
+    if (pickedId && pickedId !== heldId) setHeld({ claimId, requestedId: requestedKey, debateId: pickedId });
+  }, [claimId, heldId, pickedId, requestedKey]);
 
   const claimRow = useQuery({
     queryKey: ['claim-page', 'claim-row', normId(claimId), normId(spaceId)],
@@ -169,12 +176,7 @@ export function useClaimDebatePageData({
     /** The claim has no row to draw: missing from the graph, or its lookup failed. */
     isLeftMissing: left === null && pick.status === 'none' && (claimRow.isError || claimRow.data === null),
     debateRows: record.debateRows,
-    /** The left debate's id, which the rail of the claim's other debates leaves out. */
+    /** The left debate's id, which Related debates leaves out. */
     leftDebateId: pick.status === 'debate' ? pick.row.entityId : null,
-    debatesHasNextPage: record.debatesHasNextPage,
-    debatesFetchingNextPage: record.debatesFetchingNextPage,
-    /** A debates page failed: the rail stops loading on scroll and offers Retry. */
-    debatesError: record.debatesError,
-    fetchNextDebatesPage: record.fetchNextDebatesPage,
   };
 }

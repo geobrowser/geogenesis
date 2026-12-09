@@ -84,3 +84,31 @@ describe('useClaimDebatePageData left debate without ?debate=', () => {
     expect(leftId(result)).toBe(D3);
   });
 });
+
+describe('useClaimDebatePageData with a same-page ?debate= swap', () => {
+  beforeEach(() => {
+    mocks.debateRows = [debate(D1), debate(D2), debate(D3)];
+  });
+
+  // GEO-3974 round 8: a Related debates card adds `?debate=` on this same page; Back drops it again.
+  it('leads with Best again after Back from a Related debates card', () => {
+    let requestedDebateId: string | null = null;
+    const { result, rerender } = renderHook(() =>
+      useClaimDebatePageData({ claimId: CLAIM, spaceId: SPACE, requestedDebateId })
+    );
+    expect(leftId(result)).toBe(D1);
+
+    requestedDebateId = D2;
+    rerender();
+    expect(leftId(result)).toBe(D2);
+
+    requestedDebateId = null;
+    rerender();
+    expect(leftId(result)).toBe(D1);
+
+    // A refetch that reorders Best still holds the restored lead.
+    mocks.debateRows = [debate(D3), debate(D1), debate(D2)];
+    rerender();
+    expect(leftId(result)).toBe(D1);
+  });
+});

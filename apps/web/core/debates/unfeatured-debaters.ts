@@ -1,8 +1,8 @@
 /**
- * Debaters whose debates Geo never picks to lead a surface (a claim page's lead debate), by the
- * product's standing call: Deeney and CptMoh are never featured, and the Geo team's own Yaniv Tal
- * and Preston Mantel are left off by default. Their debates still list everywhere a claim's debates
- * are listed; they are only never chosen as the one shown first.
+ * Debaters whose debates Geo never picks to feature, by the product's standing call: Deeney and
+ * CptMoh are never featured, and the Geo team's own Yaniv Tal and Preston Mantel are left off by
+ * default. A claim page never leads with their debates or lists them under Related debates
+ * (GEO-3974); an explicit `?debate=` still opens one, and the claim's other surfaces still list them.
  *
  * Matched on the debate's title, which geo-chat publishes as "<claim> | <name> vs. <name>" (older
  * debates: "<name> vs. <name> on <claim>", no bar), each name being the debater's display name at

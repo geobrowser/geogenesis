@@ -24,15 +24,45 @@ vi.mock('~/partials/explore/explore-card/explore-arguments', () => ({
     <div data-testid="hide-arguments">{children}</div>
   ),
 }));
+const relatedDebates = vi.hoisted(() => ({ current: [] as unknown[] }));
+vi.mock('./use-related-debates', () => ({ useRelatedDebates: () => relatedDebates.current }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  relatedDebates.current = [];
+});
+
+function relatedDebate(id: string) {
+  return {
+    id,
+    claimId: `claim-${id}`,
+    claimTitle: `Claim ${id}`,
+    date: 'Dec 1, 2026',
+    duration: '',
+    votesLabel: '',
+    participants: [
+      { name: 'Alice', position: 'Agree', communityColor: '#000', avatarUrl: null },
+      { name: 'Bob', position: 'Disagree', communityColor: '#000', avatarUrl: null },
+    ],
+    href: `/space/s/claim-${id}?debate=${id}`,
+  };
+}
 
 describe('ClaimDebatePage', () => {
-  it('sticks the "← Explorer" header at the panel top, under the app head this page sets to 0', () => {
+  it('sticks the "← Explore" header at the panel top, under the app head this page sets to 0', () => {
     render(<ClaimDebatePage claimId="c" spaceId="s" />);
-    const header = screen.getByRole('button', { name: 'Back to Explorer' }).closest('header') as HTMLElement;
+    const header = screen.getByRole('button', { name: 'Back to Explore' }).closest('header') as HTMLElement;
     expect(header).toHaveClass('sticky', 'top-[calc(var(--app-head-height,44px)+var(--claim-frame-top,0px))]');
     expect(header.closest('[data-claim-page]')).toHaveClass('[--app-head-height:0px]', '[--claim-frame-top:16px]');
+  });
+
+  // R8: the page is "Explore", not "Explorer", in what the reader sees and in the analytics label.
+  it('labels the back row Explore', () => {
+    render(<ClaimDebatePage claimId="c" spaceId="s" />);
+    const back = screen.getByRole('button', { name: 'Back to Explore' });
+    expect(back).toHaveTextContent(/^Explore$/);
+    expect(back).toHaveAttribute('data-geo-analytics-label', 'Back to Explore');
+    expect(back).toHaveAttribute('data-geo-analytics-intent', 'back_to_explore');
   });
 
   // The prototype draws the claim page in Explore's white panel (guest.css `main`): gutters, a
@@ -82,7 +112,7 @@ describe('ClaimDebatePage', () => {
   // has to be set below it, on the header and the columns (the panel's phone height reads it too).
   it('sets the phone back row height below the container, where its query applies', () => {
     render(<ClaimDebatePage claimId="c" spaceId="s" />);
-    const header = screen.getByRole('button', { name: 'Back to Explorer' }).closest('header') as HTMLElement;
+    const header = screen.getByRole('button', { name: 'Back to Explore' }).closest('header') as HTMLElement;
     const phoneRow = '@max-[840px]/claimpage:[--claim-back-height:46px]';
     expect(header).toHaveClass(phoneRow);
     expect(header.nextElementSibling).toHaveClass(phoneRow);
@@ -99,5 +129,27 @@ describe('ClaimDebatePage', () => {
     expect(store.get(claimPageOwnsHeadAtom)).toBe(true);
     view.unmount();
     expect(store.get(claimPageOwnsHeadAtom)).toBe(false);
+  });
+
+  // GEO-3974 round 8: the Topic page's Recent debates carousel, titled "Related debates".
+  it('draws Related debates as the Topic page carousel, with a heading and labelled arrows', () => {
+    relatedDebates.current = [relatedDebate('d1'), relatedDebate('d2')];
+    render(<ClaimDebatePage claimId="c" spaceId="s" />);
+
+    const section = screen.getByRole('region', { name: 'Related debates' });
+    expect(section).toHaveAttribute('id', 'related-debates');
+    expect(screen.getByRole('heading', { level: 2, name: 'Related debates' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Scroll debates left' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Scroll debates right' })).toBeInTheDocument();
+    const card = screen.getByRole('link', { name: 'Watch debate: Claim d1' });
+    expect(card).toHaveAttribute('href', '/space/s/claim-d1?debate=d1');
+    expect(card).toHaveAttribute('data-geo-analytics-label', 'Claim page related debate');
+    expect(section.querySelectorAll('[data-debate-gallery-card]')).toHaveLength(2);
+  });
+
+  it('draws no Related debates section when there are none', () => {
+    render(<ClaimDebatePage claimId="c" spaceId="s" />);
+    expect(screen.queryByRole('region', { name: 'Related debates' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Related debates' })).toBeNull();
   });
 });
