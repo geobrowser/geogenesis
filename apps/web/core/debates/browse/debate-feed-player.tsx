@@ -256,7 +256,8 @@ type DebateFeedPlayerProps = {
 
 /**
  * What the moments editor drives the player with (GEO-3773): primitives only, in ms on the
- * recordings' clock. None of them touches the feed's sound setting or reports analytics.
+ * recordings' clock. None of them touches the feed's sound setting or reports analytics, except the
+ * viewer's `togglePlayback`.
  */
 export type DebateFeedPlayerHandle = {
   /** Start both recordings, from inside the click that asked. */
@@ -279,6 +280,11 @@ export type DebateFeedPlayerHandle = {
   scrub: (seconds: number) => void;
   /** The viewer's end screen Replay: from the start, as the player's own Replay. */
   replay: () => void;
+  /**
+   * The viewer's transport Play / Pause (GEO-3973): a tap on the video, as the player's own toggle
+   * makes it. Unlike `play` / `pause` it is measured and may turn the sound on.
+   */
+  togglePlayback: () => void;
 };
 
 /** The longest `activateBothInGesture` holds pause ticks while its re-plays settle. */
@@ -881,7 +887,8 @@ function PairedDebateFeedPlayer({
   /*
    * The editor's controls (GEO-3773). Each one reaches the playback hook directly, past
    * `togglePlayback` and the measured `seekBoth`: nothing here writes the feed's sound setting or the
-   * tab's full-playback hold, and nothing reports a control to analytics.
+   * tab's full-playback hold, and nothing reports a control to analytics. The one exception is the
+   * viewer's `togglePlayback`, which is the video tap's own measured toggle.
    */
   const editorControls: DebateFeedPlayerHandle = {
     play: () => {
@@ -928,6 +935,7 @@ function PairedDebateFeedPlayer({
     },
     scrub: seconds => seekBoth(seconds),
     replay: () => playFromStart('replay'),
+    togglePlayback: () => togglePlayback(),
   };
   const editorControlsRef = React.useRef(editorControls);
   React.useLayoutEffect(() => {
@@ -945,6 +953,7 @@ function PairedDebateFeedPlayer({
       unmute: () => editorControlsRef.current.unmute(),
       scrub: seconds => editorControlsRef.current.scrub(seconds),
       replay: () => editorControlsRef.current.replay(),
+      togglePlayback: () => editorControlsRef.current.togglePlayback(),
     }),
     []
   );

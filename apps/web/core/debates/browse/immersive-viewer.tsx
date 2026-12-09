@@ -463,9 +463,8 @@ export function ImmersiveViewerItem({
   const transport: ViewerTransport = {
     paused: fullMode ? fullPaused : reelPaused,
     toggle: () => {
-      if (!fullMode) reelRef.current?.togglePause();
-      else if (fullPaused) playerRef.current?.play();
-      else playerRef.current?.pause();
+      if (fullMode) playerRef.current?.togglePlayback();
+      else reelRef.current?.togglePause();
     },
     skip: seconds => {
       if (!fullMode) {
@@ -897,7 +896,9 @@ function ViewerStage({
           data-shown={transportShown ? 'true' : undefined}
           inert={!transportShown}
           aria-hidden={!transportShown || undefined}
-          onFocus={() => setTransportFocused(true)}
+          // Keyboard focus holds it up. A click focuses the button too (Chrome, Firefox), and that must
+          // not keep it over a playing debate past the tap's 3 s.
+          onFocus={event => setTransportFocused(keyboardFocused(event.target))}
           onBlur={event => {
             if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setTransportFocused(false);
           }}
@@ -1009,6 +1010,15 @@ function ViewerStage({
       />
     </div>
   );
+}
+
+/** Focus that came from the keyboard: `:focus-visible`, or any focus where the browser can't say. */
+function keyboardFocused(element: Element): boolean {
+  try {
+    return element.matches(':focus-visible');
+  } catch {
+    return true;
+  }
 }
 
 /** One of the transport's circles: 36px (38px on a phone) on #16161650 over an 8px blur. */

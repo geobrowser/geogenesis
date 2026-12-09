@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
     scrub: vi.fn(),
     play: vi.fn(),
     pause: vi.fn(),
+    togglePlayback: vi.fn(),
     endMs: () => 600_000 as number | null,
   },
   reelHandle: { replay: vi.fn(), showFullDebate: vi.fn(), togglePause: vi.fn(), skip: vi.fn() },
@@ -520,17 +521,46 @@ describe('ImmersiveViewerItem (GEO-3973)', () => {
     expect(transport()).toHaveAttribute('data-shown', 'true');
   });
 
+  it('lets a clicked transport go after 3 s, and holds it up only for keyboard focus', () => {
+    vi.useFakeTimers();
+    renderItem();
+    const transport = () => document.querySelector('[data-viewer-transport]')!;
+    act(() => (mocks.playerProps!.onPlaybackState as (s: unknown) => void)({ ready: true, playing: true }));
+    let focusVisible = false;
+    const matches = Element.prototype.matches;
+    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
+      return selector === ':focus-visible' ? focusVisible : matches.call(this, selector);
+    });
+
+    // A click focuses the button too (Chrome), but that focus is not `:focus-visible`.
+    fireEvent.pointerDown(screen.getByTestId('full-player'));
+    act(() => screen.getByRole('button', { name: 'Pause debate' }).focus());
+    act(() => vi.advanceTimersByTime(3100));
+    expect(transport()).not.toHaveAttribute('data-shown');
+
+    // The keyboard reaching it holds it up.
+    fireEvent.pointerDown(screen.getByTestId('full-player'));
+    focusVisible = true;
+    act(() => screen.getByRole('button', { name: 'Rewind 10 seconds' }).focus());
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(transport()).toHaveAttribute('data-shown', 'true');
+    vi.restoreAllMocks();
+  });
+
   it("drives the full debate from the transport: play, pause and 10 s either way on the player's clock", () => {
     renderItem();
     act(() => (mocks.playerProps!.onPlaybackState as (s: unknown) => void)({ ready: true, playing: false }));
     fireEvent.click(screen.getByRole('button', { name: 'Play debate' }));
-    expect(mocks.player.play).toHaveBeenCalledTimes(1);
+    // The player's own measured toggle, not the editor's silent play / pause.
+    expect(mocks.player.togglePlayback).toHaveBeenCalledTimes(1);
+    expect(mocks.player.play).not.toHaveBeenCalled();
 
     act(() => (mocks.playerProps!.onPlaybackState as (s: unknown) => void)({ ready: true, playing: true }));
     act(() => (mocks.playerProps!.onPlayheadChange as (s: number) => void)(42));
     fireEvent.pointerDown(screen.getByTestId('full-player'));
     fireEvent.click(screen.getByRole('button', { name: 'Pause debate' }));
-    expect(mocks.player.pause).toHaveBeenCalledTimes(1);
+    expect(mocks.player.togglePlayback).toHaveBeenCalledTimes(2);
+    expect(mocks.player.pause).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Forward 10 seconds' }));
     expect(mocks.player.scrub).toHaveBeenLastCalledWith(52);
     fireEvent.click(screen.getByRole('button', { name: 'Rewind 10 seconds' }));

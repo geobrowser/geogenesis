@@ -56,6 +56,7 @@ function fakePlayer() {
     unmute: vi.fn(),
     scrub: vi.fn(),
     replay: vi.fn(),
+    togglePlayback: vi.fn(),
   } satisfies DebateFeedPlayerHandle;
   return Object.assign(state, {
     pausedAt,

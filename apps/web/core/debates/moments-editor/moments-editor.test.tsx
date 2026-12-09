@@ -41,6 +41,7 @@ const playerMocks = vi.hoisted(() => ({
     unmute: vi.fn(),
     scrub: vi.fn(),
     replay: vi.fn(),
+    togglePlayback: vi.fn(),
   },
 }));
 

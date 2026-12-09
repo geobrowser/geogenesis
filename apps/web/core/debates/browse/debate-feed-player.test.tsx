@@ -1824,6 +1824,17 @@ describe('the round it is playing', () => {
     expect(container.querySelector('[data-turn-timer]')).toBeNull();
   });
 
+  it("measures the viewer's transport Play and Pause as a tap's own toggle (GEO-3973)", () => {
+    mocks.controller = at(12);
+    mocks.ticker = emptyTicker();
+    const ref = createRef<DebateFeedPlayerHandle>();
+
+    render(<DebateFeedPlayer ref={ref} debate={debate} active chrome="viewer" />);
+    act(() => ref.current!.togglePlayback());
+    expect((mocks.controller as ReturnType<typeof controllerFixture>).togglePlayback).toHaveBeenCalledOnce();
+    expect(mocks.control).toHaveBeenCalledWith('pause');
+  });
+
   it('parks it beside the timer for the rest of the turn', () => {
     mocks.controller = at(12);
     mocks.ticker = emptyTicker();
