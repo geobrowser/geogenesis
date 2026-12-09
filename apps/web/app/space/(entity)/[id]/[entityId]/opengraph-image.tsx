@@ -36,8 +36,8 @@ export default async function Image({ params }: Props) {
   if (isHiddenEntity(entity)) {
     return generateOgImage(ogShareImageSrc(undefined));
   }
-  // Likewise a debate geo-chat reports removed (GEO-2785). Read with a short revalidate, since
-  // this route is itself statically revalidated.
+  // Likewise a debate geo-chat reports removed (GEO-2785). Cached 5 minutes, so a removal
+  // reaches the card within minutes.
   if (
     isDebateEntity(entity?.types) &&
     (await fetchDebateVisibility(entityId, { revalidateSeconds: 300 })) === 'removed'

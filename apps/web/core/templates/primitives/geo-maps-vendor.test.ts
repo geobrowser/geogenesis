@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import manifest from '../../../public/vendor/geo-maps/manifest.json';
 import { GEO_MAPS_WASM_PATH, GEO_MAPS_WEB_PATH } from './geo-maps-vendor';
+import manifest from './geo-maps-vendor.json';
 
 const publicDir = path.resolve(__dirname, '../../../public');
 const read = (servedPath: string) => fs.readFileSync(path.join(publicDir, servedPath));
@@ -20,7 +20,9 @@ describe('vendored geo maps module', () => {
       expect(file.path).toContain(file.sha256.slice(0, 12));
     }
     expect(fs.readdirSync(path.join(publicDir, 'vendor/geo-maps')).sort()).toEqual(
-      ['manifest.json', ...Object.values(manifest.files).map(file => path.basename(file.path))].sort()
+      Object.values(manifest.files)
+        .map(file => path.basename(file.path))
+        .sort()
     );
   });
 

@@ -1,8 +1,6 @@
 /**
- * TypeScript contract for the remote Geo WebGPU 2D/3D map engine
- * (`https://tiles.geobrowser.io/web/v2/maps-web.js`).
- *
- * Kept as type-only declarations so GeoGenesis checks in zero map engine JS or WASM artifacts.
+ * TypeScript contract for the Geo WebGPU 2D/3D map engine, vendored into public/vendor/geo-maps
+ * by scripts/geo-maps/vendor.mjs (see geo-maps-vendor.ts).
  */
 
 export type MapViewMode = '3d' | '2d';
