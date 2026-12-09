@@ -116,4 +116,27 @@ describe('AccountCluster', () => {
     expect(screen.getByTestId('account-actions')).toBe(actions);
     expect(mocks.mounts).toBe(1);
   });
+
+  // Round 8 item 5: a page that draws its own phone head (the claim page) hid the whole cluster, so
+  // desktop lost "Login or Sign up" at the nav's foot. Phones only.
+  it('keeps the desktop pill when hidden on phones only', () => {
+    const { container } = render(
+      <Provider store={createStore()}>
+        <AccountCluster hiddenOnPhones />
+      </Provider>
+    );
+    const cluster = container.querySelector('[data-account-cluster]');
+    expect(cluster).toHaveClass('mobile:hidden');
+    expect(cluster).not.toHaveClass('hidden');
+    expect(screen.getByRole('button', { name: 'Login or Sign up' })).toBeInTheDocument();
+  });
+
+  it('takes AppChrome’s framed call for its divider, off the framed paths too', () => {
+    const { container } = render(
+      <Provider store={createStore()}>
+        <AccountCluster framed />
+      </Provider>
+    );
+    expect(container.querySelector('[data-account-cluster]')).toHaveClass('border-transparent');
+  });
 });

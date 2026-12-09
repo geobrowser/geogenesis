@@ -220,12 +220,13 @@ function SpaceRowThumb({ row }: { row: BrowseSpaceRow }) {
   );
 }
 
-export function SpaceRowLink({ row }: { row: BrowseSpaceRow }) {
+export function SpaceRowLink({ row, onClick }: { row: BrowseSpaceRow; onClick?: () => void }) {
   const activeSpaceId = useSpaceId();
   const isActive = activeSpaceId === row.id;
   return (
     <Link
       href={NavUtils.toSpace(row.id)}
+      onClick={onClick}
       className={cx(
         'flex items-center gap-3 rounded-lg p-2.5 text-browseMenu font-normal not-italic',
         isActive ? 'bg-divider text-text' : 'text-text hover:bg-grey-01'
