@@ -35,7 +35,7 @@ vi.mock('~/core/space-chat/hooks', () => ({
 }));
 vi.mock('./space-share-dialog', () => ({ SpaceShareButton: () => null }));
 
-const { SpaceAppChatProvider, closeSpaceAppChat, openSpaceAppChat, spaceAppChatHref } =
+const { CLOSE_TIMEOUT_MS, SpaceAppChatProvider, createSpaceAppChatControls, spaceAppChatHref } =
   await import('./space-app-chat');
 const { SpaceAppHeader } = await import('./space-app-header');
 
@@ -145,7 +145,7 @@ describe('space app Chat tab', () => {
   });
 
   it('leaves an open chat for the app tab before the app selects it', async () => {
-    openSpaceAppChat();
+    pushEmbeddedChat(`${APP}?tab=chat`);
     pushEmbeddedChat(`${APP}?tab=chat&channel=markets`);
     mocks.search = 'tab=chat&channel=markets';
     const seen: string[] = [];
@@ -158,12 +158,17 @@ describe('space app Chat tab', () => {
 });
 
 describe('space app chat history', () => {
-  beforeEach(() => window.history.pushState(null, '', '/before'));
+  let controls: ReturnType<typeof createSpaceAppChatControls>;
+  beforeEach(() => {
+    controls = createSpaceAppChatControls();
+    window.history.pushState(null, '', '/before');
+  });
+  afterEach(() => controls.dispose());
 
   it('opens the chat as a new entry, so Back returns to the app tab', async () => {
     window.history.pushState(null, '', `${APP}?tab=map`);
     const length = window.history.length;
-    openSpaceAppChat();
+    controls.openChat();
     expect(window.history.length).toBe(length + 1);
     expect(here()).toBe(`${APP}?tab=chat`);
     await traverse(-1);
@@ -172,7 +177,7 @@ describe('space app chat history', () => {
 
   it('steps Back and Forward through the chat and its channels', async () => {
     window.history.pushState(null, '', `${APP}?tab=map`);
-    openSpaceAppChat();
+    controls.openChat();
     pushEmbeddedChat(`${APP}?tab=chat&channel=markets`);
     await traverse(-1);
     expect(here()).toBe(`${APP}?tab=chat`);
@@ -184,10 +189,10 @@ describe('space app chat history', () => {
 
   it('closes back to the app entry: Back leaves the app, Forward reopens the chat', async () => {
     window.history.pushState(null, '', `${APP}?tab=map`);
-    openSpaceAppChat();
+    controls.openChat();
     pushEmbeddedChat(`${APP}?tab=chat&channel=markets`);
     await new Promise<void>(resolve =>
-      closeSpaceAppChat(() => {
+      controls.closeChat(() => {
         window.history.replaceState(null, '', `${APP}?tab=destinations`);
         resolve();
       })
@@ -201,14 +206,14 @@ describe('space app chat history', () => {
 
   it('steps back once on a double tap, and ignores Chat until the close lands', async () => {
     window.history.pushState(null, '', `${APP}?tab=map`);
-    openSpaceAppChat();
+    controls.openChat();
     pushEmbeddedChat(`${APP}?tab=chat&channel=markets`);
     const go = vi.spyOn(window.history, 'go');
     const then = vi.fn();
     const landed = new Promise<void>(resolve => window.addEventListener('popstate', () => resolve(), { once: true }));
-    closeSpaceAppChat(then);
-    closeSpaceAppChat(then);
-    openSpaceAppChat();
+    controls.closeChat(then);
+    controls.closeChat(then);
+    controls.openChat();
     expect(go).toHaveBeenCalledTimes(1);
     expect(go).toHaveBeenCalledWith(-2);
     await landed;
@@ -216,14 +221,74 @@ describe('space app chat history', () => {
     expect(here()).toBe(`${APP}?tab=map`);
     go.mockRestore();
     // The guard clears once the close lands.
-    openSpaceAppChat();
+    controls.openChat();
     expect(here()).toBe(`${APP}?tab=chat`);
+  });
+
+  it('drops a close whose traversal lands on another chat entry, rewriting nothing', async () => {
+    window.history.pushState(null, '', `${APP}?tab=map`);
+    controls.openChat();
+    pushEmbeddedChat(`${APP}?tab=chat&channel=markets`);
+    const go = vi.spyOn(window.history, 'go').mockImplementation(() => undefined);
+    const then = vi.fn();
+    controls.closeChat(then);
+    go.mockRestore();
+    // A Back of the user's own lands one entry down, still in the chat.
+    await traverse(-1);
+    expect(here()).toBe(`${APP}?tab=chat`);
+    expect(then).not.toHaveBeenCalled();
+    // The close is dropped: the chat opens and closes again as usual.
+    controls.openChat();
+    expect(here()).toBe(`${APP}?tab=chat`);
+  });
+
+  it('gives up a close whose traversal never lands, so the chat still works', () => {
+    vi.useFakeTimers();
+    try {
+      window.history.pushState(null, '', `${APP}?tab=map`);
+      controls.openChat();
+      const go = vi.spyOn(window.history, 'go').mockImplementation(() => undefined);
+      const then = vi.fn();
+      controls.closeChat(then);
+      controls.openChat();
+      expect(here()).toBe(`${APP}?tab=chat`);
+      vi.advanceTimersByTime(CLOSE_TIMEOUT_MS);
+      controls.closeChat(then);
+      expect(go).toHaveBeenCalledTimes(2);
+      go.mockRestore();
+      expect(then).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('drops a pending close on unmount', () => {
+    window.history.pushState(null, '', `${APP}?tab=map`);
+    controls.openChat();
+    const go = vi.spyOn(window.history, 'go').mockImplementation(() => undefined);
+    controls.closeChat(vi.fn());
+    controls.dispose();
+    controls.closeChat(vi.fn());
+    expect(go).toHaveBeenCalledTimes(2);
+    go.mockRestore();
+  });
+
+  it('keeps separate providers apart: one pending close blocks only its own', () => {
+    window.history.pushState(null, '', `${APP}?tab=map`);
+    controls.openChat();
+    const go = vi.spyOn(window.history, 'go').mockImplementation(() => undefined);
+    controls.closeChat(vi.fn());
+    const other = createSpaceAppChatControls();
+    other.closeChat(vi.fn());
+    expect(go).toHaveBeenCalledTimes(2);
+    go.mockRestore();
+    other.dispose();
   });
 
   it('clears a chat opened from a link in place, with nothing to step back past', () => {
     window.history.pushState(null, '', `${APP}?tab=chat&channel=markets&message=m1`);
     const then = vi.fn(() => expect(here()).toBe(APP));
-    closeSpaceAppChat(then);
+    controls.closeChat(then);
     expect(then).toHaveBeenCalled();
   });
 });
@@ -246,10 +311,17 @@ describe('spaceAppChatHref', () => {
 describe('embeddedSpaceChatPaths', () => {
   const paths = embeddedSpaceChatPaths(APP, 'chat');
 
+  it("keeps the app's other query params on channels and messages", () => {
+    const kept = embeddedSpaceChatPaths(APP, 'chat', 'campaign=x&tab=chat&channel=old&message=m0');
+    expect(kept.tab(GAIA)).toBe(`${APP}?campaign=x&tab=chat`);
+    expect(kept.channel(GAIA, 'markets')).toBe(`${APP}?campaign=x&tab=chat&channel=markets`);
+    expect(kept.message(GAIA, 'markets', 'm1')).toBe(`${APP}?campaign=x&tab=chat&channel=markets&message=m1`);
+  });
+
   it('keeps #general, channels and messages on the app page', () => {
     expect(paths.tab(GAIA)).toBe(`${APP}?tab=chat`);
     expect(paths.channel(GAIA, 'general')).toBe(`${APP}?tab=chat`);
-    expect(paths.channel(GAIA, 'my channel')).toBe(`${APP}?tab=chat&channel=my%20channel`);
+    expect(paths.channel(GAIA, 'my channel')).toBe(`${APP}?tab=chat&channel=my+channel`);
     expect(paths.message(GAIA, 'general', 'm/1')).toBe(`${APP}?tab=chat&message=m%2F1`);
     expect(paths.message(GAIA, 'markets', 'm1')).toBe(`${APP}?tab=chat&channel=markets&message=m1`);
   });

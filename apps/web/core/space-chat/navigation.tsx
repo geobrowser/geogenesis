@@ -25,17 +25,23 @@ const ROUTE_PATHS: SpaceChatPaths = {
 export const CHAT_CHANNEL_PARAM = 'channel';
 
 /**
- * Chat embedded in another page (a space app): the page's own path plus `?tab=chat`, the channel
- * and message as query params. Moves between them stay on the page.
+ * Chat embedded in another page (a space app): the page's own path and query, with `tab` set and
+ * the channel and message as query params. Moves between them stay on the page.
  */
-export function embeddedSpaceChatPaths(pagePath: string, tabParam: string): SpaceChatPaths {
-  const tab = () => `${pagePath}?tab=${tabParam}`;
-  const channel = (_: string, name: string) =>
-    name === GENERAL_CHANNEL ? tab() : `${tab()}&${CHAT_CHANNEL_PARAM}=${encodeURIComponent(name)}`;
+export function embeddedSpaceChatPaths(pagePath: string, tabParam: string, query = ''): SpaceChatPaths {
+  const href = (channel: string, messageId?: string) => {
+    const params = new URLSearchParams(query);
+    params.delete(CHAT_CHANNEL_PARAM);
+    params.delete('message');
+    params.set('tab', tabParam);
+    if (channel !== GENERAL_CHANNEL) params.set(CHAT_CHANNEL_PARAM, channel);
+    if (messageId) params.set('message', messageId);
+    return `${pagePath}?${params.toString()}`;
+  };
   return {
-    tab,
-    channel,
-    message: (spaceId, name, messageId) => `${channel(spaceId, name)}&message=${encodeURIComponent(messageId)}`,
+    tab: () => href(GENERAL_CHANNEL),
+    channel: (_, name) => href(name),
+    message: (_, name, messageId) => href(name, messageId),
   };
 }
 

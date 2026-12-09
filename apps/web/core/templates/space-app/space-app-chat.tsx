@@ -31,34 +31,56 @@ export function spaceAppChatHref(href: string, open: boolean): string {
   return url.toString();
 }
 
-/** Opens the chat on #general as a new history entry, so Back returns to the app's tab. */
-export function openSpaceAppChat() {
-  if (closing) return;
-  pushEmbeddedChat(spaceAppChatHref(window.location.href, true));
-}
-
-/** Set while a close steps back: until its popstate, the URL and depth still read as open. */
-let closing = false;
+/** How long a close waits for its traversal before giving up. */
+export const CLOSE_TIMEOUT_MS = 3_000;
 
 /**
- * Closes the chat, then calls `then`. Steps back past the chat's entries so Back never reopens it;
- * ignored while a close is under way, so a double tap can't step back twice and leave the app.
+ * One provider's open/close. Opening pushes an entry, so Back returns to the app's tab. Closing
+ * steps back past the chat's entries so Back never reopens it, then calls `then`.
  */
-export function closeSpaceAppChat(then: () => void) {
-  if (closing) return;
-  const finish = () => {
-    closing = false;
-    // A chat opened from a link has no app entry below it: clear the chat from this one.
+export function createSpaceAppChatControls() {
+  let pending: { listener: () => void; timer: ReturnType<typeof setTimeout> } | null = null;
+
+  // Drops a pending close without touching the URL.
+  const cancel = () => {
+    if (!pending) return;
+    window.removeEventListener('popstate', pending.listener);
+    clearTimeout(pending.timer);
+    pending = null;
+  };
+
+  // A chat opened from a link has no app entry below it: clear the chat from this one.
+  const finish = (then: () => void) => {
     if (new URL(window.location.href).searchParams.get('tab') === SPACE_APP_CHAT_TAB) {
       window.history.replaceState(null, '', spaceAppChatHref(window.location.href, false));
     }
     then();
   };
-  const depth = embeddedChatDepth();
-  if (depth === 0) return finish();
-  closing = true;
-  window.addEventListener('popstate', finish, { once: true });
-  window.history.go(-depth);
+
+  return {
+    openChat() {
+      if (pending) return;
+      pushEmbeddedChat(spaceAppChatHref(window.location.href, true));
+    },
+    /** Ignored while a close is under way, so a double tap can't step back twice. */
+    closeChat(then: () => void) {
+      if (pending) return;
+      const depth = embeddedChatDepth();
+      if (depth === 0) return finish(then);
+      const path = window.location.pathname;
+      // Finish only on the entry the chat opened from; any other landing (another Back or Forward
+      // during the close) drops the close.
+      const listener = () => {
+        const landed = window.location.pathname === path && embeddedChatDepth() === 0;
+        cancel();
+        if (landed) finish(then);
+      };
+      pending = { listener, timer: setTimeout(cancel, CLOSE_TIMEOUT_MS) };
+      window.addEventListener('popstate', listener);
+      window.history.go(-depth);
+    },
+    dispose: cancel,
+  };
 }
 
 export interface SpaceAppChat {
@@ -67,7 +89,7 @@ export interface SpaceAppChat {
   readonly open: boolean;
   readonly badge: string | null;
   readonly openChat: () => void;
-  /** Leaves the chat (see `closeSpaceAppChat`), then calls `then` to select the app's tab. */
+  /** Leaves the chat (see `createSpaceAppChatControls`), then calls `then` to select the app's tab. */
   readonly closeChat: (then: () => void) => void;
 }
 
@@ -83,6 +105,8 @@ export function SpaceAppChatProvider({ gaiaSpaceId, children }: { gaiaSpaceId: s
   const open = useSearchParams()?.get('tab') === SPACE_APP_CHAT_TAB;
   const shown = enabled && rooms.data?.supported !== false;
   const badge = rooms.data?.channelsEnabled ? unreadLabel(spaceUnreadCount(rooms.data.rooms)) : null;
+  const [controls] = React.useState(createSpaceAppChatControls);
+  React.useEffect(() => controls.dispose, [controls]);
 
   const value = React.useMemo<SpaceAppChat | null>(
     () =>
@@ -91,11 +115,11 @@ export function SpaceAppChatProvider({ gaiaSpaceId, children }: { gaiaSpaceId: s
             gaiaSpaceId,
             open,
             badge,
-            openChat: openSpaceAppChat,
-            closeChat: closeSpaceAppChat,
+            openChat: controls.openChat,
+            closeChat: controls.closeChat,
           }
         : null,
-    [badge, gaiaSpaceId, open, shown]
+    [badge, controls, gaiaSpaceId, open, shown]
   );
   return <SpaceAppChatContext.Provider value={value}>{children}</SpaceAppChatContext.Provider>;
 }
@@ -111,7 +135,8 @@ export function useSpaceAppChat(): SpaceAppChat | null {
  */
 export function SpaceAppChatSection({ gaiaSpaceId }: { gaiaSpaceId: string }) {
   const pathname = usePathname();
-  const paths = React.useMemo(() => embeddedSpaceChatPaths(pathname, SPACE_APP_CHAT_TAB), [pathname]);
+  const search = useSearchParams()?.toString() ?? '';
+  const paths = React.useMemo(() => embeddedSpaceChatPaths(pathname, SPACE_APP_CHAT_TAB, search), [pathname, search]);
   return (
     <section
       aria-label="Chat"
