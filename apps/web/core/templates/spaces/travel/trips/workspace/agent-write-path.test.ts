@@ -54,7 +54,7 @@ function stack() {
         codec: fakeCodec,
         session,
         rememberWorkspace: workspace => rt.sessions.rememberWorkspace(jar, session, workspace),
-        signedOut: () => rt.sessions.clear(jar),
+        signedOut: () => rt.sessions.endSession(jar, session.value.account, 'refused'),
       });
     };
     return { jar, request, signIn: () => signIn(rt, jar) };
@@ -145,7 +145,7 @@ describe('agent write path (testing only)', () => {
     const phone = await device();
     expect((await (await phone.request()).create({ id: TRIP, name: 'Kyoto' })).ok).toBe(true);
     clock.offset = HOUR;
-    expect(runtime.sessions.status(phone.jar, alice.address)).toEqual({ signedIn: false });
+    expect(await runtime.sessions.status(phone.jar, alice.address)).toEqual({ signedIn: false });
     await expect(phone.request()).rejects.toMatchObject({ code: 'sign_in_required' });
     await phone.signIn();
     expect(await names(phone.request)).toEqual(['Kyoto']);
@@ -184,7 +184,7 @@ describe('agent write path (testing only)', () => {
     ).rejects.toMatchObject({ code: 'reauthentication_required' });
     expect(relay.agents.size).toBe(0);
     expect(relay.delegations.size).toBe(0);
-    expect(runtime.sessions.status(jar, alice.address)).toEqual({ signedIn: false });
+    expect(await runtime.sessions.status(jar, alice.address)).toEqual({ signedIn: false });
   });
 
   it('without an agent in the session (one made in signer mode), asks for a fresh sign-in', async () => {
@@ -233,6 +233,20 @@ describe('RELAY_WRITE_PATH', () => {
     [{}, 'RELAY_SIGNER_SUBJECT'],
   ])('refuses %j', (extra, named) => {
     expect(() => relayConfig({ ...base, ...extra })).toThrow(named);
+  });
+
+  it('refuses agent mode in Vercel production, with no override; signer mode and previews are unaffected', () => {
+    const agent = { ...base, RELAY_WRITE_PATH: 'agent', RELAY_AGENT_MASTER_SEED: 'ef'.repeat(32) };
+    expect(() => relayConfig({ ...agent, VERCEL_ENV: 'production' })).toThrow('RELAY_WRITE_PATH');
+    expect(relayConfig({ ...agent, VERCEL_ENV: 'preview' })?.writePath).toBe('agent');
+    const signer = {
+      ...base,
+      VERCEL_ENV: 'production',
+      RELAY_SIGNER_SUBJECT: '0f3c1b2a9d8e4c7ba6f5e4d3c2b1a090',
+      RELAY_SIGNER_KID: 'web-signer',
+      RELAY_SIGNER_SEED: '12'.repeat(32),
+    };
+    expect(relayConfig(signer)?.writePath).toBe('signer');
   });
 
   it('takes a delegation length from 1 minute to a day', () => {

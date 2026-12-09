@@ -26,7 +26,11 @@ export type RelayConfig = {
   readonly writePath: 'signer' | 'agent';
   /** The web signer: set in `signer` mode only. */
   readonly signer: { readonly subject: string; readonly kid: string; readonly seed: Uint8Array } | null;
-  /** The agent keys' master seed and how long each delegation lasts: set in `agent` mode only. */
+  /**
+   * The agent keys' master seed and delegation length: `agent` mode only, refused in production. A
+   * revoked agent needs a master-seed rotation (its kid is never re-enrolled). Delegations cover the
+   * community root; a narrower resource is a later option.
+   */
   readonly agent: { readonly masterSeed: Uint8Array; readonly delegationMinutes: number } | null;
   readonly geodb: { readonly url: string; readonly nodePin: string };
 };
@@ -70,6 +74,8 @@ export function relayConfig(env: Env = process.env): RelayConfig | null {
   const sessionKey = hexBytes(env.RELAY_SESSION_KEY, 'RELAY_SESSION_KEY');
   const writePath = env.RELAY_WRITE_PATH ?? 'signer';
   if (writePath !== 'signer' && writePath !== 'agent') throw new RelayNotConfigured('RELAY_WRITE_PATH');
+  // No long-lived agent keys in production: a hard refusal, with no override.
+  if (writePath === 'agent' && env.VERCEL_ENV === 'production') throw new RelayNotConfigured('RELAY_WRITE_PATH');
   const geodbUrl = env.GEODB_NODE_WS_URL ?? '';
   let parsed: URL;
   try {
