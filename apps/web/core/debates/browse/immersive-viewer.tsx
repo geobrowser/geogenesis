@@ -46,7 +46,8 @@ import { useDebateShareAction } from './use-debate-share-action';
 
 /** The prototype's landscape phone rule: the header beside the timeline and the overlay docked below. */
 const LANDSCAPE_QUERY = '(min-width: 550px) and (max-height: 520px) and (orientation: landscape)';
-const LANDSCAPE = '[@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]';
+// Tailwind only builds classes it reads whole in the source, so the landscape variant is written out
+// in full in every class below rather than built from a constant.
 
 /**
  * The panel's size, as the prototype's `.full-inner`: 520 x 827 at most, 128px clear of the sides
@@ -58,8 +59,8 @@ const VIEWER_SIZE_CLASS = cx(
   '[--viewer-w:min(520px,calc(100vw-128px),max(370px,calc((100dvh-64px)*0.62878)))]',
   '[--viewer-h:min(calc(var(--viewer-w)*827/520),calc(100dvh-48px))]',
   '[--viewer-pb:min(3dvh,30px)]',
-  'md:[--viewer-w:min(calc(100vw-8px),520px)] md:[--viewer-h:min(calc(100dvh-12px),827px)] md:[--viewer-pb:0px]',
-  `${LANDSCAPE}:[--viewer-w:min(calc(100vw-16px),980px)] ${LANDSCAPE}:[--viewer-h:calc(100dvh-8px)] ${LANDSCAPE}:[--viewer-pb:0px]`
+  'md:[--viewer-h:min(calc(100dvh-12px),827px)] md:[--viewer-pb:0px] md:[--viewer-w:min(calc(100vw-8px),520px)]',
+  `[@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:[--viewer-h:calc(100dvh-8px)] [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:[--viewer-pb:0px] [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:[--viewer-w:min(calc(100vw-16px),980px)]`
 );
 
 export function ImmersiveViewerShell({
@@ -155,12 +156,7 @@ export function ImmersiveViewerShell({
     >
       <div className="relative min-w-0 flex-1">
         {children}
-        <ViewerControls
-          hasPrevious={hasPrevious}
-          hasNext={hasNext}
-          onStep={onStep}
-          onClose={close}
-        />
+        <ViewerControls hasPrevious={hasPrevious} hasNext={hasNext} onStep={onStep} onClose={close} />
       </div>
       {sidePanel}
     </div>
@@ -208,7 +204,7 @@ function ViewerControls({
           besidePanel,
           'md:top-[18px] md:left-auto',
           phoneRight,
-          `${LANDSCAPE}:top-[9px] ${LANDSCAPE}:left-auto ${LANDSCAPE}:right-[calc((100vw-var(--viewer-w))/2+6px)]`
+          `[@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:top-[9px] [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:right-[calc((100vw-var(--viewer-w))/2+6px)] [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:left-auto`
         )}
       >
         <path
@@ -225,8 +221,8 @@ function ViewerControls({
           besidePanel,
           'md:top-[18px] md:left-auto md:flex md:translate-y-0 md:gap-0',
           'md:right-[calc((100vw-var(--viewer-w))/2+50px)]',
-          `${LANDSCAPE}:top-[9px] ${LANDSCAPE}:left-auto ${LANDSCAPE}:flex ${LANDSCAPE}:translate-y-0 ${LANDSCAPE}:gap-0`,
-          `${LANDSCAPE}:right-[calc((100vw-var(--viewer-w))/2+50px)]`
+          `[@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:top-[9px] [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:left-auto [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:flex [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:translate-y-0 [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:gap-0`,
+          `[@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:right-[calc((100vw-var(--viewer-w))/2+50px)]`
         )}
       >
         <ViewerControlButton
@@ -285,14 +281,17 @@ function ViewerControlButton({
         'group/control grid size-9 place-items-center rounded-full bg-white/[0.043] text-white transition-colors hover:bg-white/[0.125]',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:pointer-events-none disabled:opacity-35',
         'md:size-11 md:bg-transparent md:p-[5px] md:hover:bg-transparent',
-        `${LANDSCAPE}:size-11 ${LANDSCAPE}:bg-transparent ${LANDSCAPE}:p-[5px]`,
+        `[@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:size-11 [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:bg-transparent [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:p-[5px]`,
         className
       )}
     >
       <svg
         viewBox="0 0 36 36"
         aria-hidden="true"
-        className={cx('size-9 rounded-full md:size-[34px] md:bg-white/[0.07]', `${LANDSCAPE}:size-[34px]`)}
+        className={cx(
+          'size-9 rounded-full md:size-[34px] md:bg-white/[0.07]',
+          `[@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:size-[34px]`
+        )}
       >
         {children}
       </svg>
@@ -453,7 +452,7 @@ export function ImmersiveViewerItem({
       className={cx(
         'flex h-full snap-start snap-always items-center justify-center pb-[var(--viewer-pb)]',
         'md:px-1 md:py-1.5',
-        `${LANDSCAPE}:px-2 ${LANDSCAPE}:py-1`
+        `[@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:px-2 [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:py-1`
       )}
     >
       <article
@@ -467,7 +466,7 @@ export function ImmersiveViewerItem({
           className={cx(
             'grid shrink-0 grid-cols-[minmax(0,1fr)] gap-2.5 px-4 pt-6 pb-4',
             'md:gap-2 md:px-3 md:pt-3 md:pb-2.5',
-            `${LANDSCAPE}:min-h-[54px] ${LANDSCAPE}:grid-cols-[minmax(0,1fr)_minmax(175px,1fr)] ${LANDSCAPE}:items-center ${LANDSCAPE}:gap-3 ${LANDSCAPE}:py-1.5 ${LANDSCAPE}:pr-[145px] ${LANDSCAPE}:pl-3.5`
+            `[@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:min-h-[54px] [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:grid-cols-[minmax(0,1fr)_minmax(175px,1fr)] [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:items-center [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:gap-3 [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:py-1.5 [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:pr-[145px] [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:pl-3.5`
           )}
         >
           <h2
@@ -476,7 +475,7 @@ export function ImmersiveViewerItem({
             className={cx(
               'mx-0.5 truncate text-[16px] leading-[21px] font-[450] tracking-[-0.3px] text-white',
               'md:mr-[130px] md:flex md:min-h-11 md:items-center md:leading-5 md:whitespace-normal',
-              `${LANDSCAPE}:m-0 ${LANDSCAPE}:line-clamp-2 ${LANDSCAPE}:min-h-0 ${LANDSCAPE}:leading-[19px] ${LANDSCAPE}:whitespace-normal`
+              `[@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:m-0 [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:line-clamp-2 [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:min-h-0 [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:leading-[19px] [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:whitespace-normal`
             )}
           >
             {debate.claim.claim}
@@ -494,7 +493,7 @@ export function ImmersiveViewerItem({
                 data-debate-media-mode={media.mode}
                 data-geo-analytics-label={fullMode ? 'Moments' : 'Full debate'}
                 data-geo-analytics-intent="debate_media_mode"
-                className="flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-3xl bg-white/[0.047] px-2.5 text-[15px] font-normal tracking-[-0.25px] text-[#c8c8c8] transition-colors hover:bg-white/[0.125] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                className="rounded-3xl flex h-8 shrink-0 items-center justify-center gap-1.5 bg-white/[0.047] px-2.5 text-[15px] font-normal tracking-[-0.25px] text-[#c8c8c8] transition-colors hover:bg-white/[0.125] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               >
                 {fullMode ? <MomentsGlyph /> : <FullDebateGlyph />}
                 <span>{fullMode ? 'Moments' : 'Full debate'}</span>
@@ -613,7 +612,10 @@ function ViewerSeekBar({
       <span className="text-[14px] whitespace-nowrap text-[#c6c6c6] tabular-nums" data-viewer-timecode="">
         {label}
       </span>
-      <span className="relative h-8 min-w-0 flex-1" style={{ '--progress': `${(100 * value) / max}%` } as React.CSSProperties}>
+      <span
+        className="relative h-8 min-w-0 flex-1"
+        style={{ '--progress': `${(100 * value) / max}%` } as React.CSSProperties}
+      >
         <input
           type="range"
           aria-label="Debate playback position"
@@ -714,7 +716,7 @@ function ViewerStage({
     <div
       className={cx(
         'relative min-h-0 flex-1',
-        `${LANDSCAPE}:grid ${LANDSCAPE}:grid-rows-[minmax(0,1fr)_auto]`
+        `[@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:grid [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:grid-rows-[minmax(0,1fr)_auto]`
       )}
       // Any press on the video brings the claim back, as the prototype's tap on the stage does.
       onPointerDownCapture={reveal}
@@ -722,10 +724,11 @@ function ViewerStage({
       <div
         className={cx(
           'absolute inset-0 z-[1] flex flex-col overflow-hidden rounded-[19px] bg-[#151515]',
-          // The full player's two tiles share the height instead of keeping their card aspect; on a
+          // The full player (its root carries `data-debate-ready`, under a `contents` wrapper) fills the
+          // stage, and its two tiles share the height instead of keeping their card aspect; on a
           // landscape phone they sit side by side, as the prototype's panes do.
-          '[&>div]:min-h-0 [&>div]:flex-1 [&_[data-debate-slot]]:aspect-auto [&_[data-debate-slot]]:min-h-0 [&_[data-debate-slot]]:flex-1',
-          `${LANDSCAPE}:relative ${LANDSCAPE}:inset-auto ${LANDSCAPE}:[&>div]:flex-row`
+          '[&_[data-debate-ready]]:min-h-0 [&_[data-debate-ready]]:flex-1 [&_[data-debate-slot]]:aspect-auto [&_[data-debate-slot]]:min-h-0 [&_[data-debate-slot]]:flex-1',
+          `[@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:relative [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:inset-auto [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:[&_[data-debate-ready]]:flex-row`
         )}
       >
         {children}
@@ -747,12 +750,14 @@ function ViewerStage({
             // Above the speaker's name and face at the bottom of their half.
             speakingHalf === 'top' ? 'bottom-[calc(50%+52px)]' : 'bottom-[52px]',
             hidden ? 'invisible translate-y-full opacity-0' : 'opacity-100',
-            'md:inset-x-2.5 md:rounded-2xl md:p-2.5',
-            `${LANDSCAPE}:relative ${LANDSCAPE}:inset-auto ${LANDSCAPE}:row-start-2 ${LANDSCAPE}:grid ${LANDSCAPE}:max-h-[38dvh] ${LANDSCAPE}:grid-cols-[minmax(0,1fr)_minmax(245px,48%)] ${LANDSCAPE}:items-center ${LANDSCAPE}:gap-3.5 ${LANDSCAPE}:rounded-none ${LANDSCAPE}:border-0 ${LANDSCAPE}:bg-[#222] ${LANDSCAPE}:px-3.5 ${LANDSCAPE}:py-2`
+            'md:rounded-2xl md:inset-x-2.5 md:p-2.5',
+            `[@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:relative [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:inset-auto [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:row-start-2 [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:grid [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:max-h-[38dvh] [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:grid-cols-[minmax(0,1fr)_minmax(245px,48%)] [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:items-center [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:gap-3.5 [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:rounded-none [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:border-0 [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:bg-[#222] [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:px-3.5 [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:py-2`
           )}
         >
           <p className="m-0 w-full text-[16px] leading-5 font-[450] tracking-[-0.3px]">{claim.text}</p>
-          <div className={cx('mt-4', `${LANDSCAPE}:mt-0`)}>
+          <div
+            className={cx('mt-4', `[@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:mt-0`)}
+          >
             {claim.target ? (
               <ClaimPositions
                 key={`${claim.target.space_id}:${claim.target.claim_entity_id}`}
@@ -786,7 +791,7 @@ function ViewerStage({
               onClick={onReplay}
               data-geo-analytics-label="Replay"
               data-geo-analytics-intent="debate_viewer_replay"
-              className="h-[46px] flex-1 rounded-3xl bg-white text-[15px] text-[#151515] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              className="rounded-3xl h-[46px] flex-1 bg-white text-[15px] text-[#151515] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               Replay
             </button>
@@ -819,7 +824,9 @@ function useMomentClaim(debate: Debate, moment: DebateMoment | null, enabled: bo
     const match = transcript.claims.all.find(claim => claim.spaceId && sameClaimText(claim.text, momentText));
     return {
       text: momentText,
-      target: match ? { ...debate.claim, claim_entity_id: match.id, space_id: match.spaceId!, claim: match.text } : null,
+      target: match
+        ? { ...debate.claim, claim_entity_id: match.id, space_id: match.spaceId!, claim: match.text }
+        : null,
     };
   }, [debate.claim, momentText, transcript.claims.all]);
 }
