@@ -9,6 +9,12 @@ import { ActionContextProvider, useActionContext } from '~/core/action-context-p
 import type { ExploreFeedItem } from '~/core/explore/fetch-explore-feed';
 import { RANKING_BLOCK_TYPE_ID } from '~/core/ranking-block-ids';
 
+import {
+  EXPLORE_DEBATE_BELOW_MEDIA_CLASS,
+  EXPLORE_DEBATE_DESKTOP_FIT_WIDTH,
+  EXPLORE_DEBATE_MEDIA_BOX_CLASS,
+  EXPLORE_DEBATE_MEDIA_WIDTH,
+} from './explore-card/explore-debate-card-size';
 import { ExploreFeedCard } from './explore-feed-card';
 import { ExploreTypeTag } from './explore-type-tag';
 
@@ -458,6 +464,27 @@ describe('ExploreFeedCard deferred until near the viewport', () => {
     render(<ExploreFeedCard item={debateItem} deferUntilNearViewport />);
 
     expect(screen.getByTestId('explore-feed-card-placeholder')).toHaveClass('min-h-[600px]');
+  });
+
+  it('holds an Explore-look debate at the real card size, by the same width expression and chrome', () => {
+    stubObserver();
+    const debateItem: ExploreFeedItem = {
+      ...item,
+      types: [{ id: 'fd51f935-2063-4617-be39-7b672b23364c', name: 'Debate' }],
+    };
+    render(<ExploreFeedCard item={debateItem} look="explore" deferUntilNearViewport />);
+
+    const placeholder = screen.getByTestId('explore-feed-card-placeholder');
+    // No fixed minimum height: the old 600/820px floor was taller than the real card on phones.
+    expect(placeholder.className).not.toMatch(/min-h-/);
+    expect(placeholder.style.getPropertyValue('--explore-media-width')).toBe(EXPLORE_DEBATE_MEDIA_WIDTH);
+    expect(placeholder.style.getPropertyValue('--explore-desktop-media-width')).toBe(EXPLORE_DEBATE_DESKTOP_FIT_WIDTH);
+    const media = placeholder.querySelector('[data-explore-placeholder-media]');
+    expect(media).not.toBeNull();
+    for (const name of EXPLORE_DEBATE_MEDIA_BOX_CLASS.split(' ')) expect(media).toHaveClass(name);
+    for (const name of EXPLORE_DEBATE_BELOW_MEDIA_CLASS.split(' ')) {
+      expect(media?.nextElementSibling).toHaveClass(name);
+    }
   });
 
   it('renders the card straight away when nothing can say it is near (no IntersectionObserver)', () => {
