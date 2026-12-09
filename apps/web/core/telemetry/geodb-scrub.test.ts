@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { scrubGeoDbBreadcrumb, scrubGeoDbEvent } from './geodb-scrub';
+import { scrubGeoDbBreadcrumb, scrubGeoDbEvent, scrubGeoDbTransaction } from './geodb-scrub';
 
 describe('GeoDB Sentry scrubbing', () => {
   it('drops the query from an event raised while serving a GeoDB route', () => {
@@ -28,5 +28,41 @@ describe('GeoDB Sentry scrubbing', () => {
     expect(scrubGeoDbEvent(structuredClone(page))).toEqual(page);
     const crumb = { data: { url: 'https://api.example.com/search?q=x' } };
     expect(scrubGeoDbBreadcrumb(crumb)).toBe(crumb);
+  });
+
+  it('drops GeoDB queries from sampled spans, and leaves other spans alone', () => {
+    const other = { data: { 'url.full': 'https://api.example.com/x?q=1', 'url.query': 'q=1' }, description: 'GET /x' };
+    const event = scrubGeoDbTransaction({
+      request: { url: 'https://www.geobrowser.io/api/geodb/search?q=hotel', query_string: 'q=hotel' },
+      contexts: {
+        trace: {
+          data: {
+            'url.path': '/api/geodb/search',
+            'url.query': '?q=hotel',
+            'http.target': '/api/geodb/search?q=hotel',
+          },
+        },
+      },
+      spans: [
+        {
+          description: 'GET https://tables.geobrowser.io/api/search?q=hotel',
+          data: { 'url.full': 'https://tables.geobrowser.io/api/search?q=hotel', 'http.query': '?q=hotel' },
+        },
+        { data: { 'server.address': 'tables.geobrowser.io', 'http.target': '/api/search?q=hotel' } },
+        other,
+      ],
+    });
+    expect(event.request).toEqual({ url: 'https://www.geobrowser.io/api/geodb/search' });
+    expect(event.contexts!.trace).toEqual({
+      data: { 'url.path': '/api/geodb/search', 'http.target': '/api/geodb/search' },
+    });
+    expect(event.spans).toEqual([
+      {
+        description: 'GET https://tables.geobrowser.io/api/search',
+        data: { 'url.full': 'https://tables.geobrowser.io/api/search' },
+      },
+      { data: { 'server.address': 'tables.geobrowser.io', 'http.target': '/api/search' } },
+      other,
+    ]);
   });
 });
