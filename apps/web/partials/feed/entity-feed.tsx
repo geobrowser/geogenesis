@@ -22,6 +22,7 @@ import {
   buildFeedQuery,
   exploreFeedQueryKey,
   exploreFeedQueryOptions,
+  exploreMixApplies,
   fetchFeedPage,
 } from '~/core/explore/explore-feed-query';
 import { type ExploreFormat, exploreFormatTypeIds } from '~/core/explore/explore-format';
@@ -637,6 +638,9 @@ export function EntityFeed({
   // of account from a change of filter.
   const feedQueryInput = { apiEndpoint, ...feedParams, mix };
   const queryKey = exploreFeedQueryKey(feedQueryInput, viewerAddress);
+  // GEO-3964. Text cards are mixed in from their own query, and the debate query then serves
+  // debates only (`exploreFeedQueryOptions` asks for them), so no claim comes from both.
+  const mixActive = exploreMixApplies(feedQueryInput);
 
   // A signed-in reader's plain first Best page is built for them, which takes most of a second
   // after Privy hands over a token. The CDN-cached public page is the same feed bar a few
@@ -647,10 +651,18 @@ export function EntityFeed({
     viewerAddress !== null &&
     buildFeedQuery({ ...feedParams, cursor: undefined, anonymous: true }).includes(`${PUBLIC_FEED_PARAM}=1`);
   // Only a placeholder until the reader's own page lands, so it is never refreshed automatically.
+  // The mixed feed's public page is debates only, a different URL, so it is cached apart.
   const publicFirstPage = useQuery({
     ...(preserveSession ? FEED_SESSION_OPTIONS : {}),
-    queryKey: [apiEndpoint, PUBLIC_FEED_PARAM],
-    queryFn: ({ signal }) => fetchFeedPage(apiEndpoint, { ...feedParams, cursor: undefined, anonymous: true, signal }),
+    queryKey: [apiEndpoint, PUBLIC_FEED_PARAM, ...(mixActive ? ['mix'] : [])],
+    queryFn: ({ signal }) =>
+      fetchFeedPage(apiEndpoint, {
+        ...feedParams,
+        cursor: undefined,
+        anonymous: true,
+        signal,
+        ...(mixActive ? { debatesOnly: true } : {}),
+      }),
     enabled: paintsFromPublicPage,
     retry: false,
   });
@@ -785,8 +797,7 @@ export function EntityFeed({
 
   // GEO-3964. Text cards between the debates, from their own query: the debate rows never wait for
   // them, and the debate query's refetches never touch them. Nothing is inserted into a feed narrowed
-  // by the old menus (hidden while the mix is on, but a guard all the same).
-  const mixActive = mix && typeIds === undefined && selectedTopicIds.length === 0 && requestedSpaceIds.length <= 1;
+  // by the old menus (`mixActive`, above).
   const insertsOptions = exploreInsertsQueryOptions({
     sort,
     time: requestedTime,

@@ -1,5 +1,5 @@
 import type { ExploreFeedItem } from './explore-card-item';
-import { readLastGoodPublicFeed } from './last-good-public-feed';
+import { type PublicFeedVariant, readLastGoodPublicFeed } from './last-good-public-feed';
 
 /**
  * The public page's lead stills, for the Explore document to preload (GEO-3280).
@@ -30,8 +30,8 @@ export function leadPosterUrls(body: PublicFeedBody): string[] {
 }
 
 /** The lead stills of a recent public page, or none: no page kept, too old, or the read failed. */
-export async function readLeadPosterUrls(): Promise<string[]> {
-  const kept = await readLastGoodPublicFeed<PublicFeedBody>();
+export async function readLeadPosterUrls(variant: PublicFeedVariant = 'all'): Promise<string[]> {
+  const kept = await readLastGoodPublicFeed<PublicFeedBody>(variant);
   if (!kept || Date.now() - kept.asOfMs > LEAD_POSTER_PRELOAD_MAX_AGE_MS) return [];
   return leadPosterUrls(kept.body);
 }
