@@ -21,6 +21,23 @@ export const APP_FRAME_COLUMN_CLASS =
   'mt-4 mr-4 bg-white [--app-frame-top:16px] mobile:mx-1 mobile:mt-1 mobile:[--app-frame-top:4px]';
 
 /**
+ * The 2ch side gutter the app shell gives every page under 1536px. A page that draws its own head
+ * (Explore under `exploreRedesign`) lays its head and column out against the frame's edges instead:
+ * the prototype's `main` has no padding, its column is `100% - 48px` (`100% - 20px` on phones). With
+ * the gutter kept, everything on Explore sat 2ch in on each side, so a phone card was 328px wide
+ * where the prototype's is 362px.
+ */
+export function appShellGutterClass({
+  graphExplorerActive,
+  pageOwnsHead,
+}: {
+  graphExplorerActive: boolean;
+  pageOwnsHead: boolean;
+}) {
+  return graphExplorerActive || pageOwnsHead ? undefined : '2xl:px-[2ch]';
+}
+
+/**
  * The prototype scrolls the feed inside its fixed panel. Here the window keeps scrolling (scroll
  * restoration on Back, the feed's window-scroll observers and the sticky head all rely on it), so the
  * panel's edge is a fixed overlay instead: a transparent rounded box whose spread shadow paints the
