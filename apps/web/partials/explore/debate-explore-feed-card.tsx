@@ -564,13 +564,14 @@ export function DebateExploreFeedCard({
           }
           // Two lines, as the full-screen title clamps the same claim to, and what this card's
           // height budget is calculated against — a third line is 23px the viewport was not
-          // promised.
+          // promised. Where the card heads its own page (the claim page's `h1`), the page scrolls
+          // instead of budgeting a viewport, so the whole claim shows, as the prototype's does.
           title={
             hideTitle ? null : (
               <ExploreCardTitle
                 item={item}
                 opensSidePanel={titleOpensSidePanel}
-                clamped
+                clamped={titleAs !== 'h1'}
                 showFullTextOnHover={compactChrome}
                 debateClaimTitle
                 as={titleAs}
