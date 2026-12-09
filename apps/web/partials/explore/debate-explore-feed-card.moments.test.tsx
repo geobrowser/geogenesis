@@ -50,7 +50,10 @@ vi.mock('~/core/debates/browse/inline-playback', async importOriginal => ({
 vi.mock('~/core/debates/moments-player/use-debate-moments', () => ({
   useDebateMoments: (_id: string, { enabled }: { enabled?: boolean } = {}) => {
     mocks.momentsEnabled.push(Boolean(enabled));
-    return enabled ? mocks.moments : { status: 'loading', moments: [], slotNames: {} };
+    // As the query cache does: a read once made stays readable while the query is disabled.
+    return enabled || mocks.momentsEnabled.includes(true)
+      ? mocks.moments
+      : { status: 'loading', moments: [], slotNames: {} };
   },
 }));
 vi.mock('~/core/hooks/use-is-mobile-layout', () => ({ useIsMobileLayout: () => mocks.isMobileLayout }));
@@ -179,7 +182,10 @@ const item: ExploreFeedItem = {
 
 const READY: DebateMomentsState = {
   status: 'ready',
-  moments: [{ id: 'clip-0' }, { id: 'clip-1' }] as unknown as DebateMomentsState['moments'],
+  moments: [
+    { id: 'clip-0', claimText: 'The first moment’s claim' },
+    { id: 'clip-1', claimText: 'The second moment’s claim, which runs long enough to take a second line' },
+  ] as unknown as DebateMomentsState['moments'],
   slotNames: {},
 };
 
@@ -415,8 +421,47 @@ describe('DebateExploreFeedCard moments reel gate', () => {
   });
 });
 
+/** The heading's words as seen and read: the active one of a reserved stack, else its text. */
+function shownHeading(heading: HTMLElement) {
+  return (heading.querySelector('[data-heading-candidate="active"]') ?? heading).textContent;
+}
+
 // GEO-3963 (Preston, round 5): the explore card is headed by the claim of the moment on screen.
 describe("DebateExploreFeedCard's explore look on the moments reel", () => {
+  it('reserves the tallest heading it can show, so switching moments or leaving the window never resizes it', () => {
+    mocks.moments = READY;
+    renderCard(true, { look: 'explore' });
+    intersect(0.7);
+    const heading = () => screen.getByRole('heading', { level: 2 });
+    const stack = () =>
+      Array.from(heading().querySelectorAll('[data-heading-candidate]')).map(candidate => ({
+        text: candidate.textContent,
+        hidden: candidate.getAttribute('aria-hidden') === 'true' && candidate.classList.contains('invisible'),
+      }));
+    const debateClaim = shownHeading(heading());
+    // One grid cell holds the debate claim and every moment claim; only the debate claim is shown and read.
+    expect(stack()).toEqual([
+      { text: debateClaim, hidden: false },
+      { text: 'The first moment’s claim', hidden: true },
+      { text: 'The second moment’s claim, which runs long enough to take a second line', hidden: true },
+    ]);
+    expect(heading()).toHaveAccessibleName(debateClaim!);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next moment' }));
+    // The mock reports a claim outside the reel's list: it is laid out with the rest, not instead.
+    expect(stack().map(candidate => candidate.text)).toContain(debateClaim);
+    expect(heading()).toHaveAccessibleName('The second moment’s claim');
+
+    // Out of the media window (above the viewport): the same candidates, so the same height.
+    intersect(0);
+    expect(screen.queryByTestId('reel')).toBeNull();
+    expect(stack()).toEqual([
+      { text: debateClaim, hidden: false },
+      { text: 'The first moment’s claim', hidden: true },
+      { text: 'The second moment’s claim, which runs long enough to take a second line', hidden: true },
+    ]);
+  });
+
   it('heads the card with the moment on screen, and goes back to the debate claim on the full debate', () => {
     mocks.moments = READY;
     renderCard(true, { look: 'explore' });
@@ -424,15 +469,15 @@ describe("DebateExploreFeedCard's explore look on the moments reel", () => {
     const reel = screen.getByTestId('reel');
     expect(reel).toHaveAttribute('data-explore', 'true');
     const heading = () => screen.getByRole('heading', { level: 2 });
-    const debateClaim = heading().textContent;
+    const debateClaim = shownHeading(heading());
 
     fireEvent.click(screen.getByRole('button', { name: 'Next moment' }));
-    expect(heading()).toHaveTextContent('The second moment’s claim');
+    expect(shownHeading(heading())).toBe('The second moment’s claim');
 
     // The reel's own fallback to the full debate (its "Watch full debate" when the clips fail): the
     // explore card has no Moments / Full debate switch, which is full screen's (Preston, GEO-3967).
     fireEvent.click(screen.getByRole('button', { name: 'Full debate' }));
-    expect(heading().textContent).toBe(debateClaim);
+    expect(shownHeading(heading())).toBe(debateClaim);
     expect(screen.getByTestId('player')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Moments' })).toBeNull();
   });
@@ -467,15 +512,15 @@ describe("DebateExploreFeedCard's explore look on the moments reel", () => {
     renderCard(true, { look: 'explore' });
     intersect(0.7);
     const heading = () => screen.getByRole('heading', { level: 2 });
-    const debateClaim = heading().textContent;
+    const debateClaim = shownHeading(heading());
     fireEvent.click(screen.getByRole('button', { name: 'Next moment' }));
-    expect(heading()).toHaveTextContent('The second moment’s claim');
+    expect(shownHeading(heading())).toBe('The second moment’s claim');
 
     intersect(0);
     expect(screen.queryByTestId('reel')).toBeNull();
     intersect(0.7);
     expect(screen.getByTestId('reel')).toBeInTheDocument();
-    expect(heading().textContent).toBe(debateClaim);
+    expect(shownHeading(heading())).toBe(debateClaim);
   });
 
   it('keeps the default card headed by the debate claim', () => {

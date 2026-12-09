@@ -1187,6 +1187,12 @@ describe('EntityFeed interleave', () => {
 
   // GEO-3867: Explore scrolls a card at a time, each card and each extra card its own stop.
   it('makes every card a snap stop and snaps the page only where asked', () => {
+    // A touch screen; with a mouse or trackpad the page never snaps (see the next test).
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(pointer: coarse)',
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
     mocks.pages = [{ items: [item('a'), item('b'), item('c')] }];
     const { container, unmount } = render(
       <EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" interleave={interleave} snapCards />
@@ -1234,6 +1240,14 @@ describe('EntityFeed interleave', () => {
     expect(extraSlot.className).toContain('snap-start scroll-mt-6 md:scroll-mt-[18px]');
     expect(extraSlot.className).not.toContain('snap-always');
     expect(container.querySelectorAll('.snap-center')).toHaveLength(0);
+  });
+
+  // On desktop a short trackpad or wheel gesture sprang back to the card it left ("stuck").
+  it('scrolls freely with a mouse or trackpad', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+    mocks.pages = [{ items: [item('a'), item('b'), item('c')] }];
+    render(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" interleave={interleave} snapCards />);
+    expect(document.documentElement.style.scrollSnapType).toBe('');
   });
 
   it('draws the extra cards where asked, without touching the request', async () => {

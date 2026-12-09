@@ -209,10 +209,10 @@ function MomentsCardReel({
   const [currentSlot, setCurrentSlot] = React.useState<SlotIndex>(0);
   /** The element drawn on top. It becomes `currentSlot` once that one has a frame to show. */
   const [visibleSlot, setVisibleSlot] = React.useState<SlotIndex>(0);
-  /** Some clip has shown a frame: the stills give way, and never come back for a later moment. */
+  /** Some clip has shown a frame: the stills give way, and come back only while the elements are let go. */
   const [painted, setPainted] = React.useState(false);
   const [playing, setPlaying] = React.useState(false);
-  /** The reel has played at all: the explore card keeps its stills and Play up until then. */
+  /** The reel has played at all: the explore card keeps its poster Play up until then. */
   const [played, setPlayed] = React.useState(false);
   const [userPaused, setUserPaused] = React.useState(false);
   /** The browser refused to start the clip without a tap: "Tap to play". */
@@ -387,6 +387,8 @@ function MomentsCardReel({
     if (mountMedia) return;
     setPlaying(false);
     setBlocked(false);
+    // Fresh elements have no frame yet: the stills cover the box until one decodes, not black.
+    setPainted(false);
     // The elements are fresh when they come back: the moment on screen goes in slot 0.
     setSlots([index, null]);
     setCurrentSlot(0);
@@ -882,8 +884,10 @@ function MomentsCardReel({
             );
           })}
 
-        {/* The stills, in the order the clip is drawn, until the first frame. */}
-        {!painted || (exploreLook && !played) ? (
+        {/* The stills, in the order the clip is drawn, until the first frame. The explore card does
+            not hold them till play: the clip's own first frame shows as soon as it is decoded, so
+            the card up next scrolls in on the frame it starts from rather than swapping at rest. */}
+        {!painted ? (
           <div
             className="pointer-events-none absolute inset-0 z-[2] flex flex-col"
             aria-hidden="true"

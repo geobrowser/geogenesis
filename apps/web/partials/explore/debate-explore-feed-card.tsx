@@ -39,6 +39,7 @@ import { FullscreenLink } from '~/design-system/fullscreen-link';
 import { DebateExploreMetaRow } from './debate-explore-meta-row';
 import { ExploreCardTitle } from './explore-card-title';
 import { EXPLORE_CARD_SHELL_CLASS, type ExploreCardLook } from './explore-card/explore-card-shell';
+import { EXPLORE_DEBATE_CARD_STYLE, EXPLORE_DEBATE_MEDIA_BOX_CLASS } from './explore-card/explore-debate-card-size';
 import { type ExploreClaimPageTarget, claimPageStartSecond } from './explore-claim-page-link';
 import { useExploreFullscreenOpen } from './explore-fullscreen-queue';
 import { openExploreDebateClaimsPanelAtom } from '~/atoms';
@@ -88,53 +89,6 @@ const DEBATE_CARD_MEDIA_WIDTH =
 
 const DEBATE_CARD_STYLE = { '--debate-card-media-width': DEBATE_CARD_MEDIA_WIDTH } as React.CSSProperties;
 
-/**
- * The Explore redesign's media (GEO-3967): the prototype's `.media-space`, 970 wide by 1044 tall, the
- * two speakers split at a 50% seam.
- *
- * Desktop: the card's full width (480 in the 520 column), as the prototype's at every window height,
- * except in a band of heights where a little less video keeps the vote row of a resting card in the
- * window (the 1280×720 case). A card rests 68px down (the 44px snap padding plus its 24px scroll
- * margin) and its chrome is 184px (40 of shell padding, 20 above the claim, its two 25px lines, 24, the
- * 50px row), so it fits when the media is
- *
- *   `(100svh − 68px − 184px) × 970/1044` wide
- *
- * That is applied only from 704px of window height, where it is at least 420px; below that, fitting
- * would take the video under 420 (317 at 1080×639), so the card keeps the prototype's 480 and the
- * window scrolls to the vote row, as the prototype's does. At 1280×720 the media is 435 wide and the
- * row ends at 700; from 768px up it is the full 480.
- *
- * Phones (`md:` and below): held so the whole card fits the window it is watched in:
- *
- *   `(100svh − head allowance − chrome) × 970/1044`
- *
- * The head allowance is the sticky head (`--app-head-height`, GEO-3963; 44px where no shell sets it)
- * plus the 32px feed gap. The chrome is 32 (the shell's 16px padding top and bottom) + 16 (one card
- * padding above the claim) + 46 (two 23px claim lines) + 20 (above the vote row) + 44 (the vote row)
- * + 2 to spare = 160px. Never under 240px, and never wider than the card.
- *
- * The results band that slides open after a vote is not reserved anywhere: it grows the card
- * downward from the vote row, so the card's top and everything above it stay where they were.
- */
-const EXPLORE_MEDIA_WIDTH =
-  'clamp(240px, calc((100svh - var(--app-head-height,44px) - 32px - 160px) * 970 / 1044), 100%)';
-
-/** See {@link EXPLORE_MEDIA_WIDTH}: desktop, from 704px of window height. */
-const EXPLORE_DESKTOP_FIT_WIDTH = 'clamp(420px, calc((100svh - 68px - 184px) * 970 / 1044), 100%)';
-
-/**
- * The media's width classes. The desktop band is its own media query (768px and wider, 704px and
- * taller) so it never overlaps `md:`, and the two never depend on stylesheet order.
- */
-const EXPLORE_MEDIA_WIDTH_CLASS =
-  'w-full [@media(min-width:768px)_and_(min-height:704px)]:w-[var(--explore-desktop-media-width)] md:w-[var(--explore-media-width)]';
-
-const EXPLORE_CARD_STYLE = {
-  '--explore-media-width': EXPLORE_MEDIA_WIDTH,
-  '--explore-desktop-media-width': EXPLORE_DESKTOP_FIT_WIDTH,
-} as React.CSSProperties;
-
 type DebateExploreFeedCardProps = {
   item: ExploreFeedItem;
   /** Hide the space thumbnail + space-name link in the meta row (same semantics as ExploreFeedCard). */
@@ -171,7 +125,7 @@ type DebateExploreFeedCardProps = {
   /**
    * `'explore'` is the Explore redesign's card (GEO-3963): `ExploreCardShell`'s frame, the explore
    * footer (the claim, the split Agree/Disagree pill with share and comments beside it, the results
-   * band) and no 480px cap. Its media is the prototype's (GEO-3967, {@link EXPLORE_MEDIA_WIDTH}) with
+   * band) and no 480px cap. Its media is the prototype's (GEO-3967, `explore-debate-card-size.ts`) with
    * the round video tools in its corner, and it has no meta row — so `hideSpaceLink`,
    * `hideJoinButton` and `endSlot` do nothing under it, and full screen is one of the tools. With
    * `compactChrome` (the claim page's rail tiles) it is the same card.
@@ -403,6 +357,7 @@ export function DebateExploreFeedCard({
   // server's composite with slot 1 on top and cannot reorder it.
   const inlineUnavailable = useInlinePlaybackUnavailable();
   const topSlot = inlineUnavailable ? 1 : compositeTopSlot(debate?.participants);
+  const slotOrderKnown = inlineUnavailable || debate != null || debateQuery.isError;
 
   /*
    * The speakers' stills. Most feed items come without them (`debatePosters` is missing for any debate
@@ -462,6 +417,16 @@ export function DebateExploreFeedCard({
   const mediaMounted = readyDebate != null && nearViewport && !notWatchable;
 
   const showReel = mediaMounted && reelMoments !== null && media.mode === 'moments';
+  // Every claim the explore card's heading can switch to while its moments play. Read off the reel
+  // itself, which stays known once read (not off `showReel`, which drops as the card leaves the media
+  // window), so the reserved heading height does not change as the card scrolls past.
+  const momentClaims = React.useMemo(
+    () =>
+      exploreLook && reelMoments
+        ? reelMoments.flatMap(moment => (moment.claimText ? [moment.claimText] : []))
+        : undefined,
+    [exploreLook, reelMoments]
+  );
   // A reel that comes back starts on its first moment: forget the claim the last one ended on, so the
   // heading does not show it until the new reel reports its own.
   if (!showReel && momentClaim !== null) setMomentClaim(null);
@@ -661,7 +626,9 @@ export function DebateExploreFeedCard({
                     )
               )
         )}
-        style={surface === 'explore' ? EXPLORE_CARD_STYLE : surface === 'compact' ? undefined : DEBATE_CARD_STYLE}
+        style={
+          surface === 'explore' ? EXPLORE_DEBATE_CARD_STYLE : surface === 'compact' ? undefined : DEBATE_CARD_STYLE
+        }
       >
         {/* The videos first, then the claim they argue and the reader's side on it — the same card
             the full-screen feed draws (GEO-3454). The player draws no corners of its own: the frame
@@ -672,8 +639,8 @@ export function DebateExploreFeedCard({
           className={
             surface === 'explore'
               ? cx(
-                  'relative [isolation:isolate] mx-auto aspect-[970/1044] max-w-full overflow-hidden rounded-[20px] bg-[#161616]',
-                  EXPLORE_MEDIA_WIDTH_CLASS
+                  'relative [isolation:isolate] overflow-hidden rounded-[20px] bg-[#161616]',
+                  EXPLORE_DEBATE_MEDIA_BOX_CLASS
                 )
               : cx(
                   // A gallery tile is a rail's, not the viewport's: its media takes the tile's width.
@@ -730,7 +697,11 @@ export function DebateExploreFeedCard({
           ) : stills ? (
             <DebatePosterSkeleton
               debateId={debateId}
-              posters={stills}
+              // Which half is on top is only known once the debate is read. A card whose stills wait
+              // for the viewport anyway waits for that too, so it never draws slot 1 on top and then
+              // swaps halves when the Agree speaker turns out to be slot 2. The lead's, the page's
+              // largest paint, does not wait.
+              posters={item.debatePosters || slotOrderKnown ? stills : NO_STILLS}
               // The lead's stills are the page's largest paint; the ones filled in from the durable
               // route are every other card's, and wait for the viewport.
               lazy={!item.debatePosters}
@@ -795,6 +766,9 @@ export function DebateExploreFeedCard({
                 // While its moments play, the explore card is headed by the claim of the one on screen,
                 // still linked to the debate's claim (GEO-3963, Preston's round 5).
                 text={exploreLook && showReel ? (momentClaim ?? undefined) : undefined}
+                // It holds the height of the tallest of them from the start, so the card's height never
+                // changes as the moments play or the card leaves the window (CLS, scroll-diagnosis).
+                reserveTexts={momentClaims}
                 claimPage={claimPage}
               />
             )
@@ -902,6 +876,8 @@ const DebateCardVideos = React.memo(function DebateCardVideos({
  * one surface with no gap, so the handover does not move anything. A missing still leaves its tile
  * grey, as the player does.
  */
+const NO_STILLS = { slot1: null, slot2: null } as const;
+
 function DebatePosterSkeleton({
   debateId,
   posters,
