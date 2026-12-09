@@ -56,8 +56,17 @@ describe('space-registry', () => {
     }
   });
 
-  it('shows no Gaia social bar on Travel, which is GeoDB-only', () => {
-    expect(resolveSpaceTemplate(TRAVEL_SPACE_ID, ON)?.social).toBe('none');
+  it('links Travel to the existing Gaia DAO space "Travel" (provisional)', () => {
+    expect(resolveSpaceTemplate(TRAVEL_SPACE_ID, ON)?.gaiaSpaceId).toBe('ee46a2be23c092579cbd41365b54a9e0');
+  });
+
+  // A linked id is a Gaia space, never one of the GeoDB ids the app itself serves.
+  it('links only valid Gaia ids that are not GeoDB space ids', () => {
+    for (const entry of SPACE_TEMPLATE_REGISTRY) {
+      if (entry.gaiaSpaceId === undefined) continue;
+      expect(entry.gaiaSpaceId).toMatch(/^[0-9a-f]{32}$/);
+      expect([...entry.homeSpaceIds, ...entry.entitySpaceIds]).not.toContain(entry.gaiaSpaceId);
+    }
   });
 
   // One manifest: a city added to the ontology but not the manifest would split the layout from the page.

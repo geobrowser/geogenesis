@@ -7,6 +7,11 @@ import { isValidId } from '~/core/utils/space-url';
  */
 
 export const TRAVEL_SPACE_ID = '50c40aa5b7284f6ebcc3c643deaa30f2';
+/**
+ * PROVISIONAL: the existing Gaia DAO space "Travel", linked for testing until Preston/Yaniv send the
+ * final app -> Gaia space list.
+ */
+export const TRAVEL_GAIA_SPACE_ID = 'ee46a2be23c092579cbd41365b54a9e0';
 export const TRAVEL_WORLD_DESTINATIONS_SPACE_ID = '175df800eba94814a18942ac6cfa95bb';
 export const TRAVEL_GLOBAL_AIRLINES_SPACE_ID = 'b7f60ca9e8eb4bf6b1f3dd1b7057eac3';
 
@@ -65,8 +70,11 @@ export interface GeoDbSpaceManifestEntry {
   readonly label: string;
   /** SEO description for the home page. */
   readonly description: string;
-  /** `'gaia'` shows Gaia editors and members; `'none'` for spaces that exist only in GeoDB. */
-  readonly social: 'gaia' | 'none';
+  /**
+   * An existing Gaia DAO space linked to this app: its editors, members and Join bar, and its chat
+   * as the app's Chat tab. Without one the app has neither (GeoDB ids are not Gaia spaces).
+   */
+  readonly gaiaSpaceId?: string;
 }
 
 export const GEODB_SPACE_MANIFEST: readonly GeoDbSpaceManifestEntry[] = [
@@ -77,8 +85,7 @@ export const GEODB_SPACE_MANIFEST: readonly GeoDbSpaceManifestEntry[] = [
     label: 'Travel',
     description:
       'Explore world travel destinations, iconic attractions, curated city dining & stays, and interactive 2D/3D maps.',
-    // Travel ids are not Gaia spaces: no members to show and no on-chain join to offer.
-    social: 'none',
+    gaiaSpaceId: TRAVEL_GAIA_SPACE_ID,
   },
 ];
 

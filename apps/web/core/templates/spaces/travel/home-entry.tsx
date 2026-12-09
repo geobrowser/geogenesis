@@ -27,7 +27,7 @@ export async function renderSpaceHome({
       socialHeader={
         gaiaSpace ? (
           <React.Suspense fallback={null}>
-            <SpaceSocialHeader spaceId={spaceId} space={gaiaSpace} />
+            <SpaceSocialHeader space={gaiaSpace} />
           </React.Suspense>
         ) : null
       }

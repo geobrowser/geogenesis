@@ -4,6 +4,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { SpaceChatRoom } from '~/core/space-chat/api';
+import { SpaceChatNavigationProvider, embeddedSpaceChatPaths } from '~/core/space-chat/navigation';
 
 import { SPACE_CHANNELS_COPY, SpaceChannels } from './space-channels';
 
@@ -240,5 +241,45 @@ describe('SpaceChannels', () => {
       expect(mocks.replace).toHaveBeenCalledWith(`/space/${SPACE}/chat/markets?message=${MESSAGE}`);
       expect(pushState).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('SpaceChannels embedded in a space app', () => {
+  const APP = '/space/50c40aa5b7284f6ebcc3c643deaa30f2';
+  const embedded = (ui: React.ReactNode) => (
+    <SpaceChatNavigationProvider paths={embeddedSpaceChatPaths(APP, 'chat')}>{ui}</SpaceChatNavigationProvider>
+  );
+  afterEach(() => {
+    mocks.search = '';
+  });
+
+  it('reads the channel from the query and links channels on the app page', () => {
+    mocks.search = 'tab=chat&channel=markets';
+    render(embedded(<SpaceChannels spaceId={SPACE} />));
+    const links = within(list()).getAllByRole('link');
+    expect(links[0]).toHaveAttribute('href', `${APP}?tab=chat`);
+    expect(links[2]).toHaveAttribute('href', `${APP}?tab=chat&channel=markets`);
+    expect(links[2]).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('moves between channels with the history API, not the router', () => {
+    const pushState = vi.spyOn(window.history, 'pushState');
+    render(embedded(<SpaceChannels spaceId={SPACE} />));
+    within(list()).getAllByRole('link')[2]!.click();
+    expect(pushState).toHaveBeenCalledWith(null, '', `${APP}?tab=chat&channel=markets`);
+    expect(mocks.push).not.toHaveBeenCalled();
+    pushState.mockRestore();
+  });
+
+  it('sends a channel that drops out of the list back to #general on the app page', () => {
+    mocks.search = 'tab=chat&channel=markets';
+    const replaceState = vi.spyOn(window.history, 'replaceState');
+    const { rerender } = render(embedded(<SpaceChannels spaceId={SPACE} />));
+    mocks.rooms = [GENERAL];
+    mocks.listedAt = Date.now() + 1;
+    rerender(embedded(<SpaceChannels spaceId={SPACE} />));
+    expect(replaceState).toHaveBeenCalledWith(null, '', `${APP}?tab=chat`);
+    expect(mocks.replace).not.toHaveBeenCalled();
+    replaceState.mockRestore();
   });
 });

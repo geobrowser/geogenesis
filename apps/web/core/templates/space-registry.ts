@@ -22,7 +22,7 @@ export { TRAVEL_ENTITY_SPACE_IDS, TRAVEL_SPACE_ID, isCustomGeoDbEntitySpace, isC
 export interface SpaceHomeRenderProps {
   spaceId: string;
   initialTab?: string;
-  /** The Gaia space for the social bar, fetched by the route; null when `social` is `'none'`. */
+  /** The app's linked Gaia space for the social bar, fetched by the route; null when unlinked. */
   gaiaSpace: Promise<Space | null> | null;
 }
 
