@@ -290,6 +290,8 @@ export function ClaimDebatesRail({
               look="explore"
               compactDebateChrome
               hideDebateTitle
+              // Stills handed over before the tile is on screen must not queue ahead of the page's debate.
+              debatePosterPriority="low"
               // An unwatchable debate falls back to the generic card, still headed: it must not
               // link to this same claim page (and write Explore's return marker from here).
               titleLinked={false}

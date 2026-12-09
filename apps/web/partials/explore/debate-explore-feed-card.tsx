@@ -134,6 +134,12 @@ type DebateExploreFeedCardProps = {
    * of which would repeat the claim its section is already headed with.
    */
   hideTitle?: boolean;
+  /**
+   * How hard `item.debatePosters` are fetched before the player mounts. `high` (default) is the
+   * feed's lead card, the page's largest paint; `low` is the claim page's rail, whose tiles get them
+   * ahead of arriving on screen and must not queue ahead of the page's own debate (GEO-3974).
+   */
+  posterPriority?: 'high' | 'low';
 };
 
 /**
@@ -163,6 +169,7 @@ export function DebateExploreFeedCard({
   startAtSec = null,
   playOnMount = false,
   hideTitle = false,
+  posterPriority = 'high',
 }: DebateExploreFeedCardProps) {
   const exploreLook = look === 'explore';
   // A Debate entity's id is its geo-chat debate id (see useDebateVotes), modulo hyphenation.
@@ -513,7 +520,12 @@ export function DebateExploreFeedCard({
               onPlaybackState={onPlaybackState}
             />
           ) : item.debatePosters ? (
-            <DebatePosterSkeleton debateId={debateId} posters={item.debatePosters} topSlot={topSlot} />
+            <DebatePosterSkeleton
+              debateId={debateId}
+              posters={item.debatePosters}
+              topSlot={topSlot}
+              priority={posterPriority}
+            />
           ) : (
             <DebateVideoSkeleton />
           )}
@@ -656,11 +668,13 @@ function DebatePosterSkeleton({
   debateId,
   posters,
   topSlot,
+  priority,
 }: {
   debateId: string;
   posters: NonNullable<ExploreFeedItem['debatePosters']>;
   /** The slot drawn on top — the Agree speaker's, as the player draws it (GEO-3833). */
   topSlot: 1 | 2;
+  priority: 'high' | 'low';
 }) {
   return (
     <div className="flex flex-col overflow-hidden" aria-hidden="true">
@@ -682,9 +696,9 @@ function DebatePosterSkeleton({
               data-debate-poster=""
               draggable={false}
               // The lead card's stills are the page's largest paint, so they go out eagerly and ahead
-              // of the other images.
+              // of the other images; the claim page's rail asks for its off-screen tiles' at low priority.
               loading="eager"
-              fetchPriority="high"
+              fetchPriority={priority}
               decoding="async"
               className="pointer-events-none absolute inset-0 h-full w-full object-cover"
             />

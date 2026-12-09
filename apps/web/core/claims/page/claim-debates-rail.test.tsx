@@ -148,6 +148,8 @@ describe('ClaimDebatesRail', () => {
 
     act(() => near([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver));
     expect(posters()?.slot1).toMatch(/\/debates\/abab[0-9a-f]+\/media\/artifacts\/speaker_still_slot_1\/content$/);
+    // Ahead of the tile being on screen, so behind the page's own debate in the queue.
+    expect(cardProps.mock.lastCall?.[0]).toMatchObject({ debatePosterPriority: 'low' });
   });
 
   it('shows the arrows when the row overflows, Previous disabled at the start', () => {
