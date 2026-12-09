@@ -22,15 +22,40 @@ const TAB_LABEL: Record<ClaimStanceSide, string> = { supporting: 'Supporting cla
 const NOTHING_LISTED: readonly string[] = [];
 
 /**
- * The element the list scrolls in: the list itself on desktop, where it scrolls inside the panel,
- * else the viewport (null), as on phones where the list grows with the page. An observer rooted on
- * the viewport while the list scrolls inside the panel would see the sentinel only at the very end,
- * so its look-ahead margin would never apply.
+ * The element the list scrolls in: the list itself while it scrolls inside the panel (it does on
+ * desktop and phones), else the viewport (null). An observer rooted on the viewport while the list
+ * scrolls inside the panel would see the sentinel only at the very end, so its look-ahead margin
+ * would never apply.
  */
 export function listScrollRoot(list: HTMLElement | null): HTMLElement | null {
   if (!list || typeof window === 'undefined') return null;
   const overflowY = window.getComputedStyle(list).overflowY;
   return overflowY === 'auto' || overflowY === 'scroll' ? list : null;
+}
+
+/**
+ * How far to scroll so the opened composer is in view, or null when enough of the panel already
+ * shows (the prototype's `openComposer` rule): when less than min(430px, the panel, the room under
+ * the sticky header) shows, the panel's top goes to the header's bottom. Without this, "+" on a
+ * phone opened the form at the bottom of a panel that was mostly below the fold.
+ */
+export function composerRevealOffset(
+  panel: { top: number; bottom: number; height: number },
+  headerBottom: number,
+  viewportHeight: number
+): number | null {
+  const visible = Math.max(0, Math.min(panel.bottom, viewportHeight) - Math.max(panel.top, headerBottom));
+  const wanted = Math.min(430, panel.height, viewportHeight - headerBottom) - 1;
+  return visible < wanted ? panel.top - headerBottom : null;
+}
+
+/** The nearest ancestor that scrolls the page around the panel, else the window. */
+function pageScroller(element: HTMLElement): Pick<Window, 'scrollBy'> {
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    const { overflowY } = window.getComputedStyle(node);
+    if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight) return node;
+  }
+  return window;
 }
 
 /** A claim the reader added from this page: publishing, then published and pinned on top of its side. */
@@ -63,6 +88,7 @@ export function ClaimArgumentPanel({
 }) {
   const [side, setSide] = React.useState<ClaimStanceSide>('supporting');
   const listRef = React.useRef<HTMLDivElement>(null);
+  const panelRef = React.useRef<HTMLElement>(null);
 
   const owner = React.useMemo(
     () => ({ entityId: claimId, entityName: claimName, ownerKind: 'claim' as const, spaceId }),
@@ -145,6 +171,17 @@ export function ClaimArgumentPanel({
     return () => observer.disconnect();
   }, [fetchNextPage, hasNextPage, isFetchNextPageError, isFetchingNextPage, listScrolls]);
 
+  // Bring the panel into view when the composer opens ("+", or a draft restored after sign-in), so
+  // the form shows. Runs before the composer's own effect focuses the claim field.
+  React.useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!composer.open || !panel) return;
+    const header = panel.closest('[data-claim-page]')?.querySelector('[data-claim-back-header]');
+    const headerBottom = header?.getBoundingClientRect().bottom ?? 0;
+    const offset = composerRevealOffset(panel.getBoundingClientRect(), headerBottom, window.innerHeight);
+    if (offset !== null) pageScroller(panel).scrollBy({ top: offset, behavior: 'instant' });
+  }, [composer.open]);
+
   const closeComposer = () => {
     composer.setOpen(false);
     composer.reset();
@@ -179,26 +216,30 @@ export function ClaimArgumentPanel({
 
   return (
     <section
+      ref={panelRef}
       aria-label="Claims about this debate"
       className={cx(
         // Desktop: the card's height, and never shorter than the composer needs.
-        'relative min-h-[445px] min-w-0 rounded-[24px] shadow-[0_2px_7px_rgb(0_0_0/2%)] @max-[840px]/claimpage:min-h-0',
+        'relative min-h-[445px] min-w-0 rounded-[24px] shadow-[0_2px_7px_rgb(0_0_0/2%)]',
+        // Phones: a capped height with the list scrolling inside, as on desktop. The prototype lets
+        // the list grow with the page, but a real claim has hundreds of rows, which pushed everything
+        // under the panel (the related debates) out of reach. The cap leaves a strip of page above
+        // or below the panel to scroll the page by, and keeps the composer's room.
+        '@max-[840px]/claimpage:h-[max(min(445px,calc(100dvh-62px)),min(600px,calc(100dvh-var(--app-head-height,44px)-var(--claim-back-height,46px)-48px)))] @max-[840px]/claimpage:min-h-0',
         "after:pointer-events-none after:absolute after:inset-0 after:z-[4] after:rounded-[inherit] after:border after:border-[#ececec] after:content-['']"
       )}
     >
       <div
         data-claim-panel=""
         className={cx(
-          'absolute inset-0 flex flex-col overflow-clip rounded-[inherit] border border-transparent bg-white',
-          '@max-[840px]/claimpage:relative',
-          composer.open && '@max-[840px]/claimpage:min-h-[min(445px,calc(100dvh-62px))]'
+          'absolute inset-0 flex flex-col overflow-clip rounded-[inherit] border border-transparent bg-white'
         )}
       >
         <div
           // The composer covers the tabs and the list: nothing under its backdrop takes focus.
           inert={composer.open}
           className={cx(
-            'relative z-[2] shrink-0 border-b border-[#ececec] bg-white/80 pt-[clamp(12px,calc(5cqw-32px),20px)] pb-2.5 backdrop-blur-[10px] @max-[840px]/claimpage:sticky @max-[840px]/claimpage:top-[46px]',
+            'relative z-[2] shrink-0 border-b border-[#ececec] bg-white/80 pt-[clamp(12px,calc(5cqw-32px),20px)] pb-2.5 backdrop-blur-[10px]',
             PANEL_INSET_CLASS
           )}
         >
@@ -214,7 +255,8 @@ export function ClaimArgumentPanel({
             aria-labelledby={`claim-tab-${side}`}
             className={cx(
               'min-h-0 flex-1 [scrollbar-width:thin] [scrollbar-color:transparent_transparent] overflow-y-auto overscroll-contain pb-[63px] hover:[scrollbar-color:#d6d6d6_transparent]',
-              '@max-[840px]/claimpage:overflow-visible',
+              // A phone swipe that reaches the end of the list goes on to scroll the page.
+              '@max-[840px]/claimpage:overscroll-auto',
               '[&_[data-claim-argument]+[data-claim-argument]]:border-t [&_[data-claim-argument]+[data-claim-argument]]:border-[#ececec]'
             )}
           >

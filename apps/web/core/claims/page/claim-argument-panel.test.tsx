@@ -5,7 +5,7 @@ import * as React from 'react';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ClaimArgumentPanel, listScrollRoot } from './claim-argument-panel';
+import { ClaimArgumentPanel, composerRevealOffset, listScrollRoot } from './claim-argument-panel';
 
 const mocks = vi.hoisted(() => ({
   observerOptions: [] as (IntersectionObserverInit | undefined)[],
@@ -97,7 +97,46 @@ describe('listScrollRoot', () => {
   });
 });
 
+describe('composerRevealOffset', () => {
+  // A 390x844 phone: the sticky "← Explorer" header ends at 90 (44px navbar + 46px header).
+  it('scrolls the panel up under the header when it is mostly below the fold', () => {
+    expect(composerRevealOffset({ top: 900, bottom: 1500, height: 600 }, 90, 844)).toBe(810);
+  });
+
+  it('scrolls the panel back down when it has gone mostly above the header', () => {
+    expect(composerRevealOffset({ top: -500, bottom: 100, height: 600 }, 90, 844)).toBe(-590);
+  });
+
+  it('leaves the page alone when enough of the panel shows', () => {
+    expect(composerRevealOffset({ top: 200, bottom: 800, height: 600 }, 90, 844)).toBeNull();
+    // Desktop: the panel beside the debate, its top under the header and its bottom near the fold.
+    expect(composerRevealOffset({ top: 130, bottom: 907, height: 777 }, 130, 900)).toBeNull();
+  });
+});
+
 describe('ClaimArgumentPanel', () => {
+  it('brings the panel into view and focuses the claim field when "+" opens the composer', () => {
+    const scrollBy = vi.fn();
+    vi.stubGlobal('scrollBy', scrollBy);
+    vi.stubGlobal('innerHeight', 844);
+    render(
+      <section data-claim-page="">
+        <header data-claim-back-header="" />
+        <ClaimArgumentPanel claimId="c" claimName="Claim" spaceId="s" />
+      </section>
+    );
+    const header = document.querySelector('[data-claim-back-header]') as HTMLElement;
+    const panel = screen.getByRole('region', { name: 'Claims about this debate' });
+    vi.spyOn(header, 'getBoundingClientRect').mockReturnValue({ bottom: 90 } as DOMRect);
+    vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue({ top: 900, bottom: 1500, height: 600 } as DOMRect);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add a claim' }));
+
+    expect(scrollBy).toHaveBeenCalledWith({ top: 810, behavior: 'instant' });
+    expect(screen.getByRole('textbox', { name: 'Claim' })).toHaveFocus();
+    vi.restoreAllMocks();
+  });
+
   it('gives focus back to "+" when the composer closes', () => {
     render(<ClaimArgumentPanel claimId="c" claimName="Claim" spaceId="s" />);
 
@@ -139,7 +178,7 @@ describe('ClaimArgumentPanel', () => {
     render(<ClaimArgumentPanel claimId="c" claimName="Claim" spaceId="s" />);
     expect(mocks.observerOptions.at(-1)?.root).toBe(document.getElementById('claim-argument-list'));
 
-    // Narrowed past the breakpoint: the list grows with the page, which scrolls.
+    // If a layout lets the list grow with the page, the page is the scroller.
     overflowY = 'visible';
     act(() => mocks.resizeCallbacks.forEach(callback => callback()));
     expect(mocks.observerOptions.at(-1)?.root).toBeNull();
