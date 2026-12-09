@@ -70,9 +70,12 @@ export function SpaceAppHeader<TId extends string = string>({
     : tabs;
   const shownActiveTab: string = chat?.open ? SPACE_APP_CHAT_TAB : activeTab;
   const selectTab = (tab: SpaceAppTab) => {
-    if (chat && tab === shownTabs[tabs.length]) return chat.openChat();
-    chat?.closeChat();
-    onSelectTab(tab.id as TId);
+    if (chat && tab === shownTabs[tabs.length]) {
+      if (!chat.open) chat.openChat();
+      return;
+    }
+    if (chat?.open) chat.closeChat(() => onSelectTab(tab.id as TId));
+    else onSelectTab(tab.id as TId);
   };
 
   // On a phone the tab bar scrolls: keep the active tab (e.g. Chat, last, from a link) in view.

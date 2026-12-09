@@ -7,7 +7,13 @@ import { usePathname, useSearchParams } from 'next/navigation';
 
 import { spaceUnreadCount, unreadLabel } from '~/core/space-chat/channels';
 import { useSpaceChatRooms } from '~/core/space-chat/hooks';
-import { CHAT_CHANNEL_PARAM, SpaceChatNavigationProvider, embeddedSpaceChatPaths } from '~/core/space-chat/navigation';
+import {
+  CHAT_CHANNEL_PARAM,
+  SpaceChatNavigationProvider,
+  embeddedChatDepth,
+  embeddedSpaceChatPaths,
+  pushEmbeddedChat,
+} from '~/core/space-chat/navigation';
 import { useFeatureFlag } from '~/core/state/feature-flags';
 
 const SpaceChatTab = dynamic(() => import('~/partials/space-chat/space-chat-tab').then(m => m.SpaceChatTab));
@@ -25,14 +31,37 @@ export function spaceAppChatHref(href: string, open: boolean): string {
   return url.toString();
 }
 
+/** Opens the chat on #general as a new history entry, so Back returns to the app's tab. */
+export function openSpaceAppChat() {
+  pushEmbeddedChat(spaceAppChatHref(window.location.href, true));
+}
+
+/**
+ * Closes the chat, then calls `then`. Steps back past the chat's own entries first, so Back from
+ * the next app tab never reopens the chat; they stay as Forward entries.
+ */
+export function closeSpaceAppChat(then: () => void) {
+  const finish = () => {
+    // A chat opened from a link has no app entry below it: clear the chat from this one.
+    if (new URL(window.location.href).searchParams.get('tab') === SPACE_APP_CHAT_TAB) {
+      window.history.replaceState(null, '', spaceAppChatHref(window.location.href, false));
+    }
+    then();
+  };
+  const depth = embeddedChatDepth();
+  if (depth === 0) return finish();
+  window.addEventListener('popstate', finish, { once: true });
+  window.history.go(-depth);
+}
+
 export interface SpaceAppChat {
   /** The linked Gaia DAO space whose chat this is. */
   readonly gaiaSpaceId: string;
   readonly open: boolean;
   readonly badge: string | null;
   readonly openChat: () => void;
-  /** Clears the chat from the URL; the app then selects its own tab. */
-  readonly closeChat: () => void;
+  /** Leaves the chat (see `closeSpaceAppChat`), then calls `then` to select the app's tab. */
+  readonly closeChat: (then: () => void) => void;
 }
 
 const SpaceAppChatContext = React.createContext<SpaceAppChat | null>(null);
@@ -55,8 +84,8 @@ export function SpaceAppChatProvider({ gaiaSpaceId, children }: { gaiaSpaceId: s
             gaiaSpaceId,
             open,
             badge,
-            openChat: () => window.history.replaceState(null, '', spaceAppChatHref(window.location.href, true)),
-            closeChat: () => window.history.replaceState(null, '', spaceAppChatHref(window.location.href, false)),
+            openChat: openSpaceAppChat,
+            closeChat: closeSpaceAppChat,
           }
         : null,
     [badge, gaiaSpaceId, open, shown]
@@ -77,7 +106,7 @@ export function SpaceAppChatSection({ gaiaSpaceId }: { gaiaSpaceId: string }) {
   const pathname = usePathname();
   const paths = React.useMemo(() => embeddedSpaceChatPaths(pathname, SPACE_APP_CHAT_TAB), [pathname]);
   return (
-    <section aria-label="Chat" className="mx-auto max-w-[1200px] px-6 pt-7 mobile:px-4 [&~main]:hidden">
+    <section aria-label="Chat" data-space-app-chat className="mx-auto max-w-[1200px] px-6 pt-7 mobile:px-4 [&~main]:hidden">
       <SpaceChatNavigationProvider paths={paths}>
         <SpaceChatTab spaceId={gaiaSpaceId} />
       </SpaceChatNavigationProvider>

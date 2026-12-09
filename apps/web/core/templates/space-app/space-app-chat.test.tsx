@@ -1,9 +1,10 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
+import { compile } from 'tailwindcss';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { embeddedSpaceChatPaths } from '~/core/space-chat/navigation';
+import { embeddedSpaceChatPaths, pushEmbeddedChat } from '~/core/space-chat/navigation';
 
 const GAIA = 'ee46a2be23c092579cbd41365b54a9e0';
 const APP = '/space/50c40aa5b7284f6ebcc3c643deaa30f2';
@@ -34,7 +35,8 @@ vi.mock('~/core/space-chat/hooks', () => ({
 }));
 vi.mock('./space-share-dialog', () => ({ SpaceShareButton: () => null }));
 
-const { SpaceAppChatProvider, spaceAppChatHref } = await import('./space-app-chat');
+const { SpaceAppChatProvider, closeSpaceAppChat, openSpaceAppChat, spaceAppChatHref } =
+  await import('./space-app-chat');
 const { SpaceAppHeader } = await import('./space-app-header');
 
 const TABS = [
@@ -54,6 +56,15 @@ function renderHeader({ linked = true, onSelectTab = vi.fn() } = {}) {
 }
 
 const tabNames = () => screen.getAllByRole('tab').map(tab => tab.textContent);
+
+/** Back or Forward in jsdom's history, resolved once its popstate has fired. */
+function traverse(delta: number) {
+  return new Promise<void>(resolve => {
+    window.addEventListener('popstate', () => resolve(), { once: true });
+    window.history.go(delta);
+  });
+}
+const here = () => window.location.pathname + window.location.search;
 
 beforeEach(() => {
   mocks.flag = true;
@@ -102,16 +113,97 @@ describe('space app Chat tab', () => {
     expect(screen.getByTestId('space-chat')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Chat/ })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tab', { name: 'Discover' })).toHaveAttribute('aria-selected', 'false');
-    expect(screen.getByRole('region', { name: 'Chat' })).toHaveClass('[&~main]:hidden');
   });
 
-  it('closes the chat, channel and thread before the app selects its tab', () => {
-    mocks.search = 'tab=chat&channel=markets&message=m1';
-    window.history.replaceState(null, '', `${APP}?tab=chat&channel=markets&message=m1`);
-    const onSelectTab = vi.fn(() => expect(window.location.search).toBe(''));
+  it('hides the app main that follows it', async () => {
+    const hide = '[&~main]:hidden';
+    const built = (await compile('@tailwind utilities;', { base: '/' })).build([hide]);
+    expect(built).toMatch(/\{\s*&~main\s*\{\s*display: none;\s*\}\s*\}/);
+    // jsdom's selector engine can't match Tailwind's escaped class: the same rule on the section.
+    const style = document.createElement('style');
+    style.textContent = '[data-space-app-chat]~main{display:none}';
+    document.head.append(style);
+    try {
+      renderHeader();
+      expect(screen.getByTestId('app-main')).toBeVisible();
+      cleanup();
+      mocks.search = 'tab=chat';
+      renderHeader();
+      expect(screen.getByRole('region', { name: 'Chat' })).toHaveClass(hide);
+      expect(screen.getByTestId('app-main')).not.toBeVisible();
+    } finally {
+      style.remove();
+    }
+  });
+
+  it('leaves the URL to the app when a tab is picked with the chat closed', () => {
+    window.history.replaceState(null, '', `${APP}?tab=map&x=1`);
+    const onSelectTab = vi.fn(() => expect(here()).toBe(`${APP}?tab=map&x=1`));
     renderHeader({ onSelectTab });
-    fireEvent.click(screen.getByRole('tab', { name: 'Map' }));
-    expect(onSelectTab).toHaveBeenCalledWith('map');
+    fireEvent.click(screen.getByRole('tab', { name: 'Discover' }));
+    expect(onSelectTab).toHaveBeenCalledWith('discover');
+  });
+
+  it('leaves an open chat for the app tab before the app selects it', async () => {
+    openSpaceAppChat();
+    pushEmbeddedChat(`${APP}?tab=chat&channel=markets`);
+    mocks.search = 'tab=chat&channel=markets';
+    const seen: string[] = [];
+    const onSelectTab = vi.fn(() => seen.push(here()));
+    renderHeader({ onSelectTab });
+    fireEvent.click(screen.getByRole('tab', { name: 'Discover' }));
+    await waitFor(() => expect(onSelectTab).toHaveBeenCalledWith('discover'));
+    expect(seen).toEqual([`${APP}?tab=map`]);
+  });
+});
+
+describe('space app chat history', () => {
+  beforeEach(() => window.history.pushState(null, '', '/before'));
+
+  it('opens the chat as a new entry, so Back returns to the app tab', async () => {
+    window.history.pushState(null, '', `${APP}?tab=map`);
+    const length = window.history.length;
+    openSpaceAppChat();
+    expect(window.history.length).toBe(length + 1);
+    expect(here()).toBe(`${APP}?tab=chat`);
+    await traverse(-1);
+    expect(here()).toBe(`${APP}?tab=map`);
+  });
+
+  it('steps Back and Forward through the chat and its channels', async () => {
+    window.history.pushState(null, '', `${APP}?tab=map`);
+    openSpaceAppChat();
+    pushEmbeddedChat(`${APP}?tab=chat&channel=markets`);
+    await traverse(-1);
+    expect(here()).toBe(`${APP}?tab=chat`);
+    await traverse(-1);
+    expect(here()).toBe(`${APP}?tab=map`);
+    await traverse(2);
+    expect(here()).toBe(`${APP}?tab=chat&channel=markets`);
+  });
+
+  it('closes back to the app entry: Back leaves the app, Forward reopens the chat', async () => {
+    window.history.pushState(null, '', `${APP}?tab=map`);
+    openSpaceAppChat();
+    pushEmbeddedChat(`${APP}?tab=chat&channel=markets`);
+    await new Promise<void>(resolve =>
+      closeSpaceAppChat(() => {
+        window.history.replaceState(null, '', `${APP}?tab=destinations`);
+        resolve();
+      })
+    );
+    expect(here()).toBe(`${APP}?tab=destinations`);
+    await traverse(-1);
+    expect(here()).toBe('/before');
+    await traverse(2);
+    expect(here()).toBe(`${APP}?tab=chat`);
+  });
+
+  it('clears a chat opened from a link in place, with nothing to step back past', () => {
+    window.history.pushState(null, '', `${APP}?tab=chat&channel=markets&message=m1`);
+    const then = vi.fn(() => expect(here()).toBe(APP));
+    closeSpaceAppChat(then);
+    expect(then).toHaveBeenCalled();
   });
 });
 

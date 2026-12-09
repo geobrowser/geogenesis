@@ -122,7 +122,7 @@ export function SpaceChannels({ spaceId }: { spaceId: string }) {
   const openThread = React.useCallback(
     (messageId: string | null) => {
       const href = messageId ? nav.message(spaceId, wanted, messageId) : nav.channel(spaceId, wanted);
-      if (href !== window.location.pathname + window.location.search) window.history.pushState(null, '', href);
+      if (href !== window.location.pathname + window.location.search) nav.pushShallow(href);
     },
     [nav, spaceId, wanted]
   );

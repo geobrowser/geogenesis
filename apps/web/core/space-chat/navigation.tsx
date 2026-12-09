@@ -39,6 +39,24 @@ export function embeddedSpaceChatPaths(pagePath: string, tabParam: string): Spac
   };
 }
 
+const DEPTH_KEY = 'spaceChatDepth';
+
+/** How many embedded chat entries sit above the page the chat opened from; 0 outside the chat. */
+export function embeddedChatDepth(): number {
+  const depth: unknown = window.history.state?.[DEPTH_KEY];
+  return typeof depth === 'number' ? depth : 0;
+}
+
+/** Pushes an embedded chat entry one deeper than the current one. */
+export function pushEmbeddedChat(href: string) {
+  window.history.pushState({ [DEPTH_KEY]: embeddedChatDepth() + 1 }, '', href);
+}
+
+/** Replaces the current embedded chat entry, keeping its depth. */
+export function replaceEmbeddedChat(href: string) {
+  window.history.replaceState({ [DEPTH_KEY]: embeddedChatDepth() }, '', href);
+}
+
 interface Navigation {
   paths: SpaceChatPaths;
   /** True when embedded: moves use the history API, so the host page never re-renders on the server. */
@@ -58,7 +76,10 @@ export function useSpaceChatPaths() {
   return React.useMemo(() => ({ ...paths, embedded }), [embedded, paths]);
 }
 
-/** The Chat tab's URL builders plus push/replace that suit them. */
+/**
+ * The Chat tab's URL builders plus push/replace that suit them. `pushShallow` adds an entry without
+ * a navigation (threads) on the route too.
+ */
 export function useSpaceChatNavigation() {
   const { paths, embedded } = React.useContext(SpaceChatNavigationContext);
   const router = useRouter();
@@ -66,8 +87,9 @@ export function useSpaceChatNavigation() {
     () => ({
       ...paths,
       embedded,
-      push: (href: string) => (embedded ? window.history.pushState(null, '', href) : router.push(href)),
-      replace: (href: string) => (embedded ? window.history.replaceState(null, '', href) : router.replace(href)),
+      push: (href: string) => (embedded ? pushEmbeddedChat(href) : router.push(href)),
+      replace: (href: string) => (embedded ? replaceEmbeddedChat(href) : router.replace(href)),
+      pushShallow: (href: string) => (embedded ? pushEmbeddedChat(href) : window.history.pushState(null, '', href)),
     }),
     [embedded, paths, router]
   );
@@ -103,7 +125,7 @@ export function SpaceChatLink({ href, onClick, ...rest }: ChatLinkProps) {
         if (event.defaultPrevented || event.button !== 0) return;
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
-        window.history.pushState(null, '', href);
+        pushEmbeddedChat(href);
       }}
       {...rest}
     />

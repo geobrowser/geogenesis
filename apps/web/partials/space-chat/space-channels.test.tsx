@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -65,6 +66,30 @@ vi.mock('./space-chat-panel', () => ({
   },
 }));
 vi.mock('./channel-settings-dialog', () => ({ ChannelSettingsDialog: () => null }));
+// The real menu needs the sync engine; this keeps its trigger, open state and link-or-button items.
+vi.mock('~/design-system/menu', () => ({
+  Menu: (props: {
+    trigger: React.ReactNode;
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    children: React.ReactNode;
+  }) => (
+    <>
+      <span onClick={() => props.onOpenChange(!props.open)}>{props.trigger}</span>
+      {props.open ? <div role="menu">{props.children}</div> : null}
+    </>
+  ),
+  MenuItem: ({ href, onClick, children }: { href?: string; onClick?: () => void; children: React.ReactNode }) =>
+    href ? (
+      <a role="menuitem" href={href} onClick={onClick}>
+        {children}
+      </a>
+    ) : (
+      <button role="menuitem" type="button" onClick={onClick}>
+        {children}
+      </button>
+    ),
+}));
 vi.mock('./channel-people-dialog', () => ({ ChannelPeopleDialog: () => null }));
 
 function room(overrides: Partial<SpaceChatRoom>): SpaceChatRoom {
@@ -244,11 +269,23 @@ describe('SpaceChannels', () => {
   });
 });
 
+/** The phone channel menu lives in the panel's title; the panel is mocked, so render the title. */
+async function openPhoneMenu(user: ReturnType<typeof userEvent.setup>, wrap: (ui: React.ReactNode) => React.ReactNode) {
+  const { title } = mocks.panel.mock.lastCall![0] as { title: React.ReactNode };
+  render(wrap(<div data-testid="title">{title}</div>));
+  await user.click(
+    within(screen.getByTestId('title')).getByRole('button', { name: `${SPACE_CHANNELS_COPY.channels}: # general` })
+  );
+}
+
 describe('SpaceChannels embedded in a space app', () => {
   const APP = '/space/50c40aa5b7284f6ebcc3c643deaa30f2';
   const embedded = (ui: React.ReactNode) => (
     <SpaceChatNavigationProvider paths={embeddedSpaceChatPaths(APP, 'chat')}>{ui}</SpaceChatNavigationProvider>
   );
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/');
+  });
   afterEach(() => {
     mocks.search = '';
   });
@@ -266,9 +303,39 @@ describe('SpaceChannels embedded in a space app', () => {
     const pushState = vi.spyOn(window.history, 'pushState');
     render(embedded(<SpaceChannels spaceId={SPACE} />));
     within(list()).getAllByRole('link')[2]!.click();
-    expect(pushState).toHaveBeenCalledWith(null, '', `${APP}?tab=chat&channel=markets`);
+    expect(pushState).toHaveBeenCalledWith(
+      expect.objectContaining({ spaceChatDepth: 1 }),
+      '',
+      `${APP}?tab=chat&channel=markets`
+    );
     expect(mocks.push).not.toHaveBeenCalled();
     pushState.mockRestore();
+  });
+
+  it('moves between channels from the phone channel menu on the app page', async () => {
+    const user = userEvent.setup();
+    const pushState = vi.spyOn(window.history, 'pushState');
+    render(embedded(<SpaceChannels spaceId={SPACE} />));
+    await openPhoneMenu(user, embedded);
+    const item = await screen.findByRole('menuitem', { name: /# markets/ });
+    expect(item.tagName).toBe('BUTTON');
+    await user.click(item);
+    expect(pushState).toHaveBeenCalledWith(
+      expect.objectContaining({ spaceChatDepth: 1 }),
+      '',
+      `${APP}?tab=chat&channel=markets`
+    );
+    expect(mocks.push).not.toHaveBeenCalled();
+    expect(screen.queryByRole('menuitem', { name: /# markets/ })).not.toBeInTheDocument();
+    pushState.mockRestore();
+  });
+
+  it('keeps the phone channel menu as links on the route', async () => {
+    const user = userEvent.setup();
+    render(<SpaceChannels spaceId={SPACE} />);
+    await openPhoneMenu(user, ui => ui);
+    const item = await screen.findByRole('menuitem', { name: /# markets/ });
+    expect(item).toHaveAttribute('href', `/space/${SPACE}/chat/markets`);
   });
 
   it('sends a channel that drops out of the list back to #general on the app page', () => {
@@ -278,7 +345,7 @@ describe('SpaceChannels embedded in a space app', () => {
     mocks.rooms = [GENERAL];
     mocks.listedAt = Date.now() + 1;
     rerender(embedded(<SpaceChannels spaceId={SPACE} />));
-    expect(replaceState).toHaveBeenCalledWith(null, '', `${APP}?tab=chat`);
+    expect(replaceState).toHaveBeenCalledWith(expect.objectContaining({ spaceChatDepth: 0 }), '', `${APP}?tab=chat`);
     expect(mocks.replace).not.toHaveBeenCalled();
     replaceState.mockRestore();
   });
