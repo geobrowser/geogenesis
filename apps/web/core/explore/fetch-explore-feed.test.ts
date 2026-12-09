@@ -1280,10 +1280,10 @@ describe('debates only (GEO-3964)', () => {
       if (!cursor) break;
     }
     expect(pageCount).toBe(8);
-    const isText = (row: (typeof rows)[number]) => row.kind === 'text' || !isDebateId(row.item.entityId);
+    const isText = (row: (typeof rows)[number]) => row.kind === 'text' || (row.kind === 'item' && !isDebateId(row.item.entityId));
     expect(rows.filter(row => row.kind === 'text').length).toBeGreaterThan(40);
     const adjacent = rows.flatMap((row, i) => (i > 0 && isText(row) && isText(rows[i - 1]!) ? [i] : []));
-    const ids = rows.map(row => row.item.entityId);
+    const ids = rows.flatMap(row => (row.kind === 'item' ? [row.item.entityId] : []));
     const repeated = ids.filter((id, i) => ids.indexOf(id) !== i);
     expect({ adjacent, repeated }).toEqual({ adjacent: [], repeated: [] });
   });
