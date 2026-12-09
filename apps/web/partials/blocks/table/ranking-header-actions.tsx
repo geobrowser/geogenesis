@@ -1,6 +1,6 @@
 'use client';
 
-import { Button } from '~/design-system/button';
+import { Button, DARK_BUTTON_FOCUS_CLASS_NAME } from '~/design-system/button';
 
 import { RankingBallotReadError } from './ranking-ballot-read-error';
 import { getRankingPeriodIcon } from './ranking-period-metadata';
@@ -59,7 +59,7 @@ export function RankingHeaderActions({ state }: Props) {
       ) : canComposeEdit ? (
         <Button
           variant="primary"
-          className={`${ACTION_BUTTON_CLASS} !border-transparent !bg-[#151515] !text-white hover:!bg-[#151515]`}
+          className={`${ACTION_BUTTON_CLASS} !border-transparent !bg-[#151515] !text-white hover:!bg-[#151515] ${DARK_BUTTON_FOCUS_CLASS_NAME}`}
           disabled={isSaving}
           onClick={() => void openRankingCompose('edit')}
         >

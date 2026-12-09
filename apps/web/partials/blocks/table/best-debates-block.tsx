@@ -40,7 +40,7 @@ import { useIsMobileLayout } from '~/core/hooks/use-is-mobile-layout';
 import { normId } from '~/core/utils/norm-id';
 import { NavUtils } from '~/core/utils/utils';
 
-import { Button } from '~/design-system/button';
+import { Button, DARK_BUTTON_FOCUS_CLASS_NAME } from '~/design-system/button';
 
 import { BestDebateDisplaysContext, BestDebateRow, RankerAvatars } from './best-debates/best-debate-row';
 import { BestDebateWatchProvider } from './best-debates/best-debate-watch';
@@ -337,7 +337,10 @@ export function BestDebatesBlock({
                 canRank ? (
                   <Button
                     variant="primary"
-                    className="h-8 shrink-0 !rounded-full border-text bg-text !px-3.5 text-button whitespace-nowrap text-white hover:bg-text/90 focus-visible:border-text focus-visible:shadow-inner-text"
+                    className={cx(
+                      'h-8 shrink-0 !rounded-full border-text bg-text !px-3.5 text-button whitespace-nowrap text-white hover:bg-text/90',
+                      DARK_BUTTON_FOCUS_CLASS_NAME
+                    )}
                     onClick={() => onOpenCompose('edit')}
                   >
                     Rank
