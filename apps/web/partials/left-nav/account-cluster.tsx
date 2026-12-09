@@ -47,13 +47,25 @@ const NavbarAccountActions = dynamic(
  * breadcrumb, before the content.
  *
  * `hidden` (where AppChrome hides the nav: fullscreen, the graph explorer) hides it with CSS and keeps
- * it mounted, so a save that is under way still finishes.
+ * it mounted, so a save that is under way still finishes. `hiddenOnPhones` does the same on phones
+ * only, for a page that draws its own phone head (the claim page's back row): on desktop the cluster
+ * is the nav's foot, and "Login or Sign up" must stay there on every route.
  */
-export function AccountCluster({ hidden = false }: { hidden?: boolean }) {
+export function AccountCluster({
+  hidden = false,
+  hiddenOnPhones = false,
+  framed: framedProp,
+}: {
+  hidden?: boolean;
+  hiddenOnPhones?: boolean;
+  /** Whether the page sits in the framed panel; AppChrome's call. Defaults to the framed paths. */
+  framed?: boolean;
+}) {
   const shown = useAtomValue(browseSidebarShownAtom);
   const rail = !shown;
+  const pathname = usePathname();
   // Explore's panel draws its own left edge on the gray, so the nav's divider would double it.
-  const framed = isFramedPath(usePathname());
+  const framed = framedProp ?? isFramedPath(pathname);
   const { authenticated } = usePrivy();
   const ref = React.useRef<HTMLDivElement>(null);
 
@@ -90,7 +102,8 @@ export function AccountCluster({ hidden = false }: { hidden?: boolean }) {
         // which a framed page (Explore's panel) holds below its top gutter.
         // Above the sticky navbar (z-60) it sits on.
         'mobile:top-[var(--app-frame-top,0px)] mobile:right-0 mobile:bottom-auto mobile:left-auto mobile:z-[61] mobile:h-11 mobile:w-auto! mobile:flex-row mobile:items-center mobile:border-0 mobile:bg-transparent mobile:p-0 mobile:pr-4',
-        hidden && 'hidden'
+        hidden && 'hidden',
+        hiddenOnPhones && 'mobile:hidden'
       )}
       style={{ width: rail ? LEFT_NAV_RAIL_WIDTH_PX : LEFT_NAV_WIDTH_PX }}
     >

@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import * as React from 'react';
@@ -18,7 +18,11 @@ const mocks = vi.hoisted(() => ({
   hub: { isOpen: false, toggle: vi.fn(), open: vi.fn() },
   login: vi.fn(),
   background: {
-    data: null as null | { featured: { id: string; name: string; image: null }[]; editorOf: []; memberOf: [] },
+    data: null as null | {
+      featured: { id: string; name: string; image: null }[];
+      editorOf: { id: string; name: string; image: null }[];
+      memberOf: { id: string; name: string; image: null }[];
+    },
     personalSpaceId: null as string | null,
     memberOfRows: [] as unknown[],
   },
@@ -33,14 +37,11 @@ vi.mock('~/partials/browse-sidebar/use-browse-sidebar-background', () => ({
   useBrowseSidebarBackground: () => mocks.background,
 }));
 vi.mock('~/partials/browse-sidebar/browse-sidebar', () => ({
-  CollapsibleSection: ({ title, children, hidden }: { title: string; children: React.ReactNode; hidden?: boolean }) =>
-    hidden ? null : (
-      <section aria-label={title}>
-        <h3>{title}</h3>
-        {children}
-      </section>
-    ),
-  SpaceRowLink: ({ row }: { row: { id: string; name: string } }) => <a href={`/space/${row.id}`}>{row.name}</a>,
+  SpaceRowLink: ({ row, onClick }: { row: { id: string; name: string }; onClick?: () => void }) => (
+    <a href={`/space/${row.id}`} onClick={onClick}>
+      {row.name}
+    </a>
+  ),
   PersonalSpaceNavLink: ({ personalSpaceId }: { personalSpaceId: string | null }) =>
     personalSpaceId ? <a href={`/space/${personalSpaceId}`}>Personal space</a> : null,
 }));
@@ -56,6 +57,10 @@ vi.mock('~/design-system/prefetch-link', () => ({
     <a {...props}>{children}</a>
   ),
 }));
+
+function space(id: string, name: string) {
+  return { id, name, image: null };
+}
 
 function renderNav(props: Partial<React.ComponentProps<typeof LeftNav>> = {}, store = createStore()) {
   const onSearch = vi.fn();
@@ -92,13 +97,13 @@ afterEach(() => {
 });
 
 describe('LeftNav', () => {
-  it('lists the prototype items in order, with Explorer current on /explore', () => {
+  it('lists the prototype items in order, with Explore current on /explore', () => {
     renderNav();
 
     const nav = screen.getByRole('navigation', { name: 'Main navigation' });
     const names = Array.from(nav.querySelectorAll('a, button')).map(element => element.getAttribute('title'));
-    expect(names).toEqual(['Search', 'Explorer', 'Bounties', 'Docs', 'Debate', 'More']);
-    expect(within(nav).getByRole('link', { name: 'Explorer' })).toHaveAttribute('aria-current', 'page');
+    expect(names).toEqual(['Search', 'Explore', 'Bounties', 'Docs', 'Debate', 'More']);
+    expect(within(nav).getByRole('link', { name: 'Explore' })).toHaveAttribute('aria-current', 'page');
     expect(within(nav).getByRole('link', { name: 'Docs' })).not.toHaveAttribute('aria-current');
   });
 
@@ -149,7 +154,7 @@ describe('LeftNav', () => {
     expect(mocks.hub.toggle).not.toHaveBeenCalled();
   });
 
-  it('puts the debates app, Root, Geo apps and Terms in More; Governance only signed in (A9)', async () => {
+  it('keeps the debates app, Root, Geo apps and Terms under More’s spaces; Governance only signed in', async () => {
     const user = userEvent.setup();
     renderNav();
 
@@ -185,7 +190,7 @@ describe('LeftNav', () => {
     expect(store.get(browseSidebarShownAtom)).toBe(false);
     expect(screen.getByRole('complementary', { name: 'Workspace' })).toHaveStyle({ width: '64px' });
     // Labels stay in the DOM on the rail, so every item keeps its name.
-    expect(screen.getByRole('link', { name: 'Explorer' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Explore' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Expand navigation' }));
     expect(store.get(browseSidebarShownAtom)).toBe(true);
@@ -229,24 +234,66 @@ describe('LeftNav', () => {
     expect(pill).toHaveClass('overflow-hidden');
   });
 
-  it('lists the reader’s spaces signed in only, and not on the rail', async () => {
+  it('lists spaces in More: featured, then editor of, then member of, each once (round 8)', async () => {
+    const user = userEvent.setup();
+    mocks.address = '0xabc';
+    mocks.background = {
+      data: {
+        featured: [space('f1', 'Crypto'), space('e1', 'Edited and featured')],
+        editorOf: [space('e1', 'Edited and featured'), space('e2', 'Edited')],
+        memberOf: [space('m1', 'Server member')],
+      },
+      personalSpaceId: 'p1',
+      // Includes a pending request the server doesn't have yet, and a repeat of an editor space.
+      memberOfRows: [space('m1', 'Server member'), space('e2', 'Edited'), space('m2', 'Pending')],
+    };
+    renderNav();
+
+    // Out of the nav body: the personal space stays, the space lists moved into More.
+    expect(screen.queryByRole('link', { name: 'Crypto' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Personal space' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    const spaces = await screen.findByRole('group', { name: 'Spaces' });
+    expect(
+      within(spaces)
+        .getAllByRole('link')
+        .map(link => link.textContent)
+    ).toEqual(['Crypto', 'Edited and featured', 'Edited', 'Server member', 'Pending']);
+    expect(within(spaces).getByRole('link', { name: 'Crypto' })).toHaveAttribute('href', '/space/f1');
+    // The old destinations sit below, in their own group.
+    expect(
+      within(screen.getByRole('group', { name: 'Links' })).getByRole('link', { name: 'Root' })
+    ).toBeInTheDocument();
+
+    await user.click(within(spaces).getByRole('link', { name: 'Crypto' }));
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Spaces' })).not.toBeInTheDocument());
+  });
+
+  it('lists featured spaces only in More when signed out', async () => {
     const user = userEvent.setup();
     mocks.background = {
-      data: { featured: [{ id: 's1', name: 'Crypto', image: null }], editorOf: [], memberOf: [] },
+      data: { featured: [space('f1', 'Crypto')], editorOf: [space('e1', 'Stale editor')], memberOf: [] },
       personalSpaceId: null,
-      memberOfRows: [],
+      memberOfRows: [space('m1', 'Stale member')],
     };
-    const signedOut = renderNav();
-    expect(screen.queryByRole('region', { name: 'Featured spaces' })).not.toBeInTheDocument();
-    signedOut.unmount();
-
-    mocks.address = '0xabc';
     renderNav();
-    expect(screen.getByRole('region', { name: 'Featured spaces' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Crypto' })).toHaveAttribute('href', '/space/s1');
 
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    const spaces = await screen.findByRole('group', { name: 'Spaces' });
+    expect(
+      within(spaces)
+        .getAllByRole('link')
+        .map(link => link.textContent)
+    ).toEqual(['Crypto']);
+  });
+
+  it('says the spaces are loading in More until the list arrives, on the rail too', async () => {
+    const user = userEvent.setup();
+    renderNav();
     await user.click(screen.getByRole('button', { name: 'Collapse navigation' }));
-    expect(screen.queryByRole('region', { name: 'Featured spaces' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    expect(await screen.findByText('Loading spaces…')).toBeInTheDocument();
   });
 
   it('drops its divider on Explore, where the panel draws its own left edge', () => {
@@ -257,7 +304,12 @@ describe('LeftNav', () => {
     unmount();
 
     mocks.pathname = '/bounties';
-    renderNav();
+    const bounties = renderNav();
     expect(document.querySelector('aside[data-left-nav="desktop"]')).toHaveClass('border-divider');
+    bounties.unmount();
+
+    // AppChrome's call wins: a page it frames off the framed paths (the claim page) gets no divider.
+    renderNav({ framed: true });
+    expect(document.querySelector('aside[data-left-nav="desktop"]')).toHaveClass('border-transparent');
   });
 });

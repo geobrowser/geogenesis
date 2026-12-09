@@ -343,7 +343,7 @@ function AppChrome({
   return (
     <>
       <div className="mobile:hidden">
-        {!fullscreenActive && (redesign ? <LeftNav onSearch={openSearch} /> : <BrowseSidebar />)}
+        {!fullscreenActive && (redesign ? <LeftNav onSearch={openSearch} framed={framed} /> : <BrowseSidebar />)}
       </div>
       <div className={cx('flex min-w-0 flex-1 flex-col', framed && APP_FRAME_COLUMN_CLASS)}>
         {!graphExplorerActive && (
@@ -359,7 +359,7 @@ function AppChrome({
           />
         )}
         {/* After the head and before the page, so focus order matches where it sits on a phone. */}
-        {redesign ? <AccountCluster hidden={fullscreenActive} /> : null}
+        {redesign ? <AccountCluster hidden={fullscreenActive} framed={framed} /> : null}
         {redesign ? (
           <LeftNavDrawer
             open={mobileBrowseOpen && !fullscreenActive}
