@@ -69,7 +69,8 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
       // phone back row's 46px is set on the header and the columns below, as the prototype does: this
       // section is the container, and a container query can't restyle the container itself.
       className={cx(
-        '@container/claimpage w-full [--app-head-height:0px] [--claim-back-height:54px]',
+        // No w-full: the panel's side gutters are margins, so its width is what they leave.
+        '@container/claimpage [--app-head-height:0px] [--claim-back-height:54px]',
         // The prototype's white panel (guest.css `main`), which Explore and this page share: 16px of
         // the nav's gray above and to the right (4px all round on phones), 20px top corners.
         'mt-[var(--claim-frame-top)] mr-[var(--claim-frame-right)] ml-[var(--claim-frame-left)] min-h-[calc(100dvh-var(--claim-frame-top))] bg-white',
