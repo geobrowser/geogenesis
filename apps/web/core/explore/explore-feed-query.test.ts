@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { exploreFeedSearch, parseExploreFeedSearch } from './explore-feed-params';
-import { exploreFeedQueryKey } from './explore-feed-query';
+import {
+  PUBLIC_BEST_FEED_PATH,
+  PUBLIC_MIXED_BEST_FEED_PATH,
+  exploreFeedSearch,
+  parseExploreFeedSearch,
+} from './explore-feed-params';
+import { buildFeedQuery, exploreFeedQueryKey, exploreMixApplies } from './explore-feed-query';
 import { buildInsertsQuery, exploreInsertsQueryKey } from './explore-inserts-query';
 
 const input = {
@@ -72,5 +77,32 @@ describe('inserts request', () => {
     expect(buildInsertsQuery({ sort: 'top', time: 'week', spaceId: 's' }, 'x1.s.12')).toBe(
       'sort=top&time=week&spaceIds=s&cursor=x1.s.12'
     );
+  });
+});
+
+describe('debates only (GEO-3964)', () => {
+  const params = { ...input, cursor: undefined };
+
+  it('leaves every flag-off URL as it was', () => {
+    expect(`/api/explore/feed?${buildFeedQuery({ ...params, anonymous: true })}`).toBe(PUBLIC_BEST_FEED_PATH);
+    expect(buildFeedQuery(params)).toBe('sort=best');
+    expect(buildFeedQuery({ ...params, cursor: 'c' })).toBe('sort=best&cursor=c');
+  });
+
+  it("builds the mix's public first page as exactly the URL the document preloads", () => {
+    expect(`/api/explore/feed?${buildFeedQuery({ ...params, anonymous: true, debatesOnly: true })}`).toBe(
+      PUBLIC_MIXED_BEST_FEED_PATH
+    );
+    expect(buildFeedQuery({ ...params, debatesOnly: true })).toBe('sort=best&debatesOnly=1');
+    expect(buildFeedQuery({ ...params, anonymous: true, debatesOnly: true, cursor: 'c' })).not.toContain('public');
+  });
+
+  it('applies only with the flag on and nothing narrowed by the old menus', () => {
+    expect(exploreMixApplies({ ...input, mix: true })).toBe(true);
+    expect(exploreMixApplies({ ...input, mix: true, spaceIds: ['s'] })).toBe(true);
+    expect(exploreMixApplies(input)).toBe(false);
+    expect(exploreMixApplies({ ...input, mix: true, typeIds: ['t'] })).toBe(false);
+    expect(exploreMixApplies({ ...input, mix: true, topicIds: ['t'] })).toBe(false);
+    expect(exploreMixApplies({ ...input, mix: true, spaceIds: ['a', 'b'] })).toBe(false);
   });
 });

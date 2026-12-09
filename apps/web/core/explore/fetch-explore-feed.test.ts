@@ -77,6 +77,7 @@ vi.mock('~/core/io/subgraph/fetch-proposed-members', () => ({
 }));
 
 const { ExploreSpaceScopeUnresolvedError, fetchExploreFeed } = await import('./fetch-explore-feed');
+const { composeExploreRows, emptyExploreRowLedger } = await import('./explore-rows');
 const { encodeExploreForYouCursor } = await import('./explore-window-cursor');
 
 const SPACE = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -1147,5 +1148,167 @@ describe("a signed-in reader's pending membership requests", () => {
 
     expect(viewer.profileLookups).toBe(1);
     expect(viewer.requestLookups).toEqual([[SPACE, 'profile-space']]);
+  });
+});
+
+/**
+ * GEO-3964. With the `exploreRedesign` mix on, every claim and topic card comes from the inserts
+ * query, so the debate feed serves its debates only. The windows below follow what Best looked like
+ * on 8 Dec: a first window of hand-ranked debates, then windows where claims crowd them out (14
+ * debates in the third), then debates again.
+ */
+describe('debates only (GEO-3964)', () => {
+  const WINDOW = 66;
+  // Per window, which rows are claims (the rest are debates).
+  const windowPatterns: ((i: number) => boolean)[] = [
+    () => false,
+    i => i % 3 === 0,
+    i => i % 5 !== 0 && i < 70,
+    i => i % 6 === 0,
+  ];
+  const isDebateId = (id: string) => id.startsWith('d');
+
+  function respondWithRankedWindows() {
+    windows.responder = (_operation, variables) => {
+      const offset = Number(variables.offset ?? 0);
+      const w = offset / WINDOW;
+      const pattern = windowPatterns[w];
+      if (!pattern) return windowOf([], { hasNextPage: false, endCursor: String(offset) });
+      const entities = Array.from({ length: WINDOW }, (_, i) =>
+        pattern(i) ? entity(`c${w}-${i}`, CLAIM_TYPE_ID) : entity(`d${w}-${i}`, DEBATE_TYPE_ID)
+      );
+      return windowOf(entities, {
+        hasNextPage: w < windowPatterns.length - 1,
+        endCursor: String(offset + WINDOW),
+      });
+    };
+  }
+
+  async function walk(debatesOnly: boolean) {
+    const pages: string[][] = [];
+    let cursor: string | null = null;
+    for (let n = 0; n < 40; n += 1) {
+      const result = await fetchExploreFeed({
+        ...feedArgs,
+        typeIds: [DEBATE_TYPE_ID, CLAIM_TYPE_ID],
+        cursor,
+        ...(debatesOnly ? { debatesOnly } : {}),
+      });
+      pages.push(result.items.map(item => item.entityId));
+      cursor = result.nextCursor;
+      if (!cursor) break;
+    }
+    return pages;
+  }
+
+  it('serves no claim row', async () => {
+    respondWithRankedWindows();
+    const pages = await walk(true);
+    expect(pages.flat().filter(id => !isDebateId(id))).toEqual([]);
+  });
+
+  it("keeps the debates in exactly the order the whole feed serves them, through Best's mix pass", async () => {
+    respondWithRankedWindows();
+    const everything = (await walk(false)).flat();
+    windows.calls = 0;
+    const debates = (await walk(true)).flat();
+    // The whole feed really is mixed: claims sit between the debates being compared.
+    expect(everything.some(id => !isDebateId(id))).toBe(true);
+    expect(debates).toEqual(everything.filter(isDebateId));
+    expect(new Set(debates).size).toBe(debates.length);
+  });
+
+  it('fills every page but the last with 22 debates, reading on into the next window when one runs thin', async () => {
+    respondWithRankedWindows();
+    const pages = await walk(true);
+    const total = windowPatterns.reduce(
+      (sum, pattern) => sum + Array.from({ length: WINDOW }, (_, i) => i).filter(i => !pattern(i)).length,
+      0
+    );
+    expect(pages.flat()).toHaveLength(total);
+    for (const page of pages.slice(0, -1)) expect(page).toHaveLength(22);
+  });
+
+  it('asks for the same 66-row windows, with the same types, as the whole feed', async () => {
+    respondWithRankedWindows();
+    await fetchExploreFeed({ ...feedArgs, typeIds: [DEBATE_TYPE_ID, CLAIM_TYPE_ID], debatesOnly: true });
+    expect(windows.variables[0]).toMatchObject({ offset: 0, first: WINDOW });
+    expect(windows.variables[0]?.typeIds).toEqual([DEBATE_TYPE_ID, CLAIM_TYPE_ID]);
+  });
+
+  /**
+   * The two bugs debates-only fixes, end to end: Best's own stream returns claims in runs past its
+   * hand-ranked debates (text cards side by side from page 5 on), and a claim the inserts query
+   * placed came back later as a row of the stream. Eight pages through the composer, with the
+   * inserts holding the very claims the stream would have served.
+   */
+  it('composes eight pages with no adjacent text and no claim twice, from a stream that has claim runs', async () => {
+    respondWithRankedWindows();
+    const whole = (await walk(false)).flat();
+    const wholeItems: Awaited<ReturnType<typeof fetchExploreFeed>>['items'] = [];
+    respondWithRankedWindows();
+    let cursor: string | null = null;
+    for (let n = 0; n < 12; n += 1) {
+      const result = await fetchExploreFeed({ ...feedArgs, typeIds: [DEBATE_TYPE_ID, CLAIM_TYPE_ID], cursor });
+      wholeItems.push(...result.items);
+      cursor = result.nextCursor;
+      if (!cursor) break;
+    }
+    // The stream itself has runs of claims (what made adjacent text cards).
+    expect(whole.some((id, i) => !isDebateId(id) && !isDebateId(whole[i + 1] ?? 'd'))).toBe(true);
+    const streamClaims = wholeItems.filter(item => !isDebateId(item.entityId));
+    const inserts = {
+      claims: streamClaims,
+      topics: streamClaims.map(item => ({ ...item, entityId: `t${item.entityId}` })),
+    };
+
+    let ledger = emptyExploreRowLedger('debates-only');
+    let feed: typeof wholeItems = [];
+    let rows: ReturnType<typeof composeExploreRows>['rows'] = [];
+    cursor = null;
+    let pageCount = 0;
+    for (; pageCount < 8; pageCount += 1) {
+      const result = await fetchExploreFeed({
+        ...feedArgs,
+        typeIds: [DEBATE_TYPE_ID, CLAIM_TYPE_ID],
+        cursor,
+        debatesOnly: true,
+      });
+      feed = [...feed, ...result.items];
+      ({ rows, ledger } = composeExploreRows({ feed, inserts, insertsSettled: true, ledger }));
+      cursor = result.nextCursor;
+      if (!cursor) break;
+    }
+    expect(pageCount).toBe(8);
+    const isText = (row: (typeof rows)[number]) => row.kind === 'text' || !isDebateId(row.item.entityId);
+    expect(rows.filter(row => row.kind === 'text').length).toBeGreaterThan(40);
+    const adjacent = rows.flatMap((row, i) => (i > 0 && isText(row) && isText(rows[i - 1]!) ? [i] : []));
+    const ids = rows.map(row => row.item.entityId);
+    const repeated = ids.filter((id, i) => ids.indexOf(id) !== i);
+    expect({ adjacent, repeated }).toEqual({ adjacent: [], repeated: [] });
+  });
+
+  it('serves debates only on For you too', async () => {
+    const mixed = Array.from({ length: 40 }, (_, i) =>
+      i % 2 === 0 ? entity(`d${i}`, DEBATE_TYPE_ID) : entity(`c${i}`, CLAIM_TYPE_ID)
+    );
+    windows.responder = (_operation, variables) => {
+      const offset = Number(variables.offset ?? 0);
+      const nodes = mixed.slice(offset, offset + Number(variables.first));
+      return {
+        entities: nodes,
+        rawIndex: nodes.map((_, i) => i),
+        matchedTopicIds: new Map(nodes.map(e => [(e as { id: string }).id, []])),
+        fetched: nodes.length,
+      };
+    };
+    const { items } = await fetchExploreFeed({
+      ...feedArgs,
+      typeIds: [CLAIM_TYPE_ID, DEBATE_TYPE_ID],
+      forYouTopicIds: ['11111111111111111111111111111111'],
+      debatesOnly: true,
+    });
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.filter(item => !isDebateId(item.entityId))).toEqual([]);
   });
 });

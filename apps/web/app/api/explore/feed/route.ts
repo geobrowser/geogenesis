@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server';
 
-import { PUBLIC_FEED_PARAM, parseExplorePageSort, parseExploreTime } from '~/core/explore/explore-feed-params';
+import {
+  DEBATES_ONLY_PARAM,
+  PUBLIC_FEED_PARAM,
+  parseExplorePageSort,
+  parseExploreTime,
+} from '~/core/explore/explore-feed-params';
 import { EXPLORE_FEED_POLICY } from '~/core/explore/explore-feed-policy';
 import { parseExploreTopicIds } from '~/core/explore/explore-topic-ids';
 import { parseExploreTypeIdsParam } from '~/core/explore/explore-type-filter';
@@ -15,6 +20,7 @@ import {
 import { readServingFreshSlotState } from '~/core/explore/fresh-slot/fresh-slot-store';
 import {
   type LastGoodPublicFeed,
+  type PublicFeedVariant,
   readLastGoodPublicFeed,
   rememberPublicFeedPage,
 } from '~/core/explore/last-good-public-feed';
@@ -87,12 +93,30 @@ export function resetEmptyPublicFeedReportForTests(): void {
   lastEmptyPublicFeedReportMs = -Infinity;
 }
 
-/** Only exactly `?sort=best&public=1` is cached, so arbitrary query strings cannot fill the cache. */
+/** GEO-3964. The mix's debates-only request: exactly `debatesOnly=1`. */
+function isDebatesOnly(searchParams: URLSearchParams): boolean {
+  return searchParams.get(DEBATES_ONLY_PARAM) === '1';
+}
+
+/** The parameters other than `debatesOnly=1`, sorted: what names the page within its variant. */
+function keysBesideDebatesOnly(searchParams: URLSearchParams): string[] {
+  const debatesOnly = isDebatesOnly(searchParams);
+  return [...searchParams.keys()].filter(key => !(debatesOnly && key === DEBATES_ONLY_PARAM)).sort();
+}
+
+/**
+ * Only exactly `?sort=best&public=1` is cached, or the same with `debatesOnly=1` (the mixed feed's
+ * public page, GEO-3964), so arbitrary query strings cannot fill the cache.
+ */
 function isCacheablePublicFirstPage(searchParams: URLSearchParams): boolean {
-  const keys = [...searchParams.keys()].sort();
+  const keys = keysBesideDebatesOnly(searchParams);
   return (
     keys.length === 2 && keys[0] === PUBLIC_FEED_PARAM && keys[1] === 'sort' && searchParams.get('sort') === 'best'
   );
+}
+
+function publicFeedVariant(searchParams: URLSearchParams): PublicFeedVariant {
+  return isDebatesOnly(searchParams) ? 'debates' : 'all';
 }
 
 /**
@@ -103,14 +127,14 @@ function isCacheablePublicFirstPage(searchParams: URLSearchParams): boolean {
  */
 function lastGoodMayStandIn(searchParams: URLSearchParams): boolean {
   if (isCacheablePublicFirstPage(searchParams)) return true;
-  const keys = [...searchParams.keys()];
+  const keys = keysBesideDebatesOnly(searchParams);
   return keys.length === 1 && keys[0] === 'sort' && searchParams.get('sort') === 'best';
 }
 
 /** The last good public page if it may stand in for this request, otherwise the 503. */
 async function lastGoodOrUnavailable(searchParams: URLSearchParams) {
   if (lastGoodMayStandIn(searchParams)) {
-    const kept = await readLastGoodPublicFeed<Record<string, unknown>>();
+    const kept = await readLastGoodPublicFeed<Record<string, unknown>>(publicFeedVariant(searchParams));
     if (kept) return lastGoodResponse(kept, searchParams);
   }
   return feedUnavailableResponse();
@@ -240,6 +264,7 @@ async function buildFeedResponse(request: Request, searchParams: URLSearchParams
       : undefined,
     freshSlot: freshState ? { config: freshState.config, revision: freshState.revision } : undefined,
     markPlayableLeads: seenDemotion !== null,
+    ...(isDebatesOnly(searchParams) ? { debatesOnly: true } : {}),
   });
   // Every card names the version that put it there, so engagement can be credited to it.
   const feed = result.feed;
@@ -260,13 +285,13 @@ async function buildFeedResponse(request: Request, searchParams: URLSearchParams
     return NextResponse.json(body, { headers: { 'cache-control': 'private, no-store' } });
   if (anonymous && isCacheablePublicFirstPage(searchParams)) {
     if (items.length > 0) {
-      runAfterResponse(() => rememberPublicFeedPage(body));
+      runAfterResponse(() => rememberPublicFeedPage(body, publicFeedVariant(searchParams)));
       return NextResponse.json(body, { headers: { 'cache-control': PUBLIC_FEED_CACHE_CONTROL } });
     }
     // The page every signed-out visitor lands on should never be empty (GEO-3953 left it empty for
     // six hours unnoticed). Alert, and serve the last good page if one is kept; an empty page is
     // never kept, as it is as likely a dependency hiccup as a truth.
-    const kept = await readLastGoodPublicFeed<Record<string, unknown>>();
+    const kept = await readLastGoodPublicFeed<Record<string, unknown>>(publicFeedVariant(searchParams));
     reportEmptyPublicFeed(kept !== null);
     if (kept) return lastGoodResponse(kept, searchParams);
   }
