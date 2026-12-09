@@ -37,6 +37,7 @@ import { ExploreTypeFilterMenu } from './explore-type-filter-menu';
 import { feedEditionKey } from './feed-edition-key';
 import {
   EXPLORE_DEBATE_SNAP_CLASS_NAME,
+  EXPLORE_INTERLEAVED_SNAP_CLASS_NAME,
   FEED_SNAP_END_CLASS_NAME,
   FEED_SNAP_ITEM_CLASS_NAME,
   useFeedSnap,
@@ -1071,11 +1072,12 @@ function feedSnapFor(look: ExploreCardLook, isDebate: boolean): string {
 }
 
 /**
- * What the feed puts between its cards (past calls) is never a stop in the explore look: under a
- * mandatory snap it is scrolled past to the next card. Today's look keeps it a centered stop.
+ * What the feed puts between its cards (past calls). The explore look treats it like a claim or
+ * topic: a stop by its top (with the debate's gap) that a fast swipe passes, so a slow scroll can rest
+ * on a call a tall debate above would otherwise keep off screen. Today's look keeps it a centered stop.
  */
-function feedSnapForInterleaved(look: ExploreCardLook): string | null {
-  return look === 'explore' ? null : FEED_SNAP_ITEM_CLASS_NAME;
+function feedSnapForInterleaved(look: ExploreCardLook): string {
+  return look === 'explore' ? EXPLORE_INTERLEAVED_SNAP_CLASS_NAME : FEED_SNAP_ITEM_CLASS_NAME;
 }
 
 /**

@@ -16,7 +16,7 @@ import { PUBLIC_BEST_FEED_PATH } from '~/core/explore/explore-feed-params';
 
 import { EntityFeed, FEED_REQUEST_TIMEOUT_MS, buildFeedQuery, leadFirst } from './entity-feed';
 import { feedEditionKey } from './feed-edition-key';
-import { EXPLORE_DEBATE_SNAP_CLASS_NAME } from './use-feed-snap';
+import { EXPLORE_DEBATE_SNAP_CLASS_NAME, EXPLORE_INTERLEAVED_SNAP_CLASS_NAME } from './use-feed-snap';
 
 const mocks = vi.hoisted(() => ({
   entryItem: null as Record<string, unknown> | null,
@@ -1121,8 +1121,9 @@ describe('EntityFeed interleave', () => {
   });
 
   // GEO-3967 (Preston's B2 snap): in the explore look a debate rests by its top and can't be skipped,
-  // other cards are stops a fast swipe passes, and what sits between cards is not a stop.
-  it('rests explore-look debates by their top, lets other cards pass, and never stops on extras', () => {
+  // other cards are stops a fast swipe passes, and so is what sits between cards (past calls), resting
+  // with the debate's gap so a slow scroll can show a call a tall debate above pushes off screen.
+  it('rests explore-look debates by their top and lets other cards and extras pass', () => {
     mocks.pages = [
       { items: [{ ...item('a'), types: [{ id: DEBATE_TYPE_ID, name: 'Debate' }] }, item('b'), item('c')] },
     ];
@@ -1140,8 +1141,12 @@ describe('EntityFeed interleave', () => {
     expect(slots[0]).toBe(EXPLORE_DEBATE_SNAP_CLASS_NAME);
     expect(slots[0]).toContain('snap-start snap-always');
     expect(slots[1]).toBe('snap-start');
-    // The extra after card 2 is drawn as itself, with no snap slot around it.
-    expect(screen.getByText('extra after 2 of 3').parentElement).toBe(column);
+    // The extra after card 2 is a passable stop by its top, with the debate's scroll margin.
+    const extraSlot = screen.getByText('extra after 2 of 3').parentElement!;
+    expect(extraSlot.parentElement).toBe(column);
+    expect(extraSlot.className).toBe(EXPLORE_INTERLEAVED_SNAP_CLASS_NAME);
+    expect(extraSlot.className).toContain('snap-start scroll-mt-6 md:scroll-mt-[18px]');
+    expect(extraSlot.className).not.toContain('snap-always');
     expect(container.querySelectorAll('.snap-center')).toHaveLength(0);
   });
 

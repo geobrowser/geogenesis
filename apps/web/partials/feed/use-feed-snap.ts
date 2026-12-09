@@ -51,3 +51,10 @@ export const FEED_SNAP_END_CLASS_NAME = 'snap-end';
  * under the navbar's scroll padding, and never be scrolled past in one gesture.
  */
 export const EXPLORE_DEBATE_SNAP_CLASS_NAME = 'snap-start snap-always scroll-mt-6 md:scroll-mt-[18px]';
+
+/**
+ * On an explore-look past call between cards (GEO-3967): rest by its top with the debate's gap under
+ * the navbar, but let a fast swipe pass it. Without a stop, a mandatory snap could never rest on a
+ * call that a tall debate above pushes mostly off screen on desktop.
+ */
+export const EXPLORE_INTERLEAVED_SNAP_CLASS_NAME = 'snap-start scroll-mt-6 md:scroll-mt-[18px]';
