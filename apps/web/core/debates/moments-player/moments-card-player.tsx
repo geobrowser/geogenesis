@@ -3,9 +3,9 @@
 import { useQueryClient } from '@tanstack/react-query';
 
 import * as React from 'react';
-import { createPortal } from 'react-dom';
 
 import cx from 'classnames';
+import { createPortal } from 'react-dom';
 
 import { useActionScope } from '~/core/action-context-provider';
 import { FollowButton } from '~/core/follows/follow-button';
@@ -98,6 +98,8 @@ export type MomentsCardPlayerProps = {
 export type MomentsViewerChrome = {
   /** Where the bars go: the viewer header's playback row. Null until it has mounted. */
   header: HTMLElement | null;
+  /** How the clip fills the viewer's stage: `cover` (the default), or `contain` on a short, wide one. */
+  fit?: 'cover' | 'contain';
   /** The moment to start on: the one the full debate was at when the viewer switched. */
   initialIndex?: number;
   /** The moment on screen, as it changes (and once on mount). */
@@ -673,6 +675,7 @@ function MomentsCardReel({
   }, [clipMs, index]);
 
   const caption = !blocked && !failed ? momentCaptionAt(moment.captions, clipMs) : null;
+  const coverClip = viewer != null && viewer.fit !== 'contain';
   const waitingForTap = !active && tapToPlay;
   // In the viewer a finished reel is under its end screen, which has its own Replay.
   const showPlayIndicator =
@@ -693,41 +696,41 @@ function MomentsCardReel({
   const posterBottom = topSlot === 2 ? stills?.slot1 : stills?.slot2;
 
   const cardBars = (
-      <div
-        data-testid="moments-bar"
-        className={cx(
-          barOverClip
-            ? 'pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center gap-1 bg-gradient-to-b from-black/40 to-transparent px-3 pt-2.5 pb-4'
-            : 'flex h-7 items-center gap-2 md:pointer-events-none md:absolute md:inset-x-0 md:top-0 md:z-30 md:h-auto md:gap-1 md:bg-gradient-to-b md:from-black/40 md:to-transparent md:px-3 md:pt-2.5 md:pb-4'
-        )}
-      >
-        {moments.map((m, i) => (
-          <button
-            key={m.id}
-            type="button"
-            aria-label={`Moment ${i + 1} of ${count}`}
-            aria-current={i === index ? 'true' : undefined}
-            onClick={() => jump(i)}
+    <div
+      data-testid="moments-bar"
+      className={cx(
+        barOverClip
+          ? 'pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center gap-1 bg-gradient-to-b from-black/40 to-transparent px-3 pt-2.5 pb-4'
+          : 'flex h-7 items-center gap-2 md:pointer-events-none md:absolute md:inset-x-0 md:top-0 md:z-30 md:h-auto md:gap-1 md:bg-gradient-to-b md:from-black/40 md:to-transparent md:px-3 md:pt-2.5 md:pb-4'
+      )}
+    >
+      {moments.map((m, i) => (
+        <button
+          key={m.id}
+          type="button"
+          aria-label={`Moment ${i + 1} of ${count}`}
+          aria-current={i === index ? 'true' : undefined}
+          onClick={() => jump(i)}
+          className={cx(
+            'group/segment flex min-w-0 flex-1 cursor-pointer items-center',
+            barOverClip ? 'pointer-events-auto h-3' : 'h-full md:pointer-events-auto md:h-3'
+          )}
+        >
+          <span
             className={cx(
-              'group/segment flex min-w-0 flex-1 cursor-pointer items-center',
-              barOverClip ? 'pointer-events-auto h-3' : 'h-full md:pointer-events-auto md:h-3'
+              'block w-full overflow-hidden rounded-full',
+              barOverClip ? 'h-[3px] bg-white/[0.38]' : 'h-1 bg-[#ebebeb] md:h-[3px] md:bg-white/[0.38]'
             )}
           >
             <span
-              className={cx(
-                'block w-full overflow-hidden rounded-full',
-                barOverClip ? 'h-[3px] bg-white/[0.38]' : 'h-1 bg-[#ebebeb] md:h-[3px] md:bg-white/[0.38]'
-              )}
-            >
-              <span
-                data-testid={`moment-segment-${i}`}
-                className={cx('block h-full rounded-full', barOverClip ? 'bg-white' : 'bg-[#151515] md:bg-white')}
-                style={{ width: `${segmentFill(i, index, clipMs, clipLengthMs) * 100}%` }}
-              />
-            </span>
-          </button>
-        ))}
-      </div>
+              data-testid={`moment-segment-${i}`}
+              className={cx('block h-full rounded-full', barOverClip ? 'bg-white' : 'bg-[#151515] md:bg-white')}
+              style={{ width: `${segmentFill(i, index, clipMs, clipLengthMs) * 100}%` }}
+            />
+          </span>
+        </button>
+      ))}
+    </div>
   );
   const viewerBars = (
     // The prototype's header row in Moments mode: "Moment X of N", then a 5px bar per moment.
@@ -762,11 +765,7 @@ function MomentsCardReel({
   );
 
   return (
-    <div
-      className={cx('relative w-full', viewer && 'h-full')}
-      data-moments-card-player=""
-      data-debate-slot={topSlot}
-    >
+    <div className={cx('relative w-full', viewer && 'h-full')} data-moments-card-player="" data-debate-slot={topSlot}>
       {viewer ? (viewer.header ? createPortal(viewerBars, viewer.header) : null) : cardBars}
 
       <div
@@ -794,7 +793,7 @@ function MomentsCardReel({
                 <FeedVideo
                   pooled={pooled}
                   videoRef={refs[slot]}
-                  className={cx('absolute inset-0 size-full', viewer ? 'object-cover' : 'object-contain')}
+                  className={cx('absolute inset-0 size-full', coverClip ? 'object-cover' : 'object-contain')}
                   // The clip on screen loads in full on the card in play and the one up next; a
                   // tap-to-play card only reads enough to start inside the tap. The spare holds the
                   // next moment, loading while this one plays.
@@ -808,7 +807,7 @@ function MomentsCardReel({
                   onPlay={() => onPlay(slot)}
                   onPause={() => onPause(slot)}
                 />
-                {topSlot === 2 ? <SwappedFrame videoRef={refs[slot]} src={src} cover={viewer != null} /> : null}
+                {topSlot === 2 ? <SwappedFrame videoRef={refs[slot]} src={src} cover={coverClip} /> : null}
               </div>
             );
           })}

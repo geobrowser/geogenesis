@@ -12,6 +12,9 @@ import { ID } from '~/core/id';
  */
 export const FULLSCREEN_QUEUE_PARAM = 'fq';
 
+/** The Explore debate card's full-screen control, which focus returns to when full screen closes. */
+export const FULLSCREEN_OPEN_LABEL = 'Watch this debate full screen';
+
 const STORAGE_KEY = 'geo:fs-queue';
 /** A few recent opens, so Back and Forward between them still find theirs. */
 export const FULLSCREEN_QUEUE_LIMIT = 3;
@@ -192,7 +195,10 @@ export function queueEntriesForClick(
   const start = entries.findIndex(entry => ID.equals(entry.debateId, debateId) && ID.equals(entry.spaceId, spaceId));
   if (start < 0) return null;
   const ahead = new Set(entries.slice(start).map(entry => ID.uuidToHex(entry.debateId)));
-  return [...entries.slice(0, start).filter(entry => !ahead.has(ID.uuidToHex(entry.debateId))), ...entries.slice(start)];
+  return [
+    ...entries.slice(0, start).filter(entry => !ahead.has(ID.uuidToHex(entry.debateId))),
+    ...entries.slice(start),
+  ];
 }
 
 /** Ids not already queued, in order: a later page can repeat a debate an earlier one had. */

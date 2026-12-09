@@ -213,6 +213,47 @@ describe('ImmersiveViewerShell (GEO-3973)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close full view' }));
     expect(mocks.push).toHaveBeenCalledWith('/explore');
   });
+
+  it('leaves Escape to a text field inside it (a comment being written)', () => {
+    render(
+      <ImmersiveViewerShell
+        sidePanel={<textarea aria-label="Comment" />}
+        labelledBy={undefined}
+        hasPrevious={false}
+        hasNext
+        onStep={vi.fn()}
+        returnHref="/explore"
+        backToSource
+      >
+        <div />
+      </ImmersiveViewerShell>
+    );
+    fireEvent.keyDown(screen.getByLabelText('Comment'), { key: 'Escape' });
+    expect(mocks.back).not.toHaveBeenCalled();
+  });
+
+  it('wraps Tab from the last focusable, a text field included, to the first', () => {
+    render(
+      <ImmersiveViewerShell
+        sidePanel={<textarea aria-label="Comment" />}
+        labelledBy={undefined}
+        hasPrevious={false}
+        hasNext
+        onStep={vi.fn()}
+        returnHref="/explore"
+        backToSource
+      >
+        <button type="button">First</button>
+      </ImmersiveViewerShell>
+    );
+    // jsdom lays nothing out: every element reads as having no box.
+    vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
+    const comment = screen.getByLabelText('Comment');
+    comment.focus();
+    fireEvent.keyDown(comment, { key: 'Tab' });
+    expect(screen.getByRole('button', { name: 'First' })).toHaveFocus();
+    vi.restoreAllMocks();
+  });
 });
 
 describe('ImmersiveViewerItem (GEO-3973)', () => {
@@ -243,14 +284,28 @@ describe('ImmersiveViewerItem (GEO-3973)', () => {
     expect(mocks.reelHandle.showFullDebate).toHaveBeenCalled();
   });
 
-  it('a seek lands once, on release, through the player', () => {
+  it('a seek lands once, on release, through the player, even released off the bar', () => {
     renderItem();
     const seek = screen.getByRole('slider', { name: 'Debate playback position' });
+    fireEvent.pointerDown(seek);
     fireEvent.change(seek, { target: { value: '120' } });
     expect(screen.getByText('02:00')).toBeInTheDocument();
     expect(mocks.player.scrub).not.toHaveBeenCalled();
-    fireEvent.pointerUp(seek);
+    fireEvent.pointerUp(window);
+    expect(mocks.player.scrub).toHaveBeenCalledTimes(1);
     expect(mocks.player.scrub).toHaveBeenCalledWith(120);
+    fireEvent.pointerUp(window);
+    expect(mocks.player.scrub).toHaveBeenCalledTimes(1);
+  });
+
+  it('seeks from the keyboard on keyup, and not when Tab only lands on the bar', () => {
+    renderItem();
+    const seek = screen.getByRole('slider', { name: 'Debate playback position' });
+    fireEvent.keyUp(seek, { key: 'Tab' });
+    expect(mocks.player.scrub).not.toHaveBeenCalled();
+    fireEvent.change(seek, { target: { value: '30' } });
+    fireEvent.keyUp(seek, { key: 'ArrowRight' });
+    expect(mocks.player.scrub).toHaveBeenCalledWith(30);
   });
 
   it("puts the current moment's claim over the video and votes on that claim", () => {
@@ -278,6 +333,65 @@ describe('ImmersiveViewerItem (GEO-3973)', () => {
     expect(overlay()).toHaveAttribute('data-away', 'true');
     fireEvent.pointerDown(screen.getByTestId('full-player'));
     expect(overlay()).not.toHaveAttribute('data-away');
+  });
+
+  it('brings a faded overlay back for a keyboard (focus moving in the panel) and after a seek', () => {
+    vi.useFakeTimers();
+    renderItem();
+    const play = () => act(() => (mocks.playerProps!.onPlaybackState as (s: unknown) => void)({ playing: true }));
+    play();
+    act(() => vi.advanceTimersByTime(OVERLAY_VISIBLE_MS + 400));
+    expect(overlay()).toHaveAttribute('data-away', 'true');
+    act(() => screen.getByRole('slider', { name: 'Debate playback position' }).focus());
+    expect(overlay()).not.toHaveAttribute('data-away');
+    expect(overlay()).not.toHaveAttribute('inert');
+
+    act(() => vi.advanceTimersByTime(OVERLAY_VISIBLE_MS + 400));
+    expect(overlay()).toHaveAttribute('data-away', 'true');
+    const seek = screen.getByRole('slider', { name: 'Debate playback position' });
+    fireEvent.change(seek, { target: { value: '40' } });
+    fireEvent.keyUp(seek, { key: 'ArrowRight' });
+    expect(overlay()).not.toHaveAttribute('data-away');
+  });
+
+  it("keeps comments and share, with no vote, on a moment whose claim the graph doesn't list", () => {
+    mocks.reel = [moment(0, 'Unlisted claim', 0)];
+    mocks.transcriptClaims = [];
+    renderItem();
+    expect(overlay()).toHaveTextContent('Unlisted claim');
+    expect(screen.queryByTestId('positions')).toBeNull();
+    expect(screen.getByRole('button', { name: /Open comments/ })).toBeInTheDocument();
+  });
+
+  it("follows the viewer's mode when a debate switched earlier is shown again", () => {
+    mocks.reel = [moment(0, 'First', 0)];
+    mocks.mode = 'moments';
+    renderItem({ mode: 'full' });
+    expect(mocks.showFull).toHaveBeenCalledWith(null);
+    cleanup();
+    vi.clearAllMocks();
+
+    mocks.mode = 'full';
+    renderItem({ mode: 'moments' });
+    expect(mocks.showMoments).toHaveBeenCalled();
+    cleanup();
+    vi.clearAllMocks();
+
+    // Off screen it is left alone: it follows when it is the one shown.
+    mocks.mode = 'moments';
+    renderItem({ mode: 'full', active: false });
+    expect(mocks.showFull).not.toHaveBeenCalled();
+  });
+
+  it('fits the moments clip on a landscape phone instead of covering the stage', () => {
+    mocks.reel = [moment(0, 'First', 0)];
+    mocks.mode = 'moments';
+    renderItem({ mode: 'moments' });
+    expect((mocks.reelProps!.viewer as { fit: string }).fit).toBe('cover');
+    cleanup();
+    mocks.landscape = true;
+    renderItem({ mode: 'moments' });
+    expect((mocks.reelProps!.viewer as { fit: string }).fit).toBe('contain');
   });
 
   it('keeps the overlay up once the viewer holds a side, in Moments mode, and docked on a landscape phone', () => {

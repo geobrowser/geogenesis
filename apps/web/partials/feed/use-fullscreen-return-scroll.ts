@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 
-import { takeFullscreenReturn } from '~/core/debates/browse/fullscreen-queue';
+import { FULLSCREEN_OPEN_LABEL, takeFullscreenReturn } from '~/core/debates/browse/fullscreen-queue';
 import { normId } from '~/core/utils/norm-id';
 
 /**
@@ -25,9 +25,14 @@ export function useFullscreenReturnScroll(enabled: boolean, items: readonly { en
     if (id == null || !items.some(item => normId(item.entityId) === id)) return;
     // After the browser's own scroll restoration for this entry, which runs as the page paints.
     window.requestAnimationFrame(() => {
-      document
-        .querySelector(`[data-feed-anchor="${id}"]`)
-        ?.scrollIntoView({ block: 'start', behavior: 'instant' });
+      const anchor = document.querySelector(`[data-feed-anchor="${id}"]`);
+      anchor?.scrollIntoView({ block: 'start', behavior: 'instant' });
+      // Focus goes back where the viewer came from, as a dialog's does when it closes: that card's
+      // full-screen control, when the card has drawn it.
+      const card = anchor?.nextElementSibling;
+      const control = `a[aria-label="${FULLSCREEN_OPEN_LABEL}"]`;
+      const link = card?.matches(control) ? card : card?.querySelector(control);
+      if (link instanceof HTMLElement) link.focus({ preventScroll: true });
     });
   }, [enabled, items]);
 }

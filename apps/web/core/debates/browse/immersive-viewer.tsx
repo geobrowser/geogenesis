@@ -55,6 +55,9 @@ const LANDSCAPE_QUERY = '(min-width: 550px) and (max-height: 520px) and (orienta
  * placed from the same numbers. A phone takes the whole screen less a 4-6px edge, a landscape phone
  * up to 980px wide.
  */
+/** What Tab can land on inside the viewer, for its wrap at the ends. */
+const FOCUSABLE = 'button, input, textarea, select, a[href], [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
+
 const VIEWER_SIZE_CLASS = cx(
   '[--viewer-w:min(520px,calc(100vw-128px),max(370px,calc((100dvh-64px)*0.62878)))]',
   '[--viewer-h:min(calc(var(--viewer-w)*827/520),calc(100dvh-48px))]',
@@ -100,6 +103,8 @@ export function ImmersiveViewerShell({
       if (target && target !== document.body && !shell.contains(target)) return;
       const { close, onStep, hasPrevious, hasNext } = latest.current;
       if (event.key === 'Escape') {
+        // A comment being written in the side panel keeps its draft: Escape there is the field's.
+        if (target?.closest('textarea, [contenteditable="true"], input:not([type="range"])')) return;
         event.preventDefault();
         close();
         return;
@@ -112,7 +117,7 @@ export function ImmersiveViewerShell({
         return;
       }
       if (event.key === 'Tab') {
-        const focusable = Array.from(shell.querySelectorAll<HTMLElement>('button, input, a[href]')).filter(
+        const focusable = Array.from(shell.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
           element =>
             !(element as HTMLButtonElement).disabled &&
             element.getClientRects().length > 0 &&
@@ -376,6 +381,20 @@ export function ImmersiveViewerItem({
   const [reelStart, setReelStart] = React.useState(0);
   const [ended, setEnded] = React.useState(false);
   const [playing, setPlaying] = React.useState(false);
+  /** Bumped by a seek and by focus moving inside the panel: the claim over the video comes back. */
+  const [revealCount, bumpReveal] = React.useReducer((count: number) => count + 1, 0);
+  // A landscape phone's stage is wide and short: the stacked moments clip fits it instead of covering
+  // it, which would leave a strip across both faces.
+  const landscape = useMediaQuery(LANDSCAPE_QUERY);
+
+  // The mode is the viewer's, not each debate's: one switched earlier and come back to with Previous
+  // takes the mode the viewer is in now, as the prototype's single viewer does.
+  const { reel: mediaReel, mode: mediaMode, showFull: mediaShowFull, showMoments: mediaShowMoments } = media;
+  React.useEffect(() => {
+    if (!active || !mediaReel || mediaMode === mode) return;
+    if (mode === 'full') mediaShowFull(null);
+    else mediaShowMoments();
+  }, [active, mediaReel, mediaMode, mode, mediaShowFull, mediaShowMoments]);
 
   // The moments on the full debate's clock, for the claim over the video in Full debate mode.
   const spans = React.useMemo(() => momentSpans(reel, turns), [reel, turns]);
@@ -457,6 +476,9 @@ export function ImmersiveViewerItem({
     >
       <article
         aria-labelledby={titleId}
+        // A keyboard has no tap on the video: moving focus through the panel brings the claim back,
+        // so Tab can reach Agree / Disagree after the overlay has faded.
+        onFocusCapture={bumpReveal}
         className={cx(
           'relative flex h-[var(--viewer-h)] w-[var(--viewer-w)] flex-col rounded-[24px] bg-[#1b1b1b] text-[#f8f8f8] shadow-[0_15px_36px_#0005]',
           "[font-family:-apple-system,BlinkMacSystemFont,'Segoe_UI',Roboto,Helvetica,Arial,sans-serif]"
@@ -482,7 +504,9 @@ export function ImmersiveViewerItem({
           </h2>
           <div className="flex min-w-0 items-center gap-3">
             <div ref={setHeader} className="flex h-8 min-w-0 flex-1 items-center gap-1.5">
-              {fullMode ? <ViewerSeekBar playhead={playhead} playerRef={playerRef} active={active} /> : null}
+              {fullMode ? (
+                <ViewerSeekBar playhead={playhead} playerRef={playerRef} active={active} onSeek={bumpReveal} />
+              ) : null}
             </div>
             {reel ? (
               <button
@@ -510,7 +534,7 @@ export function ImmersiveViewerItem({
           playing={fullMode ? playing : true}
           ended={ended}
           moment={moment}
-          momentKey={`${media.mode}:${momentIndex}`}
+          momentKey={`${media.mode}:${momentIndex}:${revealCount}`}
           speakingHalf={speakingHalf}
           onReplay={replay}
           onOpenComments={onOpenComments}
@@ -532,6 +556,7 @@ export function ImmersiveViewerItem({
               surface="debate_feed"
               viewer={{
                 header,
+                fit: landscape ? 'contain' : 'cover',
                 initialIndex: reelStart,
                 onMomentChange: setMomentIndex,
                 onFinishedChange: setEnded,
@@ -592,20 +617,29 @@ function ViewerSeekBar({
   playhead,
   playerRef,
   active,
+  onSeek,
 }: {
   playhead: PlayheadStore;
   playerRef: React.RefObject<DebateFeedPlayerHandle | null>;
   active: boolean;
+  onSeek: () => void;
 }) {
   const seconds = React.useSyncExternalStore(playhead.subscribe, playhead.get, playhead.get);
   const [dragging, setDragging] = React.useState<number | null>(null);
+  const draggingRef = React.useRef<number | null>(null);
   const endMs = playerRef.current?.endMs() ?? null;
   const max = endMs !== null && endMs > 0 ? endMs / 1000 : Math.max(seconds, 1);
   const value = Math.min(dragging ?? seconds, max);
   const label = viewerTimecode(value);
-  const commit = (next: number) => {
+  // Only a value the viewer moved: a Tab landing here (its keyup) or a press that moved nothing
+  // seeks nowhere.
+  const commit = () => {
+    const next = draggingRef.current;
+    if (next === null) return;
+    draggingRef.current = null;
     setDragging(null);
     playerRef.current?.scrub(next);
+    onSeek();
   };
   return (
     <>
@@ -627,9 +661,21 @@ function ViewerSeekBar({
           disabled={!active}
           data-geo-analytics-label="Debate playback position"
           data-geo-analytics-intent="debate_viewer_seek"
-          onChange={event => setDragging(Number(event.currentTarget.value))}
-          onPointerUp={event => commit(Number(event.currentTarget.value))}
-          onKeyUp={event => commit(Number(event.currentTarget.value))}
+          onChange={event => {
+            draggingRef.current = Number(event.currentTarget.value);
+            setDragging(draggingRef.current);
+          }}
+          // On the window, so a drag released off the bar still lands.
+          onPointerDown={() => {
+            const release = () => {
+              window.removeEventListener('pointerup', release);
+              window.removeEventListener('pointercancel', release);
+              commit();
+            };
+            window.addEventListener('pointerup', release);
+            window.addEventListener('pointercancel', release);
+          }}
+          onKeyUp={commit}
           className="peer absolute inset-0 m-0 size-full cursor-pointer opacity-0"
         />
         <span
@@ -647,7 +693,8 @@ function ViewerSeekBar({
  * The video, the vote overlay on the speaking half and the end screen: the prototype's `#full-media`
  * stage. The overlay shows the current moment's claim with Agree / Disagree on it, comments and
  * share; in Full debate mode it fades after 7 s of playing unless the viewer voted, paused or is in
- * it (`tickOverlay`), and a new moment, a tap on the video or a seek brings it back.
+ * it (`tickOverlay`), and a new moment, a tap on the video, a seek or focus moving in the panel
+ * brings it back.
  */
 function ViewerStage({
   debate,
@@ -711,6 +758,21 @@ function ViewerStage({
   const claim = useMomentClaim(debate, moment, active);
   const share = useDebateShareAction();
   const { totalCount: commentCount } = useComments({ entityId: debate.id, spaceId });
+  // A side held on an earlier moment's claim says nothing about one with no vote to hold.
+  const hasTarget = claim.target !== null;
+  React.useEffect(() => {
+    if (!hasTarget) setVoted(false);
+  }, [hasTarget]);
+  const actions = (
+    <DebateInteractionBar
+      commentCount={commentCount}
+      onComment={onOpenComments}
+      onShare={share.onOpen}
+      shareOpen={share.open}
+      variant="circles"
+      tone="viewer"
+    />
+  );
 
   return (
     <div
@@ -766,18 +828,13 @@ function ViewerStage({
                 look="viewer"
                 onHoldsSideChange={setVoted}
                 wideActions={false}
-                actions={
-                  <DebateInteractionBar
-                    commentCount={commentCount}
-                    onComment={onOpenComments}
-                    onShare={share.onOpen}
-                    shareOpen={share.open}
-                    variant="circles"
-                    tone="viewer"
-                  />
-                }
+                actions={actions}
               />
-            ) : null}
+            ) : (
+              // A moment whose claim the graph does not list: nothing to vote on, but the debate's
+              // comments and share stay.
+              <div className="flex justify-end">{actions}</div>
+            )}
           </div>
         </div>
       ) : null}
@@ -811,9 +868,10 @@ function ViewerStage({
 }
 
 /**
- * The claim over the video: the current moment's, voted on as that claim where the debate's claims
- * include it, else the debate's own claim (a debate with no moments, or a moment whose claim the
- * graph does not list).
+ * The claim over the video. The debate's own claim (voted on as itself) when there is no moment or
+ * the moment's claim is the debate's; else the moment's claim, voted on as that claim where the
+ * debate's claims include it, and with no vote where the graph does not list it, so a vote never
+ * lands on a claim other than the one shown.
  */
 function useMomentClaim(debate: Debate, moment: DebateMoment | null, enabled: boolean) {
   const { transcript } = useDrawableDebateClaims(debate, enabled && moment?.claimText != null);

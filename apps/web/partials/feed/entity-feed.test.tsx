@@ -158,11 +158,19 @@ vi.mock('~/partials/explore/explore-feed-card', async () => {
   const { useExploreFullscreenOpen } = await vi.importActual<
     typeof import('~/partials/explore/explore-fullscreen-queue')
   >('~/partials/explore/explore-fullscreen-queue');
+  const { FULLSCREEN_OPEN_LABEL } = await vi.importActual<typeof import('~/core/debates/browse/fullscreen-queue')>(
+    '~/core/debates/browse/fullscreen-queue'
+  );
   function FullscreenProbe({ item }: { item: { entityId: string; spaceId: string } }) {
     const href = `/space/${item.spaceId}/${item.entityId}`;
     const onClick = useExploreFullscreenOpen(href, item.entityId, item.spaceId);
     return (
-      <a href={href} onClick={onClick ?? (event => event.preventDefault())}>
+      <a
+        href={href}
+        aria-label={FULLSCREEN_OPEN_LABEL}
+        data-entity={item.entityId}
+        onClick={onClick ?? (event => event.preventDefault())}
+      >
         {`Full screen ${item.entityId}`}
       </a>
     );
@@ -1395,5 +1403,7 @@ describe('EntityFeed full screen from Explore (GEO-3973)', () => {
 
     await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
     expect(scrolled[0]?.getAttribute('data-feed-anchor')).toBe('d3');
+    // Focus returns to that card's full-screen control, as a closing dialog's does.
+    expect(document.activeElement?.getAttribute('data-entity')).toBe('d3');
   });
 });

@@ -12,6 +12,7 @@ import { DebateFeedPlayer } from '~/core/debates/browse/debate-feed-player';
 import { DebateInteractionBar } from '~/core/debates/browse/debate-interaction-bar';
 import { DebateMediaModeToggle, useDebateMediaMode } from '~/core/debates/browse/debate-media-mode';
 import { DEBATE_FEED_HOLDS_FULL_PLAYBACK } from '~/core/debates/browse/feed-full-playback';
+import { FULLSCREEN_OPEN_LABEL } from '~/core/debates/browse/fullscreen-queue';
 import { useInlinePlaybackUnavailable } from '~/core/debates/browse/inline-playback';
 import { DebateShareDialog } from '~/core/debates/browse/lazy-share-dialog';
 import { useDebateShareAction } from '~/core/debates/browse/use-debate-share-action';
@@ -528,7 +529,7 @@ export function DebateExploreFeedCard({
                     href={fullscreenHref}
                     entityId={item.entityId}
                     spaceId={item.spaceId}
-                    ariaLabel="Watch this debate full screen"
+                    ariaLabel={FULLSCREEN_OPEN_LABEL}
                     onClick={openFullscreen}
                   />
                 </div>

@@ -1438,19 +1438,36 @@ function PairedDebateFeedPlayer({
     else setMutedByUser(current => !current);
   };
   // The viewer's corner (the prototype's `.stage.expanded .tools`): sound alone, 36px, top right.
+  // A pointer pauses with a tap on the video; a keyboard has no such target, so Pause is there too,
+  // out of sight until it has focus.
   const viewerSound =
     viewerChrome && ready && !held && !editorMode ? (
-      <button
-        type="button"
-        aria-label={mutedByUser ? 'Unmute' : 'Mute'}
-        onClick={event => {
-          event.stopPropagation();
-          toggleSound();
-        }}
-        className="grid size-9 place-items-center rounded-full bg-[#101010]/[0.38] text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-      >
-        {mutedByUser ? <SpeakerMuted /> : <Speaker />}
-      </button>
+      <div className="flex items-center gap-2">
+        {!refusedPrompt && !playbackEnded ? (
+          <button
+            type="button"
+            aria-label={playing ? 'Pause debate' : 'Play debate'}
+            onClick={event => {
+              event.stopPropagation();
+              togglePlayback();
+            }}
+            className="sr-only place-items-center rounded-full bg-[#101010]/[0.38] text-white focus-visible:not-sr-only focus-visible:grid focus-visible:size-9 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
+            {playing ? <Pause /> : <Play />}
+          </button>
+        ) : null}
+        <button
+          type="button"
+          aria-label={mutedByUser ? 'Unmute' : 'Mute'}
+          onClick={event => {
+            event.stopPropagation();
+            toggleSound();
+          }}
+          className="grid size-9 place-items-center rounded-full bg-[#101010]/[0.38] text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        >
+          {mutedByUser ? <SpeakerMuted /> : <Speaker />}
+        </button>
+      </div>
     ) : null;
   const topControls =
     ready && !playbackEnded && !held && !editorMode && !viewerChrome ? (

@@ -3727,6 +3727,18 @@ describe('holding the full recordings until the viewer asks (feed bandwidth)', (
     expect(mocks.control.mock.calls.map(([control]) => control)).toEqual(['play', 'pause', 'play']);
   });
 
+  it("gives the full-screen viewer's keyboard a Pause beside sound, the corner's only other control (GEO-3973)", () => {
+    mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1, playing: true });
+    const { getAllByRole } = render(<DebateFeedPlayer debate={debate} active chrome="viewer" />);
+
+    const pause = getAllByRole('button', { name: 'Pause debate' });
+    expect(pause).toHaveLength(1);
+    expect(pause[0]!.className).toContain('sr-only');
+    fireEvent.click(pause[0]!);
+
+    expect(mocks.control).toHaveBeenCalledWith('pause');
+  });
+
   it('keeps a Play tap while scrolling into view and starts only once active', () => {
     const fixture = controllerFixture({ mutedByUser: true, turnSlot: 1, playing: false, posters: stills });
     mocks.controller = fixture;
