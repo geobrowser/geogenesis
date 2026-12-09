@@ -132,7 +132,14 @@ describe('See arguments row', () => {
       'href',
       '/space/space-1/s1'
     );
-    expect(within(supporting).getByRole('link', { name: 'Trials found output held' })).toHaveClass('line-clamp-2');
+    // The link keeps the padded tap target; the two-line clamp sits on an unpadded inner box, because a clamped
+    // box clips at its padding edge and padding on it would show the top of a third line.
+    const argumentLink = within(supporting).getByRole('link', { name: 'Trials found output held' });
+    expect(argumentLink).toHaveClass('block', 'py-[9px]');
+    expect(argumentLink).not.toHaveClass('line-clamp-2');
+    const clamped = argumentLink.querySelector('.line-clamp-2');
+    expect(clamped).toHaveTextContent('Trials found output held');
+    expect(clamped?.className).not.toMatch(/(^|\s)(p|py|pt|pb)-/);
     expect(within(screen.getByRole('region', { name: /Opposing claims/ })).getAllByRole('link')).toHaveLength(1);
 
     fireEvent.click(toggle());

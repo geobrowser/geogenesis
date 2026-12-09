@@ -197,9 +197,10 @@ function ArgumentColumn({ claimId, spaceId, side }: { claimId: string; spaceId: 
                   spaceId={row.spaceId}
                   data-geo-analytics-label="Explore argument"
                   data-geo-analytics-intent="open_claim"
-                  className="line-clamp-2 py-[9px] text-[15px] leading-[22px] tracking-[-0.2px] text-[#151515] hover:underline"
+                  className="block py-[9px] text-[15px] leading-[22px] tracking-[-0.2px] text-[#151515] hover:underline"
                 >
-                  {row.name}
+                  {/* Clamp an inner box with no vertical padding: a clamped box clips at its padding edge, so padding on it would show the top of a third line. */}
+                  <span className="line-clamp-2">{row.name}</span>
                 </Link>
               </li>
             ))}
