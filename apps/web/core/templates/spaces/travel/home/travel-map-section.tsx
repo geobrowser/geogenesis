@@ -9,6 +9,7 @@ import { TEMPLATE_CARD_SURFACE } from '~/core/templates/primitives/template-shel
 import { TOUCH_HIT_AREA, TOUCH_SCROLL_ROOM } from '~/core/templates/space-app';
 
 import type { TravelFlagshipCityModel, TravelMapPinModel } from '../models';
+import { trackTravelMapOpened } from '../travel-analytics';
 
 /**
  * Dynamically split out the WebGPU map engine so it is never evaluated during SSR
@@ -122,7 +123,7 @@ export function TravelMapSection({
 
   if (mode === 'embedded') {
     return (
-      <section aria-labelledby="travel-map-heading" className="space-y-3">
+      <section aria-labelledby="travel-map-heading" data-space-surface="map" className="space-y-3">
         <div className="flex items-end justify-between gap-4 mobile:flex-col mobile:items-start">
           <div>
             <h2 id="travel-map-heading" className="m-0 text-[20px] leading-snug font-semibold tracking-[-0.015em] text-text">
@@ -177,6 +178,7 @@ export function TravelMapSection({
             initialViewMode="3d"
             initialBounds={initialMapBounds}
             heightClassName="h-[420px] mobile:h-[300px]"
+            onActivate={() => trackTravelMapOpened('discover')}
             ariaLabel="World travel destinations interactive 3D map"
             selectedPinId={selectedPin?.id ?? null}
             onSelectPin={handleSelectCanvasPin}
@@ -188,7 +190,7 @@ export function TravelMapSection({
 
   // Full Map Explorer tab
   return (
-    <section aria-label="Full interactive Travel map" className="space-y-4">
+    <section aria-label="Full interactive Travel map" data-space-surface="map" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
           {LAYER_OPTIONS.map(option => {
@@ -250,6 +252,7 @@ export function TravelMapSection({
           initialBounds={initialMapBounds}
           heightClassName={FULL_MAP_HEIGHT}
           loadOnMount
+          onActivate={() => trackTravelMapOpened('map_tab')}
           ariaLabel="Full-screen Travel 3D map"
           selectedPinId={selectedPin?.id ?? null}
           onSelectPin={handleSelectCanvasPin}

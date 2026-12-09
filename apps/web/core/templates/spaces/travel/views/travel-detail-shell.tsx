@@ -21,6 +21,7 @@ import {
 import type { TravelEntityDetailModel, TravelEntityFactItem } from '../entity-models';
 import { TravelPlaceCard } from '../home/travel-cards';
 import { TRAVEL_SPACES } from '../ontology';
+import { trackTravelMapOpened, useTravelPlaceOpened } from '../travel-analytics';
 import { tripItemFromEntityDetail } from '../trips-store';
 import { AddToTripControl } from '../trips/add-to-trip-control';
 
@@ -42,6 +43,7 @@ export function formatCompactNumber(value: number): string {
 
 /** Breadcrumb strip returning cleanly to Travel Home or the enclosing City/Subspace. */
 export function TravelDetailBreadcrumb({ model }: { model: TravelEntityDetailModel }) {
+  useTravelPlaceOpened(model);
   const crumbs = [
     { label: '← Travel', href: `/space/${TRAVEL_SPACES.ROOT}` },
     ...(model.cityContext
@@ -231,6 +233,7 @@ export function TravelLocationMapCard({
         initialBounds={initialBounds}
         heightClassName="h-[300px]"
         ariaLabel={`Map showing location of ${name}`}
+        onActivate={() => trackTravelMapOpened('place_page')}
       />
     </section>
   );

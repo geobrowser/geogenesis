@@ -9,6 +9,7 @@ import {
 
 import type { TravelEntityDetailModel } from './entity-models';
 import type { TravelPlaceCardModel, TravelPlaceKind } from './models';
+import { trackTravelPlaceAddedToTrip, trackTravelTripCreated } from './travel-analytics';
 
 export type TravelTripCategory = 'destination' | 'attraction' | 'hotel' | 'restaurant' | 'other';
 
@@ -98,7 +99,10 @@ export function createTravelTrip(input: {
   initialItem?: TravelTripItem;
 }): TravelTrip | null {
   if (!input.name.trim()) return null;
-  return tripStore.create(input);
+  const trip = tripStore.create(input);
+  trackTravelTripCreated(Boolean(input.initialItem));
+  if (input.initialItem) trackTravelPlaceAddedToTrip(input.initialItem.kind);
+  return trip;
 }
 
 export function updateTravelTrip(
@@ -113,7 +117,9 @@ export function deleteTravelTrip(tripId: string): void {
 }
 
 export function toggleItemInTravelTrip(tripId: string, item: TravelTripItem): boolean {
-  return tripStore.toggleItem(tripId, item);
+  const added = tripStore.toggleItem(tripId, item);
+  if (added) trackTravelPlaceAddedToTrip(item.kind);
+  return added;
 }
 
 export function removeItemFromTravelTrip(tripId: string, itemId: string): void {

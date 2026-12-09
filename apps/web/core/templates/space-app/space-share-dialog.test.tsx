@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { SpaceShareButton } from './space-share-dialog';
+import { SpaceShareButton, SpaceShareListener } from './space-share-dialog';
 
 describe('SpaceShareButton & SpaceShareDialog', () => {
   afterEach(() => {
@@ -81,5 +81,28 @@ describe('SpaceShareButton & SpaceShareDialog', () => {
       '_blank',
       'noopener,noreferrer'
     );
+  });
+
+  it('tells a SpaceShareListener which payload was shared and how', async () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+      configurable: true,
+    });
+    vi.spyOn(window, 'open').mockImplementation(() => null);
+    const onShared = vi.fn();
+    const payload = { title: 'Summer', pathOrUrl: '/space/abc?tab=trips' };
+    render(
+      <SpaceShareListener value={onShared}>
+        <SpaceShareButton payload={payload} />
+      </SpaceShareListener>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Share Summer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Share on X' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
+
+    await waitFor(() => expect(onShared).toHaveBeenCalledTimes(2));
+    expect(onShared).toHaveBeenNthCalledWith(1, payload, 'x');
+    expect(onShared).toHaveBeenNthCalledWith(2, payload, 'copy_link');
   });
 });

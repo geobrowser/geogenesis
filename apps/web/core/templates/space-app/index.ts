@@ -61,6 +61,8 @@ export {
 export {
   SpaceShareButton,
   SpaceShareDialog,
+  SpaceShareListener,
   type SpaceShareButtonProps,
+  type SpaceShareMethod,
   type SpaceSharePayload,
 } from './space-share-dialog';

@@ -50,4 +50,12 @@ describe('GeoMapCanvas loading', () => {
     expect(observe).not.toHaveBeenCalled();
     expect(await screen.findByText(/2D pin view/)).not.toBeNull();
   });
+
+  it('calls onActivate once, when the map starts loading', async () => {
+    const onActivate = vi.fn();
+    render(<GeoMapCanvas pins={PINS} onActivate={onActivate} />);
+    expect(onActivate).not.toHaveBeenCalled();
+    await act(async () => intersect?.());
+    expect(onActivate).toHaveBeenCalledTimes(1);
+  });
 });

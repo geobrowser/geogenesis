@@ -28,6 +28,15 @@ export interface SpaceSharePayload {
   copyTextLabel?: string;
 }
 
+export type SpaceShareMethod = 'reddit' | 'x' | 'linkedin' | 'copy_link' | 'copy_text' | 'native';
+
+const SpaceShareListenerContext = React.createContext<
+  ((payload: SpaceSharePayload, method: SpaceShareMethod) => void) | null
+>(null);
+
+/** Lets a Space app hear about shares made from any share sheet below it (for analytics). */
+export const SpaceShareListener = SpaceShareListenerContext.Provider;
+
 function resolveAbsoluteUrl(pathOrUrl: string): string {
   if (/^https?:\/\//i.test(pathOrUrl)) return pathOrUrl;
   if (typeof window === 'undefined') return `https://www.geobrowser.io${pathOrUrl}`;
@@ -99,6 +108,8 @@ export function SpaceShareDialog({
   payload: SpaceSharePayload;
 }) {
   const [copiedKind, setCopiedKind] = React.useState<'link' | 'text' | null>(null);
+  const onShared = React.useContext(SpaceShareListenerContext);
+  const reportShare = (method: SpaceShareMethod) => onShared?.(payload, method);
   const [canNativeShare, setCanNativeShare] = React.useState(false);
 
   React.useEffect(() => {
@@ -117,18 +128,21 @@ export function SpaceShareDialog({
   };
 
   const handleReddit = () => {
+    reportShare('reddit');
     openComposer(
       `https://www.reddit.com/submit?url=${encodeURIComponent(absoluteUrl)}&title=${encodeURIComponent(shareMessage.slice(0, 300))}`
     );
   };
 
   const handleX = () => {
+    reportShare('x');
     openComposer(
       `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareMessage.slice(0, 240))}&url=${encodeURIComponent(absoluteUrl)}`
     );
   };
 
   const handleLinkedIn = () => {
+    reportShare('linkedin');
     openComposer(
       `https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(`${shareMessage.slice(0, 600)}\n${absoluteUrl}`)}`
     );
@@ -137,6 +151,7 @@ export function SpaceShareDialog({
   const handleCopyLink = async () => {
     const ok = await copyToClipboard(absoluteUrl);
     if (ok) {
+      reportShare('copy_link');
       setCopiedKind('link');
       setTimeout(() => setCopiedKind(prev => (prev === 'link' ? null : prev)), 2200);
     }
@@ -146,6 +161,7 @@ export function SpaceShareDialog({
     if (!payload.copyText) return;
     const ok = await copyToClipboard(`${payload.copyText}\n\n${absoluteUrl}`);
     if (ok) {
+      reportShare('copy_text');
       setCopiedKind('text');
       setTimeout(() => setCopiedKind(prev => (prev === 'text' ? null : prev)), 2200);
     }
@@ -158,6 +174,7 @@ export function SpaceShareDialog({
         text: payload.text,
         url: absoluteUrl,
       });
+      reportShare('native');
       onOpenChange(false);
     } catch {
       /* user cancelled native share sheet */

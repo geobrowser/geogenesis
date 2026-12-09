@@ -117,7 +117,11 @@ export function SpaceAppHeader<TId extends string = string>({
 
           <div className="flex shrink-0 items-center gap-2.5 lg:w-full mobile:flex-col mobile:items-stretch">
             {onSearch && (
-              <div ref={containerRef} className="relative w-[320px] shrink-0 lg:flex-1 mobile:w-full">
+              <div
+                ref={containerRef}
+                data-space-surface="search"
+                className="relative w-[320px] shrink-0 lg:flex-1 mobile:w-full"
+              >
                 <div className="flex h-10 items-center gap-2 rounded-full border border-grey-02 bg-grey-01/60 px-3.5 transition-all focus-within:border-ctaPrimary focus-within:bg-white focus-within:ring-2 focus-within:ring-ctaPrimary/15">
                   <svg
                     aria-hidden

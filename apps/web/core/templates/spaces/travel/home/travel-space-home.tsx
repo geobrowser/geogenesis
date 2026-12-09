@@ -17,6 +17,7 @@ import {
   SpaceLayoutToggle,
   SpaceLoadError,
   SpaceMapSkeleton,
+  SpaceShareListener,
   SpaceToast,
   type SpaceViewLayout,
   TOUCH_HIT_AREA,
@@ -45,6 +46,12 @@ import { useTravelTrips } from '../trips-store';
 import { CreateTripDialog } from '../trips/create-trip-dialog';
 import { TravelTripsTab } from '../trips/travel-trips-tab';
 import { FlagshipCityCard, TravelEmptyFilterState, TravelPlaceCard, TravelPlaceListRow } from './travel-cards';
+import {
+  rememberPlaceLinkClick,
+  trackTravelHomeViewed,
+  trackTravelSearchUsed,
+  trackTravelShare,
+} from '../travel-analytics';
 import { FULL_MAP_HEIGHT, TravelMapSection } from './travel-map-section';
 
 type SortMode = 'featured' | 'popular' | 'alpha';
@@ -105,6 +112,12 @@ function ResolvedShelves<T extends Record<string, Promise<unknown> | undefined>>
 }
 
 /** A shelf's value once it resolves, without suspending; the previous value until a newer one does. */
+async function searchTravelAndTrack(query: string, signal?: AbortSignal) {
+  const results = await searchTravelSpaceClient(query, signal);
+  if (!signal?.aborted) trackTravelSearchUsed(results.length);
+  return results;
+}
+
 function useSettled<T>(promise: Promise<T> | undefined): T | undefined {
   const [value, setValue] = React.useState<T>();
   React.useEffect(() => {
@@ -181,6 +194,7 @@ export function TravelSpaceHome({ spaceId, shelves, initialTab, socialHeader }: 
   const router = useRouter();
   const [, startNavigation] = React.useTransition();
   const [activeTab, setActiveTab] = React.useState<TravelHomeTabId>(() => normalizeTravelTab(initialTab));
+  React.useEffect(() => trackTravelHomeViewed(activeTab), [activeTab]);
   const [focusedPin, setFocusedPin] = React.useState<TravelMapPinModel | null>(null);
   const trips = useTravelTrips();
   const [createTripOpen, setCreateTripOpen] = React.useState(false);
@@ -418,11 +432,12 @@ export function TravelSpaceHome({ spaceId, shelves, initialTab, socialHeader }: 
     );
 
   return (
-    <div className="min-h-screen bg-bg pb-20">
+    <SpaceShareListener value={trackTravelShare}>
+    <div className="min-h-screen bg-bg pb-20" onClickCapture={event => rememberPlaceLinkClick(event, activeTab)}>
       <SpaceAppHeader
         title="Travel"
         socialHeader={socialHeader}
-        onSearch={searchTravelSpaceClient}
+        onSearch={searchTravelAndTrack}
         searchPlaceholder="Search destinations, cities, attractions…"
         searchAriaLabel="Search Travel space"
         searchingLabel="Searching Travel…"
@@ -1381,5 +1396,6 @@ export function TravelSpaceHome({ spaceId, shelves, initialTab, socialHeader }: 
         />
       )}
     </div>
+    </SpaceShareListener>
   );
 }

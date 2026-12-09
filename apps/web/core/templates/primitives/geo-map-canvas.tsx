@@ -36,6 +36,8 @@ export interface GeoMapCanvasProps {
   className?: string;
   /** Load the map engine on mount; otherwise only once the map scrolls near the viewport. */
   loadOnMount?: boolean;
+  /** Called once when the map starts loading (it was opened or scrolled near). */
+  onActivate?: () => void;
 }
 
 let mapsWebModulePromise: Promise<GeoMapsWebModule> | null = null;
@@ -99,6 +101,7 @@ export function GeoMapCanvas({
   mapRef,
   className,
   loadOnMount = false,
+  onActivate,
 }: GeoMapCanvasProps) {
   const frameRef = React.useRef<HTMLDivElement>(null);
   const containerRef = React.useRef<HTMLDivElement>(null);
@@ -116,6 +119,12 @@ export function GeoMapCanvas({
   onSelectPinRef.current = onSelectPin;
   const onOpenEntityRef = React.useRef(onOpenEntity);
   onOpenEntityRef.current = onOpenEntity;
+  const onActivateRef = React.useRef(onActivate);
+  onActivateRef.current = onActivate;
+
+  React.useEffect(() => {
+    if (active) onActivateRef.current?.();
+  }, [active]);
 
   React.useImperativeHandle(
     mapRef,
