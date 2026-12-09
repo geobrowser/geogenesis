@@ -353,7 +353,7 @@ export function EditableTabGroup({
       >
         <div
           className={cx(
-            'relative z-0 overflow-x-auto overflow-y-clip',
+            'relative z-0 -mt-1 -ml-1 overflow-x-auto overflow-y-clip pt-1 pl-1',
             '[scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden',
             className
           )}
