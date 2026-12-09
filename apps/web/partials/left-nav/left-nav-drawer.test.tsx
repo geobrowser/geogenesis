@@ -18,37 +18,48 @@ vi.mock('next/navigation', () => ({ usePathname: () => mocks.pathname }));
 vi.mock('next/dynamic', () => ({ default: () => () => <button type="button">Create</button> }));
 vi.mock('~/core/wallet/auth-hooks', () => ({ usePrivy: () => ({ authenticated: mocks.authenticated }) }));
 vi.mock('~/core/debates/matchmaking/use-debates-hub', () => ({ useDebatesHub: () => ({ open: mocks.hubOpen }) }));
-vi.mock('./left-nav', () => ({
-  LeftNav: ({
-    onSearch,
-    onDebate,
-    onClose,
-    footer,
-  }: {
-    onSearch: () => void;
-    onDebate: () => void;
-    onClose: () => void;
-    footer: React.ReactNode;
-  }) => (
-    <aside>
-      <button type="button" onClick={onSearch}>
-        Search
+vi.mock('./left-nav', async () => {
+  const { useElevatedPopoverPortal } = await vi.importActual<
+    typeof import('~/design-system/use-elevated-popover-portal')
+  >('~/design-system/use-elevated-popover-portal');
+  // Where a menu opened from the nav would portal to.
+  function PortalProbe() {
+    const container = useElevatedPopoverPortal();
+    return <output data-testid="popover-portal" data-in-dialog={String(!!container?.closest('[role=dialog]'))} />;
+  }
+  return {
+    LeftNav: ({
+      onSearch,
+      onDebate,
+      onClose,
+      footer,
+    }: {
+      onSearch: () => void;
+      onDebate: () => void;
+      onClose: () => void;
+      footer: React.ReactNode;
+    }) => (
+      <aside>
+        <button type="button" onClick={onSearch}>
+          Search
+        </button>
+        <button type="button" onClick={onDebate}>
+          Debate
+        </button>
+        <button type="button" onClick={onClose}>
+          Close navigation
+        </button>
+        {footer}
+        <PortalProbe />
+      </aside>
+    ),
+    LeftNavLoginPill: ({ handOff }: { handOff: (action: () => void) => void }) => (
+      <button type="button" onClick={() => handOff(mocks.login)}>
+        Login or Sign up
       </button>
-      <button type="button" onClick={onDebate}>
-        Debate
-      </button>
-      <button type="button" onClick={onClose}>
-        Close navigation
-      </button>
-      {footer}
-    </aside>
-  ),
-  LeftNavLoginPill: ({ handOff }: { handOff: (action: () => void) => void }) => (
-    <button type="button" onClick={() => handOff(mocks.login)}>
-      Login or Sign up
-    </button>
-  ),
-}));
+    ),
+  };
+});
 
 /** The drawer as AppChrome drives it: a controlled `open` the drawer closes through `onOpenChange`. */
 function Harness({ onSearch, log }: { onSearch: () => void; log: string[] }) {
@@ -124,6 +135,13 @@ describe('LeftNavDrawer', () => {
     render(<Harness onSearch={vi.fn()} log={[]} />);
     // guest.css `@media (max-width:700px) { #sidebar { width: 220px } }`, capped for tiny screens.
     expect(screen.getByRole('dialog')).toHaveClass('w-[min(220px,80vw)]');
+  });
+
+  // The modal drawer locks scrolling to its own content; a menu portaled to <body> could not be
+  // swiped, so More's Links stayed out of reach on phones (round 8).
+  it('portals menus opened from the nav into the drawer', () => {
+    render(<Harness onSearch={vi.fn()} log={[]} />);
+    expect(screen.getByTestId('popover-portal')).toHaveAttribute('data-in-dialog', 'true');
   });
 
   it('offers Create signed in and the pill signed out', () => {
