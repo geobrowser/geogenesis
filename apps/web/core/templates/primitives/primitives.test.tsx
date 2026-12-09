@@ -1,9 +1,11 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 import * as React from 'react';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ResizeObserverStub, fireResize } from '~/core/debates/resize-observer-fixtures';
 
 import {
   type ClaimSummaryModel,
@@ -21,6 +23,7 @@ import {
   EntityContextAndDisputes,
   EntityFlagsSection,
   EntityOverflowMenu,
+  FittedChipRow,
   GraphConnectionsStrip,
   RelatedListSection,
   SourceChipList,
@@ -874,7 +877,7 @@ describe('Context & Disputes empty states, inline pill +, and pagination', () =>
       </EntityActionProvider>
     );
 
-    expect(screen.getByText('No properties added yet.')).toBeInTheDocument();
+    expect(screen.getByText('No context added yet.')).toBeInTheDocument();
     const noDisputes = screen.getByText('No disputes');
     expect(noDisputes).toBeInTheDocument();
     expect(noDisputes.closest('section')?.querySelectorAll('svg')).toHaveLength(1); // only the '+' icon button
@@ -1178,7 +1181,7 @@ describe('Add context and Dispute switch (GEO-3819)', () => {
         <EntityFlagsSection target={target} />
       </EntityActionProvider>
     );
-    expect(screen.queryByRole('region', { name: 'Properties' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Context' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Disputes' })).toBeNull();
 
     rerender(
@@ -1186,7 +1189,7 @@ describe('Add context and Dispute switch (GEO-3819)', () => {
         <GraphConnectionsStrip groups={groups} target={target} />
       </EntityActionProvider>
     );
-    const context = screen.getByRole('region', { name: 'Properties' });
+    const context = screen.getByRole('region', { name: 'Context' });
     expect(within(context).getByText('UN OCHA')).toBeInTheDocument();
     expect(within(context).queryByRole('button', { name: 'Add context' })).toBeNull();
     expect(within(context).queryByRole('button', { name: 'Add Related actors' })).toBeNull();
@@ -1393,5 +1396,191 @@ describe('template click labels (autocaptured element_clicked)', () => {
       'data-geo-analytics-label',
       'Template breadcrumb'
     );
+  });
+});
+
+describe('FittedChipRow (GEO-3910)', () => {
+  const chips = (n: number, label = (i: number) => `Topic ${i}`) =>
+    Array.from({ length: n }, (_, i) => ({ id: `t${i}`, label: label(i), href: `/space/s/t${i}` }));
+
+  const nav = () => screen.getByRole('navigation', { name: 'Subtopics' });
+  const ruler = (container: HTMLElement) => container.querySelector<HTMLElement>('[inert]')!;
+
+  /**
+   * jsdom lays nothing out. Every element gets the width `chipWidth` says for its text, and every
+   * element (so the row) a `clientWidth` of `row`. Returns a setter to change them mid-test.
+   */
+  function layOut(initial: { row: number; chipWidth: (text: string) => number }) {
+    const current = { ...initial };
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const width = current.chipWidth(this.textContent ?? '');
+      return {
+        width,
+        height: 28,
+        top: 0,
+        left: 0,
+        right: width,
+        bottom: 28,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      } as DOMRect;
+    });
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => current.row);
+    return (next: Partial<typeof initial>) => Object.assign(current, next);
+  }
+
+  function renderRow(items: React.ComponentProps<typeof FittedChipRow>['items']) {
+    return render(
+      <FittedChipRow
+        items={items}
+        label="Subtopics"
+        noun="subtopics"
+        chipAnalytics={{ label: 'Template subtopic', intent: 'open_subtopic' }}
+        toggleAnalytics={{
+          more: { label: 'Template subtopics show more', intent: 'expand_subtopics' },
+          less: { label: 'Template subtopics show less', intent: 'collapse_subtopics' },
+        }}
+      />
+    );
+  }
+
+  beforeEach(() => {
+    ResizeObserverStub.instances = [];
+    vi.stubGlobal('ResizeObserver', ResizeObserverStub);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('draws every chip, held to two lines high, before anything is measured', () => {
+    renderRow(chips(20));
+
+    expect(within(nav()).getAllByRole('link')).toHaveLength(20);
+    expect(within(nav()).queryByRole('button')).toBeNull();
+    expect(nav()).toHaveClass('overflow-hidden');
+    // Two 28px lines and the 6px gap between them.
+    expect(nav()).toHaveStyle({ maxHeight: '62px' });
+  });
+
+  it('holds an unmeasured row to the lines it was given, not always two', () => {
+    render(<FittedChipRow items={chips(20)} label="Subtopics" noun="subtopics" lines={1} />);
+
+    expect(nav()).toHaveStyle({ maxHeight: '28px' });
+  });
+
+  it('fills its container, so the fit is to the space and not to the chips drawn', () => {
+    const { container } = renderRow(chips(3));
+
+    expect(container.firstElementChild).toHaveClass('w-full', 'min-w-0');
+  });
+
+  it('fits again once the web fonts have loaded, even if no observer fires', async () => {
+    let loaded!: () => void;
+    const ready = new Promise<void>(resolve => (loaded = resolve));
+    Object.defineProperty(document, 'fonts', { configurable: true, value: { ready } });
+    try {
+      const setLayout = layOut({ row: 320, chipWidth: () => 100 });
+      renderRow(chips(10));
+      expect(within(nav()).getAllByRole('link')).toHaveLength(5);
+
+      // Two 150px chips to a line: three chips and the control fill two.
+      setLayout({ chipWidth: () => 150 });
+      await act(async () => {
+        loaded();
+        await ready;
+      });
+      expect(within(nav()).getAllByRole('link')).toHaveLength(3);
+    } finally {
+      delete (document as { fonts?: unknown }).fonts;
+    }
+  });
+
+  it('fits two lines with "Show more", opens to all with "Show less", and closes again', () => {
+    // 100px chips with 6px gaps: three to a 320px line. Five chips and the control fill two lines.
+    layOut({ row: 320, chipWidth: () => 100 });
+    renderRow(chips(10));
+
+    expect(within(nav()).getAllByRole('link')).toHaveLength(5);
+    // Measured, so the height cap that would clip focus rings is gone.
+    expect(nav()).not.toHaveClass('overflow-hidden');
+    const more = within(nav()).getByRole('button', { name: 'Show more subtopics' });
+    expect(more).toHaveTextContent('Show more');
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(more).toHaveAttribute('aria-controls', nav().id);
+    expect(more).toHaveAttribute('data-geo-analytics-label', 'Template subtopics show more');
+    expect(more).toHaveAttribute('data-geo-analytics-intent', 'expand_subtopics');
+
+    fireEvent.click(more);
+    expect(within(nav()).getAllByRole('link')).toHaveLength(10);
+    const less = within(nav()).getByRole('button', { name: 'Show less subtopics' });
+    expect(less).toHaveTextContent('Show less');
+    expect(less).toHaveAttribute('aria-expanded', 'true');
+    expect(less).toHaveAttribute('data-geo-analytics-label', 'Template subtopics show less');
+    expect(less).toHaveAttribute('data-geo-analytics-intent', 'collapse_subtopics');
+
+    fireEvent.click(less);
+    expect(within(nav()).getAllByRole('link')).toHaveLength(5);
+  });
+
+  it('draws no control when every chip fits on two lines', () => {
+    layOut({ row: 320, chipWidth: () => 100 });
+    renderRow(chips(6));
+
+    expect(within(nav()).getAllByRole('link')).toHaveLength(6);
+    expect(within(nav()).queryByRole('button')).toBeNull();
+  });
+
+  it('fits again when the row is resized', () => {
+    const setLayout = layOut({ row: 320, chipWidth: () => 100 });
+    const { container } = renderRow(chips(10));
+    expect(within(nav()).getAllByRole('link')).toHaveLength(5);
+
+    // Six to a 650px line: all ten fit on two.
+    setLayout({ row: 650 });
+    act(() => fireResize(container.firstElementChild!));
+    expect(within(nav()).getAllByRole('link')).toHaveLength(10);
+    expect(within(nav()).queryByRole('button')).toBeNull();
+  });
+
+  it('fits again when the chips change width with the row unchanged, as a late web font does', () => {
+    const setLayout = layOut({ row: 320, chipWidth: () => 100 });
+    const { container } = renderRow(chips(10));
+    expect(within(nav()).getAllByRole('link')).toHaveLength(5);
+
+    // Two 150px chips to a line: three chips and the control fill two.
+    setLayout({ chipWidth: () => 150 });
+    act(() => fireResize(ruler(container).firstElementChild!));
+    expect(within(nav()).getAllByRole('link')).toHaveLength(3);
+  });
+
+  it('measures again when the labels change and the count does not', () => {
+    layOut({ row: 320, chipWidth: text => (text.startsWith('Long') ? 310 : 100) });
+    const { rerender } = renderRow(chips(6));
+    expect(within(nav()).getAllByRole('link')).toHaveLength(6);
+
+    rerender(<FittedChipRow items={chips(6, i => `Long topic ${i}`)} label="Subtopics" noun="subtopics" />);
+    // One 310px chip to a line: one chip, then the control on the second.
+    expect(within(nav()).getAllByRole('link')).toHaveLength(1);
+    expect(within(nav()).getByRole('button', { name: 'Show more subtopics' })).toBeInTheDocument();
+  });
+
+  it('measures with an inert ruler that holds no links, and names truncated chips in full', () => {
+    const { container } = renderRow([
+      { id: 'long', label: 'A very long subtopic name that runs past a phone', href: '/space/s/long' },
+      { id: 'plain', label: 'Plain' },
+    ]);
+
+    const measurer = ruler(container);
+    expect(measurer).toHaveAttribute('aria-hidden', 'true');
+    expect(measurer.querySelector('a, button')).toBeNull();
+    expect(measurer.children).toHaveLength(3);
+
+    const link = within(nav()).getByRole('link', { name: 'A very long subtopic name that runs past a phone' });
+    expect(link).toHaveAttribute('title', 'A very long subtopic name that runs past a phone');
+    expect(link).toHaveClass('max-w-full');
+    expect(link.firstElementChild).toHaveClass('truncate');
+    expect(within(nav()).getByText('Plain').parentElement).toHaveAttribute('title', 'Plain');
   });
 });

@@ -39,6 +39,7 @@ export function useTopicLinkedEntities({
   spaceIds,
   scopeRelationToSpaces = false,
   sort,
+  prefetchNextPage,
 }: {
   topicId: string;
   /** Narrows to these types. Omit for everything that names the topic. */
@@ -60,6 +61,8 @@ export function useTopicLinkedEntities({
    * `Event date`. Last update is when anything touched the entity, which is not when it happened.
    */
   sort?: { propertyId: string; direction: 'asc' | 'desc'; dataType?: string; includeWithoutValue?: boolean };
+  /** Off for a caller that never reads the next cursor page (see `useQueryEntities`). */
+  prefetchNextPage?: boolean;
 }) {
   const where = React.useMemo(
     () => ({
@@ -84,6 +87,10 @@ export function useTopicLinkedEntities({
     isPlaceholderData,
     endCursor,
     hasNextPage,
+    error,
+    refetch,
+    isFetching,
+    hasData,
   } = useQueryEntities({
     where,
     first,
@@ -94,6 +101,7 @@ export function useTopicLinkedEntities({
     // and shift everything below it — the same reason the claim page's lists do this.
     placeholderData: keepPreviousData,
     enabled,
+    prefetchNextPage,
   });
 
   const pageIds = React.useMemo(() => page.map(entity => entity.id), [page]);
@@ -117,6 +125,10 @@ export function useTopicLinkedEntities({
     isPlaceholderData,
     endCursor,
     hasNextPage,
+    error,
+    refetch,
+    isFetching,
+    hasData,
   };
 }
 

@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import * as React from 'react';
 
 import { useWalletSessionSync } from '~/core/auth/wallet-session-sync';
+import { reportError } from '~/core/telemetry/logger';
 import { toViemAccount, usePrivy, useWallets } from '~/core/wallet/auth-hooks';
 import { embeddedWalletAddress, findEmbeddedWallet } from '~/core/wallet/embedded-wallet';
 
@@ -56,6 +57,9 @@ function useWalletSessionReady(address: `0x${string}` | null) {
   }, [address, settled]);
   return address !== null && (settled || expiredFor === address);
 }
+
+/** react-query hands every mounted hook the same error object; report each one once. */
+const reportedInitErrors = new WeakSet<object>();
 
 /** Test seam. */
 export function resetWalletSessionWaitForTests() {
@@ -255,12 +259,18 @@ export function useSmartAccount() {
   });
   const smartAccount = builtAccount && sessionReady ? builtAccount : null;
 
-  if (error) {
-    // Without this, an init failure (Privy signing, ZeroDev RPC, 7702 kernel
-    // setup) leaves consumers with smartAccount=null / isLoading=false —
-    // indistinguishable from logged-out — and nothing in the logs.
+  // Without this, an init failure (Privy signing, ZeroDev RPC, 7702 kernel
+  // setup) leaves consumers with smartAccount=null / isLoading=false —
+  // indistinguishable from logged-out. A console line alone never reached us:
+  // on 2026-12-01 a new user sat behind Reconnect for six minutes, through a
+  // reload, and the only trace was `stall_cause: smart_account_error`. Once per
+  // error, since this hook renders in many places.
+  React.useEffect(() => {
+    if (!error || reportedInitErrors.has(error)) return;
+    reportedInitErrors.add(error);
     console.error('[SMART-ACCOUNT] initialization failed:', error);
-  }
+    reportError(error, { tags: { area: 'smart_account_init' } });
+  }, [error]);
 
   const isLoading = !ready || (authenticated && !smartAccount && !error);
 

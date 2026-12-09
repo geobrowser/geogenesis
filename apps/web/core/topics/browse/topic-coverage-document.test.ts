@@ -92,6 +92,64 @@ describe('the topic coverage document', () => {
     expect(relationFilter(relationScopedTopicCoverageDocument)).toContain('spaceIds: {overlaps: $spaceIds}');
   });
 
+  it('reads the scoped document newest first, by entity, with every relation clause on the one Topics link', () => {
+    // GEO-3920: relations carry no date, so relation order was the link's id: no order at all. The
+    // scoped read lists entities by `createdAt`, and keeps the relation's type, target and space on
+    // the same relation through `relations.some`.
+    const root = fields(operation(relationScopedTopicCoverageDocument).selectionSet.selections)[0]!;
+    expect(root.name.value).toBe('entitiesConnection');
+    const arg = (name: string) => print(root.arguments!.find(a => a.name.value === name)!.value).replace(/\s+/g, ' ');
+    expect(arg('orderBy')).toBe('[CREATED_AT_DESC]');
+    const filter = arg('filter');
+    expect(filter).toContain(
+      'relations: {some: {typeId: {is: $topicsPropertyId}, toEntityId: {is: $topicId}, spaceId: {in: $spaceIds}}}'
+    );
+    // Inside `filter`: the top-level `typeIds` argument is a `UUIDFilter`, which has no `overlaps`.
+    expect(filter).toContain('typeIds: {overlaps: $typeIds}');
+    expect(root.arguments!.map(a => a.name.value).sort()).toEqual(['after', 'filter', 'first', 'orderBy']);
+    // The same card selection as the explore feed, now on the node itself.
+    const feedNodeFields = names(
+      child(fields(operation(exploreEntitiesConnectionDocument).selectionSet.selections)[0], 'nodes')
+    );
+    expect(names(child(root, 'nodes')).filter(name => name !== 'publishDates' && name !== 'sourceUrls')).toEqual(
+      feedNodeFields
+    );
+    expect(names(root)).toEqual(['nodes', 'pageInfo']);
+  });
+
+  it('decodes entity nodes from the scoped read and relation nodes from the unscoped one', () => {
+    const node = {
+      id: 'e66844fbb15f4a5ab788f591d055d486',
+      name: 'Source',
+      description: null,
+      spaceIds: ['41e851610e13a19441c4d980f2f2ce6b'],
+      createdAt: '1796048456',
+      backlinks: { totalCount: 0 },
+      types: [],
+      valuesList: [],
+      relationsList: [],
+      sourceUrls: [
+        { spaceId: 'c9f267dcb0d270718c2a3c45a64afd32', text: 'https://example.com/other' },
+        { spaceId: '41e851610e13a19441c4d980f2f2ce6b', text: 'https://example.com/article' },
+      ],
+      publishDates: [
+        {
+          propertyId: TEMPLATE_ONTOLOGY.PUBLISH_DATE_PROPERTY_ID,
+          spaceId: '41e851610e13a19441c4d980f2f2ce6b',
+          date: '2026-11-29',
+        },
+      ],
+    };
+    const byEntity = decodeCoverage({
+      entitiesConnection: { pageInfo: { hasNextPage: true, endCursor: 'c1' }, nodes: [node] },
+    });
+    expect(byEntity.rows.map(row => [row.entityId, row.publishedAt])).toEqual([[node.id, '2026-11-29']]);
+    expect(byEntity.rows[0]?.sourceUrl).toBe('https://example.com/article');
+    expect(byEntity).toMatchObject({ hasNextPage: true, endCursor: 'c1' });
+    const byRelation = decodeCoverage({ relationsConnection: { nodes: [{ fromEntity: node }] } });
+    expect(byRelation.rows.map(row => row.entityId)).toEqual([node.id]);
+  });
+
   it('reads publish dates in the scoped document only', () => {
     expect(print(topicCoverageDocument)).not.toContain('publishDates');
     const printed = print(relationScopedTopicCoverageDocument);

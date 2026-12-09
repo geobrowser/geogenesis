@@ -210,6 +210,7 @@ describe('buildDeleteCallOps', () => {
     });
 
     expect(values.every(v => v.isDeleted)).toBe(true);
+    expect(values.map(v => v.property.id)).toContain(CALL_SCHEMA.AUTO_PUBLISH_AHEAD_PROPERTY);
     expect(relations).toHaveLength(1);
     expect(relations[0].isDeleted).toBe(true);
     expect(relations[0].id).toBe('rel-1');

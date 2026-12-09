@@ -14,7 +14,7 @@ import type { TemplateAddResult } from '../models';
 import { TEMPLATE_ONTOLOGY } from '../ontology';
 import { topicCoverageIngestionLink } from './source-ingestion-links';
 import type { TemplateAddOwner } from './template-add-edits';
-import { parseTemplateAddIntent, useTemplateAddPublish } from './use-template-add-publish';
+import { parseTemplateAddIntent, refetchPageLists, useTemplateAddPublish } from './use-template-add-publish';
 
 const auth = vi.hoisted(() => ({ authenticated: true, resolving: false, promptSignIn: vi.fn() }));
 const account = vi.hoisted(() => ({
@@ -725,5 +725,24 @@ describe('publishBuilt', () => {
       expect(await result.current.publishBuilt({ noun: 'source', kind: 'source', build })).toMatchObject({ ok: false });
     });
     expect(mocks.makeProposal).not.toHaveBeenCalled();
+  });
+});
+
+describe('refetchPageLists', () => {
+  it('refetches the page’s lists but not the pages a reader loaded with Show more (GEO-3920)', async () => {
+    const topic = 'abcdef0123456789abcdef0123456789';
+    const queryClient = new QueryClient();
+    const firstPage = ['topic', 'coverage', topic, 12, null, null, 'relation-scoped'];
+    const tail = [...firstPage, 'paged-tail', 'cursor-page-1'];
+    const elsewhere = ['topic', 'coverage', 'fedcba9876543210fedcba9876543210', 12, null, null];
+    for (const key of [firstPage, tail, elsewhere]) queryClient.setQueryData(key, { rows: [] });
+
+    await refetchPageLists(queryClient, topic);
+
+    // A later page is keyset and can't gain a row from an add; re-reading it would refetch every
+    // page loaded so far.
+    expect(queryClient.getQueryState(firstPage)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(tail)?.isInvalidated).toBe(false);
+    expect(queryClient.getQueryState(elsewhere)?.isInvalidated).toBe(false);
   });
 });

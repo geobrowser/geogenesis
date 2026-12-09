@@ -5,10 +5,13 @@ import * as React from 'react';
 import cx from 'classnames';
 import Link from 'next/link';
 
+import { useNearViewport } from '~/core/hooks/use-near-viewport';
+
 import type {
   EntityLinkKind,
   EntityLinkRowModel,
   EntityListSectionModel,
+  SectionMoreModel,
   SourceMediaKind,
   SourceQuoteModel,
 } from '../models';
@@ -24,7 +27,6 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   ArrowUpRightIcon,
-  ArticleIcon,
   ChevronRightIcon,
   DatasetIcon,
   DocumentIcon,
@@ -32,7 +34,16 @@ import {
   TweetIcon,
 } from './icons';
 import { ListRankingHeaderControl, ListRankingWorkspace, type RankableListItem, useListRanking } from './list-ranking';
+import {
+  type ShowMoreMark,
+  ShowMoreTile,
+  firstFocusableIn,
+  markShowMore,
+  showMoreOutcome,
+  useFocusFirstAppended,
+} from './show-more';
 import { AddSourcePopover, SourceAddRows, useSourceAdds } from './source-add';
+import { SourceCardImage } from './source-card-image';
 import {
   TEMPLATE_CARD_SURFACE,
   TEMPLATE_INTERACTIVE_CARD_SURFACE,
@@ -72,7 +83,7 @@ function MediaIcon({ type }: { type: SourceMediaKind }) {
     case 'dataset':
       return <DatasetIcon className="size-4 text-ctaPrimary" />;
     case 'article':
-      return <ArticleIcon className="size-4 text-ctaPrimary" />;
+      return null;
     default:
       return <DocumentIcon className="size-4 text-grey-04" />;
   }
@@ -108,12 +119,14 @@ export function RelatedListSection({ section, className }: RelatedListSectionPro
     TEMPLATE_ACTIONS.addSource &&
     (!callbacks || Boolean(section.ingestionLink && callbacks.onAddSource));
   const rankingKey = React.useMemo(() => {
-    const sig = items
-      .slice(0, 3)
-      .map(item => item.id)
-      .join(',');
+    const sig =
+      section.rankingKey ??
+      items
+        .slice(0, 3)
+        .map(item => item.id)
+        .join(',');
     return `section:${section.id}:${title}:${sig}`;
-  }, [items, section.id, title]);
+  }, [items, section.id, section.rankingKey, title]);
 
   const ranking = useListRanking({ listKey: rankingKey, items: allItems });
 
@@ -181,7 +194,42 @@ export function RelatedListSection({ section, className }: RelatedListSectionPro
       observer?.disconnect();
       window.removeEventListener('resize', schedule);
     };
-  }, [orderedItems.length, useCards]);
+    // The tile is measured as the rail's last column, so its coming and going re-measures too.
+  }, [orderedItems.length, useCards, section.more?.hasMore]);
+
+  // "Show more" (GEO-3920). The rail puts its scroll position back after an append: a phone's tile is
+  // a snap target, and a browser re-snapping to it would carry the rail past the new cards. Declared
+  // before the focus hook, so the position is restored before focus scrolls a new card into view.
+  const more = section.more;
+  const showMoreRef = React.useRef<HTMLButtonElement | null>(null);
+  const visibleIds = React.useMemo(() => visibleItems.map(item => item.id), [visibleItems]);
+  const railScrollBeforeMore = React.useRef<{ mark: ShowMoreMark; left: number } | null>(null);
+  React.useLayoutEffect(() => {
+    const saved = railScrollBeforeMore.current;
+    const scroller = railRef.current;
+    if (!saved || !scroller) return;
+    const outcome = showMoreOutcome(saved.mark, visibleIds);
+    if (outcome === 'waiting') return;
+    railScrollBeforeMore.current = null;
+    // A list that changed some other way first (another topic, a "+" add) keeps its own position.
+    if (outcome === 'appended' && scroller.scrollLeft !== saved.left) scroller.scrollLeft = saved.left;
+  }, [visibleIds]);
+  // Only a card rail pages (Topic Sources is `layout: 'cards'`): the list layout's numbered pager
+  // would put appended rows on a page the reader isn't on.
+  const focusRow = React.useCallback(
+    (index: number) => firstFocusableIn(railRef.current?.querySelectorAll('[data-masonry-col] > article')[index]),
+    []
+  );
+  const markFocusPending = useFocusFirstAppended({
+    ids: visibleIds,
+    controlRef: showMoreRef,
+    focusRow,
+  });
+  const beforeShowMore = React.useCallback(() => {
+    const scroller = railRef.current;
+    railScrollBeforeMore.current = scroller ? { mark: markShowMore(visibleIds), left: scroller.scrollLeft } : null;
+    markFocusPending();
+  }, [markFocusPending, visibleIds]);
 
   const scrollRailByColumn = React.useCallback((direction: -1 | 1) => {
     const scroller = railRef.current;
@@ -281,7 +329,21 @@ export function RelatedListSection({ section, className }: RelatedListSectionPro
           <TemplateEmptyState>{emptyText}</TemplateEmptyState>
         )
       ) : useCards ? (
-        <HorizontalMasonryRail items={visibleItems} scrollerRef={railRef} />
+        <HorizontalMasonryRail
+          items={visibleItems}
+          scrollerRef={railRef}
+          more={more}
+          tile={
+            more ? (
+              <ShowMoreTile
+                ref={showMoreRef}
+                more={more}
+                section={section.id === 'coverage' ? 'sources' : section.id}
+                onBeforeShowMore={beforeShowMore}
+              />
+            ) : null
+          }
+        />
       ) : (
         <div className={cx('divide-y divide-divider overflow-hidden', TEMPLATE_CARD_SURFACE)}>
           {visibleItems.map(item => (
@@ -324,21 +386,44 @@ function estimateCardWeight(item: EntityLinkRowModel): number {
 const RAIL_COLUMN_WIDTH_CLASS = 'w-[84cqw] @[540px]:w-[calc((100cqw-1rem)/2)] @[1000px]:w-[calc((100cqw-2rem)/3)]';
 
 /**
+ * Cards two to a column, in order: column i holds cards 2i and 2i + 1. Appending never moves a card
+ * — it fills the bottom of a one-card last column, then adds columns — and every column keeps its
+ * first card, so its key, too. Used by a rail that pages ("Show more"), where the balanced packing
+ * below would reshuffle every card on each append. 1–3 cards keep one card per column.
+ *
+ * Exported for tests.
+ */
+export function pairColumnsInOrder<T>(items: readonly T[]): T[][] {
+  if (items.length <= 3) return items.map(item => [item]);
+  const cols: T[][] = [];
+  for (let i = 0; i < items.length; i += 2) cols.push(items.slice(i, i + 2));
+  return cols;
+}
+
+/**
  * Horizontally scrollable masonry rail:
  * - For 1–3 cards (e.g. News story Sources), renders a single horizontal snap-scroll row with
  *   one card per column (widths from `RAIL_COLUMN_WIDTH_CLASS`).
  * - For 4+ cards (e.g. Topic `Evidence`), packs cards into balanced 2-card vertical
  *   masonry columns inside a horizontal snap-scroll strip so tall media cards never leave awkward
  *   vertical whitespace AND users can smoothly swipe or click `←` `→` horizontally through all cards.
+ * - A rail that pages (`more`) pairs cards in order instead (`pairColumnsInOrder`), and ends with the
+ *   "Show more" `tile`.
  */
 function HorizontalMasonryRail({
   items,
   scrollerRef,
+  more,
+  tile,
 }: {
   items: readonly EntityLinkRowModel[];
   scrollerRef: React.RefObject<HTMLDivElement | null>;
+  more?: SectionMoreModel;
+  tile?: React.ReactNode;
 }) {
+  const pairInOrder = Boolean(more);
   const columns = React.useMemo<EntityLinkRowModel[][]>(() => {
+    if (pairInOrder) return pairColumnsInOrder(items);
     if (items.length <= 3) {
       return items.map(item => [item]);
     }
@@ -362,7 +447,7 @@ function HorizontalMasonryRail({
     }
 
     return cols.filter(col => col.length > 0);
-  }, [items]);
+  }, [items, pairInOrder]);
 
   return (
     <div className="@container relative">
@@ -381,6 +466,7 @@ function HorizontalMasonryRail({
             ))}
           </div>
         ))}
+        {tile}
       </div>
     </div>
   );
@@ -553,6 +639,7 @@ function CardText({ item, title, description }: { item: EntityLinkRowModel; titl
 }
 
 function RichMediaCard({ item }: { item: EntityLinkRowModel }) {
+  const { ref, nearViewport } = useNearViewport({ rootMargin: '300px' });
   const mediaType = inferMediaType(item);
   const leadQuote = item.quotes?.[0];
   const resolvedThumb = resolveTemplateImageUrl(item.thumbnailUrl);
@@ -664,14 +751,17 @@ function RichMediaCard({ item }: { item: EntityLinkRowModel }) {
   // Article, Report, Court Document, or Dataset
   const eyebrow = [item.publisher, item.date].filter(Boolean).join(' · ') || item.meta;
   return (
-    <article className={cardClasses}>
+    <article ref={ref} className={cardClasses}>
       <div className="flex flex-col gap-3">
-        {resolvedThumb && (
-          <CardClickable item={item}>
-            <div className="aspect-[16/9] w-full overflow-hidden rounded-lg bg-grey-01">
-              <img src={resolvedThumb} alt={item.title} className="h-full w-full object-cover" />
-            </div>
-          </CardClickable>
+        {(resolvedThumb || (mediaType === 'article' && item.externalUrl)) && (
+          <SourceCardImage
+            value={item.thumbnailUrl}
+            pageUrl={mediaType === 'article' ? item.externalUrl : undefined}
+            title={item.title}
+            enabled={nearViewport}
+          >
+            {image => <CardClickable item={item}>{image}</CardClickable>}
+          </SourceCardImage>
         )}
         <div className={cx('flex flex-col', CARD_TEXT_GAP)}>
           <CardMetaRow

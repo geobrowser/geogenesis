@@ -5,6 +5,8 @@ import * as React from 'react';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ResizeObserverStub } from '~/core/debates/resize-observer-fixtures';
+
 import { type GazaFixtureRoute, useGazaFixtureTemplates } from '../adapters/gaza-fixture';
 import type { TopicTemplateModel } from '../models';
 import { ContextPeekDrawer } from '../primitives';
@@ -171,11 +173,11 @@ describe('TopicTemplate ↔ ClaimTemplate ↔ Event ↔ Story ↔ Source ↔ Pos
     expect(screen.queryByText('The facts it turns on')).toBeNull();
 
     // Verify Context relation pills + ContextPeekDrawer on Claim page
-    const contextSection = screen.getByRole('region', { name: 'Properties' });
+    const contextSection = screen.getByRole('region', { name: 'Context' });
     fireEvent.click(within(contextSection).getByRole('button', { name: 'International Court of Justice' }));
     const drawer = screen.getByRole('dialog');
     expect(within(drawer).getByRole('heading', { name: 'International Court of Justice' })).toBeInTheDocument();
-    expect(within(drawer).getByRole('region', { name: 'Properties' })).toBeInTheDocument();
+    expect(within(drawer).getByRole('region', { name: 'Context' })).toBeInTheDocument();
     fireEvent.click(within(drawer).getByRole('button', { name: 'Close' }));
 
     // Vote Agree
@@ -226,10 +228,13 @@ describe('TopicTemplate ↔ ClaimTemplate ↔ Event ↔ Story ↔ Source ↔ Pos
 
     // Accepted claims follow the disputed ones in the one list (GEO-3854), past the first page here.
     const claimsSection = screen.getByRole('region', { name: 'Claims' });
-    fireEvent.click(within(claimsSection).getByRole('button', { name: 'Next page' }));
-    fireEvent.click(
-      within(claimsSection).getByRole('button', { name: 'Most of Gaza’s buildings are damaged or destroyed' })
-    );
+    const acceptedClaim = { name: 'Most of Gaza’s buildings are damaged or destroyed' };
+    const nextPage = within(claimsSection).getByRole('button', { name: 'Next page' });
+    // Bounded: Next stays in the DOM but disabled on the last page, so stop there.
+    while (!within(claimsSection).queryByRole('button', acceptedClaim) && !nextPage.hasAttribute('disabled')) {
+      fireEvent.click(nextPage);
+    }
+    fireEvent.click(within(claimsSection).getByRole('button', acceptedClaim));
 
     // Clicking the claim row opens the ContextPeekDrawer with accepted basis & primary sources
     const drawer = screen.getByRole('dialog');
@@ -248,7 +253,7 @@ describe('TopicTemplate ↔ ClaimTemplate ↔ Event ↔ Story ↔ Source ↔ Pos
     expect(screen.getByRole('heading', { name: 'Disputed next' })).toBeInTheDocument();
   });
 
-  it('renders 10 claims, Recent debates gallery, 8 timeline items, and Sources cleanly without removed sections', () => {
+  it('renders 5 claims a page, Recent debates gallery, 8 timeline items, and Sources cleanly without removed sections', () => {
     render(<FixtureHarness />);
 
     expect(screen.queryByRole('region', { name: 'In each community’s own words' })).toBeNull();
@@ -264,7 +269,9 @@ describe('TopicTemplate ↔ ClaimTemplate ↔ Event ↔ Story ↔ Source ↔ Pos
     const timeline = screen.getByRole('region', { name: 'Timeline' });
     const sources = screen.getByRole('region', { name: 'Sources' });
 
-    expect(within(claims).getAllByRole('group', { name: /^Vote on /i })).toHaveLength(10);
+    // The Topic shows 5 claims a page (GEO-3958).
+    expect(within(claims).getAllByRole('group', { name: /^Vote on /i })).toHaveLength(5);
+    expect(within(claims).getByRole('navigation', { name: 'Claims pages' })).toBeInTheDocument();
     expect(within(claims).getByRole('button', { name: 'Add claim' })).toBeInTheDocument();
     // One list, no Disputed / Accepted toggle (GEO-3854).
     expect(within(claims).queryByRole('tab')).toBeNull();
@@ -296,7 +303,7 @@ describe('TopicTemplate ↔ ClaimTemplate ↔ Event ↔ Story ↔ Source ↔ Pos
     const viewerDrawer = screen.getByRole('dialog', {
       name: /Context for Israel’s oral arguments at the ICJ/i,
     });
-    expect(within(viewerDrawer).getByRole('region', { name: 'Properties' })).toBeInTheDocument();
+    expect(within(viewerDrawer).getByRole('region', { name: 'Context' })).toBeInTheDocument();
     expect(within(viewerDrawer).getByRole('region', { name: 'Disputes' })).toBeInTheDocument();
     expect(within(viewerDrawer).queryByText(/Context \(\d+\)/)).toBeNull();
     expect(within(viewerDrawer).queryByText(/Disputes \(\d+\)/)).toBeNull();
@@ -467,7 +474,7 @@ describe('TopicTemplate ↔ ClaimTemplate ↔ Event ↔ Story ↔ Source ↔ Pos
     );
     expect(screen.getByRole('link', { name: /Spotify/i })).toHaveAttribute('href', 'https://open.spotify.com/show/1');
     expect(screen.getByText('Michael Barbaro')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Properties' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Context' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Disputes' })).toBeInTheDocument();
 
     const filter = screen.getByRole('searchbox', { name: 'Filter episodes' });
@@ -521,7 +528,7 @@ describe('TopicTemplate ↔ ClaimTemplate ↔ Event ↔ Story ↔ Source ↔ Pos
     expect(screen.getByText(/Helium bottlenecks ripple immediately across wafer fabs/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Luke Vargas/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Shelby Holliday/i })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Properties' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Context' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Disputes' })).toBeInTheDocument();
 
     // Toggle inline audio player
@@ -652,7 +659,7 @@ describe('TopicTemplate ↔ ClaimTemplate ↔ Event ↔ Story ↔ Source ↔ Pos
     const opposing = screen.getByRole('region', { name: 'Opposing claims' });
     const debates = screen.getByRole('region', { name: 'Debates' });
     const topics = screen.getByRole('region', { name: 'Topics' });
-    const context = screen.getByRole('region', { name: 'Properties' });
+    const context = screen.getByRole('region', { name: 'Context' });
     const disputes = screen.getByRole('region', { name: 'Disputes' });
 
     expect(supporting.compareDocumentPosition(opposing) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -732,7 +739,7 @@ describe('TopicTemplate ↔ ClaimTemplate ↔ Event ↔ Story ↔ Source ↔ Pos
     const sources = screen.getByRole('region', { name: 'Sources' });
     const rail = screen.getByRole('complementary', { name: 'Story connections' });
     const topics = within(rail).getByRole('region', { name: 'Topics' });
-    const context = screen.getByRole('region', { name: 'Properties' });
+    const context = screen.getByRole('region', { name: 'Context' });
     const disputes = screen.getByRole('region', { name: 'Disputes' });
 
     expect(sources.compareDocumentPosition(context) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -752,7 +759,7 @@ describe('TopicTemplate ↔ ClaimTemplate ↔ Event ↔ Story ↔ Source ↔ Pos
     expect(aiPill.querySelector('img')).toHaveAttribute('src', '/topic-ai.png');
 
     // Quiet empty states rendered cleanly
-    expect(within(context).getByText('No properties added yet.')).toBeInTheDocument();
+    expect(within(context).getByText('No context added yet.')).toBeInTheDocument();
     expect(within(disputes).getByText('No disputes')).toBeInTheDocument();
   });
 });
@@ -848,7 +855,6 @@ describe('GEO-3819 layout fixes', () => {
 });
 
 describe('EventTemplate Sources section (GEO-3819)', () => {
-
   it('shows "No sources" with an add button when the event has none', () => {
     render(
       <EventTemplate
@@ -869,7 +875,6 @@ describe('EventTemplate Sources section (GEO-3819)', () => {
 });
 
 describe('PostTemplate Sources section (GEO-3819)', () => {
-
   it('shows "No sources" with an add button when the post has none', () => {
     render(
       <PostTemplate
@@ -922,7 +927,7 @@ describe('Add context and Dispute switched off (GEO-3819 defaults)', () => {
   it('shows no Add context / Dispute entry point and no empty Context or Disputes section', () => {
     render(<NewsStoryTemplate model={story} />);
 
-    expect(screen.queryByRole('region', { name: 'Properties' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Context' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Disputes' })).toBeNull();
     expect(screen.queryByRole('button', { name: /add context|add dispute|dispute|challenge/i })).toBeNull();
     expect(screen.queryByText(/^(Add context|Dispute|Challenge)$/)).toBeNull();
@@ -953,7 +958,7 @@ describe('Add context and Dispute switched off (GEO-3819 defaults)', () => {
     TEMPLATE_ACTIONS.dispute = true;
     try {
       render(<NewsStoryTemplate model={story} />);
-      expect(screen.getByRole('region', { name: 'Properties' })).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Context' })).toBeInTheDocument();
       expect(screen.getByRole('region', { name: 'Disputes' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Add context' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Add dispute' })).toBeInTheDocument();
@@ -963,13 +968,73 @@ describe('Add context and Dispute switched off (GEO-3819 defaults)', () => {
   });
 });
 
+describe('Live claim Context', () => {
+  it.each([false, true])('offers + with existing context: %s', hasContext => {
+    const onAddTriple = vi.fn();
+    render(
+      <ClaimTemplate
+        model={{
+          id: 'claim-context',
+          title: 'A claim',
+          kind: 'judgment',
+          split: { rows: [], isSplit: false },
+          voteBox: { userVote: null, countSummary: '0 votes', onVote: vi.fn() },
+          sections: [],
+          graphConnections: hasContext
+            ? [{ predicate: 'Related actors', items: [{ id: 'actor', label: 'Existing actor', kind: 'entity' }] }]
+            : [],
+        }}
+        actionCallbacks={{ onAddTriple }}
+      />
+    );
+    const context = screen.getByRole('region', { name: 'Context' });
+    fireEvent.click(within(context).getByRole('button', { name: 'Add context' }));
+    expect(screen.queryByLabelText('Source URL')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Property (relation key)'), { target: { value: 'Related actors' } });
+    fireEvent.change(screen.getByLabelText('Values (comma-separated)'), { target: { value: 'New actor' } });
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add context' }));
+    expect(onAddTriple).toHaveBeenCalledWith('claim-context', 'Related actors', ['New actor']);
+    expect(within(context).getByText('New actor')).toBeInTheDocument();
+  });
+});
+
 describe('Topic Context & Disputes row with nothing in it (GEO-3819)', () => {
+  it('offers Context + on a live topic and stages the submitted relation', () => {
+    const onAddTriple = vi.fn();
+    const { rerender } = render(
+      <TopicTemplate model={{ id: 'topic-empty', title: 'Quiet topic', lede: '' }} actionCallbacks={{ onAddTriple }} />
+    );
+    const context = screen.getByRole('region', { name: 'Context' });
+    fireEvent.click(within(context).getByRole('button', { name: 'Add context' }));
+    fireEvent.change(screen.getByLabelText('Property (relation key)'), { target: { value: 'Related projects' } });
+    fireEvent.change(screen.getByLabelText('Values (comma-separated)'), { target: { value: 'Example project' } });
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add context' }));
+    expect(onAddTriple).toHaveBeenCalledWith('topic-empty', 'Related projects', ['Example project']);
+    expect(within(context).getByText('Example project')).toBeInTheDocument();
+    rerender(
+      <TopicTemplate
+        model={{
+          id: 'topic-empty',
+          title: 'Quiet topic',
+          lede: '',
+          graphConnections: [
+            {
+              predicate: 'Related projects',
+              items: [{ id: 'saved-relation', label: 'Example project', kind: 'entity' }],
+            },
+          ],
+        }}
+        actionCallbacks={{ onAddTriple }}
+      />
+    );
+    expect(within(context).getAllByText('Example project')).toHaveLength(1);
+  });
   it('hides the wrapper instead of leaving an empty row and its gap on a live Topic', () => {
     const { container } = render(
       <TopicTemplate model={{ id: 'topic-empty', title: 'Quiet topic', lede: '' }} actionCallbacks={{}} />
     );
     // Live (callbacks set), but no context and no disputes: both sections hide themselves.
-    expect(screen.queryByRole('region', { name: 'Properties' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Context' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Disputes' })).toBeNull();
     // jsdom applies no Tailwind; the wrapper must be empty and carry the class that hides it.
     const wrapper = container.querySelector('[class~="empty:hidden"]');
@@ -1037,7 +1102,7 @@ describe('GEO-3837 phone tidy-ups', () => {
     totalVotes,
   });
 
-  it('puts the subtopics behind "Show subtopics" at every width', () => {
+  it('always shows the subtopics, with no Show subtopics toggle (GEO-3910)', () => {
     render(
       <TopicTemplate
         model={{
@@ -1049,28 +1114,117 @@ describe('GEO-3837 phone tidy-ups', () => {
       />
     );
 
-    const nav = screen.getByRole('navigation', { name: 'Subtopics', hidden: true });
-    const toggle = screen.getByRole('button', { name: 'Show subtopics' });
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(toggle).toHaveAttribute('aria-controls', nav.id);
-    expect(toggle).not.toHaveClass('@[760px]:hidden');
-    // jsdom applies no Tailwind: collapsed, the nav is hidden with no desktop override.
-    expect(nav).toHaveClass('hidden');
-    expect(nav).not.toHaveClass('@[760px]:flex');
-
-    fireEvent.click(toggle);
-    expect(screen.getByRole('button', { name: 'Hide subtopics' })).toHaveAttribute('aria-expanded', 'true');
-    expect(nav).toHaveClass('flex');
+    const nav = screen.getByRole('navigation', { name: 'Subtopics' });
     expect(nav).not.toHaveClass('hidden');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Hide subtopics' }));
-    expect(screen.getByRole('button', { name: 'Show subtopics' })).toBeInTheDocument();
+    expect(within(nav).getByRole('link', { name: 'Ceasefire' })).toHaveAttribute('href', '/space/s/sub-1');
+    expect(screen.queryByRole('button', { name: /subtopics/i })).toBeNull();
   });
 
-  it('draws no subtopics button when there are no subtopics', () => {
+  it('draws no subtopics row or control when there are no subtopics', () => {
     render(<TopicTemplate model={{ id: 'topic-quiet', title: 'Quiet', lede: 'Nothing under it' }} />);
 
-    expect(screen.queryByRole('button', { name: 'Show subtopics' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Subtopics' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /subtopics/i })).toBeNull();
+  });
+
+  it('places the Topics section before Context', () => {
+    render(
+      <TopicTemplate
+        model={{ id: 'topic', title: 'AI' }}
+        embedded
+        actionCallbacks={{ onAddTriple: vi.fn() }}
+        topicsSection={
+          <section aria-label="Topics">
+            <h2>Topics</h2>
+          </section>
+        }
+      />
+    );
+    const topics = screen.getByRole('region', { name: 'Topics' });
+    const context = screen.getByRole('region', { name: 'Context' });
+    expect(topics.compareDocumentPosition(context) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  describe('unlabelled subtopic navigation', () => {
+    const model = {
+      id: 'topic-gaza',
+      title: 'Gaza',
+      lede: 'The war in Gaza',
+      subtopics: [{ id: 'sub-1', label: 'Ceasefire', href: '/space/s/sub-1' }],
+    };
+
+    it('keeps the top subtopic chips without a visible heading on a space homepage', () => {
+      render(<TopicTemplate model={model} embedded />);
+
+      expect(screen.getByRole('navigation', { name: 'Subtopics' })).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Subtopics' })).toBeNull();
+    });
+
+    it('keeps the standalone topic page without the heading', () => {
+      render(<TopicTemplate model={model} />);
+
+      expect(screen.getByRole('navigation', { name: 'Subtopics' })).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Subtopics' })).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Subtopics' })).toBeNull();
+    });
+
+    it('draws no heading on a space homepage when the topic has no subtopics', () => {
+      render(<TopicTemplate model={{ ...model, subtopics: [] }} embedded />);
+
+      expect(screen.queryByRole('heading', { name: 'Subtopics' })).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Subtopics' })).toBeNull();
+    });
+  });
+
+  describe('subtopics held to two lines (GEO-3910)', () => {
+    const subtopics = Array.from({ length: 20 }, (_, i) => ({
+      id: `sub-${i}`,
+      label: `Subtopic ${i}`,
+      href: `/space/s/sub-${i}`,
+    }));
+
+    beforeEach(() => {
+      ResizeObserverStub.instances = [];
+      vi.stubGlobal('ResizeObserver', ResizeObserverStub);
+      // jsdom lays nothing out: 100px chips in a 320px column, three to a line.
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+        width: 100,
+        height: 28,
+        top: 0,
+        left: 0,
+        right: 100,
+        bottom: 28,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      } as DOMRect);
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(320);
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
+
+    it.each([
+      ['on the topic page', false],
+      ['embedded on a topic space homepage', true],
+    ])('shows two lines and "Show more", then every subtopic and "Show less", %s', (_, embedded) => {
+      render(
+        <TopicTemplate
+          model={{ id: 'topic-gaza', title: 'Gaza', lede: 'The war in Gaza', subtopics }}
+          embedded={embedded}
+        />
+      );
+
+      const nav = screen.getByRole('navigation', { name: 'Subtopics' });
+      expect(within(nav).getAllByRole('link')).toHaveLength(5);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Show more subtopics' }));
+      expect(within(nav).getAllByRole('link')).toHaveLength(20);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Show less subtopics' }));
+      expect(within(nav).getAllByRole('link')).toHaveLength(5);
+    });
   });
 
   it('keeps the timeline arrow to desktop, and puts the desktop circle in the phone margin', () => {
@@ -1408,5 +1562,40 @@ describe('ClaimTemplate from its Supporting claims, below a debate (GEO-3869)', 
     expect(pageColumn(container).className).toMatch(/\bpy-8\b/);
     expect(screen.getByRole('heading', { level: 1, name: model.title })).toBeInTheDocument();
     expect(screen.getByText('Everyone accepts the basis.')).toBeInTheDocument();
+  });
+});
+
+describe('Claims per page (GEO-3958)', () => {
+  const many = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      id: `c-${i + 1}`,
+      title: `Claim number ${i + 1}`,
+      href: `/space/s/c-${i + 1}`,
+      split: { rows: [], isSplit: true, totalVotes: 0 },
+    }));
+  const claimLinks = () =>
+    within(screen.getByRole('region', { name: 'Claims' })).getAllByRole('link', { name: /^Claim number \d+$/ });
+  // The phone rank sits in the title link, hidden from the accessible name but in its text.
+  const visibleTitles = () => claimLinks().map(link => link.textContent?.match(/Claim number \d+/)?.[0]);
+
+  it('shows the Topic’s 40 claims 5 to a page, across 8 pages, ranks running on', () => {
+    render(<TopicTemplate model={{ id: 'topic-1', title: 'Topic', stats: [], claims: many(40) }} />);
+    expect(visibleTitles()).toEqual([1, 2, 3, 4, 5].map(n => `Claim number ${n}`));
+    expect(screen.getByText('1 / 8')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(visibleTitles()).toEqual([6, 7, 8, 9, 10].map(n => `Claim number ${n}`));
+    expect(claimLinks()[0].textContent).toMatch(/^6\s*Claim number 6/);
+    expect(screen.getByText('2 / 8')).toBeInTheDocument();
+  });
+
+  it('keeps 10 to a page on a Source', () => {
+    render(
+      <SourceTemplate
+        model={{ id: 'source-1', title: 'A report', metadata: [], supportedClaims: many(12), sections: [] }}
+      />
+    );
+    expect(visibleTitles()).toHaveLength(10);
+    expect(screen.getByText('1 / 2')).toBeInTheDocument();
   });
 });

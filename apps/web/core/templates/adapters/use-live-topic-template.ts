@@ -1,6 +1,6 @@
 'use client';
 
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import * as React from 'react';
 
@@ -13,7 +13,13 @@ import { ID } from '~/core/id';
 import { useQueryEntities, useQueryEntity } from '~/core/sync/use-store';
 import { useTopicAncestors } from '~/core/topics/browse/use-topic-ancestors';
 import { useTopicConnectionCounts } from '~/core/topics/browse/use-topic-connection-counts';
-import { type TopicCoveragePage, useTopicCoverage } from '~/core/topics/browse/use-topic-coverage';
+import {
+  type TopicCoveragePage,
+  type TopicCoverageRow,
+  topicCoverageMoreQueryKey,
+  useTopicCoverage,
+  useTopicCoverageMore,
+} from '~/core/topics/browse/use-topic-coverage';
 import { useTopicLinkedEntities } from '~/core/topics/browse/use-topic-linked-entities';
 import type { Entity } from '~/core/types';
 import { Entities } from '~/core/utils/entity';
@@ -29,6 +35,7 @@ import {
   type EntityLinkKind,
   type EntityLinkRowModel,
   type EntityListSectionModel,
+  type SectionMoreModel,
   type SourceMediaKind,
   type SplitRow,
   type TemplateDataSource,
@@ -51,26 +58,28 @@ import {
   resolvePostAuthor,
   resolveTemplateImageUrl,
 } from '../ontology';
-import {
-  type FrozenClaimOrder,
-  applyFrozenClaimOrder,
-  claimOrderKey,
-  freezeClaimOrder,
-  orderClaimsByVotes,
-} from './claim-vote-order';
+import { type FrozenClaimOrder, applyFrozenClaimOrder, claimOrderKey, freezeClaimOrder } from './claim-vote-order';
 import { debateParticipantsKey, toDebateGalleryModel } from './debate-gallery-model';
-import { agendaClaimsForTopic, useRecentAgendaClaims } from './recent-agenda-claims';
+import { type RecentAgendaClaim, useRecentAgendaClaims } from './recent-agenda-claims';
 import { topicCoverageIngestionLink } from './source-ingestion-links';
+import { buildTopicClaimSeeds, claimVoteTotalFor, orderTopicClaims, tagCheckedDebates } from './topic-claim-order';
 import { aggregateClaimVotes, baselineVoteFor } from './topic-claim-votes';
+import {
+  TIMELINE_FIRST_PAGE,
+  type TimelineEntry,
+  holdShownTimeline,
+  mergeViewerTimeline,
+  nextTimelineFirst,
+  orderSourceEntries,
+  topicSectionKey,
+} from './topic-section-pages';
 import {
   LIVE_CLAIMS_LIMIT,
   LIVE_COVERAGE_LIMIT,
   TOPIC_CLAIM_VOTES_QUERY_PREFIX,
   TOPIC_FEED_STALE_MS,
   type TopicBestDebates,
-  buildOrderedClaimSeeds,
   fetchTopicClaimVotes,
-  keepTaggedItems,
   topicBestDebatesQueryKey,
   topicClaimVotesQueryKey,
   topicFeedDebates as topicFeedDebatesOf,
@@ -79,20 +88,19 @@ import {
   topicVoteClaimIds,
 } from './topic-template-queries';
 import { useDebateParticipantsBatch } from './use-debate-participants-batch';
-import { fetchPostAuthorMetadata } from './use-hydrated-source-cards';
+import { type TweetAuthorMetadata, fetchPostAuthorMetadata, useHydratedSourceCards } from './use-hydrated-source-cards';
 import { useInitialHydrationGate } from './use-initial-hydration-gate';
 import { useLiveEntityActions } from './use-live-entity-actions';
 import { useTopicTaggedInSpace } from './use-topic-tagged-in-space';
-import { useViewerSpaceId, useViewerTopicSources } from './use-viewer-sources';
+import { type ViewerTopicSource, useViewerSpaceId, useViewerTopicSources } from './use-viewer-sources';
 
 /** How long the sections wait, from first render, for the claim vote counts that order the Claims list. */
 const CLAIM_VOTES_MAX_WAIT_MS = 4000;
 const NO_COVERAGE_ROWS: TopicCoveragePage['rows'] = [];
 const NO_ENTITIES: Entity[] = [];
+const NO_AGENDA_CLAIMS: RecentAgendaClaim[] = [];
 /** How many of the viewer's own personal-space claims or events a Topic reads. */
 const VIEWER_ADDED_LIMIT = 8;
-/** Rows the Topic Timeline shows. */
-const TIMELINE_LIMIT = 8;
 /**
  * News events newest `Event date` first, read on the server. Last update would rank by when anyone
  * last touched an event, which surfaced year-old events over last week's. Events without a date come
@@ -143,6 +151,63 @@ async function fetchTopicFeedSlice({
   if (!response.ok) return [];
   const data = (await response.json()) as { items?: ExploreFeedItem[] };
   return data.items ?? [];
+}
+
+/**
+ * One row of the Sources section before it becomes a card: a coverage row (the space's, or the
+ * viewer's published), a curated `Stories` link, or a source the viewer has staged. Kept raw so a
+ * held list (GEO-3920) still picks up a Tweet author that lands after it was held.
+ */
+type SourceEntry =
+  | { kind: 'row'; id: string; row: TopicCoverageRow }
+  | { kind: 'story'; id: string; name: string; spaceId: string | null }
+  | { kind: 'local'; id: string; source: ViewerTopicSource };
+
+const rowEntry = (row: TopicCoverageRow): SourceEntry => ({ kind: 'row', id: row.entityId, row });
+const sourceEntryId = (entry: SourceEntry) => entry.id;
+
+/** Ids of the Tweets and Posts among coverage rows, whose cards name an author looked up separately. */
+function tweetIdsOf(rows: readonly TopicCoverageRow[]): string[] {
+  const ids: string[] = [];
+  for (const row of rows) {
+    if (
+      row.types.some(
+        t => ID.equals(t.id, TEMPLATE_ONTOLOGY.TWEET_TYPE_ID) || ID.equals(t.id, TEMPLATE_ONTOLOGY.POST_TYPE_ID)
+      )
+    ) {
+      ids.push(ID.uuidToHex(row.entityId));
+    }
+  }
+  return ids;
+}
+
+function tweetAuthorsQueryKey(ids: readonly string[]) {
+  return ['live-topic-template', 'tweet-authors', ids.join(',')] as const;
+}
+
+const authorMapsOf = (results: { data?: Map<string, TweetAuthorMetadata> }[]) => results.map(result => result.data);
+
+/** A Timeline row with what sorts it, or null for an event with no name. */
+function timelineEntryOf(eventEntity: Entity, spaceId: string): TimelineEntry<TopicTimelineHighlightModel> | null {
+  if (!eventEntity.name) return null;
+  const rawDate = readEntityTextValue(eventEntity, TEMPLATE_ONTOLOGY.EVENT_DATE_PROPERTY_ID);
+  const ts = rawDate ? Date.parse(rawDate) : NaN;
+  return {
+    id: eventEntity.id,
+    // Null without a usable date, so undated events stay last even behind pre-1970 ones.
+    sortTs: Number.isFinite(ts) ? ts : null,
+    item: {
+      id: eventEntity.id,
+      when: formatOntologyDate(rawDate) ?? 'Event',
+      title: eventEntity.name,
+      summary: eventEntity.description ?? undefined,
+      href: NavUtils.toEntity(resolveEntitySpaceId(eventEntity, spaceId), eventEntity.id),
+    },
+  };
+}
+
+function timelineEntriesOf(entities: readonly Entity[], spaceId: string) {
+  return entities.flatMap(entity => timelineEntryOf(entity, spaceId) ?? []);
 }
 
 function classifyCoverage(
@@ -212,8 +277,6 @@ export function useLiveTopicTemplate({
   const topicIds = React.useMemo(() => [entityId], [entityId]);
   const { countsByTopicId } = useTopicConnectionCounts(topicIds, { spaceId });
 
-  const queryClient = useQueryClient();
-
   // 1. Top-voted AND Best-ranked Claims and Debates from Geo's topic/space ranking feed
   const topClaimsQuery = useQuery({
     queryKey: topicFeedSliceQueryKey('top-claims', entityId, spaceId),
@@ -267,16 +330,15 @@ export function useLiveTopicTemplate({
     // One check once every slice has landed, rather than one per slice.
     enabled: !awaitingSeed && !topClaimsQuery.isLoading && !bestClaimsQuery.isLoading && !bestDebatesQuery.isLoading,
   });
-  const keepTagged = React.useCallback(
-    (items: ExploreFeedItem[] | undefined): ExploreFeedItem[] => keepTaggedItems(items, taggedInSpace, isTaggedLoading),
-    [isTaggedLoading, taggedInSpace]
-  );
-  const topClaims = React.useMemo(() => keepTagged(topClaimsQuery.data), [keepTagged, topClaimsQuery.data]);
-  const bestClaims = React.useMemo(() => keepTagged(bestClaimsQuery.data), [bestClaimsQuery.data, keepTagged]);
   const bestDebates = React.useMemo(
     () =>
-      bestDebatesQuery.data?.fromSpaceFeed ? bestDebatesQuery.data.items : keepTagged(bestDebatesQuery.data?.items),
-    [bestDebatesQuery.data, keepTagged]
+      tagCheckedDebates({
+        bestDebates: bestDebatesQuery.data?.items,
+        debatesFromSpaceFeed: bestDebatesQuery.data?.fromSpaceFeed ?? false,
+        taggedInSpace,
+        isTaggedLoading,
+      }),
+    [bestDebatesQuery.data, isTaggedLoading, taggedInSpace]
   );
 
   const debateIdsForParticipants = React.useMemo(
@@ -295,22 +357,64 @@ export function useLiveTopicTemplate({
     scopeRelationToSpaces: true,
   });
 
-  const { entities: linkedEvents } = useTopicLinkedEntities({
+  // Which topic in which spaces the Sources and Timeline paging state belongs to (GEO-3920).
+  const sectionKey = topicSectionKey(entityId, spaceIds);
+  const queryClient = useQueryClient();
+
+  // Timeline "Show more" grows this one read (doubling, see `nextTimelineFirst`): the connection pages
+  // by offset, so a bigger `first` is the only way to read further without a cursor that can skip or
+  // repeat rows. `shown` is what was drawn when the reader pressed it, kept whole so a failed read
+  // draws the rows the reader had, in their order.
+  const [timelinePaging, setTimelinePaging] = React.useState<{
+    key: string;
+    first: number;
+    shown: TimelineEntry<TopicTimelineHighlightModel>[];
+  } | null>(null);
+  const timelineActive = timelinePaging?.key === sectionKey ? timelinePaging : null;
+  const eventsRead = useTopicLinkedEntities({
     topicId: entityId,
     typeIds: [TEMPLATE_ONTOLOGY.NEWS_EVENT_TYPE_ID],
-    first: TIMELINE_LIMIT,
+    first: timelineActive?.first ?? TIMELINE_FIRST_PAGE,
     sort: EVENTS_BY_DATE_SORT,
     spaceIds,
     scopeRelationToSpaces: true,
+    // "Show more" never reads the next cursor page, so warming it was a wasted read on every load.
+    prefetchNextPage: false,
   });
+  const linkedEvents = eventsRead.entities;
 
-  // Sources the viewed space both holds and tagged with this Topic itself.
-  const coverage = useTopicCoverage({
-    topicId: entityId,
-    spaceIds,
-    scopeRelationToSpaces: true,
-    first: LIVE_COVERAGE_LIMIT,
+  // Sources the viewed space both holds and tagged with this Topic itself, newest first.
+  const coverageArgs = React.useMemo(
+    () => ({ topicId: entityId, spaceIds, scopeRelationToSpaces: true, first: LIVE_COVERAGE_LIMIT }),
+    [entityId, spaceIds]
+  );
+  const coverage = useTopicCoverage(coverageArgs);
+
+  // Sources "Show more": the pages after the first, from the cursor the first page ended on. `held`
+  // is the list above them as it stood at the first press (see `orderSourceEntries`).
+  const [sourcesPaging, setSourcesPaging] = React.useState<{
+    key: string;
+    anchorCursor: string;
+    held: SourceEntry[];
+  } | null>(null);
+  const sourcesActive = sourcesPaging?.key === sectionKey ? sourcesPaging : null;
+  const coverageMore = useTopicCoverageMore({
+    args: coverageArgs,
+    anchorCursor: sourcesActive?.anchorCursor ?? null,
+    enabled: sourcesActive !== null,
   });
+  const {
+    data: tailData,
+    hasNextPage: tailHasNextPage,
+    isFetching: tailIsFetching,
+    isError: tailIsError,
+    fetchNextPage: fetchNextTailPage,
+    refetch: refetchTail,
+  } = coverageMore;
+  const coverageTailPages = React.useMemo(
+    () => (sourcesActive ? (tailData?.pages ?? []) : []),
+    [sourcesActive, tailData]
+  );
 
   // The viewer's own personal-space sources tagged with this Topic, so a non-member who added one sees
   // it (GEO-3819): published ones by a second coverage read scoped to that space alone (skipped when
@@ -356,55 +460,240 @@ export function useLiveTopicTemplate({
   );
 
   // Batch-hydrate Tweet / Post author names, @handles, and avatars for Evidence cards
-  const tweetCoverageIds = React.useMemo(() => {
-    const ids: string[] = [];
-    for (const row of coverageRows) {
-      const typeIds = row.types.map(t => t.id);
-      if (
-        typeIds.some(
-          id => ID.equals(id, TEMPLATE_ONTOLOGY.TWEET_TYPE_ID) || ID.equals(id, TEMPLATE_ONTOLOGY.POST_TYPE_ID)
-        )
-      ) {
-        ids.push(ID.uuidToHex(row.entityId));
-      }
-    }
-    return ids;
-  }, [coverageRows]);
+  const tweetCoverageIds = React.useMemo(() => tweetIdsOf(coverageRows), [coverageRows]);
 
   const tweetAuthorsQuery = useQuery({
-    queryKey: ['live-topic-template', 'tweet-authors', tweetCoverageIds.join(',')],
+    queryKey: tweetAuthorsQueryKey(tweetCoverageIds),
     enabled: tweetCoverageIds.length > 0,
     staleTime: 120_000,
+    // A refetched first page keeps the authors already drawn while the new set loads.
+    placeholderData: keepPreviousData,
     // The Post page's own lookup, so a card names the same author and handle as the post's page.
     queryFn: () => fetchPostAuthorMetadata(tweetCoverageIds),
   });
+  // One more lookup per "Show more" page, keyed by that page's ids: a page never changes, so earlier
+  // pages' lookups keep their answers and no card's author flashes back to the fallback on a click.
+  const tailTweetIdLists = React.useMemo(
+    () => coverageTailPages.map(page => tweetIdsOf(page.rows)).filter(ids => ids.length > 0),
+    [coverageTailPages]
+  );
+  const tailTweetAuthorMaps = useQueries({
+    queries: tailTweetIdLists.map(ids => ({
+      queryKey: tweetAuthorsQueryKey(ids),
+      staleTime: 120_000,
+      queryFn: () => fetchPostAuthorMetadata(ids),
+    })),
+    combine: authorMapsOf,
+  });
+  const tweetAuthorsByHex = React.useMemo(() => {
+    const maps = [tweetAuthorsQuery.data, ...tailTweetAuthorMaps].filter(
+      (map): map is Map<string, TweetAuthorMetadata> => map !== undefined
+    );
+    if (maps.length <= 1) return maps[0];
+    return new Map(maps.flatMap(map => [...map]));
+  }, [tailTweetAuthorMaps, tweetAuthorsQuery.data]);
+
+  // Sources in their order (`orderSourceEntries`): the viewer's own first, the space's newest first,
+  // Stories, then the pages "Show more" loaded.
+  const directStories = React.useMemo(
+    () => readEntityRelations(entity, TEMPLATE_ONTOLOGY.STORIES_PROPERTY_ID),
+    [entity]
+  );
+  const sourceEntries = React.useMemo(
+    () =>
+      orderSourceEntries<SourceEntry>({
+        viewer: [
+          ...viewerLocalSources.map((source): SourceEntry => ({ kind: 'local', id: source.id, source })),
+          ...viewerCoverageRows.map(rowEntry),
+        ],
+        base: [
+          ...coverage.page.rows.map(rowEntry),
+          ...directStories.flatMap((rel): SourceEntry[] =>
+            rel.toEntity.name
+              ? [{ kind: 'story', id: rel.toEntity.id, name: rel.toEntity.name, spaceId: rel.toSpaceId ?? null }]
+              : []
+          ),
+        ],
+        tail: coverageTailPages.flatMap(page => page.rows.map(rowEntry)),
+        held: sourcesActive?.held ?? null,
+        idOf: sourceEntryId,
+      }),
+    [coverage.page.rows, coverageTailPages, directStories, sourcesActive, viewerCoverageRows, viewerLocalSources]
+  );
+  // Direct Stories and staged sources only carry names here. Hydrate them through the same
+  // source-card adapter as other templates so their covers and publisher URLs are not discarded.
+  const sourceSeeds = React.useMemo(
+    () => sourceEntries.flatMap(entry => (entry.kind === 'row' ? [] : [entry.kind === 'story' ? entry : entry.source])),
+    [sourceEntries]
+  );
+  const hydratedSources = useHydratedSourceCards({ sources: sourceSeeds, spaceId });
+  const hydratedSourceById = React.useMemo(
+    () => new Map(hydratedSources.items.map(item => [ID.uuidToHex(item.id), item])),
+    [hydratedSources.items]
+  );
+
+  // Present for every Topic, even one with nothing more to load, so the rail pairs its cards the same
+  // way before and after the last page lands.
+  const sourcesMore = React.useMemo<SectionMoreModel>(() => {
+    if (!sourcesActive) {
+      return {
+        hasMore: coverage.page.hasNextPage,
+        // A first page still showing the previous topic's rows (the side panel keeps them while the next
+        // topic loads) can't anchor the next page: its cursor belongs to that topic.
+        isLoading: coverage.isPlaceholderData,
+        isError: false,
+        onShowMore: () => {
+          const anchorCursor = coverage.page.endCursor;
+          if (coverage.isPlaceholderData || !coverage.page.hasNextPage || !anchorCursor) return;
+          // A tail cached from an earlier visit would draw every page it held at once.
+          queryClient.removeQueries({ queryKey: topicCoverageMoreQueryKey(coverageArgs, anchorCursor), exact: true });
+          setSourcesPaging({ key: sectionKey, anchorCursor, held: sourceEntries });
+        },
+        onRetry: () => {},
+      };
+    }
+    const hasData = tailData !== undefined;
+    return {
+      hasMore: !hasData || tailHasNextPage,
+      isLoading: tailIsFetching,
+      isError: tailIsError && !tailIsFetching,
+      onShowMore: () => {
+        if (tailIsFetching || !tailHasNextPage) return;
+        void fetchNextTailPage();
+      },
+      onRetry: () => {
+        if (tailIsFetching) return;
+        if (!hasData) void refetchTail();
+        else void fetchNextTailPage();
+      },
+    };
+  }, [
+    coverage.isPlaceholderData,
+    coverage.page.endCursor,
+    coverage.page.hasNextPage,
+    coverageArgs,
+    fetchNextTailPage,
+    queryClient,
+    refetchTail,
+    sectionKey,
+    sourceEntries,
+    sourcesActive,
+    tailData,
+    tailHasNextPage,
+    tailIsError,
+    tailIsFetching,
+  ]);
+
+  // Timeline rows: the space's newest Event date first, the viewer's own sorted in (see
+  // `mergeViewerTimeline`). After "Show more", the rows drawn at the press hold their place.
+  const viewerTimelineEntries = React.useMemo(
+    () => timelineEntriesOf(viewerLinkedEvents, spaceId),
+    [spaceId, viewerLinkedEvents]
+  );
+  const timelineLanded = eventsRead.hasData && !eventsRead.isPlaceholderData;
+  // Until the first page answers, nothing says whether more is left: hold viewer events back rather
+  // than show one that the first page then pushes out of range.
+  const timelineHasMore = timelineLanded ? eventsRead.hasNextPage : true;
+  const timelineEntries = React.useMemo(() => {
+    if (!timelineActive) {
+      return mergeViewerTimeline(timelineEntriesOf(linkedEvents, spaceId), viewerTimelineEntries, timelineHasMore);
+    }
+    // Still loading, or the bigger read failed (the store's fallback rows aren't the server's order):
+    // the rows the reader had.
+    if (!timelineLanded) return timelineActive.shown;
+    const fresh = mergeViewerTimeline(
+      timelineEntriesOf(eventsRead.rawEntities, spaceId),
+      viewerTimelineEntries,
+      eventsRead.hasNextPage
+    );
+    return holdShownTimeline(timelineActive.shown, fresh);
+  }, [
+    eventsRead.hasNextPage,
+    eventsRead.rawEntities,
+    linkedEvents,
+    spaceId,
+    timelineActive,
+    timelineHasMore,
+    timelineLanded,
+    viewerTimelineEntries,
+  ]);
+
+  const {
+    isFetching: eventsFetching,
+    isPlaceholderData: eventsPlaceholder,
+    hasNextPage: eventsHasNextPage,
+    error: eventsError,
+    refetch: refetchEvents,
+  } = eventsRead;
+  const timelineMore = React.useMemo<SectionMoreModel>(() => {
+    const isLoading = timelineActive ? !timelineLanded && (eventsFetching || eventsPlaceholder) : eventsPlaceholder;
+    return {
+      hasMore: timelineActive ? !timelineLanded || eventsHasNextPage : eventsHasNextPage,
+      isLoading,
+      isError: timelineActive !== null && !timelineLanded && Boolean(eventsError) && !eventsFetching,
+      onShowMore: () => {
+        if (isLoading) return;
+        setTimelinePaging({
+          key: sectionKey,
+          first: nextTimelineFirst(timelineActive?.first ?? TIMELINE_FIRST_PAGE),
+          shown: timelineEntries,
+        });
+      },
+      onRetry: () => {
+        if (!eventsFetching) void refetchEvents();
+      },
+    };
+  }, [
+    eventsError,
+    eventsFetching,
+    eventsHasNextPage,
+    eventsPlaceholder,
+    refetchEvents,
+    sectionKey,
+    timelineActive,
+    timelineEntries,
+    timelineLanded,
+  ]);
 
   // Claims from any Debate agenda in the last 21 days lead the list (GEO-3873), read once for every Topic.
   const recentAgendaClaimsQuery = useRecentAgendaClaims();
-  const agendaClaims = React.useMemo(
-    () => agendaClaimsForTopic(recentAgendaClaimsQuery.data ?? [], entityId, spaceId),
-    [entityId, recentAgendaClaimsQuery.data, spaceId]
-  );
 
   const directClaimRels = React.useMemo(
     () => readEntityRelations(entity, TEMPLATE_ONTOLOGY.TOPIC_CLAIMS_PROPERTY_ID),
     [entity]
   );
 
-  // Best order, agenda claims first (GEO-3868, GEO-3873): see `buildOrderedClaimSeeds`.
-  const orderedClaimSeeds = React.useMemo(
+  // Best order, agenda claims first (GEO-3868, GEO-3873): see `buildTopicClaimSeeds`. The vote order
+  // is the second step, below, once the counts for these seeds are in.
+  const { seeds: orderedClaimSeeds, agendaLeadCount } = React.useMemo(
     () =>
-      buildOrderedClaimSeeds({
+      buildTopicClaimSeeds({
         spaceId,
-        bestClaims,
-        topClaims,
-        bestDebates,
+        topicId: entityId,
+        bestClaims: bestClaimsQuery.data,
+        topClaims: topClaimsQuery.data,
+        bestDebates: bestDebatesQuery.data?.items,
+        debatesFromSpaceFeed: bestDebatesQuery.data?.fromSpaceFeed ?? false,
+        taggedInSpace,
+        isTaggedLoading,
         linkedClaims,
         directClaimRels,
-        agendaClaims,
+        recentAgendaClaims: recentAgendaClaimsQuery.data ?? NO_AGENDA_CLAIMS,
         viewerLinkedClaims,
       }),
-    [agendaClaims, bestClaims, bestDebates, directClaimRels, linkedClaims, spaceId, topClaims, viewerLinkedClaims]
+    [
+      bestClaimsQuery.data,
+      bestDebatesQuery.data,
+      directClaimRels,
+      entityId,
+      isTaggedLoading,
+      linkedClaims,
+      recentAgendaClaimsQuery.data,
+      spaceId,
+      taggedInSpace,
+      topClaimsQuery.data,
+      viewerLinkedClaims,
+    ]
   );
 
   // Batch-hydrate claim entities that came from `/api/topics/feed` so we read their real `Is factual` value
@@ -453,10 +742,6 @@ export function useLiveTopicTemplate({
   // settled and the counts for those claims are in, and then held, so a refetch (say after the viewer
   // votes) never moves a row. Once the rows are drawn they hold even when the claim set changes: see
   // the freeze after the sections gate below.
-  const agendaLeadCount = React.useMemo(
-    () => new Set(agendaClaims.map(claim => ID.uuidToHex(claim.id))).size,
-    [agendaClaims]
-  );
   const currentClaimOrderKey = React.useMemo(
     () => claimOrderKey(orderedClaimSeeds, agendaLeadCount),
     [agendaLeadCount, orderedClaimSeeds]
@@ -474,13 +759,10 @@ export function useLiveTopicTemplate({
   const byVotesNow = React.useMemo(
     () =>
       votesForOrder
-        ? orderClaimsByVotes({
+        ? orderTopicClaims({
             seeds: orderedClaimSeeds,
-            leadingCount: agendaLeadCount,
-            voteTotalFor: hex => {
-              const raw = votesForOrder.get(hex);
-              return (raw?.totalPositive ?? 0) + (raw?.totalNegative ?? 0);
-            },
+            agendaLeadCount,
+            voteTotalFor: claimVoteTotalFor(votesForOrder),
           })
         : null,
     [agendaLeadCount, orderedClaimSeeds, votesForOrder]
@@ -636,57 +918,48 @@ export function useLiveTopicTemplate({
       });
     });
 
-    // 3. Timeline: News events only, newest Event date first, capped at TIMELINE_LIMIT. The space's
-    // page arrives in that order; re-sorting merges in the viewer's own events. Undated events last.
-    // `sortTs` is null without a usable date, so undated events stay last even behind pre-1970 ones.
-    const timelineCandidates: { item: TopicTimelineHighlightModel; sortTs: number | null }[] = [];
-    const seenTimelineHex = new Set<string>();
+    // 3. Timeline: News events only, newest Event date first (see `timelineEntries`).
+    const timelineHighlights = timelineEntries.map(entry => entry.item);
 
-    for (const eventEntity of [...linkedEvents, ...viewerLinkedEvents]) {
-      if (!eventEntity.name) continue;
-      const hex = ID.uuidToHex(eventEntity.id);
-      if (seenTimelineHex.has(hex)) continue;
-      seenTimelineHex.add(hex);
-      const rawDate = readEntityTextValue(eventEntity, TEMPLATE_ONTOLOGY.EVENT_DATE_PROPERTY_ID);
-      const ts = rawDate ? Date.parse(rawDate) : NaN;
-      timelineCandidates.push({
-        sortTs: Number.isFinite(ts) ? ts : null,
-        item: {
-          id: eventEntity.id,
-          when: formatOntologyDate(rawDate) ?? 'Event',
-          title: eventEntity.name,
-          summary: eventEntity.description ?? undefined,
-          href: NavUtils.toEntity(resolveEntitySpaceId(eventEntity, spaceId), eventEntity.id),
-        },
-      });
-    }
-
-    const timelineHighlights = timelineCandidates
-      .sort((a, b) => {
-        if (a.sortTs === null || b.sortTs === null) return a.sortTs === null ? (b.sortTs === null ? 0 : 1) : -1;
-        return b.sortTs - a.sortTs;
-      })
-      .slice(0, TIMELINE_LIMIT)
-      .map(entry => entry.item);
-
-    // 4. Evidence: rich format-aware 2-column media cards
-    const directStories = readEntityRelations(entity, TEMPLATE_ONTOLOGY.STORIES_PROPERTY_ID);
-    const seenCoverageIds = new Set<string>();
-    const coverageItems: EntityLinkRowModel[] = [];
-
-    const tweetAuthorsByHex = tweetAuthorsQuery.data;
-
-    const pushCoverageRow = (row: (typeof coverageRows)[number]) => {
+    // 4. Evidence: rich format-aware 2-column media cards, in `sourceEntries` order.
+    const coverageItems: EntityLinkRowModel[] = sourceEntries.map(entry => {
+      if (entry.kind === 'story') {
+        return {
+          id: entry.id,
+          kind: 'news-story',
+          kindLabel: 'News story',
+          mediaType: 'article',
+          publisher: 'News story',
+          title: entry.name,
+          thumbnailUrl: hydratedSourceById.get(ID.uuidToHex(entry.id))?.thumbnailUrl,
+          externalUrl: hydratedSourceById.get(ID.uuidToHex(entry.id))?.externalUrl,
+          href: NavUtils.toEntity(entry.spaceId ?? spaceId, entry.id),
+        };
+      }
+      if (entry.kind === 'local') {
+        const { source } = entry;
+        const { kind, label, mediaType } = classifyCoverage(source.typeIds, source.typeName);
+        return {
+          id: source.id,
+          kind,
+          kindLabel: label,
+          mediaType,
+          publisher: label,
+          title: source.name || source.id,
+          thumbnailUrl: hydratedSourceById.get(ID.uuidToHex(source.id))?.thumbnailUrl,
+          externalUrl: hydratedSourceById.get(ID.uuidToHex(source.id))?.externalUrl,
+          href: NavUtils.toEntity(source.spaceId, source.id),
+        };
+      }
+      const { row } = entry;
       const hex = ID.uuidToHex(row.entityId);
-      if (seenCoverageIds.has(hex)) return;
-      seenCoverageIds.add(hex);
       const typeIds = row.types.map(type => type.id);
       const firstTypeName = row.types.find(type => type.name)?.name ?? null;
       const { kind, label, mediaType } = classifyCoverage(typeIds, firstTypeName);
       const tweetMeta = mediaType === 'tweet' ? tweetAuthorsByHex?.get(hex) : undefined;
       // The same order as the Post page (see resolvePostAuthor).
       const tweetAuthor = tweetMeta ? resolvePostAuthor({ lookup: tweetMeta }) : undefined;
-      coverageItems.push({
+      return {
         id: row.entityId,
         kind,
         kindLabel: label,
@@ -698,45 +971,11 @@ export function useLiveTopicTemplate({
         date: formatOntologyDate(row.publishedAt),
         title: row.title || row.entityId,
         excerpt: row.description ?? undefined,
-        thumbnailUrl: resolveTemplateImageUrl(row.imageUrl) ?? undefined,
+        thumbnailUrl: row.imageUrl ?? undefined,
+        externalUrl: row.sourceUrl ?? undefined,
         href: NavUtils.toEntity(row.spaceId || spaceId, row.entityId),
-      });
-    };
-
-    for (const row of coverage.page.rows) pushCoverageRow(row);
-
-    for (const rel of directStories) {
-      const hex = ID.uuidToHex(rel.toEntity.id);
-      if (seenCoverageIds.has(hex) || !rel.toEntity.name) continue;
-      seenCoverageIds.add(hex);
-      coverageItems.push({
-        id: rel.toEntity.id,
-        kind: 'news-story',
-        kindLabel: 'News story',
-        mediaType: 'article',
-        publisher: 'News story',
-        title: rel.toEntity.name,
-        href: NavUtils.toEntity(rel.toSpaceId ?? spaceId, rel.toEntity.id),
-      });
-    }
-
-    // After the page's own: the viewer's published personal-space sources, then their staged ones.
-    for (const row of viewerCoverageRows) pushCoverageRow(row);
-    for (const source of viewerLocalSources) {
-      const hex = ID.uuidToHex(source.id);
-      if (seenCoverageIds.has(hex)) continue;
-      seenCoverageIds.add(hex);
-      const { kind, label, mediaType } = classifyCoverage(source.typeIds, source.typeName);
-      coverageItems.push({
-        id: source.id,
-        kind,
-        kindLabel: label,
-        mediaType,
-        publisher: label,
-        title: source.name || source.id,
-        href: NavUtils.toEntity(source.spaceId, source.id),
-      });
-    }
+      };
+    });
 
     const sections: EntityListSectionModel[] = [
       {
@@ -746,6 +985,10 @@ export function useLiveTopicTemplate({
         items: coverageItems,
         emptyText: 'No sources',
         ingestionLink: topicCoverageIngestionLink(entity.id, entity.name, spaceId),
+        // Newest first changes the first rows whenever a source is tagged, so a saved ranking is filed
+        // under the topic instead.
+        rankingKey: `topic:${ID.uuidToHex(entity.id)}`,
+        more: sourcesMore,
       },
     ];
 
@@ -795,6 +1038,7 @@ export function useLiveTopicTemplate({
       claims: claims.length > 0 ? claims : undefined,
       recentDebates: recentDebates.length > 0 ? recentDebates : undefined,
       timelineHighlights: timelineHighlights.length > 0 ? timelineHighlights : undefined,
+      timelineMore,
       graphConnections: graphConnections.length > 0 ? graphConnections : undefined,
       contextByEntityId: buildEntityContextMap(entity.id, flags),
       sections: sections.length > 0 ? sections : undefined,
@@ -803,20 +1047,20 @@ export function useLiveTopicTemplate({
     ancestors,
     bestDebates,
     countsByTopicId,
-    coverage.page.rows,
-    viewerCoverageRows,
-    viewerLocalSources,
     debateParticipantsQuery.data,
+    hydratedSourceById,
     entity,
     entityId,
     hydratedClaimKindByHex,
-    linkedEvents,
-    viewerLinkedEvents,
     displayedClaimSeeds,
     queryClient,
     serverCoverUrl,
+    sourceEntries,
+    sourcesMore,
     spaceId,
-    tweetAuthorsQuery.data,
+    timelineEntries,
+    timelineMore,
+    tweetAuthorsByHex,
     votesByClaim,
   ]);
 

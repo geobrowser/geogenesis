@@ -1,6 +1,7 @@
 'use client';
 
 import { ID } from '~/core/id';
+import { scrubHandoffFragment } from '~/core/lens/handoff-fragment';
 import { isPendingPersonalSpaceId } from '~/core/state/pending-personal-space';
 
 import { notifyActionPageView, pageContext } from './action-context';
@@ -379,7 +380,8 @@ export function pageViewed(properties: AnalyticsProperties = {}) {
     return;
   }
 
-  const pageViewKey = `${document.title}|${window.location.href}`;
+  const pageUrl = scrubHandoffFragment(window.location.href);
+  const pageViewKey = `${document.title}|${pageUrl}`;
   const now = Date.now();
 
   if (lastPageView?.key === pageViewKey && now - lastPageView.timestamp < 1000) {
@@ -396,7 +398,7 @@ export function pageViewed(properties: AnalyticsProperties = {}) {
     properties: {
       app: appName,
       page_title: document.title,
-      page_url: window.location.href,
+      page_url: pageUrl,
       ...pageContext(),
       ...properties,
     },
