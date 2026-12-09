@@ -16,7 +16,7 @@ vi.mock('~/core/debates/server/acceptor-config', async importOriginal => ({
 }));
 
 vi.mock('~/core/debates/server/editor-spaces', () => ({
-  listEditorSpaceIds: async () => mocks.editorSpaceIds,
+  listSweepEditorSpaceIds: async () => mocks.editorSpaceIds,
 }));
 
 vi.mock('~/core/debates/server/acceptor-lock', () => ({

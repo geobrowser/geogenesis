@@ -14,6 +14,7 @@ import { DebateRemovedView } from '~/core/debates/browse/debate-removed-view';
 import { isDebateEntity } from '~/core/debates/is-debate-entity';
 import { sharePlayerEnabled, sharePlayerMetadata } from '~/core/debates/server/share-player';
 import { debatePageStillPreloads } from '~/core/debates/speaker-still';
+import { originOfHost, topicCardMetadata } from '~/core/graph-explorer/topic-card-metadata';
 import { isHiddenEntity } from '~/core/moderation/hidden';
 import { firstLine } from '~/core/opengraph';
 import { Entities } from '~/core/utils/entity';
@@ -33,6 +34,7 @@ import {
 import DefaultEntityPage from './default-entity-page';
 import PostEntityPage from './post-entity-page';
 import { ProfileEntityServerContainer } from './profile-entity-server-container';
+import { prefetchTopicTemplateQueries } from './topic-template-prefetch';
 
 interface Props {
   params: Promise<{ id: string; entityId: string }>;
@@ -49,9 +51,25 @@ interface Props {
 export async function generateMetadata(props: Props): Promise<Metadata> {
   const params = await props.params;
   if (!IdUtils.isValid(params.id) || !IdUtils.isValid(params.entityId)) return {};
+
+  // A Topic's link preview is its topic card (GEO-3880). The layout sets it too, but the segment's
+  // `opengraph-image` file is also attached at the page's level and beats the layout's `images`; only
+  // `images` set at this level win over it.
+  const topic = (await cachedFetchEntityPage(params.entityId, params.id))?.entity ?? null;
+  if (topic && !isHiddenEntity(topic) && entityBrowseViewFromTypes(topic.types) === 'topic') {
+    const title = topic.name ?? 'Entity';
+    return topicCardMetadata({
+      topicId: params.entityId,
+      spaceId: params.id,
+      title,
+      description: firstLine(Entities.description(topic.values ?? [])),
+      origin: originOfHost((await headers()).get('host')),
+    });
+  }
+
   if (!sharePlayerEnabled(params.entityId)) return {};
 
-  const entity = (await cachedFetchEntityPage(params.entityId, params.id))?.entity ?? null;
+  const entity = topic;
   if (!entity || isHiddenEntity(entity) || !isDebateEntity(entity.types)) return {};
   if ((await cachedFetchDebateVisibility(params.entityId)) === 'removed') return {};
 
@@ -172,6 +190,24 @@ export default async function EntityTemplateStrategy(props: Props) {
         belowBodySlot={<BountyDetailSections spaceId={params.id} bountyId={params.entityId} />}
         // The facts card covers the bounty's structured properties, in read and edit mode alike.
         hideProperties
+      />
+    );
+  }
+
+  // A Topic's sections (Claims, Debates, Sources) are read here and handed to the client, so they are
+  // in the HTML rather than drawn seconds after hydration. Started now and never awaited by the page:
+  // the template streams them in when they answer. Not in edit mode, which draws the raw entity page
+  // instead of the template.
+  if (result?.entity && searchParams.edit !== 'true' && entityBrowseViewFromTypes(result.entity.types) === 'topic') {
+    return (
+      <DefaultEntityPage
+        params={params}
+        searchParams={searchParams}
+        querySeed={prefetchTopicTemplateQueries({
+          topicId: params.entityId,
+          spaceId: params.id,
+          topic: result.entity,
+        })}
       />
     );
   }

@@ -55,7 +55,7 @@ export type NotificationPreferencesPatch = {
   email_groups?: Partial<EmailGroupSettings>;
 };
 
-async function notificationsRequest<T>(
+export async function notificationsRequest<T>(
   baseUrl: string,
   path: string,
   accessToken: string | null,

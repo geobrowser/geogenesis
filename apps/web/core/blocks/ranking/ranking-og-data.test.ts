@@ -1,3 +1,5 @@
+import { SystemIds } from '@geoprotocol/geo-sdk/lite';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -6,7 +8,7 @@ import {
   RANK_VOTES_RELATION_TYPE_ID,
   SUBMITTED_TO_PROPERTY_ID,
 } from '~/core/ranking-block-ids';
-import type { Entity, Profile } from '~/core/types';
+import type { Entity, Profile, Relation, Value } from '~/core/types';
 
 import { isRankSubmittedToBlock } from './my-ranking-entity';
 import { getGlobalRankingOgCardData, getRankingOgCardData } from './ranking-og-data';
@@ -220,6 +222,96 @@ describe('getRankingOgCardData', () => {
     );
 
     expect(data).toBeNull();
+  });
+
+  // GEO-3962: the block lives in one space, the ranked topics in another (Root). The card
+  // rendered "Untitled" + placeholder images because entries were looked up in the block space.
+  it('resolves entries that live in other spaces, preferring block-space values', async () => {
+    const textValue = (entityId: string, propertyId: string, spaceId: string, value: string) =>
+      ({
+        id: `${entityId}-${propertyId}-${spaceId}`,
+        entity: { id: entityId, name: null },
+        property: { id: propertyId, name: null },
+        value,
+        spaceId,
+        isDeleted: false,
+      }) as unknown as Value;
+    const cover = (entityId: string, spaceId: string, url: string) =>
+      ({
+        id: `${entityId}-cover-${spaceId}`,
+        entityId,
+        isDeleted: false,
+        type: { id: SystemIds.COVER_PROPERTY, name: null },
+        fromEntity: { id: entityId, name: null },
+        toEntity: { id: `${entityId}-img`, name: null, value: url },
+        renderableType: 'IMAGE',
+        spaceId,
+      }) as unknown as Relation;
+    const vote = (entityId: string, position: string) =>
+      ({
+        id: `vote-${entityId}`,
+        entityId: 'rank-1',
+        isDeleted: false,
+        type: { id: RANK_VOTES_RELATION_TYPE_ID, name: null },
+        fromEntity: { id: 'rank-1', name: null },
+        toEntity: { id: entityId, name: null, value: entityId },
+        renderableType: 'RELATION',
+        spaceId: 'author-space',
+        position,
+      }) as unknown as Relation;
+    const rank = entity({
+      id: 'rank-1',
+      types: [{ id: RANK_TYPE_ID, name: 'Rank' }],
+      relations: [
+        {
+          id: 'submitted',
+          entityId: 'rank-1',
+          isDeleted: false,
+          type: { id: SUBMITTED_TO_PROPERTY_ID, name: null },
+          fromEntity: { id: 'rank-1', name: null },
+          toEntity: { id: 'block-1', name: null, value: 'block-1' },
+          renderableType: 'RELATION',
+          spaceId: 'author-space',
+        },
+        vote('sports', '00000000000000000000000000000000'),
+        vote('politics', '00000000000000000000000000000001'),
+      ],
+    });
+    const sports = entity({
+      id: 'sports',
+      values: [textValue('sports', SystemIds.NAME_PROPERTY, 'root-space', 'Sports')],
+    });
+    const politics = entity({
+      id: 'politics',
+      values: [
+        textValue('politics', SystemIds.NAME_PROPERTY, 'root-space', 'Politics (Root)'),
+        textValue('politics', SystemIds.NAME_PROPERTY, 'block-space', 'US Politics'),
+      ],
+      relations: [cover('politics', 'root-space', 'ipfs://capitol')],
+    });
+    const fetchEntities = vi.fn(async (ids: string[]) => [sports, politics].filter(e => ids.includes(e.id)));
+
+    const data = await getRankingOgCardData(
+      {
+        rankEntityId: 'rank-1',
+        authorSpaceId: 'author-space',
+        blockEntityId: 'block-1',
+        blockEntitySpaceId: 'block-space',
+      },
+      {
+        fetchEntity: async id => (id === 'rank-1' ? rank : entity({ id: 'block-1', name: 'Community topics' })),
+        fetchEntityPage: async id => (id === 'rank-1' ? { entity: rank, relations: rank.relations } : null),
+        fetchEntities,
+        fetchProfile: async () => profile,
+        fetchPendingEntries: async () => ({ entriesByEntityId: new Map() }) as never,
+      }
+    );
+
+    expect(fetchEntities).toHaveBeenCalledWith(['sports', 'politics']);
+    expect(data?.entries).toEqual([
+      { entityId: 'sports', name: 'Sports', description: null, image: null },
+      { entityId: 'politics', name: 'US Politics', description: null, image: 'ipfs://capitol' },
+    ]);
   });
 });
 

@@ -13,19 +13,13 @@ import { createAnthropic } from '@ai-sdk/anthropic';
 import { generateText, stepCountIs } from 'ai';
 
 import { readWalletSessionLowercase } from '~/core/auth/server/wallet-session';
+import { fetchFxTweet } from '~/core/server/fx-twitter';
+import { stripHtml } from '~/core/server/strip-html';
 
 import { logCallCost } from '../cost';
 import { RESEARCH_MODEL } from '../models';
 import { ipCeilingLimit, loggedInLimit } from '../rate-limit';
-import {
-  type FxTweet,
-  type ParsedUrl,
-  type Source,
-  clampSummary,
-  stripHtml,
-  summarizeFxTweet,
-  validateUrl,
-} from './helpers';
+import { type ParsedUrl, type Source, clampSummary, summarizeFxTweet, validateUrl } from './helpers';
 
 const anthropic = createAnthropic({
   apiKey: process.env.CLAUDE_API_KEY,
@@ -35,7 +29,6 @@ const MAX_OUTPUT_TOKENS = 2_500;
 const MAX_TOOL_STEPS = 5;
 const FETCH_TIMEOUT_MS = 8_000;
 const HAIKU_TIMEOUT_MS = 20_000;
-const FX_TWITTER_BASE = 'https://api.fxtwitter.com';
 const OEMBED_BASE = 'https://publish.x.com/oembed';
 const SUB_AGENT_USER_AGENT = 'Mozilla/5.0 (compatible; GeoAssistantWebFetch/1.0; +https://geobrowser.io)';
 
@@ -99,20 +92,17 @@ async function fetchWithTimeout(url: string, init?: RequestInit): Promise<Respon
   }
 }
 
-type FxResponse = { code?: unknown; tweet?: FxTweet };
-
 async function fetchViaFxTwitter(
   user: string,
   statusId: string,
   originalUrl: string
 ): Promise<{ summary: string; sources: Source[] } | null> {
-  const url = `${FX_TWITTER_BASE}/${encodeURIComponent(user)}/status/${encodeURIComponent(statusId)}`;
   try {
-    const res = await fetchWithTimeout(url, { headers: { Accept: 'application/json' } });
-    if (!res.ok) return null;
-    const body = (await res.json()) as FxResponse;
-    if (body?.code !== 200 || !body.tweet) return null;
-    return summarizeFxTweet(body.tweet, originalUrl);
+    const tweet = await fetchFxTweet(
+      { user, statusId },
+      { timeoutMs: FETCH_TIMEOUT_MS, userAgent: SUB_AGENT_USER_AGENT }
+    );
+    return tweet ? summarizeFxTweet(tweet, originalUrl) : null;
   } catch (err) {
     console.error('[chat/web-fetch] fxtwitter failed', err);
     return null;

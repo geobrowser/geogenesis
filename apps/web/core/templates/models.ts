@@ -8,8 +8,10 @@
  * Optional modules on page models follow Geo's progressive disclosure rule:
  * "Modules render only when they have something to say."
  */
-import type { IngestionLink } from '~/core/chat/ingestion-link';
 import type { Entity } from '~/core/types';
+
+import type { IngestionLink } from './adapters/source-ingestion-links';
+import type { BuiltTemplateAdd, SourceDraft } from './adapters/template-add-edits';
 
 export type VoteChoice = 'agree' | 'disagree' | null;
 
@@ -200,7 +202,20 @@ export interface EntityContextDataModel {
  * What a publishing template `+` resolves to: the new entity and the space it was published in, or
  * why it wasn't. Failures have already been shown to the viewer by then.
  */
-export type TemplateAddResult = { ok: true; id: string; spaceId: string } | { ok: false; error: string };
+export type TemplateAddResult =
+  | { ok: true; id: string; spaceId: string; name?: string }
+  | {
+      ok: false;
+      error: string;
+      /**
+       * `duplicate`: the page already has it. `withdrawn`: it never ran (a dismissed sign-in, an
+       * account not set up) and the draft went back to its form. Absent: it ran and failed.
+       */
+      reason?: 'duplicate' | 'withdrawn';
+    };
+
+/** Where a running source add is: reading the link's page, then publishing (the wallet signature included). */
+export type SourceAddStage = 'fetching' | 'publishing';
 
 /** Optional persistence & live search callbacks for live GRC-20 adapters wired through `TemplateShell`. */
 export interface EntityActionCallbacks {
@@ -215,12 +230,17 @@ export interface EntityActionCallbacks {
   }) => Promise<TemplateAddResult>;
   onAddQuote?: (draft: { text: string; speaker?: string; location?: string }) => Promise<TemplateAddResult>;
   onAddEvent?: (draft: { title: string; when?: string; summary?: string }) => Promise<TemplateAddResult>;
+  /** Publishes a pasted link as a source of the page. `onStage` reports its progress. */
+  onAddSource?: (draft: SourceDraft, onStage?: (stage: SourceAddStage) => void) => Promise<TemplateAddResult>;
   /**
    * Called by an Add claim / Add event / Add quote form as it submits, with a way to put its draft
    * back. The forms open for everyone; a signed-out viewer is asked to sign up only at submit
    * (GEO-3861), and if they dismiss that, the draft is restored into the form rather than lost.
+   * `surface` names the "+" for analytics (`add_surface`, see `addFormAnalytics`).
    */
-  holdAddDraft?: (restore: () => void) => void;
+  holdAddDraft?: (restore: () => void, surface?: string) => void;
+  /** Publishes edits built outside the "+" forms the way a template add is published. */
+  publishBuilt?: (added: BuiltTemplateAdd) => Promise<TemplateAddResult>;
   /** Optional live Geo entity search for `+` relation popovers; falls back to fixture suggestions when omitted. */
   searchEntities?: (query: string) => Promise<readonly { id: string; name: string }[]>;
 }
@@ -252,6 +272,21 @@ export interface EntityLinkRowModel {
   plain?: boolean;
 }
 
+/**
+ * A section's "Show more" (GEO-3920): one click reads the next rows and appends them. Present for as
+ * long as the section can page, even once nothing is left, so its layout doesn't change under the
+ * reader when the last page lands; the control itself shows only while `hasMore`.
+ */
+export interface SectionMoreModel {
+  hasMore: boolean;
+  /** A read is in flight (or the first page is still settling): the control reads "Loading…". */
+  isLoading: boolean;
+  /** The last read failed: the control reads "Couldn't load more. Try again" and retries on press. */
+  isError: boolean;
+  onShowMore: () => void;
+  onRetry: () => void;
+}
+
 export interface EntityListSectionModel {
   id: string;
   title: string;
@@ -270,6 +305,14 @@ export interface EntityListSectionModel {
    * pasted through the section's `+` becomes a source of that page (GEO-3819).
    */
   ingestionLink?: IngestionLink;
+  /**
+   * What a reader's saved "My ranking" of this section is filed under, when the section's own rows
+   * can't say: a Topic's Sources go newest first, so their first rows change whenever anyone tags a
+   * newer source. Defaults to the section and its first three rows.
+   */
+  rankingKey?: string;
+  /** Pages the section (GEO-3920). On a card rail, cards pair in order so appending never moves one. */
+  more?: SectionMoreModel;
 }
 
 export interface StrongestCaseModel {
@@ -545,6 +588,8 @@ export interface TopicRecentDebateParticipantModel {
   communityColor: string;
   /** Video still frame (`speaker_still_slot_1|2`) rendered across the 480:289 speaker tile. */
   avatarUrl?: string;
+  /** Stable resolver used when a cached signed still expires or its first load fails. */
+  stillRecoveryUrl?: string;
   /** Circular profile avatar photo rendered inside the speaker badge and as still-unavailable fallback. */
   profileAvatarUrl?: string | null;
 }
@@ -575,8 +620,11 @@ export interface TopicTemplateModel {
   communities?: readonly CommunityDefinition[];
   activeCommunityId?: string | 'all';
   onSelectCommunity?: (communityId: string | 'all') => void;
-  contestedClaims?: readonly ClaimSummaryModel[];
-  agreedClaims?: readonly ClaimSummaryModel[];
+  /**
+   * The topic's claims as one ranked list, in the topic's Best order (GEO-3868). The list shows them
+   * in this order; an accepted claim keeps its place and only gains a check mark.
+   */
+  claims?: readonly ClaimSummaryModel[];
   /**
    * Optional rich per-claim detail models powering the inline master–detail Claim Explorer
    * (allowing voting, fact inspection, strongest cases, and source verification without leaving the topic).
@@ -586,6 +634,8 @@ export interface TopicTemplateModel {
   communityCases?: readonly TopicCommunityCaseModel[];
   trends?: TopicTrendsModel;
   timelineHighlights?: readonly TopicTimelineHighlightModel[];
+  /** Pages the Timeline (GEO-3920). */
+  timelineMore?: SectionMoreModel;
   entityGraph?: TopicEntityGraphModel;
   rankings?: readonly TopicRankingModel[];
   viralPosts?: readonly TopicViralPostPreviewModel[];

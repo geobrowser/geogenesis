@@ -2,7 +2,9 @@ import { Effect, Either } from 'effect';
 
 import { FEATURED_TAG_ID, ROOT_SPACE, SUBTOPIC_RELATION_TYPE_ID, TAG_PROPERTY_ID } from '~/core/constants';
 import { Environment } from '~/core/environment';
-import { getSpaceRank, getTopRankedSpaceId } from '~/core/utils/space/space-ranking';
+import { reportEvent } from '~/core/telemetry/logger';
+import { normId } from '~/core/utils/norm-id';
+import { CANONICAL_FALLBACK_SPACE_IDS, getSpaceRank, getTopRankedSpaceId } from '~/core/utils/space/space-ranking';
 
 import { isAbortError } from './errors';
 import { graphql } from './graphql';
@@ -21,6 +23,12 @@ import { PLACEHOLDER_TOPIC_NAME } from './topic-space-usage';
 // topics surface first. A topic becomes a pill only if it is tagged Featured in
 // the Root space and has at least one space claiming it; when several spaces
 // share a topic we feature the top-ranked one (see getTopRankedSpaceId).
+//
+// When Root features no topic at all, the canonical spaces stand in (GEO-3953).
+// Every surface that offers spaces to everyone reads this list (Browse sidebar,
+// Explore's space scope and filter menu, Join spaces, graph cards), so an edit
+// that untags every Featured topic would otherwise leave a signed-out reader's
+// feed with no space to search.
 
 // How many entity ids we expand per round. Batching keeps the number of
 // sequential round-trips small while staying well under any query-size limit.
@@ -34,7 +42,11 @@ const MAX_FEATURED = 60;
 
 export interface FeaturedSpace {
   spaceId: string;
-  topicId: string;
+  /**
+   * Whether Root's curation put the space here. `false` for the canonical spaces offered when Root
+   * features none, so a surface can tell an emptied curation from a populated one.
+   */
+  curated: boolean;
   name: string;
   image: string;
   memberCount: number;
@@ -69,6 +81,31 @@ interface FrontierResult {
   entities: TopicNode[];
 }
 
+interface CanonicalResult {
+  spaces: SpaceNode[];
+}
+
+// What a pill needs from a space: its page name, avatar/cover image and member count.
+const SPACE_NODE_FIELDS = `
+  id
+  page {
+    id
+    name
+    relationsList(filter: { typeId: { in: [${JSON.stringify(AVATAR_PROPERTY_ID)}, ${JSON.stringify(COVER_PROPERTY_ID)}] } }) {
+      typeId
+      toEntity {
+        valuesList(filter: { propertyId: { is: ${JSON.stringify(IMAGE_URL_PROPERTY_ID)} } }) {
+          propertyId
+          text
+        }
+      }
+    }
+  }
+  members {
+    totalCount
+  }
+`;
+
 const ROOT_QUERY = `
   {
     space(id: ${JSON.stringify(ROOT_SPACE)}) {
@@ -78,33 +115,18 @@ const ROOT_QUERY = `
 `;
 
 // Resolve one frontier batch: each topic's claiming spaces (for pill data) and
-// its immediate subtopics (for the next frontier).
+// its immediate subtopics (for the next frontier). `first` is required: the API
+// pages lists at 100 unless asked for more, which dropped half of a full batch.
 function frontierQuery(ids: string[]): string {
   return `
   {
-    entities(filter: { id: { in: ${JSON.stringify(ids)} } }) {
+    entities(first: ${ids.length}, filter: { id: { in: ${JSON.stringify(ids)} } }) {
       id
       name
       spacesByTopicIdConnection(first: 20) {
         totalCount
         nodes {
-          id
-          page {
-            id
-            name
-            relationsList(filter: { typeId: { in: [${JSON.stringify(AVATAR_PROPERTY_ID)}, ${JSON.stringify(COVER_PROPERTY_ID)}] } }) {
-              typeId
-              toEntity {
-                valuesList(filter: { propertyId: { is: ${JSON.stringify(IMAGE_URL_PROPERTY_ID)} } }) {
-                  propertyId
-                  text
-                }
-              }
-            }
-          }
-          members {
-            totalCount
-          }
+          ${SPACE_NODE_FIELDS}
         }
       }
       featuredTags: relationsList(filter: {
@@ -122,6 +144,16 @@ function frontierQuery(ids: string[]): string {
           id
         }
       }
+    }
+  }
+`;
+}
+
+function canonicalSpacesQuery(ids: readonly string[]): string {
+  return `
+  {
+    spaces(first: ${ids.length}, filter: { id: { in: ${JSON.stringify(ids)} } }) {
+      ${SPACE_NODE_FIELDS}
     }
   }
 `;
@@ -208,6 +240,23 @@ let resolvedAt: number | null = null;
  */
 let lastResolved: FeaturedSpace[] | null = null;
 
+/** The last list a walk resolved on this instance, without starting one. */
+export function peekLastFeaturedSpaces(): FeaturedSpace[] | null {
+  return lastResolved;
+}
+
+/**
+ * A curation edit that leaves Root featuring one or two spaces shrinks every signed-out surface to
+ * them without emptying anything, so the canonical fallback never runs. Compared against the last
+ * full walk on this instance; an emptied curation is reported by the fallback itself.
+ */
+function reportIfCurationShrank(previous: FeaturedSpace[] | null, next: FeaturedSpace[]): void {
+  const before = previous?.filter(space => space.curated).length ?? 0;
+  const after = next.filter(space => space.curated).length;
+  if (after === 0 || before < 2 || after * 2 >= before) return;
+  reportEvent({ name: 'featured-spaces-shrank', level: 'error', extra: { before, after } });
+}
+
 /**
  * Drops the shared promise so the next caller starts a traversal, leaving `lastResolved` alone.
  *
@@ -253,6 +302,7 @@ export function fetchFeaturedSpacesShared(): Promise<FeaturedSpace[]> {
   // cancelled request install an answer for everyone else.
   const started = traversal.then(
     featured => {
+      reportIfCurationShrank(lastResolved, featured);
       lastResolved = featured;
       return featured;
     },
@@ -286,11 +336,14 @@ export function fetchFeaturedSpacesShared(): Promise<FeaturedSpace[]> {
  * space can claim multiple topics). Traversal order is top-down only so the node
  * cap trims the deepest topics first; the returned list is ordered by space rank
  * (then name), not tree position.
+ *
+ * A walk that completes and finds nothing returns the canonical spaces instead
+ * (see {@link fetchCanonicalSpaces}); a walk that fails still rejects.
  */
 export async function fetchFeaturedSpaces(): Promise<FeaturedSpace[]> {
   const root = await runQuery<RootResult>(ROOT_QUERY);
   const rootTopicId = root.space?.topicId;
-  if (!rootTopicId) return [];
+  if (!rootTopicId) return fetchCanonicalSpaces('root has no topic');
 
   // Seed the traversal with the Root topic's children so the Root topic (and
   // therefore the Root space) is never featured in its own panel.
@@ -329,15 +382,59 @@ export async function fetchFeaturedSpaces(): Promise<FeaturedSpace[]> {
     frontier = [...overflow, ...nextFrontier];
   }
 
-  // Display order is by curated space rank, then name — independent of where
-  // the space sat in the subtopic tree.
-  featured.sort((a, b) => {
+  // Topics found but never read: a Featured one among them is silently missing from the list.
+  if (frontier.length > 0 && visited.size >= MAX_NODES) {
+    reportEvent({
+      name: 'featured-spaces-walk-capped',
+      level: 'warning',
+      extra: { visited: visited.size, unread: frontier.length, featured: featured.length },
+    });
+  }
+
+  if (featured.length === 0) return fetchCanonicalSpaces('no featured topics');
+
+  return sortByRank(featured).slice(0, MAX_FEATURED);
+}
+
+// Display order is by curated space rank, then name — independent of where
+// the space sat in the subtopic tree.
+function sortByRank(spaces: FeaturedSpace[]): FeaturedSpace[] {
+  return spaces.sort((a, b) => {
     const rankDelta = getSpaceRank(a.spaceId) - getSpaceRank(b.spaceId);
     if (rankDelta !== 0) return rankDelta;
     return a.name.localeCompare(b.name);
   });
+}
 
-  return featured.slice(0, MAX_FEATURED);
+/**
+ * The canonical spaces as pills, for when the walk completed and Root features nothing.
+ *
+ * Reported so a curation gap is noticed and fixed rather than hidden: this runs once
+ * per walk, so at most once per instance per {@link FEATURED_SPACES_TTL_MS}. A failed query rejects
+ * like a failed round, so the shared traversal can still serve the last full list.
+ */
+async function fetchCanonicalSpaces(reason: string): Promise<FeaturedSpace[]> {
+  console.warn(`Featured spaces: Root features none (${reason}); offering the canonical spaces`);
+  // An error, not a warning: readers are covered, but nothing else tells Root's editors that
+  // curation is empty, and on 2026-12-04 it went unnoticed for six hours.
+  reportEvent({ name: 'featured-spaces-canonical-fallback', level: 'error', tags: { reason } });
+
+  const result = await runQuery<CanonicalResult>(canonicalSpacesQuery(CANONICAL_FALLBACK_SPACE_IDS));
+  // The ids are the fallback; the query only decorates them. A space the index omits still scopes
+  // the feed, so a gap in the index cannot empty the list the fallback exists to fill.
+  const byId = new Map((result.spaces ?? []).map(space => [normId(space.id), space]));
+  return sortByRank(
+    CANONICAL_FALLBACK_SPACE_IDS.map(id => {
+      const space = byId.get(id);
+      return {
+        spaceId: space?.id ?? id,
+        curated: false,
+        name: space?.page?.name?.trim() || id.slice(0, 8),
+        image: resolveSpaceImage(space?.page?.relationsList ?? [], id),
+        memberCount: space?.members?.totalCount ?? 0,
+      };
+    })
+  );
 }
 
 function addFeaturedFromTopic(topic: TopicNode, seenSpaceIds: Set<string>, featured: FeaturedSpace[]): void {
@@ -362,7 +459,7 @@ function addFeaturedFromTopic(topic: TopicNode, seenSpaceIds: Set<string>, featu
 
   featured.push({
     spaceId: space.id,
-    topicId: topic.id,
+    curated: true,
     name,
     image,
     memberCount: space.members?.totalCount ?? 0,

@@ -52,6 +52,34 @@ function byDayLabel(token: string): string {
   return ordinal && day ? `the ${ordinal} ${day}` : token;
 }
 
+/** BYDAY codes in calendar order, Sunday first. */
+const WEEK = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+
+function weekdayIndex(at: number, timeZone?: string): number {
+  const name = new Date(at).toLocaleDateString('en-US', { weekday: 'long', timeZone });
+  return WEEK.findIndex(code => DAY_NAMES[code] === name);
+}
+
+/**
+ * A weekly rule's BYDAY days in `timeZone`, Sunday first, shifted as `nextAt` shifts from the rule's
+ * zone (UTC without a TZID). Without BYDAY, `nextAt`'s day.
+ */
+export function viewerWeekdays(
+  rule: { byDay: string[]; timezone?: string },
+  nextAt: number,
+  timeZone?: string
+): string[] {
+  // An invalid rule zone reads as UTC, an invalid viewer zone as the runtime's own.
+  const viewerDay = weekdayIndex(nextAt, timeZone && isValidTimeZone(timeZone) ? timeZone : undefined);
+  const ruleDays = rule.byDay.map(code => WEEK.indexOf(code.slice(-2))).filter(day => day >= 0);
+  if (ruleDays.length === 0) return [byDayLabel(WEEK[viewerDay]!)];
+  const ruleZone = rule.timezone && isValidTimeZone(rule.timezone) ? rule.timezone : 'UTC';
+  const shift = viewerDay - weekdayIndex(nextAt, ruleZone);
+  return [...new Set(ruleDays.map(day => (((day + shift) % 7) + 7) % 7))]
+    .sort((a, b) => a - b)
+    .map(day => byDayLabel(WEEK[day]!));
+}
+
 const FREQ_LABELS: Record<string, string> = {
   DAILY: 'Daily',
   WEEKLY: 'Weekly',
@@ -150,14 +178,20 @@ export function isSkippedLocalTime(naiveMs: number, tz: string): boolean {
   return localInstants(naiveMs, tz).length === 0;
 }
 
+const zoneValidity = new Map<string, boolean>();
+
 /** Whether `tz` resolves as a real IANA timezone name (vs. e.g. a Windows zone name). */
 export function isValidTimeZone(tz: string): boolean {
+  const known = zoneValidity.get(tz);
+  if (known !== undefined) return known;
+  let valid = true;
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: tz });
-    return true;
   } catch {
-    return false;
+    valid = false;
   }
+  zoneValidity.set(tz, valid);
+  return valid;
 }
 
 /** Short zone abbreviation (e.g. "PDT") for `tz` at the instant `utcMs`. */

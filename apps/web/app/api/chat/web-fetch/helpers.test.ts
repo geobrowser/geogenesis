@@ -1,83 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type FxTweet, MAX_SUMMARY_CHARS, isPrivateHost, stripHtml, summarizeFxTweet, validateUrl } from './helpers';
-
-describe('isPrivateHost', () => {
-  it.each([
-    ['localhost'],
-    ['app.localhost'],
-    ['127.0.0.1'],
-    ['127.255.255.255'],
-    ['0.0.0.0'],
-    ['10.0.0.1'],
-    ['10.255.255.255'],
-    ['192.168.0.1'],
-    ['192.168.255.255'],
-    ['172.16.0.1'],
-    ['172.31.255.255'],
-    ['169.254.169.254'],
-    ['::1'],
-    ['[::1]'],
-    ['::'],
-    ['[::]'],
-    ['fc00::1'],
-    ['fd12::abcd'],
-    ['fe80::1'],
-    ['FE80::1'],
-    ['0:0:0:0:0:0:0:1'],
-    ['[0:0:0:0:0:0:0:1]'],
-    ['0:0:0:0:0:0:0:0'],
-    ['::ffff:127.0.0.1'],
-    ['[::ffff:127.0.0.1]'],
-    ['::ffff:10.0.0.1'],
-    ['::ffff:7f00:1'],
-    ['::FFFF:C0A8:0001'],
-    ['2002:7f00:0001::'],
-    ['2002:c0a8:0001::'],
-    // inet_aton encodings. `new URL()` keeps the hostname as written and a resolver takes all of
-    // these, so a check that only reads dotted-decimal sees an ordinary name. The 169.254.169.254
-    // rows are the ones that matter — that is the cloud metadata address.
-    ['2130706433'],
-    ['0x7f000001'],
-    ['0177.0.0.1'],
-    ['127.1'],
-    ['127.0.1'],
-    ['2852039166'],
-    ['0xA9FEA9FE'],
-    ['0251.0376.0251.0376'],
-    ['0xa9.0xfe.0xa9.0xfe'],
-    ['3232235777'],
-    ['0300.0250.0.1'],
-  ])('blocks %s', host => {
-    expect(isPrivateHost(host)).toBe(true);
-  });
-
-  it.each([
-    ['example.com'],
-    ['api.fxtwitter.com'],
-    ['x.com'],
-    ['8.8.8.8'],
-    ['172.15.0.1'],
-    ['172.32.0.1'],
-    ['11.0.0.1'],
-    ['192.169.0.1'],
-    ['2606:4700:4700::1111'],
-    ['::ffff:8.8.8.8'],
-    ['2002:0808:0808::'],
-    // The same encodings pointing somewhere public must still be allowed — the normalisation
-    // decides what an address *is*, it does not blanket-refuse anything that parses as one.
-    ['134744072'],
-    ['0x08080808'],
-    ['8.8.8.8.8'],
-    ['256.1.1.1'],
-    ['0x.ax'],
-    ['fac.ad'],
-    ['1e100.net'],
-    ['099.1.1.1'],
-  ])('allows %s', host => {
-    expect(isPrivateHost(host)).toBe(false);
-  });
-});
+import { type FxTweet, MAX_SUMMARY_CHARS, summarizeFxTweet, validateUrl } from './helpers';
 
 describe('validateUrl', () => {
   it('rejects non-strings', () => {
@@ -116,6 +39,10 @@ describe('validateUrl', () => {
     expect(validateUrl('http://192.168.1.1/')).toBeNull();
     expect(validateUrl('http://169.254.169.254/latest/meta-data/')).toBeNull();
     expect(validateUrl('http://[::1]/')).toBeNull();
+  });
+
+  it('accepts a port: the server does not make this request', () => {
+    expect(validateUrl('https://example.com:8443/a')?.url.port).toBe('8443');
   });
 
   it('accepts a plain https URL and flags it as non-X', () => {
@@ -184,65 +111,6 @@ describe('validateUrl', () => {
       user: 'abcdefghij12345',
       statusId: '1',
     });
-  });
-});
-
-describe('stripHtml', () => {
-  it('strips tags and decodes core entities', () => {
-    const input = '<p>hello &amp; goodbye &lt;world&gt;</p>';
-    expect(stripHtml(input)).toBe('hello & goodbye <world>');
-  });
-
-  it('converts <br> variants to newlines', () => {
-    expect(stripHtml('a<br>b<br/>c<BR />d')).toBe('a\nb\nc\nd');
-  });
-
-  it('decodes &quot; and &#39;', () => {
-    expect(stripHtml('<p>&quot;hi&quot; she said &#39;hello&#39;</p>')).toBe('"hi" she said \'hello\'');
-  });
-
-  it('decodes common typographic named entities', () => {
-    expect(stripHtml('<p>he said&hellip;</p>')).toBe('he said…');
-    expect(stripHtml('<p>1990&ndash;2000 &mdash; an era</p>')).toBe('1990–2000 — an era');
-    expect(stripHtml('<p>It&rsquo;s &lsquo;here&rsquo;</p>')).toBe('It’s ‘here’');
-    expect(stripHtml('<p>&ldquo;quoted&rdquo;</p>')).toBe('“quoted”');
-    expect(stripHtml('<p>&copy; 2026 &reg; &trade;</p>')).toBe('© 2026 ® ™');
-  });
-
-  it('replaces &nbsp; with a regular space', () => {
-    expect(stripHtml('<p>a&nbsp;b</p>')).toBe('a b');
-  });
-
-  it('decodes numeric and hex character references', () => {
-    expect(stripHtml('<p>It&#8217;s fine &#x2014; really</p>')).toBe('It’s fine — really');
-    expect(stripHtml('<p>&#x2019;&#8216;</p>')).toBe('’‘');
-  });
-
-  it('leaves unknown entities intact rather than dropping them', () => {
-    expect(stripHtml('<p>&zzz; and &#xZZ;</p>')).toBe('&zzz; and &#xZZ;');
-  });
-
-  it('preserves literal entity references when written as &amp;...', () => {
-    // Single-pass decode: `&amp;lt;` is the literal "&lt;", not "<".
-    expect(stripHtml('<p>&amp;lt;tag&amp;gt;</p>')).toBe('&lt;tag&gt;');
-  });
-
-  it('collapses runs of consecutive line breaks to a single newline', () => {
-    // /\s+\n/g eats trailing whitespace including the preceding newlines.
-    expect(stripHtml('a<br><br><br><br>b')).toBe('a\nb');
-  });
-
-  it('trims trailing whitespace before newlines', () => {
-    expect(stripHtml('a   <br>b')).toBe('a\nb');
-  });
-
-  it('handles a realistic oEmbed blockquote', () => {
-    const html =
-      '<blockquote class="twitter-tweet"><p lang="en" dir="ltr">just setting up my twttr</p>&mdash; jack (@jack)</blockquote>';
-    const out = stripHtml(html);
-    expect(out).toContain('just setting up my twttr');
-    expect(out).not.toContain('<');
-    expect(out).not.toContain('>');
   });
 });
 

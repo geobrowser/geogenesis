@@ -445,6 +445,14 @@ describe('DebatesBrowseFeed header links', () => {
     }
   );
 
+  // The debate's own page is already in its space: no space line above the claim there, as there is
+  // on the space's Debates tab.
+  it('leaves the space out above the claim on the debate page', () => {
+    render(<DebatesBrowseFeed spaceId="space-1" initialDebateId="debate-1" fallback={<div>Entity page</div>} />);
+    expect(screen.getByRole('heading', { name: 'Debates are useful' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Fashion' })).not.toBeInTheDocument();
+  });
+
   // Truncation runs parent -> anchor -> text, and an anchor at its default `min-width: auto` would
   // refuse to shrink, overflowing the row instead of ellipsing the name.
   it('keeps the space link shrinkable so the name still truncates', () => {
@@ -1832,5 +1840,91 @@ describe('DebatesBrowseFeed — moments or the full debate', () => {
     expect(within(player).queryByRole('button', { name: 'Full debate' })).toBeNull();
     fireEvent.click(within(player).getByRole('button', { name: 'Moments' }));
     expect(screen.getByTestId('reel-debate-2')).toBeInTheDocument();
+  });
+});
+
+describe('DebatesBrowseFeed — the Debate page scrolls into its claim, not the next debate (GEO-3869)', () => {
+  const linked = () => completedDebate('debate-2', 'Linked debate', '2026-07-01T00:01:10.000Z');
+  const others = () => [
+    completedDebate('debate-1', 'Newest debate', '2026-07-03T00:01:10.000Z'),
+    completedDebate('debate-3', 'Older debate', '2026-06-30T00:01:10.000Z'),
+  ];
+  const below = (debate: Debate) => <div data-testid="claim-content">Supporting claims for {debate.claim.claim}</div>;
+  const scroller = () => document.querySelector('.overflow-y-auto') as HTMLElement;
+
+  it('shows only the linked debate, with the claim content below it, once everything has settled', () => {
+    mocks.debates = [linked(), ...others()];
+    mocks.bestOrderIds = ['debate-3', 'debate-1'];
+    render(<DebatesBrowseFeed spaceId="space-1" initialDebateId="debate-2" belowLinkedDebate={below} />);
+
+    expect(screen.getAllByTestId(/^player-/).map(el => el.dataset.testid)).toEqual(['player-debate-2']);
+    const content = screen.getByTestId('claim-content');
+    expect(content).toHaveTextContent('Supporting claims for Linked debate');
+    // Below the debate, inside the one scroll.
+    const card = screen.getByTestId('player-debate-2').closest('section');
+    expect(card?.compareDocumentPosition(content) ?? 0).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(scroller()).toContainElement(content);
+  });
+
+  it('is a plain scroll, with no snapping back to the debate and nothing that loads more debates', () => {
+    mocks.debates = [
+      linked(),
+      ...others(),
+      ...Array.from({ length: 8 }, (_, i) => completedDebate(`debate-x${i}`, `Extra ${i}`, '2026-06-01T00:01:10.000Z')),
+    ];
+    render(<DebatesBrowseFeed spaceId="space-1" initialDebateId="debate-2" belowLinkedDebate={below} />);
+
+    expect(scroller().className).not.toMatch(/snap-mandatory/);
+    expect(screen.getAllByTestId(/^player-/)).toHaveLength(1);
+    // The debate fills the first screen (at least), unsnapped, so the claim starts just below the fold,
+    // a section's gap below the debate.
+    const card = screen.getByTestId('player-debate-2').closest('section')?.className ?? '';
+    expect(card).toMatch(/\bmin-h-full\b/);
+    expect(card).toMatch(/\bpb-10\b/);
+    expect(card).not.toMatch(/snap-start|(^|\s)h-full\b|md:h-auto/);
+    // The load-more sentinel is the only observed element that is not a debate card.
+    const observed = observers.flatMap(record => [...record.elements]);
+    expect(observed.every(element => element.tagName === 'SECTION')).toBe(true);
+  });
+
+  it('pauses the debate when it is scrolled away into the claim, and plays it again on coming back', () => {
+    mocks.debates = [linked()];
+    render(<DebatesBrowseFeed spaceId="space-1" initialDebateId="debate-2" belowLinkedDebate={below} />);
+    expect(screen.getByTestId('player-debate-2')).toHaveAttribute('data-active', 'true');
+
+    const section = screen.getByTestId('player-debate-2').closest('section')!;
+    const fire = (ratio: number) => {
+      const observer = observers.find(record => record.elements.has(section))!;
+      act(() => {
+        observer.callback(
+          [
+            {
+              target: section,
+              isIntersecting: ratio > 0,
+              intersectionRatio: ratio,
+            } as unknown as IntersectionObserverEntry,
+          ],
+          observer.instance
+        );
+      });
+    };
+    fire(0.1);
+    expect(screen.getByTestId('player-debate-2')).toHaveAttribute('data-active', 'false');
+    fire(0.6);
+    expect(screen.getByTestId('player-debate-2')).toHaveAttribute('data-active', 'true');
+  });
+
+  it('adds nothing below a debate the content function has nothing for', () => {
+    mocks.debates = [linked(), ...others()];
+    render(<DebatesBrowseFeed spaceId="space-1" initialDebateId="debate-2" belowLinkedDebate={() => null} />);
+    expect(screen.getAllByTestId(/^player-/)).toHaveLength(1);
+    expect(screen.queryByTestId('claim-content')).not.toBeInTheDocument();
+  });
+
+  it('leaves the Debates tab a feed of the space’s debates', () => {
+    mocks.debates = [linked(), ...others()];
+    render(<DebatesBrowseFeed spaceId="space-1" initialDebateId="debate-2" surface="debates-tab" />);
+    expect(screen.getAllByTestId(/^player-/)).toHaveLength(3);
+    expect(scroller().className).toMatch(/snap-mandatory/);
   });
 });

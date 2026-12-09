@@ -1,10 +1,13 @@
 'use client';
 
+import { IdUtils } from '@geoprotocol/geo-sdk/lite';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 
 import * as React from 'react';
 
 import { type PageSpaceWriters, pickWriteSpace } from '~/core/access/pick-write-space';
+import { useActionContext } from '~/core/action-context-provider';
+import { type OperationFailureCode, runObservedAction } from '~/core/analytics-operations';
 import { readAccountAddress, readRegisteredPersonalSpaceId } from '~/core/hooks/cached-write-identity';
 import { publishOnce } from '~/core/hooks/publish-once';
 import { useAuthResolving } from '~/core/hooks/use-auth-resolving';
@@ -18,8 +21,17 @@ import { usePendingPersonalSpace } from '~/core/state/pending-personal-space';
 import { useStatusBar } from '~/core/state/status-bar-store';
 import { usePrivy } from '~/core/wallet/auth-hooks';
 
-import type { TemplateAddResult } from '../models';
-import { type TemplateAddAction, type TemplateAddOwner, buildTemplateAddEdits } from './template-add-edits';
+import type { SourceAddStage, TemplateAddResult } from '../models';
+import { prepareSource } from '../source-add/prepare-source';
+import { cleanSourceUrl } from '../source-add/source-url';
+import { parseIngestionLink } from './source-ingestion-links';
+import {
+  type BuiltTemplateAdd,
+  type TemplateAddAction,
+  type TemplateAddOwner,
+  buildTemplateAddEdits,
+} from './template-add-edits';
+import { isPagedTailQueryKey } from './topic-section-pages';
 
 /** Editors publish template adds into the page's space; everyone else into their personal space. */
 export const TEMPLATE_ADD_WRITERS: PageSpaceWriters = 'editors';
@@ -27,7 +39,12 @@ export const TEMPLATE_ADD_WRITERS: PageSpaceWriters = 'editors';
 /** Refetches after the indexer has had time to pick the publish up. */
 const INDEXER_REFETCH_DELAYS_MS = [3_000, 7_000, 12_000];
 
-const NOUN: Record<TemplateAddAction['kind'], string> = { claim: 'claim', event: 'event', quote: 'quote' };
+const NOUN: Record<TemplateAddAction['kind'], string> = {
+  claim: 'claim',
+  event: 'event',
+  quote: 'quote',
+  source: 'source',
+};
 
 /** Whether a query's key names this entity, in either id spelling. */
 export function queryKeyMentionsEntity(queryKey: readonly unknown[], entityId: string): boolean {
@@ -35,18 +52,46 @@ export function queryKeyMentionsEntity(queryKey: readonly unknown[], entityId: s
   return key.includes(entityId.toLowerCase()) || key.includes(ID.uuidToHex(entityId).toLowerCase());
 }
 
-function refetchPageLists(queryClient: QueryClient, entityId: string) {
-  return queryClient.invalidateQueries({ predicate: query => queryKeyMentionsEntity(query.queryKey, entityId) });
+/**
+ * Every list on the page that names this entity, except the pages a reader loaded with "Show more":
+ * those can't gain a row from an add (see `isPagedTailQueryKey`), and re-reading them would refetch
+ * every loaded page in turn.
+ */
+export function refetchPageLists(queryClient: QueryClient, entityId: string) {
+  return queryClient.invalidateQueries({
+    predicate: query => queryKeyMentionsEntity(query.queryKey, entityId) && !isPagedTailQueryKey(query.queryKey),
+  });
 }
 
-export function parseTemplateAddIntent(intent: string | undefined): TemplateAddAction | null {
+/** A queued add, with the "+" it came from for analytics (`add_surface`), carried across sign-up. */
+export type QueuedTemplateAdd = TemplateAddAction & { surface?: string };
+
+/** An analytics surface id: the snake_case name of a "+" form, never anything the viewer typed. */
+const SURFACE_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;
+
+const isStringArray = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every(item => typeof item === 'string');
+
+export function parseTemplateAddIntent(intent: string | undefined): QueuedTemplateAdd | null {
   if (!intent) return null;
   try {
-    const parsed = JSON.parse(intent) as TemplateAddAction;
-    if (parsed?.kind === 'quote') return typeof parsed.draft?.text === 'string' ? parsed : null;
-    if ((parsed?.kind === 'claim' || parsed?.kind === 'event') && typeof parsed.draft?.title === 'string') {
-      return parsed;
+    const parsed = JSON.parse(intent) as QueuedTemplateAdd;
+    if (parsed?.kind === 'source') {
+      const { url, entityId, listedIds } = parsed.draft ?? {};
+      const link = parseIngestionLink(parsed.draft?.link);
+      if (typeof url !== 'string' || cleanSourceUrl(url) !== url || !IdUtils.isValid(entityId) || !link) return null;
+      parsed.draft = { url, entityId, link, ...(isStringArray(listedIds) ? { listedIds } : {}) };
     }
+    const valid =
+      parsed?.kind === 'source' ||
+      (parsed?.kind === 'quote'
+        ? typeof parsed.draft?.text === 'string'
+        : (parsed?.kind === 'claim' || parsed?.kind === 'event') && typeof parsed.draft?.title === 'string');
+    if (!valid) return null;
+    if (parsed.surface !== undefined && !(typeof parsed.surface === 'string' && SURFACE_PATTERN.test(parsed.surface))) {
+      delete parsed.surface;
+    }
+    return parsed;
   } catch {
     // A malformed intent is dropped below.
   }
@@ -87,58 +132,170 @@ export function useTemplateAddPublish({ owner, pageSpaceId }: { owner: TemplateA
     [dispatch]
   );
 
-  const publishNow = React.useCallback(
-    async (
-      action: TemplateAddAction,
+  // The page the add is for. A queued add replays inside the press's own context (`withActionContext`),
+  // so its page view and template are the press's, not wherever the viewer is when it publishes.
+  const actionContext = useActionContext('template_add_form', 'entity', owner.entityId);
+
+  /**
+   * Publishes edits built by the caller as one edit: the write-space rule, the analytics action and the
+   * list refetch every template add shares. Signed in only, with the viewer's personal space in hand.
+   */
+  const publishEdits = React.useCallback(
+    (
+      added: BuiltTemplateAdd,
       viewerSpaceId: string,
-      isCurrent: () => boolean = () => true
+      isCurrent: () => boolean = () => true,
+      replayed = false
     ): Promise<TemplateAddResult> => {
-      const noun = NOUN[action.kind];
-      const writeSpace = await pickWriteSpace({
-        pageSpaceId,
-        personalSpaceId: viewerSpaceId,
-        writers: TEMPLATE_ADD_WRITERS,
-        tx,
-        queryClient,
-      });
-      if (!isCurrent()) return { ok: false, error: `Your ${noun} was cancelled.` };
+      const { noun } = added;
+      // Taken before any await: a replay's context only lasts for the synchronous call.
+      const context = {
+        ...actionContext(),
+        add_kind: added.kind,
+        ...(added.surface ? { add_surface: added.surface } : {}),
+        replayed,
+      };
+      let failure: OperationFailureCode | null = null;
+      // Withdrawn before it wrote anything (the queue dropped it). `action_failed` takes only the
+      // registered failure codes, and this is the one that says it never ran.
+      const cancelled = (): TemplateAddResult => {
+        failure = 'unavailable';
+        return { ok: false, error: `Your ${noun} was cancelled.`, reason: 'withdrawn' };
+      };
+      const run = async (): Promise<TemplateAddResult> => {
+        let build = added.build ?? null;
+        if (added.prepare) {
+          added.onStage?.('fetching');
+          try {
+            const prepared = await added.prepare();
+            if (typeof prepared !== 'function') {
+              if (!prepared.ok) failure = prepared.reason === 'duplicate' ? 'conflict' : 'unavailable';
+              return prepared.ok ? prepared : { ...prepared, ...fail(prepared.error, { show: !added.quiet }) };
+            }
+            build = prepared;
+          } catch {
+            failure = 'unavailable';
+            return fail(`Your ${noun} could not be added.`, { show: !added.quiet });
+          }
+          if (!isCurrent()) return cancelled();
+        }
 
-      const edits = buildTemplateAddEdits(owner, action, writeSpace.spaceId);
-      if (!edits) return fail(`Your ${noun} is empty.`);
+        added.onStage?.('publishing');
+        const writeSpace = await pickWriteSpace({
+          pageSpaceId,
+          personalSpaceId: viewerSpaceId,
+          writers: TEMPLATE_ADD_WRITERS,
+          tx,
+          queryClient,
+        });
+        if (!isCurrent()) return cancelled();
 
-      // The page shows the addition through its pending row until the refetched lists have it.
-      const ok = await publishOnce(makeProposal, {
-        values: edits.values,
-        relations: edits.relations,
-        spaceId: writeSpace.spaceId,
-        name: `Add ${noun}: ${edits.name}`,
-      });
-      // `usePublish` has already shown why (or the viewer dismissed the signature).
-      if (!ok) return fail(`Your ${noun} could not be published.`, { show: false });
+        const edits = build?.(writeSpace.spaceId);
+        if (!edits) {
+          failure = 'invalid_input';
+          return fail(`Your ${noun} is empty.`, { show: !added.quiet });
+        }
 
-      void refetchPageLists(queryClient, owner.entityId);
-      for (const delay of INDEXER_REFETCH_DELAYS_MS) {
-        window.setTimeout(() => void refetchPageLists(queryClient, owner.entityId), delay);
-      }
-      return { ok: true, id: edits.entityId, spaceId: writeSpace.spaceId };
+        // The page shows the addition through its pending row until the refetched lists have it.
+        const ok = await publishOnce(makeProposal, {
+          values: edits.values,
+          relations: edits.relations,
+          spaceId: writeSpace.spaceId,
+          name: `Add ${noun}: ${edits.name}`,
+        });
+        // `usePublish` has already shown why (or the viewer dismissed the signature).
+        if (!ok) {
+          failure = 'publish_failed';
+          return fail(`Your ${noun} could not be published.`, { show: false });
+        }
+
+        void refetchPageLists(queryClient, owner.entityId);
+        for (const delay of INDEXER_REFETCH_DELAYS_MS) {
+          window.setTimeout(() => void refetchPageLists(queryClient, owner.entityId), delay);
+        }
+        return {
+          ok: true,
+          id: edits.entityId,
+          spaceId: edits.entitySpaceId ?? writeSpace.spaceId,
+          ...(added.kind === 'source' ? { name: edits.name } : {}),
+        };
+      };
+      return runObservedAction(
+        'publish',
+        context,
+        run,
+        () => failure,
+        result => (result.ok ? { entity_id: result.id, space_id: result.spaceId } : {})
+      );
     },
-    [fail, makeProposal, owner, pageSpaceId, queryClient, tx]
+    [actionContext, fail, makeProposal, owner.entityId, pageSpaceId, queryClient, tx]
+  );
+
+  const publishNow = React.useCallback(
+    (
+      action: QueuedTemplateAdd,
+      viewerSpaceId: string,
+      isCurrent?: () => boolean,
+      replayed?: boolean,
+      { onStage, quiet = false }: { onStage?: (stage: SourceAddStage) => void; quiet?: boolean } = {}
+    ) => {
+      const { kind, surface } = action;
+      const added: BuiltTemplateAdd = { noun: NOUN[kind], kind, surface, onStage, quiet };
+      if (action.kind !== 'source') {
+        added.build = spaceId => buildTemplateAddEdits(owner, action, spaceId);
+      } else {
+        added.prepare = async () => {
+          const source = await prepareSource({ draft: action.draft, pageSpaceId, viewerSpaceId });
+          switch (source.kind) {
+            case 'duplicate':
+              return { ok: false, error: source.message, reason: 'duplicate' };
+            case 'landed':
+              return { ok: true, id: source.id, spaceId: source.spaceId, name: source.name };
+            case 'edits':
+              return source.build;
+          }
+        };
+      }
+      return publishEdits(added, viewerSpaceId, isCurrent, replayed);
+    },
+    [owner, pageSpaceId, publishEdits]
+  );
+
+  /** `publishEdits` for a signed-in viewer, whatever made the edits: the entry for adds with no "+" form. */
+  const publishBuilt = React.useCallback(
+    async (added: BuiltTemplateAdd): Promise<TemplateAddResult> =>
+      authenticated && isRegistered && personalSpaceId
+        ? publishEdits(added, personalSpaceId)
+        : fail(`Finish setting up your account to add a ${added.noun}.`, { show: !added.quiet }),
+    [authenticated, fail, isRegistered, personalSpaceId, publishEdits]
   );
 
   // The press waiting on a queued draft, settled when the queue replays it.
   const waitingRef = React.useRef<((result: TemplateAddResult) => void) | null>(null);
+  const waitingStageRef = React.useRef<((stage: SourceAddStage) => void) | undefined>(undefined);
   // Puts the waiting draft back in the form it came from, for a draft withdrawn before it ran.
   const waitingRestoreRef = React.useRef<(() => void) | null>(null);
   const settleWaiting = React.useCallback((result: TemplateAddResult) => {
     waitingRef.current?.(result);
     waitingRef.current = null;
     waitingRestoreRef.current = null;
+    waitingStageRef.current = undefined;
   }, []);
+
+  /** Settles the press, and puts a draft that was withdrawn back in its form (`TemplateAddResult`). */
+  const settleOrRestore = React.useCallback(
+    (result: TemplateAddResult) => {
+      const restore = waitingRestoreRef.current;
+      settleWaiting(result);
+      if (!result.ok && result.reason === 'withdrawn') restore?.();
+    },
+    [settleWaiting]
+  );
 
   const replayingRef = React.useRef(false);
   const { isQueued, queue, cancel } = useQueuedAction({
     id: `template-add:${ID.uuidToHex(owner.entityId)}:${ID.uuidToHex(pageSpaceId)}`,
-    component: 'entity_editor',
+    component: 'template_add_form',
     label: 'your addition',
     // A Google sign-in leaves the page and comes back; the draft goes with it.
     survivesRedirect: true,
@@ -147,17 +304,26 @@ export function useTemplateAddPublish({ owner, pageSpaceId }: { owner: TemplateA
     liveOnly: true,
     run: async (intent, { isCurrent }) => {
       replayingRef.current = true;
-      const action = parseTemplateAddIntent(intent);
+      const parsed = parseTemplateAddIntent(intent);
+      // A source links to the page it was pasted on, which is the page replaying it.
+      const action =
+        parsed?.kind === 'source' && !ID.equals(parsed.draft.link.targetEntityId, owner.entityId) ? null : parsed;
+      // After a redirect the press's row is gone, so nothing on the page would show a failure.
+      const replayOptions = {
+        onStage: waitingStageRef.current,
+        quiet: action?.kind === 'source' && waitingRef.current !== null,
+      };
       if (!action) return settleWaiting({ ok: false, error: 'Nothing to add.' });
       const freshPersonalSpaceId = readRegisteredPersonalSpaceId(queryClient, readAccountAddress(), {
         personalSpaceId,
         isRegistered,
       });
-      if (!isCurrent()) return settleWaiting({ ok: false, error: 'Your addition was cancelled.' });
+      if (!isCurrent())
+        return settleOrRestore({ ok: false, error: 'Your addition was cancelled.', reason: 'withdrawn' });
       if (!freshPersonalSpaceId) {
         return settleWaiting(fail(`Finish setting up your account to add a ${NOUN[action.kind]}.`));
       }
-      settleWaiting(await publishNow(action, freshPersonalSpaceId, isCurrent));
+      settleOrRestore(await publishNow(action, freshPersonalSpaceId, isCurrent, true, replayOptions));
     },
   });
 
@@ -172,12 +338,10 @@ export function useTemplateAddPublish({ owner, pageSpaceId }: { owner: TemplateA
     if (!wasQueuedRef.current) return;
     wasQueuedRef.current = false;
     if (!replayingRef.current) {
-      const restore = waitingRestoreRef.current;
-      settleWaiting({ ok: false, error: 'Your addition was cancelled.' });
-      restore?.();
+      settleOrRestore({ ok: false, error: 'Your addition was cancelled.', reason: 'withdrawn' });
     }
     replayingRef.current = false;
-  }, [isQueued, settleWaiting]);
+  }, [isQueued, settleOrRestore]);
 
   // A draft still queued when the page goes away is dropped rather than published later, out of
   // sight, by the next page for this entity.
@@ -187,7 +351,7 @@ export function useTemplateAddPublish({ owner, pageSpaceId }: { owner: TemplateA
     () => () => {
       if (!waitingRef.current || replayingRef.current) return;
       cancelRef.current();
-      settleWaiting({ ok: false, error: 'Your addition was cancelled.' });
+      settleWaiting({ ok: false, error: 'Your addition was cancelled.', reason: 'withdrawn' });
     },
     [settleWaiting]
   );
@@ -195,22 +359,32 @@ export function useTemplateAddPublish({ owner, pageSpaceId }: { owner: TemplateA
   // The submitting form's way to get its draft back (see `EntityActionCallbacks.holdAddDraft`),
   // taken by the `add` that follows it.
   const heldRestoreRef = React.useRef<(() => void) | null>(null);
-  const holdAddDraft = React.useCallback((restore: () => void) => {
+  const heldSurfaceRef = React.useRef<string | undefined>(undefined);
+  const holdAddDraft = React.useCallback((restore: () => void, surface?: string) => {
     heldRestoreRef.current = restore;
+    heldSurfaceRef.current = surface && SURFACE_PATTERN.test(surface) ? surface : undefined;
   }, []);
 
   const add = React.useCallback(
-    async (action: TemplateAddAction): Promise<TemplateAddResult> => {
-      const noun = NOUN[action.kind];
+    async (
+      added: TemplateAddAction,
+      { onStage }: { onStage?: (stage: SourceAddStage) => void } = {}
+    ): Promise<TemplateAddResult> => {
+      const noun = NOUN[added.kind];
       const restore = heldRestoreRef.current;
       heldRestoreRef.current = null;
-      if (authenticated && isRegistered && personalSpaceId) return publishNow(action, personalSpaceId);
+      const surface = heldSurfaceRef.current;
+      heldSurfaceRef.current = undefined;
+      const action: QueuedTemplateAdd = surface ? { ...added, surface } : added;
+      if (authenticated && isRegistered && personalSpaceId) {
+        return publishNow(action, personalSpaceId, undefined, false, { onStage, quiet: action.kind === 'source' });
+      }
 
       // A draft turned away here goes back into its form, which cleared itself as it submitted. After
       // the submit handler, so the form's own reset does not win over it.
       const turnAway = (error: string) => {
         if (restore) queueMicrotask(restore);
-        return fail(error);
+        return { ...fail(error), reason: 'withdrawn' as const } as TemplateAddResult;
       };
 
       const signedOut = !authenticated;
@@ -222,6 +396,7 @@ export function useTemplateAddPublish({ owner, pageSpaceId }: { owner: TemplateA
         return new Promise<TemplateAddResult>(resolve => {
           waitingRef.current = resolve;
           waitingRestoreRef.current = restore;
+          waitingStageRef.current = onStage;
           const intent = JSON.stringify(action);
           if (!signedOut) return queue(intent);
           // Signed out (GEO-3861): the form was open to them, and only now, with their draft written,
@@ -252,5 +427,5 @@ export function useTemplateAddPublish({ owner, pageSpaceId }: { owner: TemplateA
     ]
   );
 
-  return { add, holdAddDraft };
+  return { add, holdAddDraft, publishBuilt };
 }

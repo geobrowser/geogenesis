@@ -15,8 +15,9 @@ import { useIsPhoneLayout } from '~/core/hooks/use-is-phone-layout';
 import { useFeatureFlag } from '~/core/state/feature-flags';
 
 import { PreJoinDeviceCheck } from '~/partials/community-calls/pre-join';
-import { SpaceChatAlsoPostsTo, SpaceChatPanel } from '~/partials/space-chat/space-chat-panel';
+import { CallChatPanel } from '~/partials/space-chat/call-chat-panel';
 
+import { CALL_ASIDE_COPY, CallAside, type CallAsideTab, liveCallAgenda } from './call-aside';
 import { CallScreenStage } from './call-screen-stage';
 import { useChatUnreadMark } from './chat-unread';
 import { callRecordingOf } from './recording/api';
@@ -46,7 +47,12 @@ export function CallRoom({
   const [tab, setTab] = React.useState<LobbyPhoneTab>('people');
   const capabilities = useRoomCapabilities();
   const chatEnabled = useFeatureFlag('spaceChat');
+  // The agenda beside the chat is the scheduled-calls feature's (GEO-3885).
+  const spaceCalls = useFeatureFlag('spaceCalls');
+  const agendaEnabled = spaceCalls && lobby.call != null;
+  const [asideTab, setAsideTab] = React.useState<CallAsideTab>('chat');
   const chatSpaceId = lobby.call?.space_id ?? capabilities.space?.id ?? null;
+  const chatOn = capabilities.spaceChat && chatEnabled && chatSpaceId !== null;
   // Everyone is told from the server's state, whatever this browser's flag says.
   const recording = callRecordingOf(lobby)?.status === 'recording';
   const viewer = isMemberView(lobby) ? lobby.viewer : null;
@@ -55,8 +61,22 @@ export function CallRoom({
     viewer !== null &&
     (viewer.hosting || viewer.role === 'host' || viewer.role === 'speaker');
   const stageNotice = useStageRecordingNotice(lobby.lobby_id, recording, onStage);
-  // A phone shows the chat only on its tab; a desktop keeps it beside the people.
-  const chatUnread = useChatUnreadMark(!phone || tab === 'aside');
+  // A phone shows the chat only on its tab; a desktop keeps it beside the people. Either way the
+  // agenda tab covers it.
+  const chatShown = (!phone || tab === 'aside') && (!agendaEnabled || asideTab === 'chat');
+  const chatUnread = useChatUnreadMark(chatShown);
+  // The space's chat as the call's aside (GEO-3422), so the conversation outlives the call.
+  const chatPanel = (spaceId: string) => (
+    <CallChatPanel
+      callId={lobby.lobby_id}
+      spaceId={spaceId}
+      roomId={lobby.call?.chat_room_id ?? null}
+      onArrival={chatUnread.onArrival}
+      shown={chatShown}
+      untitled={agendaEnabled}
+      className="max-md:h-[60dvh] min-h-0 flex-1"
+    />
+  );
 
   return (
     <LobbyRoomShell
@@ -79,22 +99,24 @@ export function CallRoom({
       }
       // The space's chat as the call's aside (GEO-3422), so the conversation outlives the call.
       aside={
-        capabilities.spaceChat && chatEnabled && chatSpaceId
+        agendaEnabled
           ? {
-              tab: 'Chat',
-              label: 'Space chat',
+              tab: chatOn ? CALL_ASIDE_COPY.chat : CALL_ASIDE_COPY.agenda,
+              label: chatOn ? 'Call agenda and chat' : 'Call agenda',
               mark: chatUnread.mark,
               content: (
-                <SpaceChatPanel
-                  spaceId={chatSpaceId}
-                  roomId={lobby.call?.chat_room_id ?? null}
-                  subtitle={<SpaceChatAlsoPostsTo spaceId={chatSpaceId} />}
-                  onArrival={chatUnread.onArrival}
-                  className="max-md:h-[60dvh] min-h-0 flex-1"
+                <CallAside
+                  tab={asideTab}
+                  onTab={setAsideTab}
+                  agenda={liveCallAgenda(lobby.call!)}
+                  chatMark={chatUnread.mark}
+                  chat={chatOn ? chatPanel(chatSpaceId!) : null}
                 />
               ),
             }
-          : undefined
+          : chatOn
+            ? { tab: 'Chat', label: 'Space chat', mark: chatUnread.mark, content: chatPanel(chatSpaceId!) }
+            : undefined
       }
       tab={tab}
       onTab={setTab}

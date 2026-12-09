@@ -10,10 +10,10 @@ import { createAnthropic } from '@ai-sdk/anthropic';
 import { generateText, jsonSchema, stepCountIs, tool } from 'ai';
 
 import { readWalletSessionLowercase } from '~/core/auth/server/wallet-session';
+import { openPublicUrl, readCapped } from '~/core/server/public-fetch';
 
 import { UTILITY_MODEL } from '../models';
 import { ipCeilingLimit, loggedInLimit } from '../rate-limit';
-import { safeFetch } from '../web-fetch/helpers';
 
 const anthropic = createAnthropic({
   apiKey: process.env.CLAUDE_API_KEY,
@@ -224,8 +224,9 @@ type FetchedImage = {
 async function fetchImageForVerification(candidate: ImageEntry): Promise<FetchedImage | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), VERIFY_FETCH_TIMEOUT_MS);
+  let discard: (() => void) | undefined;
   try {
-    const res = await safeFetch(candidate.url, {
+    const res = await openPublicUrl(candidate.url, {
       signal: controller.signal,
       headers: {
         // Wikimedia / IMDb reject requests without a real-looking UA.
@@ -233,27 +234,26 @@ async function fetchImageForVerification(candidate: ImageEntry): Promise<Fetched
         Accept: 'image/*',
       },
     });
-    if (!res.ok) return null;
-    const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+    discard = res.discard;
+    if (res.status < 200 || res.status >= 300) return null;
+    const contentType = (res.headers['content-type'] ?? '').toLowerCase();
     if (!contentType.startsWith('image/')) return null;
     // Cap before reading the body — some hosts ship 50MB hi-res files we can't fit into the vision call.
-    const lenHeader = res.headers.get('content-length');
-    if (lenHeader) {
-      const len = parseInt(lenHeader, 10);
-      if (Number.isFinite(len) && len > VERIFY_MAX_BYTES) return null;
-    }
-    const buf = await res.arrayBuffer();
-    if (buf.byteLength === 0 || buf.byteLength > VERIFY_MAX_BYTES) return null;
+    const len = parseInt(res.headers['content-length'] ?? '', 10);
+    if (Number.isFinite(len) && len > VERIFY_MAX_BYTES) return null;
+    const { bytes, truncated } = await readCapped(res, VERIFY_MAX_BYTES);
+    if (bytes.byteLength === 0 || truncated) return null;
     // Anthropic's vision pipeline doesn't support SVG; treat it as un-verifiable
     // and pass it through unverified rather than rejecting outright.
     const normalizedType = contentType.split(';')[0].trim();
     if (normalizedType === 'image/svg+xml') return null;
-    const base64 = Buffer.from(buf).toString('base64');
+    const base64 = bytes.toString('base64');
     return { candidate, base64, mediaType: normalizedType };
   } catch {
     return null;
   } finally {
     clearTimeout(timer);
+    discard?.();
   }
 }
 

@@ -2,9 +2,15 @@
 // Direct browser fetch is CORS-blocked on most public image hosts; this route
 // fetches server-side with a real User-Agent and streams the bytes back.
 import { readWalletSessionLowercase } from '~/core/auth/server/wallet-session';
+import {
+  BlockedAddressError,
+  type PageResponse,
+  isFetchableUrl,
+  openPublicUrl,
+  readCapped,
+} from '~/core/server/public-fetch';
 
 import { ipCeilingLimit, loggedInLimit } from '../rate-limit';
-import { SsrfBlockedError, isPrivateHost, safeFetch } from '../web-fetch/helpers';
 
 const MAX_URL_CHARS = 2_000;
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -53,7 +59,7 @@ function validateImageUrl(input: unknown): URL | null {
     return null;
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
-  if (isPrivateHost(url.hostname)) return null;
+  if (!isFetchableUrl(url.href)) return null;
   return url;
 }
 
@@ -93,9 +99,9 @@ export async function POST(req: Request) {
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-  let upstream: Response;
+  let upstream: PageResponse;
   try {
-    upstream = await safeFetch(url.toString(), {
+    upstream = await openPublicUrl(url.toString(), {
       signal: controller.signal,
       headers: {
         'User-Agent': PROXY_USER_AGENT,
@@ -104,7 +110,7 @@ export async function POST(req: Request) {
     });
   } catch (err) {
     clearTimeout(timer);
-    if (err instanceof SsrfBlockedError) {
+    if (err instanceof BlockedAddressError) {
       return jsonError(400, 'Redirect target rejected');
     }
     console.error('[chat/proxy-image] upstream fetch failed', err);
@@ -112,37 +118,44 @@ export async function POST(req: Request) {
   }
   clearTimeout(timer);
 
-  if (!upstream.ok) {
+  // Every exit past here drops the socket; a refused body is never read to its end.
+  try {
+    return await imageResponse(upstream);
+  } finally {
+    upstream.discard();
+  }
+}
+
+async function imageResponse(upstream: PageResponse): Promise<Response> {
+  if (upstream.status < 200 || upstream.status >= 300) {
     return jsonError(502, `Upstream returned ${upstream.status}`);
   }
-  const contentType = (upstream.headers.get('content-type') ?? '').toLowerCase();
+  const contentType = (upstream.headers['content-type'] ?? '').toLowerCase();
   if (!contentType.startsWith('image/')) {
     return jsonError(415, `Upstream did not return an image (got ${contentType || 'unknown'})`);
   }
-  const lenHeader = upstream.headers.get('content-length');
-  if (lenHeader) {
-    const len = parseInt(lenHeader, 10);
-    if (Number.isFinite(len) && len > MAX_BYTES) {
-      return jsonError(413, `Image too large (${len} bytes; max ${MAX_BYTES})`);
-    }
+  const len = parseInt(upstream.headers['content-length'] ?? '', 10);
+  if (Number.isFinite(len) && len > MAX_BYTES) {
+    return jsonError(413, `Image too large (${len} bytes; max ${MAX_BYTES})`);
   }
 
-  // Buffer so MAX_BYTES is enforced even when content-length is missing.
-  let buf: ArrayBuffer;
+  // Counted as it is read, so MAX_BYTES holds even when content-length is missing.
+  let body: { bytes: Buffer; truncated: boolean };
   try {
-    buf = await upstream.arrayBuffer();
+    body = await readCapped(upstream, MAX_BYTES);
   } catch (err) {
     console.error('[chat/proxy-image] body read failed', err);
     return jsonError(502, 'Upstream read failed');
   }
-  if (buf.byteLength === 0) return jsonError(502, 'Upstream returned empty body');
-  if (buf.byteLength > MAX_BYTES) return jsonError(413, `Image too large (${buf.byteLength} bytes; max ${MAX_BYTES})`);
+  const { bytes, truncated } = body;
+  if (truncated) return jsonError(413, `Image too large (max ${MAX_BYTES})`);
+  if (bytes.byteLength === 0) return jsonError(502, 'Upstream returned empty body');
 
-  return new Response(buf, {
+  return new Response(new Uint8Array(bytes), {
     status: 200,
     headers: {
       'Content-Type': contentType.split(';')[0].trim(),
-      'Content-Length': buf.byteLength.toString(),
+      'Content-Length': bytes.byteLength.toString(),
       'Cache-Control': 'private, max-age=300',
     },
   });

@@ -21,13 +21,13 @@ export const TEMPLATE_CARD_SURFACE =
 
 /**
  * The surface of a template claim list (Topic, Source, Episode, Post, a Claim's sub-claims). Wide
- * (760px+ template) it is the card; phones drop the card for a hairline above, so the rows use the
+ * (640px+ template) it is the card; phones drop the card for a hairline above, so the rows use the
  * page's full width (Preston, GEO-3857). Rows pad themselves only on the wide card. Phones draw no
  * hairline below: the list ends on its last row, or on the page row under its own divider, so no
  * empty divider sits before the next section.
  */
 export const TEMPLATE_CLAIM_LIST_SURFACE =
-  'border-t border-divider bg-white @[760px]:rounded-xl @[760px]:border @[760px]:border-black/[0.025] @[760px]:shadow-[0_10px_36px_-6px_rgba(0,0,0,0.065),0_2px_10px_-2px_rgba(0,0,0,0.03)]';
+  'border-t border-divider bg-white @[640px]:rounded-xl @[640px]:border @[640px]:border-black/[0.025] @[640px]:shadow-[0_10px_36px_-6px_rgba(0,0,0,0.065),0_2px_10px_-2px_rgba(0,0,0,0.03)]';
 
 export const TEMPLATE_INTERACTIVE_CARD_SURFACE =
   'rounded-xl border border-black/[0.025] bg-white shadow-[0_10px_36px_-6px_rgba(0,0,0,0.065),0_2px_10px_-2px_rgba(0,0,0,0.03)] transition-all duration-200 hover:-translate-y-[1.5px] hover:border-black/[0.05] hover:shadow-[0_18px_44px_-8px_rgba(0,0,0,0.095),0_4px_14px_-2px_rgba(0,0,0,0.04)]';
@@ -99,13 +99,17 @@ export function TemplateBadge({
   children,
   tone = 'neutral',
   className,
+  title,
 }: {
   children: React.ReactNode;
   tone?: TemplateBadgeTone;
   className?: string;
+  /** The full text, for a badge drawn truncated. */
+  title?: string;
 }) {
   return (
     <span
+      title={title}
       className={cx(
         'inline-flex h-7 items-center rounded-md px-2.5 text-[14px] leading-none font-medium whitespace-nowrap',
         BADGE_TONE_CLASSES[tone],
@@ -193,6 +197,8 @@ export function TemplateBreadcrumb({ items, className }: { items: readonly Bread
               <Link
                 href={item.href}
                 title={item.label}
+                data-geo-analytics-label="Template breadcrumb"
+                data-geo-analytics-intent={isParent ? 'breadcrumb_parent' : 'breadcrumb_ancestor'}
                 className={cx(
                   BREADCRUMB_ANCESTOR,
                   visibility,
@@ -206,6 +212,8 @@ export function TemplateBreadcrumb({ items, className }: { items: readonly Bread
                 type="button"
                 onClick={item.onSelect}
                 title={item.label}
+                data-geo-analytics-label="Template breadcrumb"
+                data-geo-analytics-intent={isParent ? 'breadcrumb_parent' : 'breadcrumb_ancestor'}
                 className={cx(
                   BREADCRUMB_ANCESTOR,
                   visibility,
@@ -263,6 +271,7 @@ export function TemplateShell({
   coverAlt = '',
   compact = false,
   embedded = false,
+  flushTop = false,
   contextByEntityId,
   actionCallbacks,
   className,
@@ -276,6 +285,11 @@ export function TemplateShell({
   compact?: boolean;
   /** Omit outer max-width, horizontal padding, cover, and breadcrumbs when embedded inside a Space shell. */
   embedded?: boolean;
+  /**
+   * No top padding: the shell continues content above it on the same page (the Debate page's debate,
+   * GEO-3869), which already leaves a section's worth of space below itself.
+   */
+  flushTop?: boolean;
   contextByEntityId?: Readonly<Record<string, EntityContextDataModel>>;
   actionCallbacks?: EntityActionCallbacks;
   className?: string;
@@ -306,8 +320,11 @@ export function TemplateShell({
               ? 'gap-9 pt-1 pb-10'
               : cx(
                   'mx-auto',
-                  compact ? 'gap-7 px-4 py-5' : 'gap-8 px-5 py-8 @[600px]:gap-11 @[600px]:px-6',
-                  !compact && (resolvedCoverUrl ? '@[600px]:pt-7 @[600px]:pb-10' : '@[600px]:py-10')
+                  compact ? 'gap-7 px-4 py-5' : 'gap-8 px-5 @[600px]:gap-11 @[600px]:px-6',
+                  !compact &&
+                    (flushTop
+                      ? 'pt-0 pb-8 @[600px]:pb-10'
+                      : cx('py-8', resolvedCoverUrl ? '@[600px]:pt-7 @[600px]:pb-10' : '@[600px]:py-10'))
                 ),
             className
           )}

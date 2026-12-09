@@ -11,19 +11,20 @@ import { useMutate } from '~/core/sync/use-mutate';
 import { useSyncEngine } from '~/core/sync/use-sync-engine';
 import type { Entity } from '~/core/types';
 
-import type { EntityActionCallbacks } from '../models';
+import type { EntityActionCallbacks, SourceAddStage } from '../models';
 import { CANONICAL_PREDICATE_PROPERTY_IDS, TEMPLATE_ONTOLOGY } from '../ontology';
 import {
   type ClaimDraft,
   type EventDraft,
   type QuoteDraft,
+  type SourceDraft,
   type TemplateOwnerKind,
   makeLocalRelation,
 } from './template-add-edits';
 import { useTemplateAddPublish } from './use-template-add-publish';
 
 /**
- * `EntityActionCallbacks` for live templates. Add claim / event / quote publish on submit
+ * `EntityActionCallbacks` for live templates. Add claim / event / quote / source publish on submit
  * (`useTemplateAddPublish`); Add context, Dispute and relation deletes only stage local edits.
  */
 export function useLiveEntityActions({
@@ -210,10 +211,14 @@ export function useLiveEntityActions({
     () => ({ entityId, entityName, ownerKind, spaceId }),
     [entityId, entityName, ownerKind, spaceId]
   );
-  const { add, holdAddDraft } = useTemplateAddPublish({ owner, pageSpaceId: spaceId });
+  const { add, holdAddDraft, publishBuilt } = useTemplateAddPublish({ owner, pageSpaceId: spaceId });
   const onAddClaim = React.useCallback((draft: ClaimDraft) => add({ kind: 'claim', draft }), [add]);
   const onAddEvent = React.useCallback((draft: EventDraft) => add({ kind: 'event', draft }), [add]);
   const onAddQuote = React.useCallback((draft: QuoteDraft) => add({ kind: 'quote', draft }), [add]);
+  const onAddSource = React.useCallback(
+    (draft: SourceDraft, onStage?: (stage: SourceAddStage) => void) => add({ kind: 'source', draft }, { onStage }),
+    [add]
+  );
 
   return React.useMemo<EntityActionCallbacks>(
     () => ({
@@ -223,9 +228,22 @@ export function useLiveEntityActions({
       onAddClaim,
       onAddQuote,
       onAddEvent,
+      onAddSource,
       holdAddDraft,
+      publishBuilt,
       searchEntities,
     }),
-    [holdAddDraft, onAddClaim, onAddEvent, onAddFlag, onAddQuote, onAddTriple, onDeleteTriple, searchEntities]
+    [
+      holdAddDraft,
+      publishBuilt,
+      onAddClaim,
+      onAddEvent,
+      onAddFlag,
+      onAddQuote,
+      onAddSource,
+      onAddTriple,
+      onDeleteTriple,
+      searchEntities,
+    ]
   );
 }

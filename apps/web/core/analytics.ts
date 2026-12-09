@@ -1,11 +1,13 @@
 'use client';
 
 import { ID } from '~/core/id';
+import { scrubHandoffFragment } from '~/core/lens/handoff-fragment';
 import { isPendingPersonalSpaceId } from '~/core/state/pending-personal-space';
 
 import { notifyActionPageView, pageContext } from './action-context';
 import { analyticsRuntime, isAnalyticsEnabled } from './analytics-context';
 import type { AnalyticsEventName } from './analytics-events';
+import { adAttributionMarketingParams, adAttributionProperties, captureAdAttribution } from './auth/ad-attribution';
 import { privyUserEmail } from './auth/privy-email';
 import { withSignupVisitor } from './auth/signup-visitor';
 import { pushMarketingEvent } from './marketing-events';
@@ -143,32 +145,6 @@ declare global {
 const appName = 'genesis';
 const analyticsScriptSrc = '/geo-analytics-23620aef9d36.js';
 
-/**
- * Amplitude autocapture, as `true` would enable it, minus "[Amplitude] Viewport Content Updated".
- *
- * That tracker (`elementInteractions.viewportContentUpdated`, on by default) keeps every element it
- * has seen enter the viewport in a map it only clears when Amplitude decides the page ended: a full
- * navigation or unload. In this app most movement never ends a page (the side panel, its tabs,
- * feeds), so each card that scrolls into view stays in that map forever with its whole subtree:
- * ~2,400 DOM nodes per profile tab switch, until the tab runs out of memory.
- *
- * Every other feature is listed explicitly because an object turns off anything it leaves out
- * that `true` would have turned on (network tracking, web vitals, frustration interactions).
- */
-const amplitudeAutocapture = {
-  attribution: true,
-  fileDownloads: true,
-  formInteractions: true,
-  pageViews: true,
-  sessions: true,
-  pageUrlEnrichment: true,
-  webVitals: true,
-  frustrationInteractions: true,
-  networkTracking: true,
-  // `{ enabled: false }`, not `false`: the SDK only converts a bare `false` when it arrives through
-  // remote config. Locally it spreads it into `{ exposureDuration: 150 }`, which leaves it on.
-  elementInteractions: { viewportContentUpdated: { enabled: false } },
-};
 const collectorUrl = 'https://c.geobrowser.io';
 
 let internalAccount = false;
@@ -198,6 +174,8 @@ export function initAnalytics() {
     return;
   }
 
+  captureAdAttribution();
+
   const hostname = window.location.hostname.toLowerCase();
   const shouldUseCollector = shouldUseAnalyticsCollector(hostname);
 
@@ -211,7 +189,12 @@ export function initAnalytics() {
     environment: analyticsEnvironment(hostname),
     autoPageViews: false,
     autoRouteTracking: false,
-    amplitudeAutocapture,
+    // The runtime loads PostHog and Amplitude unless these are false: their scripts plus the PostHog
+    // recorder, surveys and Amplitude session replay, about 450 KB over the wire, with both recorders
+    // snapshotting the DOM on the main thread. Every event already reaches our collector, so neither
+    // vendor runs.
+    amplitudeApiKey: false,
+    posthogToken: false,
   };
   window.GeoAnalyticsConfig = window.lyticsConfig;
 
@@ -397,7 +380,8 @@ export function pageViewed(properties: AnalyticsProperties = {}) {
     return;
   }
 
-  const pageViewKey = `${document.title}|${window.location.href}`;
+  const pageUrl = scrubHandoffFragment(window.location.href);
+  const pageViewKey = `${document.title}|${pageUrl}`;
   const now = Date.now();
 
   if (lastPageView?.key === pageViewKey && now - lastPageView.timestamp < 1000) {
@@ -414,7 +398,7 @@ export function pageViewed(properties: AnalyticsProperties = {}) {
     properties: {
       app: appName,
       page_title: document.title,
-      page_url: window.location.href,
+      page_url: pageUrl,
       ...pageContext(),
       ...properties,
     },
@@ -660,6 +644,7 @@ export function trackPrivyAuth(params: PrivyAuthComplete, properties: AnalyticsP
     login_wallet_client_type: loginAccount?.walletClientType,
     login_wallet_chain_type: loginAccount?.chainType,
     login_wallet_connector_type: loginAccount?.connectorType,
+    ...(params.isNewUser && !params.wasAlreadyAuthenticated ? adAttributionProperties() : {}),
     ...properties,
     auth_flow: params.wasAlreadyAuthenticated ? 'session_restore' : 'manual_login',
   });
@@ -668,7 +653,10 @@ export function trackPrivyAuth(params: PrivyAuthComplete, properties: AnalyticsP
     sessionRestored(identity, authProperties);
   } else if (params.isNewUser) {
     signedUp(identity, authProperties);
-    pushMarketingEvent('geo_account_created', { user_id: identity.user_id as string });
+    pushMarketingEvent('geo_account_created', {
+      user_id: identity.user_id as string,
+      ...adAttributionMarketingParams(),
+    });
   } else {
     loggedIn(identity, authProperties);
   }

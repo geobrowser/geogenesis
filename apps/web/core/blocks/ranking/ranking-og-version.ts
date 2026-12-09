@@ -1,5 +1,7 @@
-export const RANKING_OG_LAYOUT_VERSION = 'ranking-og-v3';
-export const RANKING_GLOBAL_OG_LAYOUT_VERSION = 'ranking-global-og-v3';
+// v4: entries from other spaces resolve (GEO-3962). The version hashes entity ids, not
+// names, so v3 cards rendered "Untitled" stay cached until the layout version moves.
+export const RANKING_OG_LAYOUT_VERSION = 'ranking-og-v4';
+export const RANKING_GLOBAL_OG_LAYOUT_VERSION = 'ranking-global-og-v4';
 
 export type RankingOgVersionInput = {
   rankEntityId: string;

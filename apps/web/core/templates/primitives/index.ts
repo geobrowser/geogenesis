@@ -3,6 +3,14 @@ export { ClaimSummaryCard, type ClaimSummaryCardProps } from './claim-summary-ca
 export { ContextPeekDrawer, type ContextPeekDrawerProps } from './context-peek-drawer';
 export { DebateVoteButton, DebateVoteButtons } from './debate-vote-buttons';
 export { ExpandableLede } from './expandable-lede';
+export {
+  FittedChipRow,
+  TemplateChip,
+  type ChipRowAnalytics,
+  type ChipRowItem,
+  type FittedChipRowProps,
+} from './fitted-chip-row';
+export { CHIP_ROW_GAP_PX, CHIP_ROW_LINES, useChipRowFit } from './use-chip-row-fit';
 export { EntityGraphExplorer, type EntityGraphExplorerProps } from './entity-graph-explorer';
 export {
   AddClaimPopover,
@@ -57,6 +65,7 @@ export {
   type ListRankingViewMode,
   type RankableListItem,
 } from './list-ranking';
+export { DEBATE_GALLERY_CARD_WIDTH_CLASS, DebateGalleryCard, type DebateGalleryCardProps } from './debate-gallery-card';
 export { RecentDebatesGallery, type RecentDebatesGalleryProps } from './recent-debates-gallery';
 export { RelatedListSection, type RelatedListSectionProps } from './related-list-section';
 export { SourceChipList, type SourceChipListProps } from './source-chip-list';
