@@ -25,14 +25,12 @@ import type { Debate, DebateMediaTurnSegment, DebateParticipant } from '../api';
 import { useBlockedPageTap } from '../browse/blocked-page-tap';
 import { DebateMediaModeToggle } from '../browse/debate-media-mode';
 import {
-  ExploreEngagedTool,
   type ExploreMediaTools,
   ExplorePlayGlyph,
   ExploreRoundTool,
   ExploreSoundGlyph,
   ExploreToolsCluster,
   ExploreTransport,
-  useExploreStageEngaged,
 } from '../browse/explore-media-tools';
 import { FeedVideo } from '../browse/feed-video';
 import { Speaker, SpeakerMuted } from '../browse/icons';
@@ -216,7 +214,6 @@ function MomentsCardReel({
   const [playing, setPlaying] = React.useState(false);
   /** The reel has played at all: the explore card keeps its stills and Play up until then. */
   const [played, setPlayed] = React.useState(false);
-  const { engaged, stageProps } = useExploreStageEngaged();
   const [userPaused, setUserPaused] = React.useState(false);
   /** The browser refused to start the clip without a tap: "Tap to play". */
   const [blocked, setBlocked] = React.useState(false);
@@ -826,7 +823,6 @@ function MomentsCardReel({
   return (
     <div
       className={cx('relative w-full', (exploreLook || viewer) && 'group/stage size-full')}
-      {...(exploreLook ? stageProps : null)}
       data-moments-card-player=""
       data-debate-slot={topSlot}
     >
@@ -1062,18 +1058,14 @@ function MomentsCardReel({
 
         {exploreTools ? (
           <ExploreToolsCluster>
-            {/* Before it has played only full screen, as the prototype has it under its Play. Sound
-                is never held back: the reel plays muted on its own, and the prototype never shows a
-                playing card without it. Share waits on a phone for the reader's first touch. */}
+            {/* Before it has played only full screen, as the prototype has it under its Play. */}
             {played ? (
               <ExploreRoundTool aria-label={muted ? 'Unmute all videos' : 'Mute all videos'} onClick={toggleMute}>
                 <ExploreSoundGlyph muted={muted} />
               </ExploreRoundTool>
             ) : null}
             {exploreTools.fullScreen}
-            {played && exploreTools.share ? (
-              <ExploreEngagedTool engaged={engaged}>{exploreTools.share}</ExploreEngagedTool>
-            ) : null}
+            {played ? exploreTools.share : null}
           </ExploreToolsCluster>
         ) : null}
 
