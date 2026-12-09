@@ -26,13 +26,15 @@ function proxyError(status: number, code: GeoDbProxyErrorCode, error: string, he
   return NextResponse.json({ error, code }, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
 }
 
+async function limitIp(request: NextRequest): Promise<NextResponse | null> {
+  const retryAfter = await ipRetryAfter(geoDbRowsIpLimit, request);
+  if (retryAfter === null) return null;
+  return proxyError(429, 'rate_limited', 'Rate limit exceeded.', { 'Retry-After': String(retryAfter) });
+}
+
 async function guardPost(request: NextRequest): Promise<NextResponse | null> {
   if (!isSameOrigin(request)) return proxyError(403, 'forbidden', 'Forbidden');
-  const retryAfter = await ipRetryAfter(geoDbRowsIpLimit, request);
-  if (retryAfter !== null) {
-    return proxyError(429, 'rate_limited', 'Rate limit exceeded.', { 'Retry-After': String(retryAfter) });
-  }
-  return null;
+  return limitIp(request);
 }
 
 async function readJsonBody(request: NextRequest): Promise<{ ok: true; body: unknown } | { ok: false }> {
@@ -131,6 +133,12 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pat
 
   const query = validateQuery(route, request.nextUrl.searchParams);
   if (!query.ok) return proxyError(400, 'bad_request', query.error);
+
+  // Open GETs are CDN-cached; a tester's are private, so each one reaches GeoDB.
+  if (access === 'tester') {
+    const limited = await limitIp(request);
+    if (limited) return limited;
+  }
 
   return forward(route, 'GET', query.params, access);
 }

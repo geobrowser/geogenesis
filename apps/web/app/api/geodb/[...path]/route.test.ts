@@ -256,5 +256,19 @@ describe('gate', () => {
 
   it('caches publicly when the deployment default is on', async () => {
     expect((await getWith()).headers.get('cache-control')).toContain('s-maxage=30');
+    expect(limitMock).not.toHaveBeenCalled();
+  });
+
+  // A tester's GETs skip the CDN, so they're limited per IP like POSTs.
+  it("rate-limits a tester's uncached GETs", async () => {
+    vi.stubEnv('NEXT_PUBLIC_VERCEL_ENV', 'production');
+    expect((await getWith('geo-geodb-spaces=1')).status).toBe(200);
+    expect(limitMock).toHaveBeenCalledTimes(1);
+
+    limitMock.mockResolvedValue({ success: false, reset: Date.now() + 30_000 });
+    const res = await getWith('geo-geodb-spaces=1');
+    expect(res.status).toBe(429);
+    expect(res.headers.get('retry-after')).toBe('30');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
