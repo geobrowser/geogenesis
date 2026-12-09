@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
 
 import type React from 'react';
 
@@ -201,6 +201,60 @@ describe('ExploreCardTitle', () => {
     expect(shown).toHaveClass('absolute', 'bottom-0', 'max-h-full', 'overflow-hidden');
     expect(shown.style.webkitLineClamp).toBe('2');
     expect(heading).toHaveAccessibleName(longer);
+  });
+
+  // A linked heading underlines on hover, and an underline does not propagate into an absolutely
+  // positioned box: the shown words must take it over from the heading, through the cell between.
+  it('carries a linked heading hover underline onto the words it shows', () => {
+    render(
+      <Provider>
+        <ExploreCardTitle item={debate} opensSidePanel={false} text="A moment's own claim" />
+      </Provider>
+    );
+    const heading = screen.getByRole('heading', { level: 2 });
+    expect(heading).toHaveClass('hover:underline');
+    expect(heading.querySelector('[data-held-heading]')).toHaveClass('[text-decoration-line:inherit]');
+    expect(heading.querySelector('[data-held-heading-shown]')).toHaveClass('[text-decoration-line:inherit]');
+  });
+
+  // The clamp is the own claim's line count, so when that changes (a narrower column, the web font
+  // arriving) the shown words must follow it.
+  it('re-clamps the words it shows when its own heading changes height', () => {
+    let height = 46;
+    const getComputedStyle = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
+      const style = getComputedStyle(element, pseudo);
+      if (!(element as HTMLElement).hasAttribute?.('data-held-heading-own')) return style;
+      return new Proxy(style, { get: (target, key) => (key === 'lineHeight' ? '23px' : Reflect.get(target, key)) });
+    });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return { height: this.hasAttribute('data-held-heading-own') ? height : 0 } as DOMRect;
+    });
+    const observers: Array<() => void> = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          observers.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+      }
+    );
+    try {
+      render(
+        <Provider>
+          <ExploreCardTitle item={debate} opensSidePanel={false} text="A moment's own claim" />
+        </Provider>
+      );
+      const shown = screen.getByRole('heading', { level: 2 }).querySelector('[data-held-heading-shown]') as HTMLElement;
+      expect(shown.style.webkitLineClamp).toBe('2');
+      height = 69;
+      act(() => observers.forEach(observe => observe()));
+      expect(shown.style.webkitLineClamp).toBe('3');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('draws its own heading plainly, holding nothing, when it shows its own words', () => {

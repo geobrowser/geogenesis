@@ -147,17 +147,20 @@ export function ExploreCardTitle({
  * blank band under the picture). The words shown are drawn over it, clamped to the lines it takes,
  * with an ellipsis when they run longer; a shorter claim sits at the bottom of the room, so the row
  * under the heading stays its own gap under the words it answers.
+ *
+ * A heading's underline (a linked one's hover) does not carry into an absolutely positioned box, so
+ * the shown words take it over explicitly, through the cell between them and the heading.
  */
 function HeldHeadingText({ own, shown }: { own: string; shown: string }) {
   const [ownElement, setOwnElement] = React.useState<HTMLSpanElement | null>(null);
   const lines = useLineCount(ownElement);
   return (
-    <span className="relative block" data-held-heading="">
+    <span className="relative block [text-decoration-line:inherit]" data-held-heading="">
       <span ref={setOwnElement} className="invisible block" aria-hidden="true" data-held-heading-own="">
         {own}
       </span>
       <span
-        className="absolute inset-x-0 bottom-0 max-h-full overflow-hidden"
+        className="absolute inset-x-0 bottom-0 max-h-full overflow-hidden [text-decoration-line:inherit]"
         style={lines ? { display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: lines } : undefined}
         data-held-heading-shown=""
       >
