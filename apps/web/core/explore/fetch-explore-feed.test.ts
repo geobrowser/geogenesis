@@ -1288,6 +1288,58 @@ describe('debates only (GEO-3964)', () => {
     expect({ adjacent, repeated }).toEqual({ adjacent: [], repeated: [] });
   });
 
+  /**
+   * New and Top reorder nothing, so their debates only is the query's own type filter: one request
+   * a page instead of reading on through windows of claims, and the same debates in the same order.
+   */
+  it.each(['new', 'top'] as const)(
+    'asks the %s query for debates and serves them in the order the whole feed does',
+    async sort => {
+      // Mostly claims, as New is: 4 debates in every 30 rows.
+      const pool = Array.from({ length: 240 }, (_, i) =>
+        i % 8 === 0 ? entity(`d${i}`, DEBATE_TYPE_ID) : entity(`c${i}`, CLAIM_TYPE_ID)
+      );
+      windows.responder = (_operation, variables) => {
+        const raw = variables.typeIds as { in: string[] } | string[] | undefined;
+        const wanted = Array.isArray(raw) ? raw : (raw?.in ?? []);
+        const matching = pool.filter(e => (e as { types: { id: string }[] }).types.some(t => wanted.includes(t.id)));
+        const from = Number(variables.after ?? 0);
+        const to = from + Number(variables.limit ?? variables.first);
+        return windowOf(matching.slice(from, to), { hasNextPage: to < matching.length, endCursor: String(to) });
+      };
+      const walkSort = async (debatesOnly: boolean) => {
+        const pages: string[][] = [];
+        let cursor: string | null = null;
+        for (let n = 0; n < 40; n += 1) {
+          const result = await fetchExploreFeed({
+            ...feedArgs,
+            sort,
+            typeIds: [DEBATE_TYPE_ID, CLAIM_TYPE_ID],
+            cursor,
+            ...(debatesOnly ? { debatesOnly } : {}),
+          });
+          pages.push(result.items.map(item => item.entityId));
+          cursor = result.nextCursor;
+          if (!cursor) break;
+        }
+        return pages;
+      };
+      const everything = (await walkSort(false)).flat();
+      windows.calls = 0;
+      windows.variables = [];
+      const pages = await walkSort(true);
+
+      expect(pages.flat()).toEqual(everything.filter(isDebateId));
+      const sentTypes = windows.variables.map(v => {
+        const raw = v.typeIds as { in: string[] } | string[];
+        return Array.isArray(raw) ? raw : raw.in;
+      });
+      expect(new Set(sentTypes.map(t => t.join(',')))).toEqual(new Set([DEBATE_TYPE_ID]));
+      // One request a page: 30 debates from 30 rows, never a read-on through claims.
+      expect(windows.calls).toBe(pages.length);
+    }
+  );
+
   it('serves debates only on For you too', async () => {
     const mixed = Array.from({ length: 40 }, (_, i) =>
       i % 2 === 0 ? entity(`d${i}`, DEBATE_TYPE_ID) : entity(`c${i}`, CLAIM_TYPE_ID)

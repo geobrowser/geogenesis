@@ -941,6 +941,15 @@ export async function fetchExploreFeed(args: {
       : null;
   const bestFiltersServerSide = rankedTopicSort === null && args.sort === 'best' && (args.typeIds?.length ?? 0) > 0;
 
+  // GEO-3964. New and Top filter by type in the query and reorder nothing, so debates only there is
+  // the query's own type filter: the same debates in the same order, from one request a page rather
+  // than a read-on through windows of claims (New took up to 4.7 s a page that way). Best keeps the
+  // mixed window, whose order the debates must keep; the row filter below still applies to all.
+  const queryTypeIds =
+    args.debatesOnly && (args.typeIds === undefined || args.typeIds.some(id => normId(id) === normId(DEBATE_TYPE_ID)))
+      ? [DEBATE_TYPE_ID]
+      : args.typeIds;
+
   const windowOffsetOf = (windowAfter: string | null) =>
     Number.isSafeInteger(Number(windowAfter)) && Number(windowAfter) >= 0 ? Number(windowAfter) : 0;
 
@@ -984,7 +993,7 @@ export async function fetchExploreFeed(args: {
                 time: args.time,
                 limit: windowSize,
                 after: windowAfter,
-                typeIds: args.typeIds,
+                typeIds: queryTypeIds,
                 topicIds: args.topicIds,
                 requireName: args.requireName,
                 requireDebateTagOnClaims: args.requireDebateTagOnClaims,
@@ -996,7 +1005,7 @@ export async function fetchExploreFeed(args: {
                 limit: windowSize,
                 after: windowAfter,
                 orderBy: [EntitiesOrderBy.CreatedAtDesc],
-                typeIds: args.typeIds,
+                typeIds: queryTypeIds,
                 topicIds: args.topicIds,
                 requireName: args.requireName,
                 requireDebateTagOnClaims: args.requireDebateTagOnClaims,

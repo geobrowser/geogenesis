@@ -93,9 +93,13 @@ export function resetEmptyPublicFeedReportForTests(): void {
   lastEmptyPublicFeedReportMs = -Infinity;
 }
 
-/** GEO-3964. The mix's debates-only request: exactly `debatesOnly=1`. */
+/**
+ * GEO-3964. The mix's debates-only request: exactly one `debatesOnly=1`. A repeated parameter is not
+ * it, so `debatesOnly=1&debatesOnly=<anything>` cannot mint new cacheable URLs for the public page.
+ */
 function isDebatesOnly(searchParams: URLSearchParams): boolean {
-  return searchParams.get(DEBATES_ONLY_PARAM) === '1';
+  const values = searchParams.getAll(DEBATES_ONLY_PARAM);
+  return values.length === 1 && values[0] === '1';
 }
 
 /** The parameters other than `debatesOnly=1`, sorted: what names the page within its variant. */

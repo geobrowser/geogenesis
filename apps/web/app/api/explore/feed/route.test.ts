@@ -335,6 +335,7 @@ describe('GET /api/explore/feed', () => {
       ['a debates-only page that is not the first', 'sort=best&debatesOnly=1&public=1&cursor=abc'],
       ['debatesOnly set to something else', 'sort=best&debatesOnly=0&public=1'],
       ['the debates-only personal URL', 'sort=best&debatesOnly=1'],
+      ['a repeated debatesOnly', 'sort=best&debatesOnly=1&debatesOnly=x&public=1'],
     ])('does not cache %s', async (_name, query) => {
       mocks.fetchFeed.mockResolvedValue(page);
 
