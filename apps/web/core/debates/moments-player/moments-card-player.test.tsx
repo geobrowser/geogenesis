@@ -272,6 +272,19 @@ describe('MomentsCardPlayer', () => {
     expect(videoIn(0).paused).toBe(false);
   });
 
+  it("tells the viewer's transport a refused reel would play on a press, without holding it up (GEO-3973)", async () => {
+    mocks.refuse = true;
+    const ref = React.createRef<MomentsCardPlayerHandle>();
+    const onTransportChange = vi.fn();
+    renderPlayer({ ref, viewer: { header: null, onTransportChange } });
+    await act(async () => {});
+    expect(screen.getByRole('button', { name: 'Tap to play' })).toBeInTheDocument();
+    expect(onTransportChange).toHaveBeenLastCalledWith({ paused: true, held: false });
+    mocks.refuse = false;
+    act(() => ref.current!.togglePause());
+    expect(videoIn(0).paused).toBe(false);
+  });
+
   it('puts the Agree speaker on top: a canvas over each element when Agree recorded in slot 2', () => {
     renderPlayer({ topSlot: 2 });
     expect(screen.getAllByTestId('moment-swap-canvas')).toHaveLength(2);
@@ -281,14 +294,14 @@ describe('MomentsCardPlayer', () => {
 
   it("in the full-screen viewer: names alone on halves the viewer can lift, and its transport's pause and skip (GEO-3973)", () => {
     const ref = React.createRef<MomentsCardPlayerHandle>();
-    const onPausedChange = vi.fn();
+    const onTransportChange = vi.fn();
     mocks.byline = 'Head of Product at Geo';
     const space = (n: number) => String(n).repeat(32);
     const debate = {
       ...DEBATE,
       participants: DEBATE.participants!.map((p, i) => ({ ...p, profile_space_id: space(i + 1) })),
     } as Debate;
-    renderPlayer({ ref, debate, viewer: { header: null, onPausedChange } });
+    renderPlayer({ ref, debate, viewer: { header: null, onTransportChange } });
     expect(screen.queryByText('Head of Product at Geo')).toBeNull();
     const speakers = screen.getAllByTestId('reel-speaker');
     expect(speakers.map(speaker => speaker.closest('[data-viewer-half]')?.getAttribute('data-viewer-half'))).toEqual([
@@ -305,10 +318,10 @@ describe('MomentsCardPlayer', () => {
     act(() => ref.current!.skip(-10));
     expect(videoIn(0).currentTime).toBe(0);
 
-    expect(onPausedChange).toHaveBeenLastCalledWith(false);
+    expect(onTransportChange).toHaveBeenLastCalledWith({ paused: false, held: false });
     act(() => ref.current!.togglePause());
     expect(videoIn(0).paused).toBe(true);
-    expect(onPausedChange).toHaveBeenLastCalledWith(true);
+    expect(onTransportChange).toHaveBeenLastCalledWith({ paused: true, held: true });
     // The viewer's transport says Play; the clip draws no second one.
     expect(screen.queryByTestId('play-indicator')).toBeNull();
   });

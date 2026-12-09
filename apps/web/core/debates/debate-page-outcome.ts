@@ -34,6 +34,8 @@ export type DebatePagePlayerState = {
    * hand" so `ready_ms` and `media_loading` read the same before and after the hold existed.
    */
   pairHeld?: boolean;
+  /** The viewer paused it: a stopped debate the player will not start on its own (the viewer's transport, GEO-3973). */
+  userPaused?: boolean;
 };
 
 export type DebatePageNotPlayedReason =

@@ -381,9 +381,9 @@ export function ImmersiveViewerItem({
   const [reelStart, setReelStart] = React.useState(0);
   const [ended, setEnded] = React.useState(false);
   const [playing, setPlaying] = React.useState(false);
-  /** The full player holds its recordings but is not playing them: paused, or stalled. */
-  const [fullPaused, setFullPaused] = React.useState(false);
-  const [reelPaused, setReelPaused] = React.useState(false);
+  /** The full debate is paused by the viewer: the transport stays up. */
+  const [fullHeld, setFullHeld] = React.useState(false);
+  const [reelTransport, setReelTransport] = React.useState({ paused: true, held: false });
   /** Bumped by a seek and by focus moving inside the panel: the claim over the video comes back. */
   const [revealCount, bumpReveal] = React.useReducer((count: number) => count + 1, 0);
   // A landscape phone's stage is wide and short: the stacked moments clip fits it instead of covering
@@ -446,7 +446,7 @@ export function ImmersiveViewerItem({
   const onPlayerState = React.useCallback(
     (state: DebatePagePlayerState) => {
       setPlaying(state.playing);
-      setFullPaused(state.ready && !state.playing && !state.autoplayBlocked && !state.pairHeld && !state.error);
+      setFullHeld(fullTransportHeld(state));
       onPlaybackState?.(state);
     },
     [onPlaybackState]
@@ -460,8 +460,11 @@ export function ImmersiveViewerItem({
     if (fullMode) playerRef.current?.replay();
     else reelRef.current?.replay();
   };
+  // Play / Pause says what the player's own control says (its keyboard Play / Pause in the corner, the
+  // reel's middle third), and a press is that control's measured toggle, in every state.
   const transport: ViewerTransport = {
-    paused: fullMode ? fullPaused : reelPaused,
+    paused: fullMode ? !playing : reelTransport.paused,
+    held: fullMode ? fullHeld : reelTransport.held,
     toggle: () => {
       if (fullMode) playerRef.current?.togglePlayback();
       else reelRef.current?.togglePause();
@@ -582,7 +585,7 @@ export function ImmersiveViewerItem({
                 initialIndex: reelStart,
                 onMomentChange: setMomentIndex,
                 onFinishedChange: setEnded,
-                onPausedChange: setReelPaused,
+                onTransportChange: setReelTransport,
               }}
             />
           ) : (
@@ -712,9 +715,21 @@ function ViewerSeekBar({
   );
 }
 
+/**
+ * Whether the full-mode transport stays up without a tap (GEO-3973): only for a pause the viewer
+ * made. A debate loading, held for its pair, or about to autoplay after Next / Previous is not
+ * paused, and a refused or failed one has the player's own control on screen.
+ */
+function fullTransportHeld(state: DebatePagePlayerState): boolean {
+  return state.ready && !state.playing && state.userPaused === true && !state.autoplayBlocked && !state.error;
+}
+
 /** The viewer's transport (the prototype's `.transport`): back 10s, pause or play, on 10s. */
 type ViewerTransport = {
+  /** The button says Play. */
   paused: boolean;
+  /** Up without a tap. */
+  held: boolean;
   toggle: () => void;
   skip: (seconds: number) => void;
 };
@@ -812,7 +827,21 @@ function ViewerStage({
     const timer = window.setTimeout(() => setTapped(false), TRANSPORT_SHOW_MS);
     return () => window.clearTimeout(timer);
   }, [tapCount]);
-  const transportShown = active && !ended && (transport.paused || tapped || transportFocused);
+  // The transport unmounts off screen and on the end screen without a blur, so a hold from the
+  // keyboard would otherwise outlive it and keep it up over the debate when it comes back.
+  const transportMounted = active && !ended;
+  const replayRef = React.useRef<HTMLButtonElement | null>(null);
+  const transportFocusedRef = React.useRef(transportFocused);
+  transportFocusedRef.current = transportFocused;
+  React.useEffect(() => {
+    if (transportMounted) return;
+    // Ended under the keyboard (Forward 10 seconds near the end): the button it was on went with the
+    // transport, so focus goes to Replay, the one control left, rather than to the page.
+    const lost = document.activeElement === null || document.activeElement === document.body;
+    if (ended && transportFocusedRef.current && lost) replayRef.current?.focus({ preventScroll: true });
+    setTransportFocused(false);
+  }, [transportMounted, ended]);
+  const transportShown = transportMounted && (transport.held || tapped || transportFocused);
   const onStagePress = (event: React.PointerEvent) => {
     reveal();
     // A press on the overlay is a vote or an action, not a tap on the video.
@@ -890,7 +919,7 @@ function ViewerStage({
         {children}
       </div>
 
-      {active && !ended ? (
+      {transportMounted ? (
         <div
           data-viewer-transport=""
           data-shown={transportShown ? 'true' : undefined}
@@ -899,6 +928,9 @@ function ViewerStage({
           // Keyboard focus holds it up. A click focuses the button too (Chrome, Firefox), and that must
           // not keep it over a playing debate past the tap's 3 s.
           onFocus={event => setTransportFocused(keyboardFocused(event.target))}
+          // A key pressed on a button a click focused is the keyboard too: without this, Space on a
+          // clicked Play would drop the transport, and focus with it, as the debate starts.
+          onKeyDown={() => setTransportFocused(true)}
           onBlur={event => {
             if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setTransportFocused(false);
           }}
@@ -990,6 +1022,7 @@ function ViewerStage({
           className="absolute inset-0 z-[40] grid place-items-center rounded-[19px] bg-[#100e10]/30 p-[22px] backdrop-blur-[20px]"
         >
           <button
+            ref={replayRef}
             type="button"
             onClick={onReplay}
             data-geo-analytics-label="Replay"
@@ -1105,20 +1138,48 @@ function useMomentClaim(debate: Debate, moment: DebateMoment | null, enabled: bo
   }, [debate.claim, momentText, transcript.claims.all]);
 }
 
+/** The prototype's `assets/guest/full-moments.svg`: two bars and a card, shown in full mode to switch back. */
 function MomentsGlyph() {
   return (
-    <svg viewBox="0 0 18 18" aria-hidden="true" className="size-[18px] opacity-80">
-      <rect x="2" y="7.5" width="3.5" height="3" rx="1.5" fill="currentColor" />
-      <rect x="7.25" y="7.5" width="3.5" height="3" rx="1.5" fill="currentColor" />
-      <rect x="12.5" y="7.5" width="3.5" height="3" rx="1.5" fill="currentColor" />
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      aria-hidden="true"
+      data-mode-glyph="moments"
+      className="size-[18px] opacity-80"
+      stroke="currentColor"
+      strokeWidth="1.25"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M3.125 4.7917V15.2084" />
+      <path d="M6.458 3.9583V16.0416" />
+      <path d="M16.874 5.0897V14.9104C16.874 15.3042 16.599 15.6443 16.213 15.7257L10.797 16.8708C10.279 16.9803 9.791 16.5851 9.791 16.0555V3.9447C9.791 3.4151 10.279 3.0198 10.797 3.1293L16.213 4.2744C16.599 4.3559 16.874 4.6959 16.874 5.0897Z" />
     </svg>
   );
 }
 
+/** The prototype's `assets/native/mode-debate.svg` (a clapperboard), shown in moments mode to watch it all. */
 function FullDebateGlyph() {
   return (
-    <svg viewBox="0 0 18 18" aria-hidden="true" className="size-[18px] opacity-80">
-      <rect x="2" y="7.5" width="14" height="3" rx="1.5" fill="currentColor" />
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      aria-hidden="true"
+      data-mode-glyph="full"
+      className="size-[18px] opacity-80"
+      stroke="currentColor"
+      strokeWidth="1.25"
+    >
+      <g opacity="0.72">
+        <path
+          d="M4.79167 3.125H15.2083C16.1288 3.125 16.875 3.87119 16.875 4.79167V15.2083C16.875 16.1288 16.1288 16.875 15.2083 16.875H4.79167C3.87119 16.875 3.125 16.1288 3.125 15.2083V4.79167C3.125 3.87119 3.87119 3.125 4.79167 3.125Z"
+          strokeLinejoin="round"
+        />
+        <path d="M3.33301 7.29175H16.6663" />
+        <path d="M6.875 7.29167L8.54167 3.125" />
+        <path d="M11.458 7.29167L13.1247 3.125" />
+      </g>
     </svg>
   );
 }

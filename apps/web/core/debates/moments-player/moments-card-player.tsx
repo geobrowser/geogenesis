@@ -126,8 +126,11 @@ export type MomentsViewerChrome = {
   onMomentChange?: (index: number) => void;
   /** The last moment has ended (true), or the reel was started again (false). */
   onFinishedChange?: (finished: boolean) => void;
-  /** The viewer paused the reel (true) or played it again (false), for the viewer's transport. */
-  onPausedChange?: (paused: boolean) => void;
+  /**
+   * For the viewer's transport: `paused` when its middle button would play (what the clip's own middle
+   * third says, so the two never name opposite actions), `held` while the viewer paused the reel.
+   */
+  onTransportChange?: (state: { paused: boolean; held: boolean }) => void;
 };
 
 export type MomentsCardPlayerHandle = {
@@ -708,10 +711,12 @@ function MomentsCardReel({
     }),
     []
   );
-  const onPausedChange = viewer?.onPausedChange;
+  // `togglePause` plays in each of these: a finished, paused, loading, refused or failed reel.
+  const offersPlay = story.finished || userPaused || !playing;
+  const onTransportChange = viewer?.onTransportChange;
   React.useEffect(() => {
-    onPausedChange?.(userPaused);
-  }, [onPausedChange, userPaused]);
+    onTransportChange?.({ paused: offersPlay, held: userPaused });
+  }, [onTransportChange, offersPlay, userPaused]);
   const onMomentChange = viewer?.onMomentChange;
   React.useEffect(() => {
     onMomentChange?.(index);
@@ -950,7 +955,7 @@ function MomentsCardReel({
             />
             <button
               type="button"
-              aria-label={story.finished || userPaused || !playing ? 'Play moment' : 'Pause moment'}
+              aria-label={offersPlay ? 'Play moment' : 'Pause moment'}
               onClick={togglePause}
               className="h-full w-1/3 cursor-pointer focus-visible:outline-none"
             />

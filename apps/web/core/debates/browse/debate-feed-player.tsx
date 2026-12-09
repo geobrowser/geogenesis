@@ -791,8 +791,8 @@ function PairedDebateFeedPlayer({
   // rather than folded into it.
   const pairHeld = ready && pair.holding;
   React.useEffect(() => {
-    onPlaybackState?.({ ready, playing, autoplayBlocked, error: hasError, pairHeld });
-  }, [onPlaybackState, ready, playing, autoplayBlocked, hasError, pairHeld]);
+    onPlaybackState?.({ ready, playing, autoplayBlocked, error: hasError, pairHeld, userPaused });
+  }, [onPlaybackState, ready, playing, autoplayBlocked, hasError, pairHeld, userPaused]);
   React.useEffect(() => {
     onPlayheadChange?.(playheadSeconds);
   }, [onPlayheadChange, playheadSeconds]);

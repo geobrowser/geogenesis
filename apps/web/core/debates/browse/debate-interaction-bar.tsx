@@ -174,7 +174,7 @@ export function DebateInteractionBar({
           onClick={onShare}
           className={cx(viewerClass, 'w-11 disabled:opacity-50')}
         >
-          <Share />
+          <ExploreShareGlyph />
         </button>
         <button
           type="button"

@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 import * as React from 'react';
 
@@ -274,6 +274,18 @@ describe('ImmersiveViewerItem (GEO-3973)', () => {
     expect(screen.getByRole('button', { name: 'Switch to moments' })).toHaveTextContent('Moments');
   });
 
+  it("draws the prototype's mode glyphs: the moments card in full mode, the clapperboard in moments mode", () => {
+    mocks.reel = [moment(0, 'First', 0), moment(1, 'Second', 30_000)];
+    const { props, rerender } = renderItem();
+    const glyph = (name: string) =>
+      screen.getByRole('button', { name }).querySelector('svg')?.getAttribute('data-mode-glyph');
+    expect(glyph('Switch to moments')).toBe('moments');
+
+    mocks.mode = 'moments';
+    rerender(<ImmersiveViewerItem {...props} mode="moments" />);
+    expect(glyph('Watch full debate')).toBe('full');
+  });
+
   it('switches to the moment the full debate is in, and the reel draws its bars in the header', () => {
     mocks.reel = [moment(0, 'First', 0), moment(1, 'Second', 30_000), moment(2, 'Third', 60_000)];
     const { props, rerender } = renderItem();
@@ -515,10 +527,22 @@ describe('ImmersiveViewerItem (GEO-3973)', () => {
     act(() => vi.advanceTimersByTime(3100));
     expect(transport()).not.toHaveAttribute('data-shown');
 
-    act(() => (mocks.playerProps!.onPlaybackState as (s: unknown) => void)({ ready: true, playing: false }));
+    act(() =>
+      (mocks.playerProps!.onPlaybackState as (s: unknown) => void)({ ready: true, playing: false, userPaused: true })
+    );
     expect(transport()).toHaveAttribute('data-shown', 'true');
     act(() => vi.advanceTimersByTime(10_000));
     expect(transport()).toHaveAttribute('data-shown', 'true');
+  });
+
+  it('stays down for a debate about to autoplay (Next / Previous), which is stopped but not paused', () => {
+    renderItem();
+    const transport = () => document.querySelector('[data-viewer-transport]')!;
+    act(() =>
+      (mocks.playerProps!.onPlaybackState as (s: unknown) => void)({ ready: true, playing: false, userPaused: false })
+    );
+    expect(transport()).not.toHaveAttribute('data-shown');
+    expect(transport()).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('lets a clicked transport go after 3 s, and holds it up only for keyboard focus', () => {
@@ -547,9 +571,87 @@ describe('ImmersiveViewerItem (GEO-3973)', () => {
     vi.restoreAllMocks();
   });
 
+  it('holds the transport up for a key pressed on a button a click focused', () => {
+    vi.useFakeTimers();
+    renderItem();
+    const transport = () => document.querySelector('[data-viewer-transport]')!;
+    act(() => (mocks.playerProps!.onPlaybackState as (s: unknown) => void)({ ready: true, playing: true }));
+    const matches = Element.prototype.matches;
+    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
+      return selector === ':focus-visible' ? false : matches.call(this, selector);
+    });
+
+    fireEvent.pointerDown(screen.getByTestId('full-player'));
+    const pause = screen.getByRole('button', { name: 'Pause debate' });
+    act(() => pause.focus());
+    fireEvent.keyDown(pause, { key: ' ' });
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(transport()).toHaveAttribute('data-shown', 'true');
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['loading', { ready: false, playing: false }],
+    ['held for its pair', { ready: true, playing: false, pairHeld: true, userPaused: false }],
+  ])(
+    "says Play while the debate is %s, as the player's own control does, and plays with the measured toggle",
+    (_, state) => {
+      renderItem();
+      const transport = () => document.querySelector('[data-viewer-transport]')!;
+      act(() => (mocks.playerProps!.onPlaybackState as (s: unknown) => void)(state));
+      expect(transport()).not.toHaveAttribute('data-shown');
+      fireEvent.pointerDown(screen.getByTestId('full-player'));
+      fireEvent.click(screen.getByRole('button', { name: 'Play debate' }));
+      expect(mocks.player.togglePlayback).toHaveBeenCalledTimes(1);
+      expect(mocks.player.pause).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    ['refused', { ready: true, playing: false, autoplayBlocked: true }],
+    ['failed', { ready: true, playing: false, error: true }],
+  ])(
+    'says Play and plays with the measured toggle when autoplay was %s, without holding the transport up',
+    (_, state) => {
+      renderItem();
+      const transport = () => document.querySelector('[data-viewer-transport]')!;
+      act(() => (mocks.playerProps!.onPlaybackState as (s: unknown) => void)(state));
+      expect(transport()).not.toHaveAttribute('data-shown');
+      fireEvent.pointerDown(screen.getByTestId('full-player'));
+      fireEvent.click(screen.getByRole('button', { name: 'Play debate' }));
+      expect(mocks.player.togglePlayback).toHaveBeenCalledTimes(1);
+      expect(mocks.player.pause).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    ['scrolled away and back', (rerender: (active: boolean) => void) => (rerender(false), rerender(true))],
+    [
+      'ended and replayed',
+      () => {
+        act(() => (mocks.playerProps!.onEndedChange as (e: boolean) => void)(true));
+        act(() => (mocks.playerProps!.onEndedChange as (e: boolean) => void)(false));
+      },
+    ],
+  ])('drops a keyboard hold on the transport once it has %s', (_, leave) => {
+    vi.useFakeTimers();
+    const { props, rerender } = renderItem();
+    const setActive = (active: boolean) => rerender(<ImmersiveViewerItem {...props} active={active} />);
+    const transport = () => document.querySelector('[data-viewer-transport]')!;
+    act(() => (mocks.playerProps!.onPlaybackState as (s: unknown) => void)({ ready: true, playing: true }));
+    fireEvent.pointerDown(screen.getByTestId('full-player'));
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Pause debate' }), { key: 'Tab' });
+    leave(setActive);
+    act(() => (mocks.playerProps!.onPlaybackState as (s: unknown) => void)({ ready: true, playing: true }));
+    act(() => vi.advanceTimersByTime(3100));
+    expect(transport()).not.toHaveAttribute('data-shown');
+  });
+
   it("drives the full debate from the transport: play, pause and 10 s either way on the player's clock", () => {
     renderItem();
-    act(() => (mocks.playerProps!.onPlaybackState as (s: unknown) => void)({ ready: true, playing: false }));
+    act(() =>
+      (mocks.playerProps!.onPlaybackState as (s: unknown) => void)({ ready: true, playing: false, userPaused: true })
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Play debate' }));
     // The player's own measured toggle, not the editor's silent play / pause.
     expect(mocks.player.togglePlayback).toHaveBeenCalledTimes(1);
@@ -572,13 +674,31 @@ describe('ImmersiveViewerItem (GEO-3973)', () => {
     mocks.mode = 'moments';
     renderItem({ mode: 'moments' });
     const transport = () => document.querySelector('[data-viewer-transport]')!;
+    const report = (state: { paused: boolean; held: boolean }) =>
+      act(() => (mocks.reelProps!.viewer as { onTransportChange: (s: typeof state) => void }).onTransportChange(state));
+    // Loading or refused: the reel would play on a press, so Play, but not held up.
+    report({ paused: true, held: false });
     expect(transport()).not.toHaveAttribute('data-shown');
-    act(() => (mocks.reelProps!.viewer as { onPausedChange: (p: boolean) => void }).onPausedChange(true));
+    expect(within(transport() as HTMLElement).getByRole('button', { name: 'Play debate', hidden: true })).toBeTruthy();
+    report({ paused: false, held: false });
+    expect(within(transport() as HTMLElement).getByRole('button', { name: 'Pause debate', hidden: true })).toBeTruthy();
+    report({ paused: true, held: true });
     expect(transport()).toHaveAttribute('data-shown', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Play debate' }));
     expect(mocks.reelHandle.togglePause).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'Rewind 10 seconds' }));
     expect(mocks.reelHandle.skip).toHaveBeenCalledWith(-10);
+  });
+
+  it('moves keyboard focus from the transport to Replay when the debate ends under it', () => {
+    renderItem();
+    act(() => (mocks.playerProps!.onPlaybackState as (s: unknown) => void)({ ready: true, playing: true }));
+    fireEvent.pointerDown(screen.getByTestId('full-player'));
+    const forward = screen.getByRole('button', { name: 'Forward 10 seconds' });
+    act(() => forward.focus());
+    fireEvent.keyDown(forward, { key: 'Enter' });
+    act(() => (mocks.playerProps!.onEndedChange as (e: boolean) => void)(true));
+    expect(screen.getByRole('button', { name: 'Replay' })).toHaveFocus();
   });
 
   it('has no transport on the end screen', () => {

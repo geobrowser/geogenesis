@@ -2359,6 +2359,7 @@ describe('the pair becomes watchable together (GEO-2965)', () => {
       autoplayBlocked: false,
       error: false,
       pairHeld: true,
+      userPaused: false,
     });
 
     act(() => {
