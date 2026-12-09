@@ -220,4 +220,16 @@ describe('LeftNav', () => {
     await user.click(screen.getByRole('button', { name: 'Collapse navigation' }));
     expect(screen.queryByRole('region', { name: 'Featured spaces' })).not.toBeInTheDocument();
   });
+
+  it('drops its divider on Explore, where the panel draws its own left edge', () => {
+    const { unmount } = renderNav();
+    const aside = document.querySelector('aside[data-left-nav="desktop"]');
+    expect(aside).toHaveClass('border-transparent');
+    expect(aside).not.toHaveClass('border-divider');
+    unmount();
+
+    mocks.pathname = '/bounties';
+    renderNav();
+    expect(document.querySelector('aside[data-left-nav="desktop"]')).toHaveClass('border-divider');
+  });
 });

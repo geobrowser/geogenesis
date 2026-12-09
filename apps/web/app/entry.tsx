@@ -51,7 +51,8 @@ import { EntityStickyHeaderHost } from '~/partials/entity-page/entity-sticky-hea
 import { PersonalProfileCreatePostSidePanelSync } from '~/partials/entity-page/personal-profile-create-post-side-panel-sync';
 import { GovernanceReopenEditLoadingBar } from '~/partials/governance/governance-reopen-edit-loading-bar';
 import { AccountCluster } from '~/partials/left-nav/account-cluster';
-import { LeftNav } from '~/partials/left-nav/left-nav';
+import { APP_FRAME_COLUMN_CLASS, AppFrameMat, isFramedPath } from '~/partials/left-nav/app-frame';
+import { LEFT_NAV_RAIL_WIDTH_PX, LEFT_NAV_WIDTH_PX, LeftNav } from '~/partials/left-nav/left-nav';
 import { LeftNavDrawer } from '~/partials/left-nav/left-nav-drawer';
 import { LeftNavDrawerContext, type LeftNavDrawerControl } from '~/partials/left-nav/left-nav-drawer-context';
 import { Main } from '~/partials/main';
@@ -335,6 +336,8 @@ function AppChrome({
       redesign ? { open: mobileBrowseOpen, setOpen: setMobileBrowseOpen, triggerRef: mobileBrowseButtonRef } : null,
     [redesign, mobileBrowseOpen, setMobileBrowseOpen]
   );
+  // The prototype's white panel on the nav's gray, on Explore only (see `AppFrameMat`).
+  const framed = redesign && !fullscreenActive && isFramedPath(pathname);
 
   React.useEffect(() => {
     if (fullscreenActive) setMobileBrowseOpen(false);
@@ -348,7 +351,7 @@ function AppChrome({
       <div className="mobile:hidden">
         {!fullscreenActive && (redesign ? <LeftNav onSearch={openSearch} /> : <BrowseSidebar />)}
       </div>
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className={cx('flex min-w-0 flex-1 flex-col', framed && APP_FRAME_COLUMN_CLASS)}>
         {!graphExplorerActive && !pageOwnsHead && (
           <Navbar
             browseOpen={mobileBrowseOpen && !fullscreenActive}
@@ -395,6 +398,7 @@ function AppChrome({
           </Main>
         </div>
       </div>
+      {framed ? <AppFrameMat navWidth={sidebarOpen ? LEFT_NAV_WIDTH_PX : LEFT_NAV_RAIL_WIDTH_PX} /> : null}
     </>
   );
 }

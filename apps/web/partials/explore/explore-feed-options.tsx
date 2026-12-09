@@ -191,7 +191,7 @@ function FeedOptionsMenu({
       onOpenChange={onOpenChange}
       align="end"
       sideOffset={8}
-      className="w-[min(248px,calc(100vw-74px))] max-w-none! rounded-[19px]! border-[#e3e3e3]! shadow-[0_3px_8px_#00000006,0_10px_28px_#0000000c]!"
+      className="w-[min(248px,calc(100vw-74px))]! max-w-none! rounded-[19px]! border-[#e3e3e3]! shadow-[0_3px_8px_#00000006,0_10px_28px_#0000000c]!"
       viewportClassName="max-h-[min(480px,calc(var(--radix-popover-content-available-height,75vh)-2px))] overflow-y-auto overscroll-contain bg-white p-1.5"
       trigger={
         <button
