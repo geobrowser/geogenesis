@@ -447,3 +447,88 @@ describe('MomentsCardPlayer', () => {
     expect(events('debate_exposed')).toHaveLength(1);
   });
 });
+
+// GEO-3963: on the Explore redesign's card the reel is drawn as the prototype's feed card.
+describe('MomentsCardPlayer explore look', () => {
+  const exploreTools = {
+    fullScreen: (
+      <a href="/full" aria-label="Watch this debate full screen">
+        full
+      </a>
+    ),
+    share: (
+      <button type="button" aria-label="Share debate">
+        share
+      </button>
+    ),
+  };
+  const toolNames = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll('[data-explore-media-tools] [aria-label]')).map(tool =>
+      tool.getAttribute('aria-label')
+    );
+
+  it('has no moments bar, and keeps the stills, the poster Play and only full screen until it plays', () => {
+    const { container } = renderPlayer({ exploreTools, active: false });
+
+    expect(screen.queryByTestId('moments-bar')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Moment \d of/ })).toBeNull();
+    expect(screen.getByTestId('moments-poster')).toBeInTheDocument();
+    // A frame arriving on a card that has not played does not take the stills down.
+    playing(videoIn(0), 0);
+    expect(screen.getByTestId('moments-poster')).toBeInTheDocument();
+    const play = screen.getByRole('button', { name: 'Play debate' });
+    expect(play.hasAttribute('data-explore-poster-play')).toBe(true);
+    expect(toolNames(container)).toEqual(['Watch this debate full screen']);
+    expect(screen.queryByTestId('moment-tap-controls')).toBeNull();
+  });
+
+  it('once playing: stills down, sound, full screen and share, and the transport while paused', () => {
+    const { container } = renderPlayer({ exploreTools });
+    playing(videoIn(0), 4);
+
+    expect(screen.queryByTestId('moments-poster')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Play debate' })).toBeNull();
+    expect(toolNames(container)).toEqual(['Unmute all videos', 'Watch this debate full screen', 'Share debate']);
+    expect(container.querySelector('[data-explore-transport]')?.getAttribute('data-explore-transport')).toBe('playing');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pause video' }));
+    expect(container.querySelector('[data-explore-transport]')?.getAttribute('data-explore-transport')).toBe('paused');
+    expect(screen.queryByTestId('play-indicator')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rewind 10 seconds' }));
+    expect(videoIn(0).currentTime).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Forward 10 seconds' }));
+    // Held inside the clip: 10s long, so it stops short of the end.
+    expect(videoIn(0).currentTime).toBeCloseTo(9.9);
+  });
+
+  it('labels each speaker with a face and a name only, and moves the mode button top left', () => {
+    renderPlayer({ exploreTools });
+
+    for (const speaker of screen.getAllByTestId('reel-speaker')) {
+      expect(speaker.textContent).not.toMatch(/Agree|Disagree/);
+    }
+    const toggle = screen.getByRole('button', { name: 'Full debate' });
+    expect(toggle.className).toContain('left-3');
+    expect(toggle.className).not.toContain('right-3');
+  });
+
+  it('tells the host the claim of each moment as it comes on screen', () => {
+    const onMomentChange = vi.fn();
+    const moments = MOMENTS.map((m, i) => ({ ...m, claimText: `Claim ${i + 1}` }));
+    renderPlayer({ exploreTools, moments, onMomentChange });
+    expect(onMomentChange).toHaveBeenLastCalledWith('Claim 1');
+
+    playing(videoIn(0), 9);
+    ended(videoIn(0));
+    expect(onMomentChange).toHaveBeenLastCalledWith('Claim 2');
+  });
+
+  it('keeps the default card as it was', () => {
+    renderPlayer();
+    expect(screen.getByTestId('moments-bar')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Unmute all videos' })).toBeInTheDocument();
+    expect(document.querySelector('[data-explore-media-tools]')).toBeNull();
+    expect(screen.getAllByTestId('reel-speaker')[0]!.textContent).toMatch(/Agree|Disagree/);
+  });
+});

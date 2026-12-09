@@ -1619,7 +1619,7 @@ describe("DebateExploreFeedCard's explore look (GEO-3967)", () => {
     expect(media(container).className).toContain('w-[var(--explore-media-width)]');
     const surface = container.querySelector('[data-debate-card-surface="explore"]') as HTMLElement;
     expect(surface.style.getPropertyValue('--explore-media-width')).toBe(
-      'clamp(240px, calc((100svh - 76px - var(--explore-card-chrome)) * 970 / 1044), 100%)'
+      'clamp(240px, calc((100svh - var(--app-head-height, 44px) - 32px - var(--explore-card-chrome)) * 970 / 1044), 100%)'
     );
     expect(surface.className).toContain('[--explore-card-chrome:200px]');
     expect(surface.className).toContain('md:[--explore-card-chrome:160px]');
@@ -1634,6 +1634,23 @@ describe("DebateExploreFeedCard's explore look (GEO-3967)", () => {
     const tiles = Array.from(media(container).querySelectorAll('[data-debate-poster-slot]'));
     expect(tiles).toHaveLength(2);
     for (const tile of tiles) expect(tile.className).toContain('flex-1');
+  });
+
+  it('paints stills from the durable route where the feed sent none, instead of gray panes', () => {
+    const { container } = renderCard({ look: 'explore', item: { ...item, debatePosters: undefined } });
+
+    const stills = Array.from(media(container).querySelectorAll('[data-debate-poster-slot] img'));
+    expect(stills.map(img => img.getAttribute('src'))).toEqual([
+      expect.stringMatching(/speaker_still_slot_1/),
+      expect.stringMatching(/speaker_still_slot_2/),
+    ]);
+    // Every other card's: they wait for the viewport.
+    for (const img of stills) expect(img).toHaveAttribute('loading', 'lazy');
+  });
+
+  it("keeps the default card's placeholders where the feed sent no stills", () => {
+    const { container } = renderCard({ item: { ...item, debatePosters: undefined } });
+    expect(media(container).querySelector('[data-debate-poster-slot]')).toBeNull();
   });
 
   it('does not read a click on a tool as a click on the video', () => {

@@ -4841,6 +4841,43 @@ describe("the explore card's round tools (GEO-3967)", () => {
     expect(container.querySelector('[data-debate-ready]')?.className).toContain('group/stage');
   });
 
+  it('draws the prototype card: no timeline, no side or byline, no claims corner, and a transport once started', () => {
+    mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1, playing: false });
+    const { container, queryByRole, getByRole } = render(
+      <DebateFeedPlayer debate={debate} active exploreTools={exploreTools} />
+    );
+
+    expect(queryByRole('slider', { name: 'Debate timeline' })).toBeNull();
+    expect(container.querySelector('[data-debate-position-chip]')).toBeNull();
+    expect(container.querySelector('[data-debate-byline]')).toBeNull();
+    expect(container.querySelector('[data-claim-corner]')).toBeNull();
+    expect(container.querySelector('[data-turn-timer]')).toBeNull();
+    // Paused: the transport is up, with Play in the middle.
+    expect(container.querySelector('[data-explore-transport]')?.getAttribute('data-explore-transport')).toBe('paused');
+    expect(getByRole('button', { name: 'Rewind 10 seconds' })).toBeTruthy();
+    expect(getByRole('button', { name: 'Forward 10 seconds' })).toBeTruthy();
+  });
+
+  it('puts the Moments / Full debate button top left, beside no sound control of its own', () => {
+    mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1 });
+    const { getByTestId } = render(
+      <DebateFeedPlayer
+        debate={debate}
+        active
+        exploreTools={exploreTools}
+        topRight={
+          <button type="button" data-testid="mode">
+            Moments
+          </button>
+        }
+      />
+    );
+
+    const mode = getByTestId('mode');
+    expect(mode.closest('.absolute.top-3.left-3')).not.toBeNull();
+    expect(mode.closest('.absolute.top-3.right-3')).toBeNull();
+  });
+
   it("splits the card's box between the two tiles instead of keeping their own ratio", () => {
     mocks.controller = controllerFixture({ mutedByUser: true, turnSlot: 1 });
     const { container } = render(<DebateFeedPlayer debate={debate} active exploreTools={exploreTools} />);

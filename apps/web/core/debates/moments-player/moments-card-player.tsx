@@ -23,6 +23,14 @@ import { Avatar } from '~/design-system/avatar';
 import type { Debate, DebateMediaTurnSegment, DebateParticipant } from '../api';
 import { useBlockedPageTap } from '../browse/blocked-page-tap';
 import { DebateMediaModeToggle } from '../browse/debate-media-mode';
+import {
+  type ExploreMediaTools,
+  ExplorePlayGlyph,
+  ExploreRoundTool,
+  ExploreSoundGlyph,
+  ExploreToolsCluster,
+  ExploreTransport,
+} from '../browse/explore-media-tools';
 import { FeedVideo } from '../browse/feed-video';
 import { Speaker, SpeakerMuted } from '../browse/icons';
 import { useOpenDebaterProfile } from '../browse/use-open-debater-profile';
@@ -83,6 +91,16 @@ export type MomentsCardPlayerProps = {
   surface?: 'explore' | 'debate_feed';
   /** A ~300px gallery card's: the Moments / Full debate button at its compact size. */
   compact?: boolean;
+  /**
+   * The Explore redesign's card (GEO-3963), drawn as the prototype's feed card: the clip fills the
+   * card's media box with no moments bar (the bars are full screen's), the speakers' stills until it
+   * first plays with the prototype's 50px Play over them, the round tools at the top right (sound,
+   * then the card's full screen and share), the transport while paused, and each speaker as a face,
+   * a "+" and a name. The Moments / Full debate button moves to the top left.
+   */
+  exploreTools?: ExploreMediaTools;
+  /** Told the claim of each moment as it comes on screen, for a host whose heading follows it. */
+  onMomentChange?: (claimText: string | null) => void;
 };
 
 type SlotIndex = 0 | 1;
@@ -127,7 +145,10 @@ function MomentsCardReel({
   framed = false,
   surface = 'explore',
   compact = false,
+  exploreTools,
+  onMomentChange,
 }: MomentsCardPlayerProps) {
+  const exploreLook = exploreTools != null;
   const queryClient = useQueryClient();
   const [story, dispatch] = React.useReducer(storyReducer, moments.length, initialStoryState);
   const count = moments.length;
@@ -143,6 +164,8 @@ function MomentsCardReel({
   /** Some clip has shown a frame: the stills give way, and never come back for a later moment. */
   const [painted, setPainted] = React.useState(false);
   const [playing, setPlaying] = React.useState(false);
+  /** The reel has played at all: the explore card keeps its stills and Play up until then. */
+  const [played, setPlayed] = React.useState(false);
   const [userPaused, setUserPaused] = React.useState(false);
   /** The browser refused to start the clip without a tap: "Tap to play". */
   const [blocked, setBlocked] = React.useState(false);
@@ -219,6 +242,10 @@ function MomentsCardReel({
   React.useEffect(() => {
     analytics.show(moments[index]!, index);
   }, [analytics, moments, index]);
+  const momentClaim = moment.claimText;
+  React.useEffect(() => {
+    onMomentChange?.(momentClaim);
+  }, [momentClaim, onMomentChange]);
   React.useEffect(() => {
     const update = () => analytics.setLive(live && inForeground());
     update();
@@ -424,6 +451,7 @@ function MomentsCardReel({
   const onPlay = (slot: SlotIndex) => {
     if (!forSlot(slot)) return;
     setPlaying(true);
+    setPlayed(true);
     setBlocked(false);
   };
   const onPause = (slot: SlotIndex) => {
@@ -531,6 +559,15 @@ function MomentsCardReel({
     moveTo(target, 'skipped');
   };
 
+  /** The explore transport's 10 seconds back or on, inside the moment's clip (the prototype's `skipTime`). */
+  const skip = (deltaSeconds: number) => {
+    const video = refs[currentSlot].current;
+    if (!video) return;
+    const end = Number.isFinite(video.duration) && video.duration > 0 ? video.duration - 0.1 : Infinity;
+    video.currentTime = Math.max(0, Math.min(end, video.currentTime + deltaSeconds));
+    analytics.control('seek', 'manual', { seek_kind: deltaSeconds < 0 ? 'rewind' : 'forward' });
+  };
+
   /** Mute and Unmute, for every card: the shared preference. */
   const toggleMute = () => {
     const video = refs[currentSlot].current;
@@ -624,7 +661,8 @@ function MomentsCardReel({
   const bySlot = (slot: number) => participants.find(person => person.participant_slot === slot) ?? null;
   const top = bySlot(topSlot);
   const bottom = bySlot(topSlot === 2 ? 1 : 2);
-  const bylines = useParticipantBylines(participants, mountMedia);
+  // The explore card draws no bylines.
+  const bylines = useParticipantBylines(participants, mountMedia && !exploreLook);
   const bylineOf = (participant: DebateParticipant | null) => {
     const id = participant ? validateSpaceId(participant.profile_space_id) : null;
     return id ? (bylines.get(id) ?? null) : null;
@@ -634,49 +672,58 @@ function MomentsCardReel({
   const posterBottom = topSlot === 2 ? stills?.slot1 : stills?.slot2;
 
   return (
-    <div className="relative w-full" data-moments-card-player="" data-debate-slot={topSlot}>
-      {/* The moments: a row of bars above the clip on a desktop, over its top edge on a phone. */}
-      <div
-        data-testid="moments-bar"
-        className={cx(
-          barOverClip
-            ? 'pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center gap-1 bg-gradient-to-b from-black/40 to-transparent px-3 pt-2.5 pb-4'
-            : 'flex h-7 items-center gap-2 md:pointer-events-none md:absolute md:inset-x-0 md:top-0 md:z-30 md:h-auto md:gap-1 md:bg-gradient-to-b md:from-black/40 md:to-transparent md:px-3 md:pt-2.5 md:pb-4'
-        )}
-      >
-        {moments.map((m, i) => (
-          <button
-            key={m.id}
-            type="button"
-            aria-label={`Moment ${i + 1} of ${count}`}
-            aria-current={i === index ? 'true' : undefined}
-            onClick={() => jump(i)}
-            className={cx(
-              'group/segment flex min-w-0 flex-1 cursor-pointer items-center',
-              barOverClip ? 'pointer-events-auto h-3' : 'h-full md:pointer-events-auto md:h-3'
-            )}
-          >
-            <span
+    <div
+      className={cx('relative w-full', exploreLook && 'group/stage size-full')}
+      data-moments-card-player=""
+      data-debate-slot={topSlot}
+    >
+      {/* The moments: a row of bars above the clip on a desktop, over its top edge on a phone. The
+          explore card has none: the prototype draws its bars in full screen only. */}
+      {!exploreLook && (
+        <div
+          data-testid="moments-bar"
+          className={cx(
+            barOverClip
+              ? 'pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center gap-1 bg-gradient-to-b from-black/40 to-transparent px-3 pt-2.5 pb-4'
+              : 'flex h-7 items-center gap-2 md:pointer-events-none md:absolute md:inset-x-0 md:top-0 md:z-30 md:h-auto md:gap-1 md:bg-gradient-to-b md:from-black/40 md:to-transparent md:px-3 md:pt-2.5 md:pb-4'
+          )}
+        >
+          {moments.map((m, i) => (
+            <button
+              key={m.id}
+              type="button"
+              aria-label={`Moment ${i + 1} of ${count}`}
+              aria-current={i === index ? 'true' : undefined}
+              onClick={() => jump(i)}
               className={cx(
-                'block w-full overflow-hidden rounded-full',
-                barOverClip ? 'h-[3px] bg-white/[0.38]' : 'h-1 bg-[#ebebeb] md:h-[3px] md:bg-white/[0.38]'
+                'group/segment flex min-w-0 flex-1 cursor-pointer items-center',
+                barOverClip ? 'pointer-events-auto h-3' : 'h-full md:pointer-events-auto md:h-3'
               )}
             >
               <span
-                data-testid={`moment-segment-${i}`}
-                className={cx('block h-full rounded-full', barOverClip ? 'bg-white' : 'bg-[#151515] md:bg-white')}
-                style={{ width: `${segmentFill(i, index, clipMs, clipLengthMs) * 100}%` }}
-              />
-            </span>
-          </button>
-        ))}
-      </div>
+                className={cx(
+                  'block w-full overflow-hidden rounded-full',
+                  barOverClip ? 'h-[3px] bg-white/[0.38]' : 'h-1 bg-[#ebebeb] md:h-[3px] md:bg-white/[0.38]'
+                )}
+              >
+                <span
+                  data-testid={`moment-segment-${i}`}
+                  className={cx('block h-full rounded-full', barOverClip ? 'bg-white' : 'bg-[#151515] md:bg-white')}
+                  style={{ width: `${segmentFill(i, index, clipMs, clipLengthMs) * 100}%` }}
+                />
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
 
       <div
         data-testid="moments-clip"
         className={cx(
-          'relative isolate aspect-[480/578] w-full overflow-hidden bg-[#151515] select-none',
-          !framed && 'rounded-[20px]'
+          'relative isolate w-full overflow-hidden bg-[#151515] select-none',
+          // The explore card's media box sizes the clip, and clips its corners.
+          exploreLook ? 'size-full' : 'aspect-[480/578]',
+          !framed && !exploreLook && 'rounded-[20px]'
         )}
       >
         {mountMedia &&
@@ -715,7 +762,7 @@ function MomentsCardReel({
           })}
 
         {/* The stills, in the order the clip is drawn, until the first frame. */}
-        {!painted ? (
+        {!painted || (exploreLook && !played) ? (
           <div
             className="pointer-events-none absolute inset-0 z-[2] flex flex-col"
             aria-hidden="true"
@@ -731,19 +778,37 @@ function MomentsCardReel({
           </div>
         ) : null}
 
-        <ReelSpeaker participant={top} byline={bylineOf(top)} className="top-0" />
-        <ReelSpeaker participant={bottom} byline={bylineOf(bottom)} className="bottom-0" />
+        <ReelSpeaker participant={top} byline={bylineOf(top)} className="top-0" exploreLook={exploreLook} />
+        <ReelSpeaker participant={bottom} byline={bylineOf(bottom)} className="bottom-0" exploreLook={exploreLook} />
 
         {caption ? (
           <p className="pointer-events-none absolute inset-x-4 top-1/2 z-[6] m-0 flex -translate-y-1/2 justify-center">
-            <span className="line-clamp-3 rounded-[4px] bg-black px-2 py-1 text-center text-[14px] leading-[18px] font-semibold text-white">
+            <span
+              className={cx(
+                'line-clamp-3 text-center text-[14px] leading-[18px] font-semibold text-white',
+                // The prototype's `.caption`: 3px 9px, a 7px corner, 84% black.
+                exploreLook
+                  ? 'rounded-[7px] bg-[rgba(12,12,12,0.84)] px-[9px] py-[3px]'
+                  : 'rounded-[4px] bg-black px-2 py-1'
+              )}
+            >
               {caption}
             </span>
           </p>
         ) : null}
 
+        {/* The explore card: a click on the picture pauses or plays, and the transport steps. */}
+        {exploreLook && played && !waitingForTap && !blocked && !failed ? (
+          <button
+            type="button"
+            aria-label={story.finished || userPaused || !playing ? 'Play moment' : 'Pause moment'}
+            onClick={togglePause}
+            className="absolute inset-0 z-[5] cursor-pointer focus-visible:outline-none"
+          />
+        ) : null}
+
         {/* Thirds: back a moment, pause or play, on a moment. */}
-        {!waitingForTap && !blocked && !failed ? (
+        {!exploreLook && !waitingForTap && !blocked && !failed ? (
           <div className="absolute inset-0 z-[5] flex" data-testid="moment-tap-controls">
             <button
               type="button"
@@ -766,7 +831,31 @@ function MomentsCardReel({
           </div>
         ) : null}
 
-        {waitingForTap && !failed ? (
+        {/* The prototype's poster Play: a 50px dark circle over the stills, up on hover or focus. */}
+        {exploreLook && !failed && !blocked && (waitingForTap || (!played && !active)) ? (
+          <button
+            type="button"
+            aria-label="Play debate"
+            data-explore-poster-play=""
+            // In a feed the card's own click brings it into view, where it plays; outside one the
+            // press is the card's Play.
+            onClick={waitingForTap ? playFromTap : undefined}
+            className="group/poster absolute top-1/2 left-1/2 z-[7] grid size-[50px] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full text-white focus-visible:outline-none"
+          >
+            <span
+              className={cx(
+                'grid size-[50px] scale-[.94] place-items-center rounded-full bg-[#15151589] opacity-0',
+                'transition-[opacity,transform] duration-[160ms] motion-reduce:transition-none',
+                'group-hover/stage:scale-100 group-hover/stage:opacity-100',
+                'group-focus-visible/poster:scale-100 group-focus-visible/poster:opacity-100'
+              )}
+            >
+              <ExplorePlayGlyph />
+            </span>
+          </button>
+        ) : null}
+
+        {!exploreLook && waitingForTap && !failed ? (
           <button
             type="button"
             aria-label="Play moment"
@@ -792,7 +881,7 @@ function MomentsCardReel({
           </button>
         ) : null}
 
-        {showPlayIndicator ? (
+        {showPlayIndicator && !exploreLook ? (
           <span
             aria-hidden="true"
             data-testid="play-indicator"
@@ -825,25 +914,54 @@ function MomentsCardReel({
           </div>
         ) : null}
 
-        {/* Sound, top-left: every card's, as the global preference. */}
-        <button
-          type="button"
-          aria-label={muted ? 'Unmute all videos' : 'Mute all videos'}
-          onClick={toggleMute}
-          className={cx(
-            'absolute left-3 z-[10] grid size-9 place-items-center rounded-full bg-[#151515]/60 text-white backdrop-blur-sm',
-            barOverClip ? 'top-6' : 'top-3 md:top-6'
-          )}
-        >
-          {muted ? <SpeakerMuted size={18} /> : <Speaker size={18} />}
-        </button>
+        {exploreLook && played && active && !waitingForTap && !blocked && !failed ? (
+          <ExploreTransport
+            paused={story.finished || userPaused || !playing}
+            onRewind={() => skip(-10)}
+            onTogglePause={togglePause}
+            onForward={() => skip(10)}
+          />
+        ) : null}
 
-        {/* Moments or the full debate, top-right: the same button the full player draws there. */}
+        {exploreTools ? (
+          <ExploreToolsCluster>
+            {/* Before it has played only full screen, as the prototype has it under its Play. */}
+            {played ? (
+              <ExploreRoundTool aria-label={muted ? 'Unmute all videos' : 'Mute all videos'} onClick={toggleMute}>
+                <ExploreSoundGlyph muted={muted} />
+              </ExploreRoundTool>
+            ) : null}
+            {exploreTools.fullScreen}
+            {played ? exploreTools.share : null}
+          </ExploreToolsCluster>
+        ) : null}
+
+        {/* Sound, top-left: every card's, as the global preference. On the explore card it is one of
+            the round tools above. */}
+        {!exploreLook && (
+          <button
+            type="button"
+            aria-label={muted ? 'Unmute all videos' : 'Mute all videos'}
+            onClick={toggleMute}
+            className={cx(
+              'absolute left-3 z-[10] grid size-9 place-items-center rounded-full bg-[#151515]/60 text-white backdrop-blur-sm',
+              barOverClip ? 'top-6' : 'top-3 md:top-6'
+            )}
+          >
+            {muted ? <SpeakerMuted size={18} /> : <Speaker size={18} />}
+          </button>
+        )}
+
+        {/* Moments or the full debate, top-right: the same button the full player draws there. The
+            explore card's top right is its round tools, so there it is top left (decision B4). */}
         <DebateMediaModeToggle
           mode="moments"
           onChange={showFullDebate}
           compact={compact}
-          className={cx('absolute right-3', barOverClip ? 'top-6' : 'top-3 md:top-6')}
+          className={cx(
+            'absolute',
+            exploreLook ? 'top-3 left-3' : cx('right-3', barOverClip ? 'top-6' : 'top-3 md:top-6')
+          )}
         />
       </div>
     </div>
@@ -880,10 +998,13 @@ function ReelSpeaker({
   participant,
   byline,
   className,
+  exploreLook = false,
 }: {
   participant: DebateParticipant | null;
   byline: string | null;
   className: string;
+  /** The prototype's `.identity`: a 36px face, its "+", and a 15px name; no side or byline. */
+  exploreLook?: boolean;
 }) {
   const openProfile = useOpenDebaterProfile(participant);
   if (!participant) return null;
@@ -891,16 +1012,28 @@ function ReelSpeaker({
   return (
     <div className={cx('pointer-events-none absolute inset-x-0 z-[6] h-1/2', className)}>
       <div
-        className="absolute bottom-3 left-3 flex w-[calc(100%-1.5rem)] min-w-0 items-center gap-2"
+        className={cx(
+          'absolute flex min-w-0 items-center',
+          exploreLook
+            ? 'bottom-[15px] left-[21px] w-[calc(100%-42px)] gap-[7px] md:bottom-[11px] md:left-[14px] md:w-[calc(100%-28px)]'
+            : 'bottom-3 left-3 w-[calc(100%-1.5rem)] gap-2'
+        )}
         data-testid="reel-speaker"
       >
         <span className="pointer-events-auto relative shrink-0">
           <span
             aria-hidden
             onClick={openProfile}
-            className="block size-8 cursor-pointer overflow-hidden rounded-full bg-white"
+            className={cx(
+              'block cursor-pointer overflow-hidden rounded-full bg-white',
+              exploreLook ? 'size-9' : 'size-8'
+            )}
           >
-            <Avatar avatarUrl={participant.avatar_cid} value={participant.profile_space_id} size={32} />
+            <Avatar
+              avatarUrl={participant.avatar_cid}
+              value={participant.profile_space_id}
+              size={exploreLook ? 36 : 32}
+            />
           </span>
           {validateSpaceId(participant.profile_space_id) ? (
             <FollowButton
@@ -916,12 +1049,25 @@ function ReelSpeaker({
           className="pointer-events-auto flex max-w-[60%] min-w-0 flex-col text-left [text-shadow:0_2px_5px_#000000ee]"
         >
           <span className="flex min-w-0 items-center gap-2">
-            <span className="truncate text-[14px] leading-[18px] font-semibold text-white">{name}</span>
-            <span className="shrink-0 text-[11px] leading-4 font-medium text-white">
-              {responsePositionLabel(participant.position)}
+            <span
+              className={cx(
+                'truncate text-white',
+                exploreLook
+                  ? 'text-[15px] leading-[18px] font-medium tracking-[-0.4px]'
+                  : 'text-[14px] leading-[18px] font-semibold'
+              )}
+            >
+              {name}
             </span>
+            {exploreLook ? null : (
+              <span className="shrink-0 text-[11px] leading-4 font-medium text-white">
+                {responsePositionLabel(participant.position)}
+              </span>
+            )}
           </span>
-          {byline ? <span className="mt-0.5 truncate text-[11px] leading-[15px] text-white">{byline}</span> : null}
+          {byline && !exploreLook ? (
+            <span className="mt-0.5 truncate text-[11px] leading-[15px] text-white">{byline}</span>
+          ) : null}
         </button>
       </div>
     </div>

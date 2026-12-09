@@ -67,7 +67,9 @@ import { DebateRoundBadge, DebateRoundBanner, DebateRoundCard } from './debate-r
 import {
   type ExploreMediaTools,
   ExploreRoundTool,
+  ExploreSoundGlyph,
   ExploreToolsCluster,
+  ExploreTransport,
 } from './explore-media-tools';
 import { type DebatePreviewClips, debatePreviewClips, feedFullPlaybackStartedAtom } from './feed-full-playback';
 import { FeedVideo } from './feed-video';
@@ -1492,7 +1494,8 @@ function PairedDebateFeedPlayer({
       )}
       {/* Not a button, so a tap on it is a page tap and gives sound; Unmute is the control
                   a screen reader gets. */}
-      {soundHint && (
+      {/* The explore card has no sound hint: its sound tool is always in reach (the prototype's). */}
+      {soundHint && !exploreLook && (
         <span
           aria-hidden
           data-debate-sound-hint
@@ -1506,8 +1509,10 @@ function PairedDebateFeedPlayer({
       )}
     </div>
   ) : null;
+  // Not on the explore card: the prototype's feed card has no timeline (its moment bars are full
+  // screen's); its transport steps 10 seconds instead (GEO-3967).
   const scrubberControl =
-    ready && !held && !refusedPrompt && !editorMode ? (
+    ready && !held && !refusedPrompt && !editorMode && !exploreLook ? (
       // Always available so the viewer can seek. During playback it recedes to
       // hover-only and drops pointer-events so it can't swallow play/pause taps.
       // `pointer-events-none` does not stop keyboard focus reaching the range input, which
@@ -1545,6 +1550,17 @@ function PairedDebateFeedPlayer({
         />
       </div>
     ) : null;
+  // The explore card's corner on the right is its round tools, so the Moments / Full debate button
+  // goes top left, beside whatever controls are left there (decision B4, GEO-3963).
+  const topLeftControls =
+    exploreLook && topRight ? (
+      <div className="flex flex-wrap items-center gap-2">
+        {topRight}
+        {topControls}
+      </div>
+    ) : (
+      topControls
+    );
 
   return (
     <ActionSurface
@@ -1603,7 +1619,8 @@ function PairedDebateFeedPlayer({
           src={slot1Src}
           poster={slot1Poster}
           posterFallback={speakerStillContentUrl(debate.id, 1)}
-          posterEager={active || preload}
+          // The explore card shows its stills wherever it is not playing, as the prototype's cards do.
+          posterEager={active || preload || exploreLook}
           videoRef={slot1VideoRef}
           cutCanvasRef={cutsCovered ? slot1CanvasRef : undefined}
           // The next card's raw WebM has to be buffered to arrive playable on every engine. A feed
@@ -1640,8 +1657,8 @@ function PairedDebateFeedPlayer({
           claims={claimsFor(1)}
           claimsOpen={claimsOpenFor(1)}
           onClaimsHoverChange={onTileHover(1)}
-          topLeft={topSlot === 1 ? topControls : undefined}
-          topRight={topSlot === 1 ? topRight : undefined}
+          topLeft={topSlot === 1 ? topLeftControls : undefined}
+          topRight={topSlot === 1 && !exploreLook ? topRight : undefined}
           scrubber={topSlot === 1 ? undefined : scrubberControl}
           exploreLook={exploreLook}
           {...tilePositionProps(1)}
@@ -1654,7 +1671,8 @@ function PairedDebateFeedPlayer({
           src={slot2Src}
           poster={slot2Poster}
           posterFallback={speakerStillContentUrl(debate.id, 2)}
-          posterEager={active || preload}
+          // The explore card shows its stills wherever it is not playing, as the prototype's cards do.
+          posterEager={active || preload || exploreLook}
           videoRef={slot2VideoRef}
           cutCanvasRef={cutsCovered ? slot2CanvasRef : undefined}
           buffer={active || (buffer && !renditions.slot2)}
@@ -1686,8 +1704,8 @@ function PairedDebateFeedPlayer({
           stamped={stamped}
           onClaimsHoverChange={onTileHover(2)}
           {...tilePositionProps(2)}
-          topLeft={topSlot === 2 ? topControls : undefined}
-          topRight={topSlot === 2 ? topRight : undefined}
+          topLeft={topSlot === 2 ? topLeftControls : undefined}
+          topRight={topSlot === 2 && !exploreLook ? topRight : undefined}
           scrubber={topSlot === 1 ? scrubberControl : undefined}
           exploreLook={exploreLook}
         />
@@ -1853,12 +1871,26 @@ function PairedDebateFeedPlayer({
             {/* Before the debate starts only full screen, as the prototype has it. */}
             {soundControlShown && (
               <ExploreRoundTool aria-label={mutedByUser ? 'Unmute' : 'Mute'} onClick={toggleMute}>
-                {mutedByUser ? <SpeakerMuted /> : <Speaker />}
+                <ExploreSoundGlyph muted={mutedByUser} />
               </ExploreRoundTool>
             )}
             {exploreTools.fullScreen}
             {held ? null : exploreTools.share}
           </ExploreToolsCluster>
+        )}
+
+        {/* The prototype's transport, once the debate is started: up while paused, and on hover. */}
+        {exploreLook && soundControlShown && !refusedPrompt && (
+          <ExploreTransport
+            paused={!playing}
+            onRewind={() => seekBoth(Math.max(0, playheadSeconds - 10))}
+            onTogglePause={() => togglePlayback()}
+            onForward={() =>
+              seekBoth(
+                timelineSeconds > 0 ? Math.min(timelineSeconds - 0.1, playheadSeconds + 10) : playheadSeconds + 10
+              )
+            }
+          />
         )}
 
         {/* Desktop only — mobile already shows the centred paused glyph in this spot. */}
@@ -2558,7 +2590,8 @@ function DebaterVideo({
           than its box, which is how a second card used to push the newest one 78px below the
           corner and into the tile's own `overflow-hidden`. Nothing here may set a height the
           content can exceed. */}
-      {claims && (
+      {/* Not on the explore card, whose speakers carry only a face and a name (the prototype's). */}
+      {claims && !exploreLook && (
         <div
           data-claim-corner
           inert={hideForAnnouncement}
@@ -2735,13 +2768,14 @@ function DebaterVideo({
                   "Dispute", which is a word this app no longer has a way to publish. `position`
                   is a non-null boolean, so the label is always a real one and the participant is
                   the only thing left to guard. */}
-              {participant && (
+              {/* The prototype's identity is the face, the "+" and the name: no side, no byline. */}
+              {participant && !exploreLook && (
                 <span data-debate-position-chip className="shrink-0 text-[11px] leading-4 font-medium text-white">
                   {responsePositionLabel(participant.position)}
                 </span>
               )}
             </span>
-            {byline && (
+            {byline && !exploreLook && (
               <span data-debate-byline title={byline} className="mt-0.5 truncate text-[11px] leading-[15px] text-white">
                 {byline}
               </span>

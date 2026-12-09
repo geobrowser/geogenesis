@@ -4,7 +4,7 @@ import * as React from 'react';
 
 import cx from 'classnames';
 
-import { EXPLORE_ROUND_TOOL_CLASS } from '~/core/debates/browse/explore-media-tools';
+import { EXPLORE_ROUND_TOOL_CLASS, ExploreExpandGlyph } from '~/core/debates/browse/explore-media-tools';
 
 import { Fullscreen } from '~/design-system/icons/full-screen';
 import { PrefetchLink as Link } from '~/design-system/prefetch-link';
@@ -81,7 +81,8 @@ export function FullscreenLink({
         className
       )}
     >
-      <Fullscreen color={round ? undefined : 'grey-04'} />
+      {/* The round tool draws the prototype's expand glyph, as its sound and share do. */}
+      {round ? <ExploreExpandGlyph /> : <Fullscreen color="grey-04" />}
     </Link>
   );
 }

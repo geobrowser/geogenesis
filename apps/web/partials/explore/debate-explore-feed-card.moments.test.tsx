@@ -56,7 +56,12 @@ vi.mock('~/core/debates/hooks', () => ({
   useDebateMedia: () => ({ data: { artifacts: [{ kind: 'final_video' }], turn_segments: [] }, isError: false }),
 }));
 vi.mock('~/core/debates/browse/debate-claim-footer', () => ({
-  DebateClaimFooter: ({ meta }: { meta: React.ReactNode }) => <div data-testid="claim-footer">{meta}</div>,
+  DebateClaimFooter: ({ meta, title }: { meta: React.ReactNode; title: React.ReactNode }) => (
+    <div data-testid="claim-footer">
+      {meta}
+      {title}
+    </div>
+  ),
 }));
 vi.mock('~/core/debates/browse/debate-feed-player', () => ({
   DebateFeedPlayer: (props: {
@@ -85,6 +90,8 @@ vi.mock('~/core/debates/moments-player/moments-card-player', () => ({
     topSlot: number;
     onShowFullDebate: (seconds: number | null) => void;
     compact?: boolean;
+    exploreTools?: unknown;
+    onMomentChange?: (claim: string | null) => void;
   }) => (
     <div
       data-testid="reel"
@@ -95,7 +102,13 @@ vi.mock('~/core/debates/moments-player/moments-card-player', () => ({
       data-tap-to-play={String(props.tapToPlay)}
       data-top-slot={props.topSlot}
       data-compact={String(Boolean(props.compact))}
+      data-explore={String(props.exploreTools != null)}
     >
+      {props.onMomentChange ? (
+        <button type="button" onClick={() => props.onMomentChange?.('The second moment’s claim')}>
+          Next moment
+        </button>
+      ) : null}
       {/* The real reel draws the button; this stands in for its "Full debate" half. */}
       <button type="button" onClick={() => props.onShowFullDebate(22)}>
         Full debate
@@ -224,7 +237,7 @@ function intersect(ratio: number, top = 0, filter: (record: Record) => boolean =
   });
 }
 
-function renderCard(feed = true, props: { compactChrome?: boolean } = {}) {
+function renderCard(feed = true, props: { compactChrome?: boolean; look?: 'default' | 'explore' } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const card = <DebateExploreFeedCard item={item} fallback={<div data-testid="fallback" />} {...props} />;
   const tree = (
@@ -396,5 +409,32 @@ describe('DebateExploreFeedCard moments reel gate', () => {
     expect(reel).toHaveAttribute('data-mount-media', 'true');
     intersect(0);
     expect(screen.queryByTestId('reel')?.getAttribute('data-mount-media') ?? 'false').toBe('false');
+  });
+});
+
+// GEO-3963 (Preston, round 5): the explore card is headed by the claim of the moment on screen.
+describe("DebateExploreFeedCard's explore look on the moments reel", () => {
+  it('heads the card with the moment on screen, and goes back to the debate claim on the full debate', () => {
+    mocks.moments = READY;
+    renderCard(true, { look: 'explore' });
+    intersect(0.7);
+    const reel = screen.getByTestId('reel');
+    expect(reel).toHaveAttribute('data-explore', 'true');
+    const heading = () => screen.getByRole('heading', { level: 2 });
+    const debateClaim = heading().textContent;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next moment' }));
+    expect(heading()).toHaveTextContent('The second moment’s claim');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Full debate' }));
+    expect(heading().textContent).toBe(debateClaim);
+  });
+
+  it('keeps the default card headed by the debate claim', () => {
+    mocks.moments = READY;
+    renderCard();
+    intersect(0.7);
+    expect(screen.getByTestId('reel')).toHaveAttribute('data-explore', 'false');
+    expect(screen.queryByRole('button', { name: 'Next moment' })).toBeNull();
   });
 });

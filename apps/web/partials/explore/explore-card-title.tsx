@@ -71,6 +71,7 @@ export function ExploreCardTitle({
   as: HeadingTag = 'h2',
   linked = true,
   className,
+  text: textOverride,
 }: {
   item: ExploreFeedItem;
   opensSidePanel: boolean;
@@ -96,8 +97,11 @@ export function ExploreCardTitle({
   linked?: boolean;
   /** Replaces the default heading type, for a card look with its own (GEO-3963). */
   className?: string;
+  /** Words to show instead of the item's own heading; the link target stays the item's. */
+  text?: string;
 }) {
-  const { text, target } = exploreCardHeading(item);
+  const { text: itemText, target } = exploreCardHeading(item);
+  const text = textOverride ?? itemText;
   const [headingElement, setHeadingElement] = React.useState<HTMLHeadingElement | null>(null);
   const isOverflowing = useLineClampOverflow(headingElement, {
     maxLines: 2,
