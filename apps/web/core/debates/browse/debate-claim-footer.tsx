@@ -43,7 +43,6 @@ export function DebateClaimFooter({
    */
   enabled: boolean;
   meta: React.ReactNode;
-  /** Null under `look="explore"` draws no heading (the claim page's rail of debates on one claim). */
   title: React.ReactNode;
   /** The debate's own controls, drawn at the end of the Agree/Disagree row. */
   actions: React.ReactNode;
@@ -68,9 +67,8 @@ export function DebateClaimFooter({
     return (
       <div className={className}>
         {meta != null ? <div className="mt-4">{meta}</div> : null}
-        {title != null ? <div className={`mt-[var(--card-pad,20px)] ${EXPLORE_TITLE_CLASS_NAME}`}>{title}</div> : null}
-        {/* No heading (the claim page's rail): the vote row sits 15px under the media. */}
-        <div className={title != null ? 'mt-6 md:mt-5' : 'mt-[15px]'}>
+        <div className={`mt-[var(--card-pad,20px)] ${EXPLORE_TITLE_CLASS_NAME}`}>{title}</div>
+        <div className="mt-6 md:mt-5">
           {claim ? (
             <ClaimPositions
               key={`${claim.space_id}:${claim.claim_entity_id}`}

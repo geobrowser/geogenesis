@@ -18,9 +18,30 @@ vi.mock('./use-claim-debate-page-data', () => ({
   arrivalStartAt: () => null,
 }));
 vi.mock('./claim-argument-panel', () => ({ ClaimArgumentPanel: () => null }));
+const relatedDebates = vi.hoisted(() => ({ current: [] as unknown[] }));
+vi.mock('./use-related-debates', () => ({ useRelatedDebates: () => relatedDebates.current }));
 vi.mock('~/partials/explore/explore-feed-card', () => ({ ExploreFeedCard: () => null }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  relatedDebates.current = [];
+});
+
+function relatedDebate(id: string) {
+  return {
+    id,
+    claimId: `claim-${id}`,
+    claimTitle: `Claim ${id}`,
+    date: 'Dec 1, 2026',
+    duration: '',
+    votesLabel: '',
+    participants: [
+      { name: 'Alice', position: 'Agree', communityColor: '#000', avatarUrl: null },
+      { name: 'Bob', position: 'Disagree', communityColor: '#000', avatarUrl: null },
+    ],
+    href: `/space/s/claim-${id}?debate=${id}`,
+  };
+}
 
 describe('ClaimDebatePage', () => {
   it('sticks the "← Explorer" header at the panel top, under the app head this page sets to 0', () => {
@@ -80,5 +101,27 @@ describe('ClaimDebatePage', () => {
     expect(store.get(claimPageOwnsHeadAtom)).toBe(true);
     view.unmount();
     expect(store.get(claimPageOwnsHeadAtom)).toBe(false);
+  });
+
+  // GEO-3974 round 8: the Topic page's Recent debates carousel, titled "Related debates".
+  it('draws Related debates as the Topic page carousel, with a heading and labelled arrows', () => {
+    relatedDebates.current = [relatedDebate('d1'), relatedDebate('d2')];
+    render(<ClaimDebatePage claimId="c" spaceId="s" />);
+
+    const section = screen.getByRole('region', { name: 'Related debates' });
+    expect(section).toHaveAttribute('id', 'related-debates');
+    expect(screen.getByRole('heading', { level: 2, name: 'Related debates' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Scroll debates left' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Scroll debates right' })).toBeInTheDocument();
+    const card = screen.getByRole('link', { name: 'Watch debate: Claim d1' });
+    expect(card).toHaveAttribute('href', '/space/s/claim-d1?debate=d1');
+    expect(card).toHaveAttribute('data-geo-analytics-label', 'Claim page related debate');
+    expect(section.querySelectorAll('[data-debate-gallery-card]')).toHaveLength(2);
+  });
+
+  it('draws no Related debates section when there are none', () => {
+    render(<ClaimDebatePage claimId="c" spaceId="s" />);
+    expect(screen.queryByRole('region', { name: 'Related debates' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Related debates' })).toBeNull();
   });
 });

@@ -129,17 +129,6 @@ type DebateExploreFeedCardProps = {
    * browser refuses sound without a gesture the player starts muted with its unmute control.
    */
   playOnMount?: boolean;
-  /**
-   * Draw no claim heading: the claim page's rail of other debates on its claim (GEO-3974), every one
-   * of which would repeat the claim its section is already headed with.
-   */
-  hideTitle?: boolean;
-  /**
-   * How hard `item.debatePosters` are fetched before the player mounts. `high` (default) is the
-   * feed's lead card, the page's largest paint; `low` is the claim page's rail, whose tiles get them
-   * ahead of arriving on screen and must not queue ahead of the page's own debate (GEO-3974).
-   */
-  posterPriority?: 'high' | 'low';
 };
 
 /**
@@ -168,8 +157,6 @@ export function DebateExploreFeedCard({
   titleLinked,
   startAtSec = null,
   playOnMount = false,
-  hideTitle = false,
-  posterPriority = 'high',
 }: DebateExploreFeedCardProps) {
   const exploreLook = look === 'explore';
   // A Debate entity's id is its geo-chat debate id (see useDebateVotes), modulo hyphenation.
@@ -520,12 +507,7 @@ export function DebateExploreFeedCard({
               onPlaybackState={onPlaybackState}
             />
           ) : item.debatePosters ? (
-            <DebatePosterSkeleton
-              debateId={debateId}
-              posters={item.debatePosters}
-              topSlot={topSlot}
-              priority={posterPriority}
-            />
+            <DebatePosterSkeleton debateId={debateId} posters={item.debatePosters} topSlot={topSlot} />
           ) : (
             <DebateVideoSkeleton />
           )}
@@ -567,18 +549,16 @@ export function DebateExploreFeedCard({
           // promised. Where the card heads its own page (the claim page's `h1`), the page scrolls
           // instead of budgeting a viewport, so the whole claim shows, as the prototype's does.
           title={
-            hideTitle ? null : (
-              <ExploreCardTitle
-                item={item}
-                opensSidePanel={titleOpensSidePanel}
-                clamped={titleAs !== 'h1'}
-                showFullTextOnHover={compactChrome}
-                debateClaimTitle
-                as={titleAs}
-                linked={titleLinked}
-                claimPage={claimPage}
-              />
-            )
+            <ExploreCardTitle
+              item={item}
+              opensSidePanel={titleOpensSidePanel}
+              clamped={titleAs !== 'h1'}
+              showFullTextOnHover={compactChrome}
+              debateClaimTitle
+              as={titleAs}
+              linked={titleLinked}
+              claimPage={claimPage}
+            />
           }
           actions={actions}
           look={exploreLook ? 'explore' : compactChrome ? 'default' : 'app'}
@@ -669,13 +649,11 @@ function DebatePosterSkeleton({
   debateId,
   posters,
   topSlot,
-  priority,
 }: {
   debateId: string;
   posters: NonNullable<ExploreFeedItem['debatePosters']>;
   /** The slot drawn on top — the Agree speaker's, as the player draws it (GEO-3833). */
   topSlot: 1 | 2;
-  priority: 'high' | 'low';
 }) {
   return (
     <div className="flex flex-col overflow-hidden" aria-hidden="true">
@@ -697,9 +675,9 @@ function DebatePosterSkeleton({
               data-debate-poster=""
               draggable={false}
               // The lead card's stills are the page's largest paint, so they go out eagerly and ahead
-              // of the other images; the claim page's rail asks for its off-screen tiles' at low priority.
+              // of the other images.
               loading="eager"
-              fetchPriority={priority}
+              fetchPriority="high"
               decoding="async"
               className="pointer-events-none absolute inset-0 h-full w-full object-cover"
             />

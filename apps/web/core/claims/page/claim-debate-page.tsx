@@ -6,18 +6,20 @@ import cx from 'classnames';
 import { useSetAtom } from 'jotai';
 import { useRouter, useSearchParams } from 'next/navigation';
 
+import { TOPICS_PROPERTY_ID } from '~/core/claims/ontology';
 import { DEBATE_FEED_PARAM } from '~/core/debates/browse/debate-feed-url';
 import { DEBATE_TIME_PARAM, parseDebateTimeParam } from '~/core/debates/debate-timecode';
-import { normId } from '~/core/utils/norm-id';
+import { ID } from '~/core/id';
+import { RecentDebatesGallery } from '~/core/templates/primitives/recent-debates-gallery';
 
 import { Skeleton } from '~/design-system/skeleton';
 
 import { ExploreFeedCard } from '~/partials/explore/explore-feed-card';
 
 import { ClaimArgumentPanel } from './claim-argument-panel';
-import { ClaimDebatesRail } from './claim-debates-rail';
 import { RETURN_NONCE_PARAM, goBackToExplorer, tagReturnEntry } from './claim-page-return';
 import { arrivalStartAt, useClaimDebatePageData } from './use-claim-debate-page-data';
+import { useRelatedDebates } from './use-related-debates';
 import { claimPageOwnsHeadAtom } from '~/atoms';
 
 /** The URL without the one-shot arrival params, or null when it carries none. */
@@ -61,14 +63,23 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
 
   const data = useClaimDebatePageData({ claimId, spaceId, requestedDebateId });
   const claimName = data.title ?? '';
-  const leftDebateId = data.leftDebateId;
-  const railRows = React.useMemo(
+  const topicIds = React.useMemo(
     () =>
-      leftDebateId ? data.debateRows.filter(row => normId(row.entityId) !== normId(leftDebateId)) : data.debateRows,
-    [data.debateRows, leftDebateId]
+      (data.entity?.relations ?? [])
+        .filter(relation => relation.isDeleted !== true && ID.equals(relation.type.id, TOPICS_PROPERTY_ID))
+        .map(relation => relation.toEntity.id),
+    [data.entity?.relations]
   );
-  // The rail only once the left side is settled, so the debate it leads with is never a tile too.
-  const showRail = data.left !== null && railRows.length > 0;
+  // Only once the left side is settled, so the debate it leads with is never a card too.
+  const relatedDebates = useRelatedDebates({
+    spaceId,
+    topicIds,
+    topicsReady: !data.isEntityLoading,
+    sameClaimRows: data.debateRows,
+    sameClaimSettled: data.left !== null,
+    leadDebateId: data.leftDebateId,
+  });
+  const showRelated = relatedDebates.length > 0;
   const startAtSec = arrivalStartAt(data.left, requestedDebateId, arrival.startAtSec);
 
   return (
@@ -130,7 +141,7 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
           "before:absolute before:top-0 before:bottom-[var(--gutter)] before:left-1/2 before:w-px before:bg-[#ececec] before:content-['']",
           '@max-[840px]/claimpage:max-w-[520px] @max-[840px]/claimpage:grid-cols-1 @max-[840px]/claimpage:gap-[22px] @max-[840px]/claimpage:[--claim-back-height:46px] @max-[840px]/claimpage:[--gutter:16px] @max-[840px]/claimpage:before:hidden',
           '@max-[380px]/claimpage:[--gutter:9px]',
-          !showRail && 'mb-12'
+          !showRelated && 'mb-12'
         )}
       >
         {/* The debate's media fills the card, as the prototype's stage does: the feed's height cap
@@ -159,14 +170,18 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
         <ClaimArgumentPanel claimId={claimId} claimName={claimName} spaceId={spaceId} />
       </div>
 
-      {showRail ? (
-        <ClaimDebatesRail
-          claimName={claimName}
-          rows={railRows}
-          hasNextPage={data.debatesHasNextPage}
-          isFetchingNextPage={data.debatesFetchingNextPage}
-          loadError={data.debatesError}
-          fetchNextPage={data.fetchNextDebatesPage}
+      {showRelated ? (
+        // The Topic page's Recent debates carousel (GEO-3974), in the columns' width.
+        <RecentDebatesGallery
+          debates={relatedDebates}
+          title="Related debates"
+          id="related-debates"
+          cardAnalyticsLabel="Claim page related debate"
+          className={cx(
+            'mx-auto w-[calc(100%-2*var(--gutter))] max-w-[1124px] pt-8 pb-[clamp(48px,7cqw,100px)] [--gutter:clamp(18px,3.35cqw,40px)]',
+            '@max-[840px]/claimpage:max-w-[520px] @max-[840px]/claimpage:pt-6 @max-[840px]/claimpage:pb-10 @max-[840px]/claimpage:[--gutter:16px]',
+            '@max-[380px]/claimpage:[--gutter:9px]'
+          )}
         />
       ) : null}
     </section>

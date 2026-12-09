@@ -447,18 +447,6 @@ describe('DebateExploreFeedCard', () => {
     expect(container.querySelector('img[data-debate-poster]')).toBeNull();
   });
 
-  // GEO-3974. The claim page's rail hands off-screen tiles their stills ahead of arrival; they must
-  // not queue ahead of the page's own debate.
-  it('fetches stills at low priority when asked, still eagerly', () => {
-    const posters = { slot1: 'https://chat.test/still-1', slot2: 'https://chat.test/still-2' };
-    const { container } = renderCard({ item: { ...item, debatePosters: posters }, posterPriority: 'low' });
-
-    const stills = [...container.querySelectorAll<HTMLImageElement>('img[data-debate-poster]')];
-    expect(stills).toHaveLength(2);
-    expect(stills.every(img => img.getAttribute('fetchpriority') === 'low')).toBe(true);
-    expect(stills.every(img => img.getAttribute('loading') === 'eager')).toBe(true);
-  });
-
   it('keeps compact Activity chrome to one metadata row and two title lines', async () => {
     mocks.debateQuery = { data: watchableDebate(), isError: false };
     mocks.mediaQuery = { data: { artifacts: [{ kind: 'final_video' }] }, isError: false };
@@ -1195,12 +1183,6 @@ describe('DebateExploreFeedCard', () => {
       expect(anchor).toHaveAttribute('href', `/space/space-1/claim-entity-1?debate=${item.entityId}`);
       // It leaves the card, so a tap on it must not also start the debate.
       expect(anchor).not.toHaveAttribute('data-debate-claim-title');
-    });
-
-    it('draws no claim heading for a rail tile', () => {
-      renderCard({ look: 'explore', hideTitle: true });
-      expect(screen.queryByRole('link', { name: CLAIM_NAME })).toBeNull();
-      expect(screen.queryByRole('heading', { name: CLAIM_NAME })).toBeNull();
     });
 
     it('paints the stills with the Agree speaker on top once the debate says which slot that is', () => {
