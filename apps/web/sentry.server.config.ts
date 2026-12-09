@@ -1,7 +1,7 @@
 import * as Sentry from '@sentry/nextjs';
 
 import { isTelemetryEnabled, telemetryDsn } from '~/core/telemetry/config';
-import { scrubGeoDbBreadcrumb, scrubGeoDbEvent, scrubGeoDbTransaction } from '~/core/telemetry/geodb-scrub';
+import { scrubGeoDbBreadcrumb, scrubGeoDbEvent } from '~/core/telemetry/geodb-scrub';
 import { isAbortedResponseStream } from '~/core/telemetry/noise';
 
 if (isTelemetryEnabled) {
@@ -40,6 +40,6 @@ if (isTelemetryEnabled) {
       return scrubGeoDbEvent(event);
     },
     beforeBreadcrumb: breadcrumb => scrubGeoDbBreadcrumb(breadcrumb),
-    beforeSendTransaction: event => scrubGeoDbTransaction(event),
+    beforeSendTransaction: event => scrubGeoDbEvent(event),
   });
 }

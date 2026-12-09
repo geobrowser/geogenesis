@@ -3,99 +3,85 @@ import { getGeoDbApiOrigin } from '~/core/io/geodb/origin';
 // GeoDB query strings can hold what a reader typed into search, so Sentry never keeps them.
 const PROXY_PATH = '/api/geodb/';
 
-function geoDbHost(): string | null {
+// Keys Sentry uses for a URL, a host or a query across requests, breadcrumbs and spans (Node,
+// browser, OpenTelemetry). Shapes differ: some keep the query in the URL, some only beside it.
+const URL_KEYS = ['url', 'url.full', 'http.url', 'http.target'] as const;
+const HOST_KEYS = ['server.address', 'net.peer.name', 'http.host'] as const;
+const QUERY_KEYS = ['query_string', 'http.query', 'http.fragment', 'url.query'] as const;
+
+type DataBag = Record<string, unknown>;
+
+function geoDbHostname(): string | null {
   try {
-    return new URL(getGeoDbApiOrigin()).host;
+    return new URL(getGeoDbApiOrigin()).hostname;
   } catch {
     return null;
   }
 }
 
-/** `url` without its query string when it's a GeoDB proxy route or the GeoDB API, else null. */
-function strippedGeoDbUrl(url: string): string | null {
-  if (!isGeoDbUrl(url) || !url.includes('?')) return null;
-  return withoutQuery(url);
-}
-
-function isGeoDbUrl(url: string): boolean {
+function isGeoDbUrl(url: string, hostname: string | null): boolean {
   try {
     const parsed = new URL(url, 'http://relative.invalid');
-    return parsed.pathname.startsWith(PROXY_PATH) || parsed.host === geoDbHost();
+    return parsed.pathname.startsWith(PROXY_PATH) || parsed.hostname === hostname;
   } catch {
     return false;
   }
 }
 
-const withoutQuery = (url: string) => url.split('?')[0]!;
+const withoutQuery = (url: string) => url.split(/[?#]/, 1)[0]!;
 
-type ScrubbableEvent = {
-  request?: { url?: string; query_string?: unknown };
-  breadcrumbs?: ScrubbableBreadcrumb[];
-};
-type ScrubbableBreadcrumb = { data?: Record<string, unknown> };
-
-/** For Sentry's `beforeBreadcrumb`: a fetch or http breadcrumb to GeoDB keeps no query string. */
-export function scrubGeoDbBreadcrumb<T extends ScrubbableBreadcrumb>(breadcrumb: T): T {
-  const url = breadcrumb.data?.url;
-  const stripped = typeof url === 'string' ? strippedGeoDbUrl(url) : null;
-  if (stripped === null) return breadcrumb;
-  const { 'http.query': _query, ...data } = breadcrumb.data!;
-  return { ...breadcrumb, data: { ...data, url: stripped } };
+function isGeoDbBag(bag: DataBag, description?: string): boolean {
+  const hostname = geoDbHostname();
+  if (HOST_KEYS.some(key => bag[key] === hostname)) return true;
+  const path = bag['url.path'];
+  if (typeof path === 'string' && path.startsWith(PROXY_PATH)) return true;
+  const urls = [...URL_KEYS.map(key => bag[key]), description?.split(' ')[1]];
+  return urls.some(url => typeof url === 'string' && isGeoDbUrl(url, hostname));
 }
 
-/** For Sentry's `beforeSend`: an event raised while serving a GeoDB route keeps no query string. */
-export function scrubGeoDbEvent<T extends ScrubbableEvent>(event: T): T {
-  const url = event.request?.url;
-  const stripped = typeof url === 'string' ? strippedGeoDbUrl(url) : null;
-  if (stripped !== null) {
-    const { query_string: _query, ...request } = event.request!;
-    event.request = { ...request, url: stripped };
-  }
-  if (event.breadcrumbs) event.breadcrumbs = event.breadcrumbs.map(scrubGeoDbBreadcrumb);
-  return event;
-}
-
-// Span attributes that hold a URL or its query (OpenTelemetry and older http semantic names).
-const SPAN_URL_KEYS = ['url.full', 'http.url', 'http.target', 'url'] as const;
-const SPAN_QUERY_KEYS = ['url.query', 'http.query'] as const;
-const SPAN_HOST_KEYS = ['server.address', 'net.peer.name', 'http.host'] as const;
-
-type SpanData = Record<string, unknown>;
-type ScrubbableSpan = { data?: SpanData; description?: string };
-type ScrubbableTransaction = ScrubbableEvent & {
-  contexts?: { trace?: ScrubbableSpan };
-  spans?: ScrubbableSpan[];
-};
-
-function isGeoDbSpan(data: SpanData, description?: string): boolean {
-  const host = geoDbHost();
-  if (SPAN_HOST_KEYS.some(key => data[key] === host)) return true;
-  if (typeof data['url.path'] === 'string' && data['url.path'].startsWith(PROXY_PATH)) return true;
-  const urls = [...SPAN_URL_KEYS.map(key => data[key]), description?.split(' ')[1]];
-  return urls.some(url => typeof url === 'string' && isGeoDbUrl(url));
-}
-
-/** A span to a GeoDB route or the GeoDB API without query strings in its attributes or description. */
-function scrubGeoDbSpan<T extends ScrubbableSpan>(span: T): T {
-  const data = span.data ?? {};
-  if (!isGeoDbSpan(data, span.description)) return span;
-  const scrubbed: SpanData = { ...data };
-  for (const key of SPAN_QUERY_KEYS) delete scrubbed[key];
-  for (const key of SPAN_URL_KEYS) {
+/**
+ * `bag` without query data when it describes a GeoDB proxy route or the GeoDB API: query keys
+ * deleted and URLs cut at `?`/`#`, however the SDK shaped it. Other bags come back as they are.
+ */
+export function scrubGeoDbData<T extends object>(bag: T, description?: string): T {
+  if (!isGeoDbBag(bag as DataBag, description)) return bag;
+  const scrubbed: DataBag = { ...(bag as DataBag) };
+  for (const key of QUERY_KEYS) delete scrubbed[key];
+  for (const key of URL_KEYS) {
     const value = scrubbed[key];
     if (typeof value === 'string') scrubbed[key] = withoutQuery(value);
   }
+  return scrubbed as T;
+}
+
+type Breadcrumb = { data?: object };
+type Span = { data?: object; description?: string };
+type ScrubbableEvent = {
+  request?: object;
+  breadcrumbs?: Breadcrumb[];
+  contexts?: { trace?: Span };
+  spans?: Span[];
+};
+
+function scrubSpan<T extends Span>(span: T): T {
+  if (!isGeoDbBag((span.data ?? {}) as DataBag, span.description)) return span;
   return {
     ...span,
-    ...(span.data ? { data: scrubbed } : {}),
+    ...(span.data ? { data: scrubGeoDbData(span.data, span.description) } : {}),
     ...(span.description ? { description: withoutQuery(span.description) } : {}),
   };
 }
 
-/** For Sentry's `beforeSendTransaction`: sampled traces keep no GeoDB query strings either. */
-export function scrubGeoDbTransaction<T extends ScrubbableTransaction>(event: T): T {
-  scrubGeoDbEvent(event);
-  if (event.contexts?.trace) event.contexts.trace = scrubGeoDbSpan(event.contexts.trace);
-  if (event.spans) event.spans = event.spans.map(scrubGeoDbSpan);
+/** For Sentry's `beforeBreadcrumb`. */
+export function scrubGeoDbBreadcrumb<T extends Breadcrumb>(breadcrumb: T): T {
+  return breadcrumb.data ? { ...breadcrumb, data: scrubGeoDbData(breadcrumb.data) } : breadcrumb;
+}
+
+/** For Sentry's `beforeSend` and `beforeSendTransaction`: request, breadcrumbs and spans. */
+export function scrubGeoDbEvent<T extends ScrubbableEvent>(event: T): T {
+  if (event.request) event.request = scrubGeoDbData(event.request);
+  if (event.breadcrumbs) event.breadcrumbs = event.breadcrumbs.map(scrubGeoDbBreadcrumb);
+  if (event.contexts?.trace) event.contexts.trace = scrubSpan(event.contexts.trace);
+  if (event.spans) event.spans = event.spans.map(scrubSpan);
   return event;
 }
