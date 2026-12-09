@@ -70,9 +70,8 @@ export function useSpaceAppChat(): SpaceAppChat | null {
 }
 
 /**
- * The linked space's chat, rendered by the header below itself. The app's `<main>` after it stays
- * mounted but hidden, so its tab state survives a visit to Chat. Channels and threads stay on the
- * app's URL.
+ * The linked space's chat, below the header. The app's `<main>` stays mounted but hidden, so its
+ * tab state survives; channels and threads stay on the app's URL.
  */
 export function SpaceAppChatSection({ gaiaSpaceId }: { gaiaSpaceId: string }) {
   const pathname = usePathname();

@@ -10,7 +10,7 @@ const { SpaceSocialHeader } = await import('./space-social-header');
 const SPACE = 'ee46a2be23c092579cbd41365b54a9e0';
 
 describe('SpaceSocialHeader', () => {
-  // An unlinked app, or a linked id Gaia no longer has: no fake chips, no on-chain Join.
+  // An unlinked app, or a linked id missing from Gaia: no fake chips, no on-chain Join.
   it('renders nothing without a Gaia space', async () => {
     expect(await SpaceSocialHeader({ space: Promise.resolve(null) })).toBeNull();
   });
