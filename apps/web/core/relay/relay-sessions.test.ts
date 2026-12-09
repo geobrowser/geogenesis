@@ -85,7 +85,7 @@ describe('session cookie', () => {
 describe('RelaySessions', () => {
   it('signs in with the Geo account’s wallet through SIWE and sets an HttpOnly cookie', async () => {
     const { runtime, jar, relay } = await signIn();
-    expect(runtime.sessions.status(jar, alice.address)).toEqual({ signedIn: true });
+    expect(await runtime.sessions.status(jar, alice.address)).toEqual({ signedIn: true });
     const [name] = [...jar.values.keys()];
     expect(name).toBe('__Host-geo_relay');
     expect(jar.options.get(name!)).toMatchObject({ httpOnly: true, secure: true, sameSite: 'lax', path: '/' });
@@ -157,12 +157,12 @@ describe('RelaySessions', () => {
     const { runtime, jar } = await signIn();
     await expect(runtime.sessions.session(jar, bob.address)).rejects.toMatchObject({ code: 'account_changed' });
     expect(jar.values.size).toBe(0);
-    expect(runtime.sessions.status(jar, alice.address)).toEqual({ signedIn: false });
+    expect(await runtime.sessions.status(jar, alice.address)).toEqual({ signedIn: false });
   });
 
   it('treats a signed-out Geo account as no session', async () => {
     const { runtime, jar } = await signIn();
-    expect(runtime.sessions.status(jar, null)).toEqual({ signedIn: false });
+    expect(await runtime.sessions.status(jar, null)).toEqual({ signedIn: false });
     expect(jar.values.size).toBe(0);
   });
 

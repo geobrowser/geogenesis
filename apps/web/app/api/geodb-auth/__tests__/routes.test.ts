@@ -37,7 +37,7 @@ vi.mock('~/core/templates/spaces/travel/trips/workspace/relay-trips-runtime', ()
       codec: fakeCodec,
       session,
       rememberWorkspace: workspace => runtime.sessions.rememberWorkspace(jar, session, workspace),
-      signedOut: () => runtime.sessions.clear(jar),
+      signedOut: () => runtime.sessions.endSession(jar, session.value.account, 'refused'),
     });
   },
 }));

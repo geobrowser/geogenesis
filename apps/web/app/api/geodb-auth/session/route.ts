@@ -10,7 +10,7 @@ export const GET = relayRoute({
   whenOff: () => reply({ enabled: false, signedIn: false, chains: [] }),
   handler: async ({ runtime }) => {
     const { jar, geoWallet } = await requestCookies();
-    const { signedIn } = runtime.sessions.status(jar, geoWallet);
+    const { signedIn } = await runtime.sessions.status(jar, geoWallet);
     return reply({ enabled: true, signedIn, chains: runtime.config.siweChains });
   },
 });

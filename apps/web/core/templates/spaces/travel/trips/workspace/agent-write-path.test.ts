@@ -12,6 +12,7 @@ import { RelayTripsRepository } from './relay-trips-repository';
 import { fakeCodec, fakeReader } from './testing/fake-trips';
 
 const alice = privateKeyToAccount('0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d');
+const bob = privateKeyToAccount('0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a');
 const TRIP = '9a8b7c6d5e4f4a3b8c2d1e0f9a8b7c6d';
 const OTHER = '1a2b3c4d5e6f4a7b8c9d0e1f2a3b4c5d';
 const ROOT = '0'.repeat(32);
@@ -192,6 +193,51 @@ describe('agent write path (testing only)', () => {
     const jar = memoryJar();
     await signIn(signerRuntime, jar);
     await expect(runtime.sessions.session(jar, alice.address)).rejects.toBeInstanceOf(RelayAuthError);
+  });
+});
+
+describe('ending an agent-mode session revokes its delegation', () => {
+  const liveDelegations = (relay: ReturnType<typeof stack>['relay']) =>
+    [...relay.delegations.values()].filter(d => !d.revoked).length;
+
+  it('an idle sign-out refreshes the expired person token, then revokes the delegation and the session', async () => {
+    const { relay, runtime, clock, device } = stack();
+    const laptop = await device();
+    const { credentials } = await runtime.sessions.session(laptop.jar, alice.address);
+    clock.offset = 30 * 60_000; // the person's access token (15 minutes) has ended; the delegation has not
+    expect(await runtime.sessions.signOut(laptop.jar)).toEqual({ revoked: true });
+    expect(liveDelegations(relay)).toBe(0);
+    expect(relay.calls.map(c => c.path)).toContain('/v1/auth/sessions/refresh');
+    await expect(runtime.client.verify(credentials)).rejects.toMatchObject({ status: 401 });
+  });
+
+  it('an account switch on this browser ends the old account’s delegation', async () => {
+    const { relay, runtime, device } = stack();
+    const laptop = await device();
+    expect(liveDelegations(relay)).toBe(1);
+    await expect(runtime.sessions.session(laptop.jar, bob.address)).rejects.toMatchObject({ code: 'account_changed' });
+    expect(liveDelegations(relay)).toBe(0);
+    expect(laptop.jar.values.size).toBe(0);
+  });
+
+  it('a sign-in started over a live cookie revokes the delegation and the session it held', async () => {
+    const { relay, runtime, device } = stack();
+    const laptop = await device();
+    const { credentials } = await runtime.sessions.session(laptop.jar, alice.address);
+    await runtime.sessions.start(laptop.jar, alice.address, alice.address, 8453);
+    expect(liveDelegations(relay)).toBe(0);
+    await expect(runtime.client.verify(credentials)).rejects.toMatchObject({ status: 401 });
+  });
+
+  it('a 401 from Relay during a trips request ends the session and its delegation', async () => {
+    const { relay, device } = stack();
+    const laptop = await device();
+    expect((await (await laptop.request()).create({ id: TRIP, name: 'Kyoto' })).ok).toBe(true);
+    relay.inject('/v1/knowledge/read-grant', 401, { error: 'invalid_credential' });
+    const listed = await (await laptop.request()).list();
+    expect(listed.ok ? null : listed.error.code).toBe('sign_in_required');
+    expect(liveDelegations(relay)).toBe(0);
+    expect(laptop.jar.values.size).toBe(0);
   });
 });
 

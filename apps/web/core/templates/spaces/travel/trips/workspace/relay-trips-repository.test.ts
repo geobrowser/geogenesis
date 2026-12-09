@@ -57,7 +57,7 @@ async function setup() {
       rememberWorkspace: workspace => runtime.sessions.rememberWorkspace(jar, session, workspace),
       signedOut: () => {
         signedOut.push('x');
-        runtime.sessions.clear(jar);
+        return runtime.sessions.endSession(jar, session.value.account, 'refused');
       },
     });
   };
@@ -308,7 +308,7 @@ describe('RelayTripsRepository', () => {
         codec: fakeCodec,
         session,
         rememberWorkspace: workspace => runtime.sessions.rememberWorkspace(jar, session, workspace),
-        signedOut: () => runtime.sessions.clear(jar),
+        signedOut: () => runtime.sessions.endSession(jar, session.value.account, 'refused'),
       });
     };
     await (await request()).list();

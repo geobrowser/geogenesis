@@ -68,12 +68,12 @@ export class RelaySessions {
     this.codec = new SessionCookieCodec(config.sessionKey, config);
   }
 
-  /** Whether this browser holds a Relay session for `geoWallet`; clears one held for another account. */
-  status(jar: CookieJar, geoWallet: string | null): { signedIn: boolean } {
+  /** Whether this browser holds a Relay session for `geoWallet`; ends one held for another account. */
+  async status(jar: CookieJar, geoWallet: string | null): Promise<{ signedIn: boolean }> {
     const held = this.open(jar);
     if (!held) return { signedIn: false };
     if (!geoWallet || !sameWallet(held.value.geoWallet, geoWallet)) {
-      this.clear(jar);
+      await this.endSession(jar, held.value.account, 'account_changed');
       return { signedIn: false };
     }
     return { signedIn: held.value.account !== null && this.usable(held.value.account) };
@@ -98,8 +98,7 @@ export class RelaySessions {
       throw error;
     }
     // A live session here is replaced: end it at Relay first, best effort.
-    const live = this.open(jar)?.value.account?.credentials;
-    if (live) await this.client.revoke(live).catch(() => {});
+    await this.endSession(jar, this.open(jar)?.value.account ?? null, 'replaced');
     const value: RelaySessionValue = { v: 1, geoWallet: getAddress(geoWallet), ceremony: { challenge }, account: null };
     this.write(jar, value, challenge.expiresAt);
     return { message: challenge.message, expiresAt: challenge.expiresAt };
@@ -113,12 +112,10 @@ export class RelaySessions {
     const held = this.open(jar);
     const challenge = held?.value.ceremony?.challenge;
     if (!held || !challenge) throw new RelayAuthError('sign_in_required');
-    if (!sameWallet(held.value.geoWallet, geoWallet)) {
-      this.clear(jar);
-      throw new RelayAuthError('account_changed');
-    }
-    // The ceremony is spent whatever Relay answers.
-    this.clear(jar);
+    // The ceremony is spent whatever Relay answers; it holds no account (start ended any).
+    const changed = !sameWallet(held.value.geoWallet, geoWallet);
+    await this.endSession(jar, held.value.account, changed ? 'account_changed' : 'refused');
+    if (changed) throw new RelayAuthError('account_changed');
     let credentials: Credentials;
     try {
       credentials = await this.client.siweVerify(challenge, signature);
@@ -134,7 +131,7 @@ export class RelaySessions {
       try {
         agent = await this.agents.setUp(credentials);
       } catch (error) {
-        await this.client.revoke(credentials).catch(() => {});
+        await this.endSession(jar, { credentials, workspace: null }, 'refused');
         throw error;
       }
     }
@@ -151,7 +148,7 @@ export class RelaySessions {
       account: { ...value.account!, workspace: { id: 'f'.repeat(32), branch: 'f'.repeat(32) } },
     };
     if (!this.codec.fits(withWorkspace, expiresAt)) {
-      await this.client.revoke(credentials).catch(() => {});
+      await this.endSession(jar, value.account, 'refused');
       throw new RelayAuthError('session_too_large');
     }
     this.write(jar, value, expiresAt);
@@ -163,7 +160,7 @@ export class RelaySessions {
     const held = this.open(jar);
     if (!held?.value.account) throw new RelayAuthError('sign_in_required');
     if (!sameWallet(held.value.geoWallet, geoWallet)) {
-      this.clear(jar);
+      await this.endSession(jar, held.value.account, 'account_changed');
       throw new RelayAuthError('account_changed');
     }
     // An ended delegation needs a fresh sign-in, which makes a new one.
@@ -178,7 +175,7 @@ export class RelaySessions {
         if (error instanceof RelayError && error.status === 401)
           throw new RelayAuthError('session_stale', { cause: error });
         if (error instanceof RelayError && error.status < 500) {
-          this.clear(jar);
+          await this.endSession(jar, held.value.account, 'unusable');
           throw new RelayAuthError('sign_in_required', { cause: error });
         }
         throw error;
@@ -200,26 +197,44 @@ export class RelaySessions {
     this.write(jar, value, session.expiresAt);
   }
 
-  /** Ends the session: the cookie first, then Relay's revoke. `revoked` is false when Relay could not confirm it. */
-  async signOut(jar: CookieJar): Promise<{ revoked: boolean }> {
-    const held = this.open(jar);
-    this.clear(jar);
-    const account = held?.value.account;
+  /** Signs out: ends the session and its delegation. `revoked` is false when Relay could not confirm both. */
+  signOut(jar: CookieJar): Promise<{ revoked: boolean }> {
+    return this.endSession(jar, this.open(jar)?.value.account ?? null, 'sign_out');
+  }
+
+  /**
+   * The one way a held session ends: clears the cookie (unless `replaced`), then, best effort, revokes
+   * the delegation (agent mode) and the person's session, refreshing their credentials if near expiry.
+   * With no usable person credentials (`unusable`, or a refused refresh) the delegation ends at its expiry.
+   */
+  async endSession(
+    jar: CookieJar,
+    account: RelaySessionValue['account'],
+    reason: 'sign_out' | 'account_changed' | 'replaced' | 'refused' | 'unusable'
+  ): Promise<{ revoked: boolean }> {
+    if (reason !== 'replaced') this.clear(jar);
     if (!account) return { revoked: true };
-    // The delegation first: it is what lets the agent act; both best effort.
+    if (reason === 'unusable') return { revoked: false };
+    let { credentials } = account;
+    if (credentials.expiresAt - this.client.now() < REFRESH_MARGIN_MS) {
+      try {
+        credentials = await this.client.refresh(credentials);
+      } catch {
+        return { revoked: false };
+      }
+    }
     const delegation =
       this.agents && account.agent
-        ? await this.agents.revoke(account.credentials, account.agent).then(
+        ? await this.agents.revoke(credentials, account.agent).then(
             () => true,
             () => false
           )
         : true;
-    try {
-      await this.client.revoke(account.credentials);
-      return { revoked: delegation };
-    } catch {
-      return { revoked: false };
-    }
+    const session = await this.client.revoke(credentials).then(
+      () => true,
+      () => false
+    );
+    return { revoked: delegation && session };
   }
 
   /** Under the `agent` write path, a session is usable only while its delegation lasts. */

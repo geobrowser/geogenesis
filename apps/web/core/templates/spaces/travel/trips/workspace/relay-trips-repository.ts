@@ -34,8 +34,8 @@ export type RelayTripsDeps = {
   readonly session: SignedInSession;
   /** Keeps the workspace found, so the next request skips finding it (the session cookie); null forgets it. */
   readonly rememberWorkspace: (workspace: Workspace | null) => void;
-  /** Ends the Relay session here after Relay answered 401. */
-  readonly signedOut: () => void;
+  /** Ends the Relay session (and its delegation) after Relay answered 401. */
+  readonly signedOut: () => Promise<unknown>;
   readonly now?: () => Date;
   readonly newKey?: () => string;
 };
@@ -303,6 +303,7 @@ export class RelayTripsRepository implements TripsRepository {
       }
       return (value === undefined ? okVoid : ok(value)) as TripsResult<T>;
     } catch (error) {
+      if (error instanceof RelayError && error.status === 401) await this.deps.signedOut().catch(() => {});
       return fail(...this.classify(error));
     }
   }
@@ -312,10 +313,7 @@ export class RelayTripsRepository implements TripsRepository {
     if (error instanceof TripEditInvalid) return ['invalid', undefined, error];
     if (error instanceof HeadMoved) return ['conflict', 'This trip changed on another device. Try again.', error];
     if (error instanceof RelayError) {
-      if (error.status === 401) {
-        this.deps.signedOut();
-        return ['sign_in_required', undefined, error];
-      }
+      if (error.status === 401) return ['sign_in_required', undefined, error];
       if (error.status === 409 || error.code === 'stale_epoch') return ['conflict', undefined, error];
       if (error.status === 429 || error.status >= 500) return ['unavailable', undefined, error];
       if (error.code === 'forbidden_resource') this.deps.rememberWorkspace(null);

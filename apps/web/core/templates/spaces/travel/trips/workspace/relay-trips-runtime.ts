@@ -25,6 +25,6 @@ export async function relayTripsFor(runtime: RelayRuntime, jar: CookieJar, geoWa
     codec: await geodbTripsCodec(),
     session,
     rememberWorkspace: workspace => runtime.sessions.rememberWorkspace(jar, session, workspace),
-    signedOut: () => runtime.sessions.clear(jar),
+    signedOut: () => runtime.sessions.endSession(jar, session.value.account, 'refused'),
   });
 }
