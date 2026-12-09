@@ -392,22 +392,29 @@ export function applyTargetMix<T>(
 
 /**
  * GEO-3964. How Explore mixes text cards (claims and topics) between its debates once the
- * `exploreRedesign` flag is on. The only knob for the rhythm (decision A1, "prototype density").
+ * `exploreRedesign` flag is on. The only knobs for the rhythm.
  *
- * Debates are never replaced: text is inserted between them. Valentin's prototype shows about 12
- * debates to 10 text cards in a 22-card window (5 claims, 5 topics, text ~45% of rows), so a text card
- * follows 5 of every 6 debates, `textPerDebate = 10 / 12`. A 22-debate page then carries up to 18
- * text cards (about 9 claims and 9 topics), 40 rows with ~45% text. The first text card follows the
- * lead debate; claims and topics alternate, and a slot takes the other stream when one is empty.
+ * Debates are never replaced: text is inserted between them. About one text card per 1.5 debates
+ * (Preston, 8 Dec: `textPerDebate = 2 / 3`), spaced unevenly so the feed reads as a mix rather than a
+ * pattern. Each gap between two debates takes a card or not by a seeded coin (the feed key and the
+ * gap's place in the feed), so the same feed always composes the same rows. The coin's odds are worked
+ * out from `textPerDebate` and `maxDebatesWithoutText`: no more than that many debates run without a
+ * text card while inserts are there to place. A 22-debate page then carries about 14 text cards.
+ * The first text card follows the lead debate. Claims and topics mostly alternate: a card repeats the
+ * last kind with `kindRepeatChance`, never more than `maxSameKindInARow` times, and a slot takes the
+ * other stream when one is empty.
  *
  * Two text cards are never adjacent: any non-debate row the debate feed itself serves (an `?entry=`
  * claim, a fresh-slot claim, a For you claim) counts as text, so no slot opens next to one.
  */
 export const EXPLORE_MIX = {
-  textPerDebate: 10 / 12,
-  /** The first slot after the lead debate is due at once (`1 - textPerDebate` of credit to start). */
+  textPerDebate: 2 / 3,
+  maxDebatesWithoutText: 3,
+  /** The gap after the lead debate takes a card whenever one is there. */
   firstTextAfterLead: true,
-  cycle: ['claim', 'topic'] as const,
+  firstKind: 'claim' as 'claim' | 'topic',
+  kindRepeatChance: 0.25,
+  maxSameKindInARow: 2,
   /**
    * Until the first inserts answer arrives (or fails, at most 2.5 s), slots after debate rows from
    * this index on wait undecided rather than closing empty; slots above it close at once. The debate

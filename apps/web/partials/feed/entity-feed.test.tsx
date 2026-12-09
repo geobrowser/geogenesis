@@ -1724,17 +1724,28 @@ describe('EntityFeed mix', () => {
     mocks.pages = [debatePage('d')];
     mocks.insertsPages = [insertsPage()];
     mocks.insertsStatus = 'success';
+    // Without the call: the first gap below the lead's that takes a text card.
+    renderFeed();
+    const without = renderedIds();
+    const at = without.findIndex((id, i) => i > 2 && !id.startsWith('d') && without[i - 1]!.startsWith('d'));
+    const gapDebate = without[at - 1]!;
+    const card = without[at]!;
+    const gap = Number(gapDebate.slice(1));
+    cleanup();
+    resetExploreRowLedgers();
+    mocks.itemAt = {};
+
     const interleave = () => ({
-      cards: new Map<number, React.ReactNode>([[2, <p key="call">past call</p>]]),
+      cards: new Map<number, React.ReactNode>([[gap, <p key="call">past call</p>]]),
       replaces: new Set<string>(),
     });
     renderFeed({ interleave });
     const ids = renderedIds();
-    // Without the call: d0 c0 d1 d2 t0 d3.
-    expect(ids.slice(0, 5)).toEqual(['d0', 'c0', 'd1', 'd2', 'd3']);
     expect(screen.getByText('past call')).toBeTruthy();
-    // The card that gap would have taken goes to the next open one.
-    expect(ids[5]).toBe('t0');
+    // The call holds that gap alone: the next debate follows it, and the card goes to a later gap.
+    expect(ids[ids.indexOf(gapDebate) + 1]).toBe(`d${gap + 1}`);
+    expect(ids.indexOf(card)).toBeGreaterThan(ids.indexOf(gapDebate));
+    expect(ids.slice(0, ids.indexOf(gapDebate) + 1)).toEqual(without.slice(0, at));
   });
 });
 

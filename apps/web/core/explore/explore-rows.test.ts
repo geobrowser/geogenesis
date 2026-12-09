@@ -14,6 +14,7 @@ import {
   composeExploreRows,
   emptyExploreRowLedger,
   exploreDebateOrder,
+  exploreGapChance,
 } from './explore-rows';
 
 function item(id: string, typeId: string, extra: Partial<ExploreFeedItem> = {}): ExploreFeedItem {
@@ -96,40 +97,156 @@ function expectNoAdjacentText(rows: ExploreRow[]) {
   });
 }
 
+/** Debate rows between text rows, in render order (runs at the very top and bottom included). */
+const debateRuns = (rows: ExploreRow[]) =>
+  rows
+    .map(row => (isText(row) ? '|' : 'D'))
+    .join('')
+    .split('|')
+    .map(run => run.length);
+const kinds = (rows: ExploreRow[]) => rows.flatMap(row => (row.kind === 'text' ? [row.textKind] : []));
+
 describe('composeExploreRows rhythm', () => {
-  it('puts a text card after 5 of every 6 debates, the first right after the lead, claims and topics alternating', () => {
+  it('places about one text card per 1.5 debates, the first right after the lead, never two adjacent', () => {
     const { rows } = feedSession()(debates('d', 22), streams(30, 30));
 
     // Every debate stays, in its own order.
     expect(exploreDebateOrder(rows).map(d => d.entityId)).toEqual(debates('d', 22).map(d => d.entityId));
-    // Gaps after rows 0..20 decided (the one after the last row waits for the next page): 17 text cards.
+    // Gaps after rows 0..20 decided (the one after the last row waits for the next page).
     const texts = textRows(rows);
-    expect(texts).toHaveLength(17);
+    expect(texts.length).toBeGreaterThanOrEqual(11);
+    expect(texts.length).toBeLessThanOrEqual(17);
     expect(rows[1]!.kind).toBe('text');
-    expect(texts.map(row => (row.kind === 'text' ? row.textKind : null))).toEqual(
-      texts.map((_, i) => (i % 2 === 0 ? 'claim' : 'topic'))
-    );
+    expect(kinds(rows)[0]).toBe('claim');
     expectNoAdjacentText(rows);
-    // ~45% of rows are text, the prototype's density.
-    expect(texts.length / rows.length).toBeGreaterThan(0.4);
+    expect(Math.max(...debateRuns(rows))).toBeLessThanOrEqual(EXPLORE_MIX.maxDebatesWithoutText);
   });
 
   it('takes the other stream when one is empty', () => {
     const { rows } = feedSession()(debates('d', 8), streams(0, 20));
     expect(textRows(rows).every(row => row.kind === 'text' && row.textKind === 'topic')).toBe(true);
-    expect(textRows(rows).length).toBeGreaterThan(4);
+    expect(textRows(rows).length).toBeGreaterThan(3);
   });
 
-  it('follows the ratio constant (AC 4: one knob)', () => {
-    const half = { ...EXPLORE_MIX, textPerDebate: 0.5 };
-    const { rows } = feedSession(half)(debates('d', 21), streams(30, 30));
-    expect(textRows(rows)).toHaveLength(10);
+  it('follows the mix config (AC 4: one knob for the average, one for the longest run)', () => {
+    const half = { ...EXPLORE_MIX, textPerDebate: 0.5, maxDebatesWithoutText: 4 };
+    const { rows } = feedSession(half)(debates('d', 201), streams(150, 150));
+    expect(textRows(rows).length / 200).toBeGreaterThan(0.4);
+    expect(textRows(rows).length / 200).toBeLessThan(0.6);
+    expect(Math.max(...debateRuns(rows))).toBeLessThanOrEqual(4);
     expectNoAdjacentText(rows);
+
+    const tight = { ...EXPLORE_MIX, maxDebatesWithoutText: 2 };
+    expect(Math.max(...debateRuns(feedSession(tight)(debates('d', 201), streams(150, 150)).rows))).toBeLessThanOrEqual(
+      2
+    );
   });
 
   it('inserts nothing while the old filters narrow the feed', () => {
     const { rows } = feedSession()(debates('d', 10), streams(10, 10), { enabled: false });
     expect(textRows(rows)).toHaveLength(0);
+  });
+});
+
+describe('composeExploreRows spacing (seeded, not patterned)', () => {
+  const KEYS = Array.from({ length: 12 }, (_, i) => `feed-${i}`);
+  const long = debates('d', 201);
+  const composeLong = (key: string, feed: ExploreFeedItem[] = long) =>
+    composeExploreRows({
+      feed,
+      inserts: streams(200, 200),
+      insertsSettled: true,
+      ledger: emptyExploreRowLedger(key),
+    }).rows;
+
+  it('the gap chance is set so the long-run average is the configured one', () => {
+    const p = exploreGapChance(EXPLORE_MIX);
+    const q = 1 - p;
+    // Mean debates per text card: 1 + q + q² with a cap of 3.
+    expect(1 + q + q * q).toBeCloseTo(1.5, 6);
+    expect(exploreGapChance({ ...EXPLORE_MIX, textPerDebate: 1 })).toBe(1);
+    expect(exploreGapChance({ ...EXPLORE_MIX, textPerDebate: 0.2 })).toBe(0);
+  });
+
+  it('is deterministic: the same feed composes the same rows, at once or a page at a time', () => {
+    for (const key of KEYS.slice(0, 4)) {
+      const once = ids(composeLong(key));
+      expect(ids(composeLong(key))).toEqual(once);
+      // Page by page through one ledger: the same rows (the last gap waits for a next row either way).
+      let ledger = emptyExploreRowLedger(key);
+      let rows: ExploreRow[] = [];
+      for (let end = 22; end <= long.length + 21; end += 22) {
+        ({ rows, ledger } = composeExploreRows({
+          feed: long.slice(0, Math.min(end, long.length)),
+          inserts: streams(200, 200),
+          insertsSettled: true,
+          ledger,
+        }));
+      }
+      expect(ids(rows)).toEqual(once);
+    }
+  });
+
+  it('averages one text card per 1.5 debates (±0.1) over 200 debates', () => {
+    for (const key of KEYS) {
+      const perDebate = textRows(composeLong(key)).length / 200;
+      expect(Math.abs(perDebate - 2 / 3), key).toBeLessThanOrEqual(0.1);
+    }
+  });
+
+  it('never runs more than 3 debates without a text card while inserts are there, feed claims and calls included', () => {
+    for (const key of KEYS) {
+      expect(Math.max(...debateRuns(composeLong(key))), key).toBeLessThanOrEqual(3);
+      const withClaims = long.map((row, i) => (i % 17 === 9 ? claim(`f${i}`) : row));
+      const rows = composeExploreRows({
+        feed: withClaims,
+        inserts: streams(200, 200),
+        insertsSettled: true,
+        ledger: emptyExploreRowLedger(key),
+        closedGaps: index => index % 23 === 5,
+      }).rows;
+      // A call in a gap counts as text there.
+      const runs = rows
+        .map(row => (isText(row) ? '|' : row.kind === 'item' && row.index % 23 === 5 ? 'D|' : 'D'))
+        .join('')
+        .split('|')
+        .map(run => run.length);
+      expect(Math.max(...runs), key).toBeLessThanOrEqual(3);
+      expectNoAdjacentText(rows);
+    }
+  });
+
+  it('keeps claims and topics near 1:1 (40–60%), mostly alternating with some repeats', () => {
+    let repeats = 0;
+    let pairs = 0;
+    for (const key of KEYS) {
+      const kindsHere = kinds(composeLong(key));
+      const claimShare = kindsHere.filter(kind => kind === 'claim').length / kindsHere.length;
+      expect(claimShare, key).toBeGreaterThanOrEqual(0.4);
+      expect(claimShare, key).toBeLessThanOrEqual(0.6);
+      // Never three of a kind in a row while both streams have cards.
+      expect(kindsHere.join(',')).not.toMatch(/(claim,claim,claim|topic,topic,topic)/);
+      kindsHere.forEach((kind, i) => {
+        if (i === 0) return;
+        pairs += 1;
+        if (kind === kindsHere[i - 1]) repeats += 1;
+      });
+    }
+    expect(repeats / pairs).toBeGreaterThan(0.1);
+    expect(repeats / pairs).toBeLessThan(0.4);
+  });
+
+  it('is not a fixed rhythm: runs of 1, 2 and 3 debates all occur, and feeds differ', () => {
+    const runs = debateRuns(composeLong('feed-0')).slice(1, -1);
+    expect(new Set(runs)).toEqual(new Set([1, 2, 3]));
+    const patterns = new Set(
+      KEYS.map(key =>
+        composeLong(key)
+          .map(row => row.kind[0])
+          .join('')
+      )
+    );
+    expect(patterns.size).toBe(KEYS.length);
   });
 });
 

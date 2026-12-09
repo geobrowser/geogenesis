@@ -60,10 +60,11 @@ export type ExploreRowLedger = {
   readonly key: string;
   /** How many gaps (the gap after feed row i, for i below this) have been decided. */
   readonly decidedThrough: number;
-  /** Rhythm credit carried to the next debate row; a slot is due at 1. */
-  readonly credit: number;
-  /** The stream the next slot prefers. */
-  readonly nextKind: ExploreTextKind;
+  /** Debate rows since the last text row (a card, a feed claim, a call), carried to the next gap. */
+  readonly sinceText: number;
+  /** The kind of the last card placed, and how many of that kind ran in a row. */
+  readonly lastKind: ExploreTextKind | null;
+  readonly kindRun: number;
   /** Text card per decided gap, by the index of the feed row it follows. */
   readonly slots: ReadonlyMap<number, { item: ExploreFeedItem; kind: ExploreTextKind }>;
   /** Feed rows decided in a batch that placed text. */
@@ -83,13 +84,73 @@ export function emptyExploreRowLedger(key: string, mix: ExploreMix = EXPLORE_MIX
   return {
     key,
     decidedThrough: 0,
-    credit: mix.firstTextAfterLead ? 1 - mix.textPerDebate : 0,
-    nextKind: mix.cycle[0],
+    ...startRhythm(mix),
     slots: new Map(),
     mixedRows: new Set(),
     consumed: new Set(),
     rowIds: [],
   };
+}
+
+type RhythmState = { sinceText: number; lastKind: ExploreTextKind | null; kindRun: number };
+
+function startRhythm(mix: ExploreMix): RhythmState {
+  // A run already at the cap makes the gap after the lead take a card.
+  return { sinceText: mix.firstTextAfterLead ? mix.maxDebatesWithoutText - 1 : 0, lastKind: null, kindRun: 0 };
+}
+
+function afterCard(state: RhythmState, kind: ExploreTextKind): RhythmState {
+  return { sinceText: 0, lastKind: kind, kindRun: kind === state.lastKind ? state.kindRun + 1 : 1 };
+}
+
+const otherKind = (kind: ExploreTextKind): ExploreTextKind => (kind === 'claim' ? 'topic' : 'claim');
+
+/**
+ * A number in [0, 1) that depends only on its parts (FNV-1a, then a final mix), so a gap decides the
+ * same way on every compose, in every browser.
+ */
+export function seededUnit(...parts: readonly string[]): number {
+  let hash = 0x811c9dc5;
+  for (const part of parts) {
+    for (let i = 0; i < part.length; i += 1) {
+      hash ^= part.charCodeAt(i);
+      hash = Math.imul(hash, 0x01000193);
+    }
+    // A separator, so ('ab', 'c') and ('a', 'bc') differ.
+    hash ^= 0xff;
+    hash = Math.imul(hash, 0x01000193);
+  }
+  hash ^= hash >>> 16;
+  hash = Math.imul(hash, 0x85ebca6b);
+  hash ^= hash >>> 13;
+  hash = Math.imul(hash, 0xc2b2ae35);
+  hash ^= hash >>> 16;
+  return (hash >>> 0) / 2 ** 32;
+}
+
+/**
+ * The chance an open gap takes a card before the run cap forces one. A run of debates without text
+ * ends at the k-th gap with chance p·(1−p)^(k−1), or at the cap; its mean length is
+ * 1 + q + … + q^(cap−1) with q = 1 − p, which is set to `1 / textPerDebate`.
+ */
+export function exploreGapChance(mix: ExploreMix = EXPLORE_MIX): number {
+  const target = 1 / mix.textPerDebate;
+  const cap = Math.max(1, Math.floor(mix.maxDebatesWithoutText));
+  const meanRun = (q: number) => {
+    let sum = 0;
+    for (let k = 0; k < cap; k += 1) sum += q ** k;
+    return sum;
+  };
+  if (target <= 1) return 1;
+  if (target >= meanRun(1)) return 0;
+  let low = 0;
+  let high = 1;
+  for (let step = 0; step < 40; step += 1) {
+    const q = (low + high) / 2;
+    if (meanRun(q) < target) low = q;
+    else high = q;
+  }
+  return 1 - (low + high) / 2;
 }
 
 /**
@@ -109,26 +170,24 @@ function truncateLedger(
     if (index < keep) slots.set(index, slot);
     else consumed.delete(normId(slot.item.entityId));
   }
-  let { credit, nextKind } = emptyExploreRowLedger(ledger.key, mix);
-  // The same steps as the decide loop in `composeExploreRows`, reading the kept slots instead of taking.
+  let rhythm = startRhythm(mix);
+  // The same steps as the decide loop in `composeExploreRows`, reading the kept slots instead of
+  // deciding. A gap that came up empty leaves the run as it was, there and here.
   for (let index = 0; index < keep; index += 1) {
-    if (!isExploreDebate(feed[index]!)) continue;
-    credit += mix.textPerDebate;
-    if (credit < 1 - 1e-9) continue;
-    const slot = slots.get(index);
-    // A kept slot was an open gap when it was decided, whatever is beside it now.
-    if (!slot && (!isExploreDebate(feed[index + 1]!) || (closedGaps?.(index) ?? false))) {
-      credit = Math.min(credit, 1);
+    if (!isExploreDebate(feed[index]!)) {
+      rhythm = { ...rhythm, sinceText: 0 };
       continue;
     }
-    credit -= 1;
-    if (slot) nextKind = slot.kind === 'claim' ? 'topic' : 'claim';
+    rhythm = { ...rhythm, sinceText: rhythm.sinceText + 1 };
+    const slot = slots.get(index);
+    // A kept slot was an open gap when it was decided, whatever is beside it now.
+    if (slot) rhythm = afterCard(rhythm, slot.kind);
+    else if (!isExploreDebate(feed[index + 1]!) || (closedGaps?.(index) ?? false)) rhythm = { ...rhythm, sinceText: 0 };
   }
   return {
     key: ledger.key,
     decidedThrough: keep,
-    credit,
-    nextKind,
+    ...rhythm,
     slots,
     mixedRows: new Set([...ledger.mixedRows].filter(index => index < keep)),
     consumed,
@@ -139,9 +198,15 @@ function truncateLedger(
 }
 
 export type ExploreMix = {
+  /** Text cards per debate, on average over a long feed. */
   textPerDebate: number;
+  /** No more debates than this in a row without a text card, while inserts are there to place. */
+  maxDebatesWithoutText: number;
   firstTextAfterLead: boolean;
-  cycle: readonly [ExploreTextKind, ExploreTextKind] | readonly ExploreTextKind[];
+  firstKind: ExploreTextKind;
+  /** The chance a card repeats the last card's kind (claim or topic) instead of switching. */
+  kindRepeatChance: number;
+  maxSameKindInARow: number;
   holdForFirstInsertsFromRow: number | null;
 };
 
@@ -154,9 +219,12 @@ export function isExploreDebate(item: { types: readonly { id: string }[] }): boo
   return item.types.some(type => normId(type.id) === normId(DEBATE_TYPE_ID));
 }
 
-/** Text slots one debate page needs from each stream, at the mix's ratio. */
+/**
+ * Text slots one debate page may need from each stream, at the mix's ratio. The kinds only roughly
+ * alternate, so a page can lean to one: ask for 60% of its cards from each.
+ */
 export function exploreInsertsNeededPerPage(mix: ExploreMix = EXPLORE_MIX): number {
-  return Math.ceil((EXPLORE_PAGE_SIZE * mix.textPerDebate) / 2);
+  return Math.ceil(EXPLORE_PAGE_SIZE * mix.textPerDebate * 0.6);
 }
 
 export type ComposeExploreRowsInput = {
@@ -249,7 +317,8 @@ export function composeExploreRows({
   }
   const current = keep < previous.decidedThrough ? truncateLedger(previous, keep, feed, mix, closedGaps) : previous;
 
-  let { decidedThrough, credit, nextKind } = current;
+  let { decidedThrough } = current;
+  let rhythm: RhythmState = { sinceText: current.sinceText, lastKind: current.lastKind, kindRun: current.kindRun };
   let slots = current.slots;
   let mixedRows = current.mixedRows;
   let consumed = current.consumed;
@@ -263,6 +332,7 @@ export function composeExploreRows({
     const nextSlots = new Map(slots);
     const nextConsumed = new Set(consumed);
     const batch: number[] = [];
+    const gapChance = exploreGapChance(mix);
 
     const take = (kind: ExploreTextKind): ExploreFeedItem | null => {
       const stream = kind === 'claim' ? inserts.claims : inserts.topics;
@@ -281,23 +351,35 @@ export function composeExploreRows({
       const index = decidedThrough;
       decidedThrough += 1;
       batch.push(index);
-      // No slot follows a text row, and none earns credit.
-      if (!isExploreDebate(feed[index]!)) continue;
-      credit += mix.textPerDebate;
-      if (credit < 1 - 1e-9) continue;
-      // The row after the gap is text, or another card holds the gap: keep the credit for the next
-      // gap that can take it.
-      if (!isExploreDebate(feed[index + 1]!) || (closedGaps?.(index) ?? false)) {
-        credit = Math.min(credit, 1);
+      // No slot follows a text row, and a text row ends a run of debates.
+      if (!isExploreDebate(feed[index]!)) {
+        rhythm = { ...rhythm, sinceText: 0 };
         continue;
       }
-      credit -= 1;
-      const order: ExploreTextKind[] = nextKind === 'claim' ? ['claim', 'topic'] : ['topic', 'claim'];
-      for (const kind of order) {
+      rhythm = { ...rhythm, sinceText: rhythm.sinceText + 1 };
+      // The row after the gap is text, or another card holds the gap: either ends the run.
+      if (!isExploreDebate(feed[index + 1]!) || (closedGaps?.(index) ?? false)) {
+        rhythm = { ...rhythm, sinceText: 0 };
+        continue;
+      }
+      // The coin is seeded by the feed and the gap's place in it, not the debate there: a gap decided
+      // again (a refetch swapped a debate above it) decides the same way, so rendered cards stay put.
+      // A run at the cap takes a card if one is there; a gap that finds none leaves the run going, so
+      // the next open gap is due at once.
+      const gap = String(index);
+      const due = rhythm.sinceText >= mix.maxDebatesWithoutText || seededUnit(current.key, gap, 'gap') < gapChance;
+      if (!due) continue;
+      const preferred =
+        rhythm.lastKind === null
+          ? mix.firstKind
+          : rhythm.kindRun < mix.maxSameKindInARow && seededUnit(current.key, gap, 'kind') < mix.kindRepeatChance
+            ? rhythm.lastKind
+            : otherKind(rhythm.lastKind);
+      for (const kind of [preferred, otherKind(preferred)]) {
         const item = take(kind);
         if (item) {
           nextSlots.set(index, { item, kind });
-          nextKind = kind === 'claim' ? 'topic' : 'claim';
+          rhythm = afterCard(rhythm, kind);
           if (kind === 'topic' && trending === undefined && trendingInput !== undefined) {
             trending = trendingStrip(trendingInput, index, item.entityId);
           }
@@ -321,8 +403,7 @@ export function composeExploreRows({
       : {
           key: current.key,
           decidedThrough,
-          credit,
-          nextKind,
+          ...rhythm,
           slots,
           mixedRows,
           consumed,
