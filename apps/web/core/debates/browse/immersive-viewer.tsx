@@ -168,7 +168,10 @@ export function ImmersiveViewerShell({
   );
 }
 
-/** Close: Back to Explore when this tab came from it, else the Explore view the queue came from. */
+/**
+ * Close: Back to where full screen was opened (Explore, or a claim page) when this tab came from it,
+ * else the page the queue came from.
+ */
 function useViewerClose(returnHref: string, backToSource: boolean) {
   const router = useRouter();
   return React.useCallback(() => {

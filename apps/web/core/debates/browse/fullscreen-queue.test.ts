@@ -66,10 +66,24 @@ describe('fullscreen queue records', () => {
     expect(writeFullscreenQueue(record())).toBeNull();
   });
 
+  it("reads back a claim page's record, which closes back to the claim page", () => {
+    const nonce = writeFullscreenQueue(record({ source: 'claim', returnHref: '/space/s1/claim1?debate=aaaa1111' }));
+    expect(readFullscreenQueue(nonce)).toMatchObject({
+      source: 'claim',
+      entries,
+      returnHref: '/space/s1/claim1?debate=aaaa1111',
+    });
+  });
+
   it('reads nothing from a corrupt or foreign value', () => {
     window.sessionStorage.setItem('geo:fs-queue', '{not json');
     expect(readFullscreenQueue('x')).toBeNull();
     window.sessionStorage.setItem('geo:fs-queue', JSON.stringify([{ nonce: 'x', entries: 'nope' }]));
+    expect(readFullscreenQueue('x')).toBeNull();
+    window.sessionStorage.setItem(
+      'geo:fs-queue',
+      JSON.stringify([{ ...record(), source: 'topic', nonce: 'x', createdAt: 1, lastDebateId: null, leftAt: null }])
+    );
     expect(readFullscreenQueue('x')).toBeNull();
   });
 });
@@ -122,6 +136,12 @@ describe('coming back to Explore', () => {
 
     noteFullscreenDebate(nonce, 'cccc3333', 1_000);
     expect(takeFullscreenReturn('explore', 1_000 + FULLSCREEN_RETURN_MAX_AGE_MS + 1)).toBeNull();
+  });
+
+  it("never hands Explore a debate left in a claim page's full screen", () => {
+    const nonce = writeFullscreenQueue(record({ source: 'claim' }))!;
+    noteFullscreenDebate(nonce, 'bbbb2222', 1_000);
+    expect(takeFullscreenReturn('explore', 2_000)).toBeNull();
   });
 
   it('takes the queue left most recently', () => {
