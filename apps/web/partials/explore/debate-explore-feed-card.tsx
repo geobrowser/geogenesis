@@ -364,6 +364,7 @@ export function DebateExploreFeedCard({
   // server's composite with slot 1 on top and cannot reorder it.
   const inlineUnavailable = useInlinePlaybackUnavailable();
   const topSlot = inlineUnavailable ? 1 : compositeTopSlot(debate?.participants);
+  const slotOrderKnown = inlineUnavailable || debate != null || debateQuery.isError;
 
   /*
    * The speakers' stills. Most feed items come without them (`debatePosters` is missing for any debate
@@ -423,6 +424,16 @@ export function DebateExploreFeedCard({
   const mediaMounted = readyDebate != null && nearViewport && !notWatchable;
 
   const showReel = mediaMounted && reelMoments !== null && media.mode === 'moments';
+  // Every claim the explore card's heading can switch to while its moments play. Read off the reel
+  // itself, which stays known once read (not off `showReel`, which drops as the card leaves the media
+  // window), so the reserved heading height does not change as the card scrolls past.
+  const momentClaims = React.useMemo(
+    () =>
+      exploreLook && reelMoments
+        ? reelMoments.flatMap(moment => (moment.claimText ? [moment.claimText] : []))
+        : undefined,
+    [exploreLook, reelMoments]
+  );
   // A reel that comes back starts on its first moment: forget the claim the last one ended on, so the
   // heading does not show it until the new reel reports its own.
   if (!showReel && momentClaim !== null) setMomentClaim(null);
@@ -654,7 +665,11 @@ export function DebateExploreFeedCard({
           ) : stills ? (
             <DebatePosterSkeleton
               debateId={debateId}
-              posters={stills}
+              // Which half is on top is only known once the debate is read. A card whose stills wait
+              // for the viewport anyway waits for that too, so it never draws slot 1 on top and then
+              // swaps halves when the Agree speaker turns out to be slot 2. The lead's, the page's
+              // largest paint, does not wait.
+              posters={item.debatePosters || slotOrderKnown ? stills : NO_STILLS}
               // The lead's stills are the page's largest paint; the ones filled in from the durable
               // route are every other card's, and wait for the viewport.
               lazy={!item.debatePosters}
@@ -716,6 +731,9 @@ export function DebateExploreFeedCard({
               // While its moments play, the explore card is headed by the claim of the one on screen,
               // still linked to the debate's claim (GEO-3963, Preston's round 5).
               text={exploreLook && showReel ? (momentClaim ?? undefined) : undefined}
+              // It holds the height of the tallest of them from the start, so the card's height never
+              // changes as the moments play or the card leaves the window (CLS, scroll-diagnosis).
+              reserveTexts={momentClaims}
             />
           }
           actions={actions}
@@ -814,6 +832,8 @@ const DebateCardVideos = React.memo(function DebateCardVideos({
  * one surface with no gap, so the handover does not move anything. A missing still leaves its tile
  * grey, as the player does.
  */
+const NO_STILLS = { slot1: null, slot2: null } as const;
+
 function DebatePosterSkeleton({
   debateId,
   posters,

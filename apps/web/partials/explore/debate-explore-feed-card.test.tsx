@@ -1848,6 +1848,7 @@ describe("DebateExploreFeedCard's explore look (GEO-3967)", () => {
   });
 
   it('paints stills from the durable route where the feed sent none, instead of gray panes', () => {
+    mocks.debateQuery = { data: watchableDebate(), isError: false };
     const { container } = renderCard({ look: 'explore', item: { ...item, debatePosters: undefined } });
 
     const stills = Array.from(media(container).querySelectorAll('[data-debate-poster-slot] img'));
@@ -1857,6 +1858,27 @@ describe("DebateExploreFeedCard's explore look (GEO-3967)", () => {
     ]);
     // Every other card's: they wait for the viewport.
     for (const img of stills) expect(img).toHaveAttribute('loading', 'lazy');
+  });
+
+  it('holds durable-route stills until the debate says which speaker goes on top', () => {
+    const { container, rerenderCard } = renderCard({ look: 'explore', item: { ...item, debatePosters: undefined } });
+    // Unresolved: gray tiles, not slot 1 on top that would swap halves once Agree turns out to be slot 2.
+    expect(media(container).querySelectorAll('[data-debate-poster-slot]')).toHaveLength(2);
+    expect(media(container).querySelector('[data-debate-poster-slot] img')).toBeNull();
+
+    mocks.debateQuery = {
+      data: {
+        ...watchableDebate(),
+        participants: [
+          { participant_slot: 1, position_label: 'Disagree' },
+          { participant_slot: 2, position_label: 'Agree' },
+        ] as unknown as Debate['participants'],
+      },
+      isError: false,
+    };
+    rerenderCard();
+    expect(media(container).querySelector('[data-debate-poster-slot="2"]')).toHaveClass('order-1');
+    expect(media(container).querySelectorAll('[data-debate-poster-slot] img')).toHaveLength(2);
   });
 
   it("keeps the default card's placeholders where the feed sent no stills", () => {

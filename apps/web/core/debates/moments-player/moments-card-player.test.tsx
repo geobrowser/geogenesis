@@ -467,19 +467,46 @@ describe('MomentsCardPlayer explore look', () => {
       tool.getAttribute('aria-label')
     );
 
-  it('has no moments bar, and keeps the stills, the poster Play and only full screen until it plays', () => {
-    const { container } = renderPlayer({ exploreTools, active: false });
+  it('has no moments bar, and keeps the poster Play and only full screen until it plays', () => {
+    const { container } = renderPlayer({ exploreTools, active: false, upNext: true });
 
     expect(screen.queryByTestId('moments-bar')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Moment \d of/ })).toBeNull();
+    // No frame yet: the stills cover the box rather than a black one.
     expect(screen.getByTestId('moments-poster')).toBeInTheDocument();
-    // A frame arriving on a card that has not played does not take the stills down.
-    playing(videoIn(0), 0);
-    expect(screen.getByTestId('moments-poster')).toBeInTheDocument();
+    // The card up next decodes its clip's first frame without playing: that frame takes over from the
+    // stills there and then, so the card scrolls in on the frame it starts from (no swap at rest).
+    Object.defineProperty(videoIn(0), 'readyState', { configurable: true, value: 2 });
+    fireEvent(videoIn(0), new Event('loadeddata'));
+    expect(screen.queryByTestId('moments-poster')).toBeNull();
     const play = screen.getByRole('button', { name: 'Play debate' });
     expect(play.hasAttribute('data-explore-poster-play')).toBe(true);
     expect(toolNames(container)).toEqual(['Watch this debate full screen']);
     expect(screen.queryByTestId('moment-tap-controls')).toBeNull();
+  });
+
+  it('keeps the stills over a clip that fails before its first frame', () => {
+    const { unmount } = renderPlayer({ exploreTools, active: false, upNext: true });
+    // A load that never reaches a decoded frame leaves the stills up, not a black box.
+    Object.defineProperty(videoIn(0), 'readyState', { configurable: true, value: 1 });
+    fireEvent(videoIn(0), new Event('loadeddata'));
+    act(() => {
+      fireEvent.error(videoIn(0));
+    });
+    expect(screen.getByTestId('moments-poster')).toBeInTheDocument();
+    unmount();
+  });
+
+  it('brings the stills back over the box when the explore card lets its media go', () => {
+    const { update } = renderPlayer({ exploreTools });
+    playing(videoIn(0), 2);
+    expect(screen.queryByTestId('moments-poster')).toBeNull();
+    // Leaving the window drops the elements: the stills cover the box again until fresh ones paint.
+    update({ active: false, mountMedia: false });
+    expect(document.querySelector('video')).toBeNull();
+    expect(screen.getByTestId('moments-poster')).toBeInTheDocument();
+    update({ active: false, upNext: true, mountMedia: true });
+    expect(screen.getByTestId('moments-poster')).toBeInTheDocument();
   });
 
   it('once playing: stills down, sound, full screen and share, and the transport while paused', () => {

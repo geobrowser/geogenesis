@@ -72,6 +72,7 @@ export function ExploreCardTitle({
   linked = true,
   className,
   text: textOverride,
+  reserveTexts,
 }: {
   item: ExploreFeedItem;
   opensSidePanel: boolean;
@@ -99,9 +100,21 @@ export function ExploreCardTitle({
   className?: string;
   /** Words to show instead of the item's own heading; the link target stays the item's. */
   text?: string;
+  /**
+   * Every other heading this card can switch to while it is on screen (the explore debate card's
+   * moment claims, GEO-3963). The heading holds the height of the tallest of them and the item's own,
+   * so switching never moves the card or anything below it, even while it is off screen.
+   */
+  reserveTexts?: readonly string[];
 }) {
   const { text: itemText, target } = exploreCardHeading(item);
   const text = textOverride ?? itemText;
+  const candidates = React.useMemo(() => {
+    // A clamped heading has a fixed two-line budget already, and the clamp works on plain text only.
+    if (clamped || !reserveTexts?.length) return null;
+    const all = Array.from(new Set([itemText, ...reserveTexts]));
+    return all.length > 1 ? all : null;
+  }, [clamped, itemText, reserveTexts]);
   const [headingElement, setHeadingElement] = React.useState<HTMLHeadingElement | null>(null);
   const isOverflowing = useLineClampOverflow(headingElement, {
     maxLines: 2,
@@ -116,7 +129,7 @@ export function ExploreCardTitle({
       {...(debateClaimTitle && !linked ? { 'data-debate-claim-title': '' } : {})}
       className={cx(className ?? EXPLORE_CARD_TITLE_CLASS_NAME, linked && 'hover:underline', clamped && 'line-clamp-2')}
     >
-      {text}
+      {candidates ? <ReservedHeadingText active={text} candidates={candidates} /> : text}
     </HeadingTag>
   );
 
@@ -130,5 +143,32 @@ export function ExploreCardTitle({
     >
       {heading}
     </ExploreCardEntityLink>
+  );
+}
+
+/**
+ * The active heading drawn over every heading it can switch to, all in one grid cell: the cell is as
+ * tall as the tallest, and only the active one is seen and read. The others are laid out for their
+ * height only (`visibility: hidden`, out of the accessibility tree).
+ */
+function ReservedHeadingText({ active, candidates }: { active: string; candidates: readonly string[] }) {
+  // A heading outside the reserved set still shows: it is laid out with the rest.
+  const all = candidates.includes(active) ? candidates : [...candidates, active];
+  return (
+    <span className="grid" data-reserved-heading="">
+      {all.map(candidate => {
+        const shown = candidate === active;
+        return (
+          <span
+            key={candidate}
+            className={cx('col-start-1 row-start-1', !shown && 'invisible')}
+            aria-hidden={shown ? undefined : true}
+            data-heading-candidate={shown ? 'active' : ''}
+          >
+            {candidate}
+          </span>
+        );
+      })}
+    </span>
   );
 }
