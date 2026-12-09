@@ -13,19 +13,14 @@ const WRITE_ACTION = 'knowledge.write';
  * The app's registered web-signer service: its session proves admitted writes and read grants. The
  * seed never leaves this process.
  */
-export function createServiceSigner(
-  config: RelayConfig,
-  signer: NonNullable<RelayConfig['signer']>,
-  send: typeof fetch = fetch,
-  now?: () => number
-) {
-  const key = keyFromSeed(signer.seed);
+export function createServiceSigner(config: RelayConfig, send: typeof fetch = fetch, now?: () => number) {
+  const key = keyFromSeed(config.signer.seed);
   const service = new RelayService({
     issuer: config.issuer,
     ...(config.apiOrigin !== config.issuer ? { apiOrigin: config.apiOrigin } : {}),
     identity: {
-      subject: signer.subject,
-      kid: signer.kid,
+      subject: config.signer.subject,
+      kid: config.signer.kid,
       key,
       appId: config.appId,
       actions: [READ_ACTION, WRITE_ACTION],
@@ -55,9 +50,4 @@ export function createServiceSigner(
   };
 }
 
-/** What proves knowledge calls: the web signer (Path A) or a person's agent key (Path B). */
-export type ServiceSignerProvider = {
-  readonly keyIdHex: string;
-  signer(): Promise<ServiceSigner>;
-  forget(): void;
-};
+export type ServiceSignerProvider = ReturnType<typeof createServiceSigner>;

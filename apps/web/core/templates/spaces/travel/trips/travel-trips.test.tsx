@@ -10,7 +10,7 @@ import { RelayNotConfigured } from '~/core/relay/config';
 import type { CookieJar } from '~/core/relay/relay-sessions';
 import type { RelayRuntime } from '~/core/relay/runtime';
 import type { FakeRelay } from '~/core/relay/testing/fake-relay';
-import { AGENT_MODE, fakeRelayRuntime, memoryJar } from '~/core/relay/testing/fixtures';
+import { fakeRelayRuntime, memoryJar } from '~/core/relay/testing/fixtures';
 
 import {
   type TravelTrip,
@@ -129,14 +129,14 @@ function seedLocalTrip(name: string, items: TravelTripItem[] = [], owner?: strin
   return store.getSnapshot().find(t => t.id === trip.id)!;
 }
 
-async function workspaceRepository(
+function workspaceRepository(
   runtime: RelayRuntime,
   jar: CookieJar,
   session: Awaited<ReturnType<RelayRuntime['sessions']['session']>>
 ) {
   return new RelayTripsRepository({
     client: runtime.client,
-    access: await runtime.access(session),
+    signer: runtime.signer,
     reader: fakeReader(server.relay as FakeRelay),
     codec: fakeCodec,
     session,
@@ -555,26 +555,6 @@ describe('Travel Trips workflow', () => {
     await waitFor(async () => expect((await remoteTrips())[0]?.name).toBe('Roma'));
     expect(sign).toHaveBeenCalledTimes(2);
     expect(hooks.actions!.error).toBeNull();
-  });
-
-  it('agent write path: an ended delegation is renewed by a quiet sign-in, and the change is saved', async () => {
-    const clock = { offset: 0 };
-    const fixture = fakeRelayRuntime(AGENT_MODE, () => Date.now() + clock.offset);
-    server.runtime = fixture.runtime;
-    server.relay = fixture.relay;
-    await seedRemoteTrip(WORKSPACE_TRIP, 'Rome');
-    browser();
-    const sign = signInToGeo();
-    const hooks: Parameters<typeof Harness>[0]['into'] = {};
-    renderWithQuery(<Harness into={hooks} />);
-    await waitFor(() => expect(hooks.trips?.map(t => t.name)).toEqual(['Rome']));
-    clock.offset = 61 * 60_000;
-    act(() => hooks.actions!.renameTrip(WORKSPACE_TRIP, 'Roma'));
-    await waitFor(async () => expect((await remoteTrips())[0]?.name).toBe('Roma'));
-    expect(sign).toHaveBeenCalledTimes(2);
-    expect(hooks.actions!.error).toBeNull();
-    expect(fixture.relay.agents.size).toBe(1);
-    expect(fixture.relay.delegations.size).toBe(2);
   });
 
   it('falls back to this device when the ended session cannot be renewed', async () => {

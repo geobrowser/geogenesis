@@ -4,7 +4,7 @@ import 'server-only';
 import { graphEnvelope } from '~/core/relay/graph-envelope';
 import { type Credentials, type RelayClient, RelayError, type ServiceSigner } from '~/core/relay/relay-client';
 import type { SignedInSession } from '~/core/relay/relay-sessions';
-import type { KnowledgeAccess } from '~/core/relay/runtime';
+import type { ServiceSignerProvider } from '~/core/relay/service-signer';
 
 import { TRAVEL_SPACES } from '../../ontology';
 import { TRIPS_MAX, type TravelTrip, type TravelTripItem, categoryForKind, normalizeTripName } from '../trip-model';
@@ -27,14 +27,13 @@ type Workspace = { readonly id: string; readonly branch: string };
 
 export type RelayTripsDeps = {
   readonly client: RelayClient;
-  /** The bearer, the person and the proof, per write path (`runtime.access`). */
-  readonly access: KnowledgeAccess;
+  readonly signer: ServiceSignerProvider;
   readonly reader: TripsWorkspaceReader;
   readonly codec: TripsCodec;
   readonly session: SignedInSession;
   /** Keeps the workspace found, so the next request skips finding it (the session cookie); null forgets it. */
   readonly rememberWorkspace: (workspace: Workspace | null) => void;
-  /** Ends the Relay session (and its delegation) after Relay answered 401. */
+  /** Ends the Relay session after Relay answered 401. */
   readonly signedOut: () => Promise<unknown>;
   readonly now?: () => Date;
   readonly newKey?: () => string;
@@ -54,7 +53,7 @@ export class RelayTripsRepository implements TripsRepository {
 
   constructor(deps: RelayTripsDeps) {
     this.deps = deps;
-    this.credentials = deps.access.credentials;
+    this.credentials = deps.session.credentials;
     this.workspace = deps.session.value.account?.workspace ?? null;
   }
 
@@ -154,15 +153,10 @@ export class RelayTripsRepository implements TripsRepository {
   private read() {
     this.access ??= (async () => {
       const workspace = await this.findWorkspace();
-      const signer = await this.deps.access.signer.signer();
+      const signer = await this.deps.signer.signer();
       const grant = await this.deps.client.readGrant(this.credentials, signer, [workspace.id]);
       const author =
-        grant.author ??
-        (
-          await this.linked(workspace, signer, () =>
-            this.deps.client.authorizeWrite(this.credentials, signer, workspace.id)
-          )
-        ).author;
+        grant.author ?? (await this.deps.client.authorizeWrite(this.credentials, signer, workspace.id)).author;
       return { author, signer, ...(await this.readTrips(workspace, signer, grant.grant)) };
     })();
     return this.access;
@@ -181,7 +175,7 @@ export class RelayTripsRepository implements TripsRepository {
         this.workspace = workspace;
         this.deps.rememberWorkspace(workspace);
       }
-      const signer = await this.deps.access.signer.signer();
+      const signer = await this.deps.signer.signer();
       const grant = await this.deps.client.readGrant(this.credentials, signer, [workspace.id]);
       return (await this.readTrips(workspace, signer, grant.grant)).trips;
     })();
@@ -197,18 +191,17 @@ export class RelayTripsRepository implements TripsRepository {
 
   /**
    * The "My trips" workspace: remembered in the session, else reserved under a key derived from the
-   * person (same on every device and write path) and provisioned when Relay does not list it.
+   * subject (same on every device) and provisioned when Relay does not list it.
    */
   private async findWorkspace(): Promise<Workspace> {
     if (this.workspace) return this.workspace;
     const { client } = this.deps;
     const id = await client.reserveWorkspace(this.credentials, {
       name: MY_TRIPS_WORKSPACE_NAME,
-      key: derivedKey(`workspace:${this.deps.access.personId}`),
+      key: derivedKey(`workspace:${this.credentials.subjectId}`),
     });
     const listed = (await client.listWorkspaces(this.credentials)).find(space => space.id === id);
-    const active =
-      listed ?? (await client.provisionWorkspace(this.credentials, id, await this.deps.access.signer.signer()));
+    const active = listed ?? (await client.provisionWorkspace(this.credentials, id, await this.deps.signer.signer()));
     const workspace = { id: active.id, branch: active.branch };
     this.workspace = workspace;
     this.deps.rememberWorkspace(workspace);
@@ -252,9 +245,7 @@ export class RelayTripsRepository implements TripsRepository {
     const { client, codec } = this.deps;
     let outcome;
     try {
-      outcome = await this.linked(workspace, signer, () =>
-        client.write(this.credentials, signer, workspace.id, key, body)
-      );
+      outcome = await client.write(this.credentials, signer, workspace.id, key, body);
     } catch (error) {
       if (!(error instanceof RelayError && error.status === 503)) throw error;
       outcome = await client.receipt(this.credentials, signer, workspace.id, key).catch(() => null);
@@ -272,22 +263,6 @@ export class RelayTripsRepository implements TripsRepository {
     const receipt = codec.readReceipt(outcome.bytes);
     if (!receipt.durable) throw new TripsError('conflict', 'The save is still pending. Reload in a moment.');
     return receipt;
-  }
-
-  /**
-   * Runs `call`; when Relay has not linked this key to the person for the workspace (an agent key's
-   * first write), links it and runs `call` once more.
-   */
-  private async linked<T>(workspace: Workspace, signer: ServiceSigner, call: () => Promise<T>): Promise<T> {
-    try {
-      return await call();
-    } catch (error) {
-      if (!(error instanceof RelayError && error.code === 'forbidden_action' && error.field === 'identity_link')) {
-        throw error;
-      }
-      await this.deps.client.link(this.credentials, workspace.id, signer);
-      return call();
-    }
   }
 
   private async run<T>(work: () => Promise<T>): Promise<TripsResult<T>> {

@@ -50,7 +50,7 @@ async function setup() {
     const session = await runtime.sessions.session(jar, alice.address);
     return new RelayTripsRepository({
       client: runtime.client,
-      access: await runtime.access(session),
+      signer: runtime.signer,
       reader,
       codec: fakeCodec,
       session,
@@ -303,7 +303,7 @@ describe('RelayTripsRepository', () => {
       const session = await runtime.sessions.session(jar, alice.address);
       return new RelayTripsRepository({
         client: runtime.client,
-        access: await runtime.access(session),
+        signer: runtime.signer,
         reader: fakeReader(relay),
         codec: fakeCodec,
         session,

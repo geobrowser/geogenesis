@@ -26,23 +26,11 @@ export type WorkspaceDescriptor = {
   readonly role: string;
 };
 
-/**
- * What a write is proved with: the key id and a signature over a digest, plus the web signer's
- * session token (Path A). An agent key (Path B) has no token: the bearer is its delegated session.
- */
+/** What a service signer proves with: its session token, its key id and a signature over a digest. */
 export type ServiceSigner = {
-  readonly accessToken: string | null;
+  readonly accessToken: string;
   readonly principal: string;
   readonly sign: (digest: Uint8Array) => Promise<Uint8Array>;
-};
-
-export type Delegation = {
-  readonly delegation: string;
-  readonly grantee: string;
-  readonly actions: readonly string[];
-  readonly resources: readonly string[];
-  /** Null for a delegation that never expires. */
-  readonly expiresAt: number | null;
 };
 
 export type ReadGrant = {
@@ -155,67 +143,6 @@ export class RelayClient {
     await this.json('/v1/auth/sessions/revoke', {}, { bearer: held.accessToken });
   }
 
-  /** `GET /v1/auth/agents`: the agents the person enrolled, revoked ones included. */
-  async listAgents(held: Credentials): Promise<{ agent: string; kid: string; revoked: boolean }[]> {
-    const result = await this.json('/v1/auth/agents', undefined, { bearer: held.accessToken });
-    if (!Array.isArray(result.agents)) throw invalid('agents');
-    return result.agents.map(row => {
-      const value = (row ?? {}) as Record<string, unknown>;
-      if (typeof value.kid !== 'string' || typeof value.revoked !== 'boolean') throw invalid('agents');
-      return { agent: subject(value.agent), kid: value.kid, revoked: value.revoked };
-    });
-  }
-
-  /** `POST /v1/auth/agents` under a fresh sign-in: enrols an agent key the person owns. */
-  async enrolAgent(
-    held: Credentials,
-    input: { kid: string; publicKey: string; actions: readonly string[] }
-  ): Promise<string> {
-    const result = await this.json(
-      '/v1/auth/agents',
-      { kid: input.kid, publicKey: input.publicKey, appId: this.config.appId, actions: input.actions },
-      { bearer: held.accessToken }
-    );
-    return subject(result.agent);
-  }
-
-  /** `GET /v1/delegations`: the live delegations the person gave. */
-  async givenDelegations(held: Credentials): Promise<Delegation[]> {
-    const result = await this.json('/v1/delegations', undefined, { bearer: held.accessToken });
-    if (!Array.isArray(result.given)) throw invalid('delegations');
-    return result.given.map(row => {
-      const value = (row ?? {}) as Record<string, unknown>;
-      if (
-        !Array.isArray(value.actions) ||
-        !Array.isArray(value.resources) ||
-        (value.expiresAt !== null && !Number.isSafeInteger(value.expiresAt))
-      ) {
-        throw invalid('delegations');
-      }
-      return {
-        delegation: id(value.delegation),
-        grantee: subject(value.grantee),
-        actions: value.actions.filter((a): a is string => typeof a === 'string'),
-        resources: value.resources.filter((r): r is string => typeof r === 'string'),
-        expiresAt: value.expiresAt as number | null,
-      };
-    });
-  }
-
-  /** `POST /v1/delegations` under a fresh sign-in: the person delegates `actions` over `resources` until `expiresAt`. */
-  async delegate(
-    held: Credentials,
-    input: { grantee: string; actions: readonly string[]; resources: readonly string[]; expiresAt: number }
-  ): Promise<string> {
-    const result = await this.json('/v1/delegations', { ...input, redelegable: false }, { bearer: held.accessToken });
-    return id(result.delegation);
-  }
-
-  /** `POST /v1/delegations/revoke`. */
-  async revokeDelegation(held: Credentials, delegation: string): Promise<void> {
-    await this.json('/v1/delegations/revoke', { delegation }, { bearer: held.accessToken });
-  }
-
   /** `GET /v1/knowledge/spaces`, every page: the person's active workspaces. */
   async listWorkspaces(held: Credentials): Promise<WorkspaceDescriptor[]> {
     const spaces: WorkspaceDescriptor[] = [];
@@ -246,17 +173,11 @@ export class RelayClient {
     return id(reserved.id);
   }
 
-  /** `POST /v1/knowledge/link`: binds the signer's key to the person's identity for this workspace. */
-  async link(held: Credentials, workspace: string, signer: ServiceSigner): Promise<void> {
-    await this.json('/v1/knowledge/link', { workspace, ...proofOf(signer) }, { bearer: held.accessToken });
-  }
-
-  /** Links the signer's key, then `POST /v1/knowledge/provision`. */
+  /** `POST /v1/knowledge/link` then `/v1/knowledge/provision`, as the app's first-party signer. */
   async provisionWorkspace(held: Credentials, workspace: string, signer: ServiceSigner): Promise<WorkspaceDescriptor> {
-    await this.link(held, workspace, signer);
-    const active = descriptor(
-      await this.json('/v1/knowledge/provision', { workspace, ...proofOf(signer) }, { bearer: held.accessToken })
-    );
+    const body = { workspace, proof: signer.principal, serviceToken: signer.accessToken };
+    await this.json('/v1/knowledge/link', body, { bearer: held.accessToken });
+    const active = descriptor(await this.json('/v1/knowledge/provision', body, { bearer: held.accessToken }));
     if (active.id !== workspace) throw invalid('workspace');
     return active;
   }
@@ -268,7 +189,7 @@ export class RelayClient {
   async readGrant(held: Credentials, signer: ServiceSigner, spaceIds: readonly string[]): Promise<ReadGrant> {
     const result = await this.json(
       '/v1/knowledge/read-grant',
-      { ...proofOf(signer), spaceIds },
+      { proof: signer.principal, serviceToken: signer.accessToken, spaceIds },
       { bearer: held.accessToken }
     );
     if (
@@ -293,7 +214,7 @@ export class RelayClient {
   async authorizeWrite(held: Credentials, signer: ServiceSigner, workspace: string): Promise<{ author: string }> {
     const result = await this.json(
       '/v1/knowledge/authorize',
-      { workspace, ...proofOf(signer), access: 'write' },
+      { workspace, proof: signer.principal, access: 'write', serviceToken: signer.accessToken },
       { bearer: held.accessToken }
     );
     if (result.id !== workspace || typeof result.author !== 'string' || !UUID_V4.test(result.author)) {
@@ -334,7 +255,7 @@ export class RelayClient {
         signal: AbortSignal.timeout(body ? WRITE_TIMEOUT_MS : 15_000),
         headers: {
           authorization: `Bearer ${held.accessToken}`,
-          ...(signer.accessToken ? { 'x-geo-service-token': signer.accessToken } : {}),
+          'x-geo-service-token': signer.accessToken,
           accept: 'application/octet-stream',
           ...(body ? { 'content-type': 'application/octet-stream' } : {}),
         },
@@ -411,11 +332,6 @@ export class RelayClient {
   }
 }
 
-/** The proof fields of a knowledge call: the key id, and the service token on Path A only. */
-function proofOf(signer: ServiceSigner) {
-  return { proof: signer.principal, ...(signer.accessToken ? { serviceToken: signer.accessToken } : {}) };
-}
-
 function invalid(field: string): RelayError {
   return new RelayError(502, 'invalid_relay_response', field);
 }
@@ -435,11 +351,6 @@ function expiry(value: unknown, now: number, maxAheadMs: number): number {
 function id(value: unknown): string {
   if (typeof value !== 'string' || !HEX32.test(value)) throw invalid('id');
   return value;
-}
-
-/** A subject id, as Relay writes it (dashed) or not, as 32 lowercase hex digits. */
-function subject(value: unknown): string {
-  return id(typeof value === 'string' ? value.replaceAll('-', '') : value);
 }
 
 function descriptor(value: unknown): WorkspaceDescriptor {

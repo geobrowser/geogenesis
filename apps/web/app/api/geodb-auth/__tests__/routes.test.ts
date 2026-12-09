@@ -32,7 +32,7 @@ vi.mock('~/core/templates/spaces/travel/trips/workspace/relay-trips-runtime', ()
     const session = await runtime.sessions.session(jar, geoWallet);
     return new RelayTripsRepository({
       client: runtime.client,
-      access: await runtime.access(session),
+      signer: runtime.signer,
       reader: fakeReader(state.relay as never),
       codec: fakeCodec,
       session,

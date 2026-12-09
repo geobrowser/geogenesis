@@ -40,9 +40,7 @@ describe('relayConfig', () => {
   it('reads a full configuration, defaulting the SIWE chains to 1 and 8453', () => {
     const config = relayConfig(env)!;
     expect(config.siweChains).toEqual([1, 8453]);
-    expect(config.writePath).toBe('signer');
-    expect(config.agent).toBeNull();
-    expect(config.signer?.subject).toBe('0f3c1b2a9d8e4c7ba6f5e4d3c2b1a090');
+    expect(config.signer.subject).toBe('0f3c1b2a9d8e4c7ba6f5e4d3c2b1a090');
     expect(config.apiOrigin).toBe('https://relay.geobrowser.io');
   });
 
@@ -208,5 +206,25 @@ describe('RelaySessions', () => {
     expect(await again.runtime.sessions.signOut(again.jar)).toEqual({ revoked: false });
     expect(again.jar.values.size).toBe(0);
     expect(relay.calls.at(-1)?.path).toBe('/v1/auth/session');
+  });
+
+  it('an idle sign-out refreshes the ended access token, then revokes the session', async () => {
+    let offset = 0;
+    const setup = fakeRelayRuntime({}, () => Date.now() + offset);
+    const { runtime, jar, relay } = await signIn(setup);
+    const { credentials } = await runtime.sessions.session(jar, alice.address);
+    offset = 30 * 60_000; // past the 15-minute access token
+    expect(await runtime.sessions.signOut(jar)).toEqual({ revoked: true });
+    expect(relay.calls.map(c => c.path)).toContain('/v1/auth/sessions/refresh');
+    expect(relay.calls.at(-1)?.path).toBe('/v1/auth/sessions/revoke');
+    await expect(runtime.client.verify(credentials)).rejects.toMatchObject({ status: 401 });
+  });
+
+  it('an account switch on this browser revokes the old account’s session', async () => {
+    const { runtime, jar } = await signIn();
+    const { credentials } = await runtime.sessions.session(jar, alice.address);
+    await expect(runtime.sessions.session(jar, bob.address)).rejects.toMatchObject({ code: 'account_changed' });
+    expect(jar.values.size).toBe(0);
+    await expect(runtime.client.verify(credentials)).rejects.toMatchObject({ status: 401 });
   });
 });
