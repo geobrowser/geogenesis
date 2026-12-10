@@ -9,6 +9,7 @@ import {
   PAGE_TITLE_PROPERTY_ID,
   QUOTE_PROPERTY_ID,
   REPLY_TO_PROPERTY_ID,
+  SOURCES_PROPERTY_ID,
   STANCE_ENTITY_IDS,
   STANCE_PROPERTY_ID,
   TEXT_AFTER_PROPERTY_ID,
@@ -205,6 +206,29 @@ describe('readFlagSlice', () => {
   it('is not a flag with a second Types relation in its space', () => {
     const relations = [...flagRelations(), relation(TYPES_PROPERTY_ID, '55555555555555555555555555555555')];
     expect(readFlagSlice(flag({ relations }), PERSONAL, CLAIM)).toBeNull();
+  });
+
+  // The extension's limits (geo-lens src/flags/lookup.ts): over any of them, it drops the flag.
+  const replaced = (property: string, text: string) => [...without(flagValues(), property), value(property, text)];
+  it.each([
+    ['a note', MARKDOWN_CONTENT_PROPERTY_ID, 2_000],
+    ['a Text before', TEXT_BEFORE_PROPERTY_ID, 1_000],
+    ['a Text after', TEXT_AFTER_PROPERTY_ID, 1_000],
+    ['a Text anchor', TEXT_ANCHOR_PROPERTY_ID, 20_000],
+    ['a page title', PAGE_TITLE_PROPERTY_ID, 1_000],
+    ['a quote', QUOTE_PROPERTY_ID, 5_000],
+  ])('takes %s at its limit, and is not a flag over it', (_, property, max) => {
+    expect(readFlagSlice(flag({ values: replaced(property, 'a'.repeat(max)) }), PERSONAL, CLAIM)).not.toBeNull();
+    expect(readFlagSlice(flag({ values: replaced(property, 'a'.repeat(max + 1)) }), PERSONAL, CLAIM)).toBeNull();
+  });
+
+  it('is not a flag with more than 20 sources', () => {
+    const sources = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        ...relation(SOURCES_PROPERTY_ID, i.toString(16).padStart(32, '0')),
+      }));
+    expect(readFlagSlice(flag({ relations: [...flagRelations(), ...sources(20)] }), PERSONAL, CLAIM)).not.toBeNull();
+    expect(readFlagSlice(flag({ relations: [...flagRelations(), ...sources(21)] }), PERSONAL, CLAIM)).toBeNull();
   });
 
   it('is not a flag when two personal spaces each hold a whole slice', () => {

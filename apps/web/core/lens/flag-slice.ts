@@ -9,6 +9,7 @@ import {
   PAGE_TITLE_PROPERTY_ID,
   QUOTE_PROPERTY_ID,
   REPLY_TO_PROPERTY_ID,
+  SOURCES_PROPERTY_ID,
   STANCE_ENTITY_IDS,
   STANCE_PROPERTY_ID,
   TEXT_AFTER_PROPERTY_ID,
@@ -29,6 +30,9 @@ export type FlagSlice = {
   stance: FlagStance;
 };
 
+/** The extension's cap on Text anchor (geo-lens src/flags/lookup.ts): 3 × 200 spans as JSON. */
+const TEXT_ANCHOR_MAX = 20_000;
+
 const STANCES = Object.entries(STANCE_ENTITY_IDS).map(([stance, id]) => [stance as FlagStance, uuidToHex(id)] as const);
 const is = (id: string, expected: string) => uuidToHex(id) === uuidToHex(expected);
 
@@ -44,13 +48,20 @@ function sliceIn(entity: Entity, spaceKey: string, targetKey: string): Omit<Flag
   const titles = valuesOf(PAGE_TITLE_PROPERTY_ID);
   const stances = relationsOf(STANCE_PROPERTY_ID);
   const replies = relationsOf(REPLY_TO_PROPERTY_ID);
-  // Optional, but never twice.
-  const anchorParts = [TEXT_BEFORE_PROPERTY_ID, TEXT_AFTER_PROPERTY_ID, TEXT_ANCHOR_PROPERTY_ID].map(valuesOf);
+  // Optional, but never twice or over the extension's limits.
+  const anchorParts = (
+    [
+      [TEXT_BEFORE_PROPERTY_ID, DRAFT_LIMITS.context],
+      [TEXT_AFTER_PROPERTY_ID, DRAFT_LIMITS.context],
+      [TEXT_ANCHOR_PROPERTY_ID, TEXT_ANCHOR_MAX],
+    ] as const
+  ).map(([property, max]) => ({ found: valuesOf(property), max }));
   const types = relationsOf(TYPES_PROPERTY_ID);
   if (notes.length !== 1 || urls.length !== 1 || quotes.length !== 1 || titles.length > 1) return null;
   if (stances.length !== 1 || replies.length !== 1 || types.length !== 1) return null;
   if (uuidToHex(replies[0]!.toEntity.id) !== targetKey || !is(types[0]!.toEntity.id, COMMENT_TYPE_ID)) return null;
-  if (anchorParts.some(part => part.length > 1)) return null;
+  if (anchorParts.some(({ found, max }) => found.length > 1 || found.some(text => text.length > max))) return null;
+  if (relationsOf(SOURCES_PROPERTY_ID).length > DRAFT_LIMITS.sources) return null;
 
   const [url] = urls as [string];
   const [quote] = quotes as [string];
@@ -58,6 +69,7 @@ function sliceIn(entity: Entity, spaceKey: string, targetKey: string): Omit<Flag
   // Stored already normalised (flag-edits.ts); anything else, like a `javascript:` link, isn't a flag.
   if (normaliseLink(url) !== url) return null;
   if (!quote.trim() || quote.length > DRAFT_LIMITS.quote || title.length > DRAFT_LIMITS.title) return null;
+  if (notes[0]!.length > DRAFT_LIMITS.note) return null;
 
   const stanceKey = uuidToHex(stances[0]!.toEntity.id);
   const stance = STANCES.find(([, id]) => id === stanceKey)?.[0];
