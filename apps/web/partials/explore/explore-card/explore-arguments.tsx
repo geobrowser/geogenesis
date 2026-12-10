@@ -47,6 +47,8 @@ export function HideExploreArguments({ children }: { children: React.ReactNode }
 }
 
 export type ExploreArgumentsState = {
+  /** Whether the row is held at all: the results are open. It is collapsed until `shown`. */
+  mounted: boolean;
   /** Whether the row is drawn: the results are open and the claim is not known to have no arguments. */
   shown: boolean;
   expanded: boolean;
@@ -78,16 +80,20 @@ export function useExploreArguments({
 
   const counts = useClaimStanceCounts({ claimId, spaceId, enabled: enabled && open && (votedHere || tapped) });
   const bothEmpty = counts.supporting === 0 && counts.opposing === 0;
+  const countsKnown = counts.supporting !== null && counts.opposing !== null;
   // Once tapped the row stays even if both sides come back empty: the columns say so, and the button
-  // the reader just pressed (and holds focus) doesn't vanish under them.
-  const shown = enabled && open && (tapped || !bothEmpty);
+  // the reader just pressed (and holds focus) doesn't vanish under them. After a vote here it waits for
+  // the counts, so a claim with no arguments (most) never draws a row only to take it away again; a
+  // returning voter's row is offered without asking, as the counts are not read until it is tapped.
+  const mounted = enabled && open;
+  const shown = mounted && (tapped || (votedHere ? countsKnown && !bothEmpty : !bothEmpty));
 
   const toggle = React.useCallback(() => {
     setTapped(true);
     setExpanded(current => !current);
   }, []);
 
-  return { shown, expanded: shown && expanded, toggle, counts };
+  return { mounted, shown, expanded: shown && expanded, toggle, counts };
 }
 
 export function ExploreArguments({
@@ -100,52 +106,65 @@ export function ExploreArguments({
   state: ExploreArgumentsState;
 }) {
   const panelId = React.useId();
-  if (!state.shown) return null;
-  const { expanded, toggle } = state;
+  if (!state.mounted) return null;
+  const { shown, expanded, toggle } = state;
+  // Collapsed until shown, then eased open as the results band opens (0fr to 1fr), so a row that
+  // arrives with the counts after the band does not push the card's foot down in one step.
   return (
-    <div data-explore-arguments={expanded ? 'open' : 'closed'}>
-      <button
-        type="button"
-        aria-expanded={expanded}
-        aria-controls={expanded ? panelId : undefined}
-        onClick={toggle}
-        data-geo-analytics-label={expanded ? 'Explore arguments see less' : 'Explore arguments see more'}
-        data-geo-analytics-intent={expanded ? 'collapse_arguments' : 'expand_arguments'}
-        className="mt-[var(--card-pad,20px)] flex h-12 w-full items-center justify-center gap-1.5 border-t border-[#ececec] text-[14px] leading-5 font-medium tracking-[-0.15px] text-[#151515] md:h-11"
-      >
-        {expanded ? 'See less' : 'See more'}
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 12 12"
-          className={cx(
-            'size-3 transition-transform duration-[160ms] motion-reduce:transition-none',
-            expanded && 'rotate-180'
-          )}
-        >
-          <path
-            d="m3 4.5 3 3 3-3"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </button>
-      {expanded ? (
-        <div
-          id={panelId}
-          className={cx(
-            'relative grid grid-cols-2 gap-x-10 border-t border-[#ececec] px-[var(--card-pad,20px)] pt-4 pb-3',
-            "before:absolute before:top-4 before:bottom-3 before:left-1/2 before:w-px before:bg-[#ececec] before:content-['']",
-            'md:grid-cols-1 md:gap-y-4 md:before:hidden'
-          )}
-        >
-          {SIDES.map(side => (
-            <ArgumentColumn key={side} claimId={claimId} spaceId={spaceId} side={side} />
-          ))}
+    <div
+      aria-hidden={shown ? undefined : true}
+      inert={shown ? undefined : true}
+      className={cx(
+        'grid transition-[grid-template-rows] duration-300 ease-[cubic-bezier(.22,.83,.23,1)] motion-reduce:transition-none',
+        shown ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
+      )}
+    >
+      <div className="min-h-0 overflow-hidden">
+        <div data-explore-arguments={expanded ? 'open' : 'closed'}>
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-controls={expanded ? panelId : undefined}
+            onClick={toggle}
+            data-geo-analytics-label={expanded ? 'Explore arguments see less' : 'Explore arguments see more'}
+            data-geo-analytics-intent={expanded ? 'collapse_arguments' : 'expand_arguments'}
+            className="mt-[var(--card-pad,20px)] flex h-12 w-full items-center justify-center gap-1.5 border-t border-[#ececec] text-[14px] leading-5 font-medium tracking-[-0.15px] text-[#151515] md:h-11"
+          >
+            {expanded ? 'See less' : 'See more'}
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 12 12"
+              className={cx(
+                'size-3 transition-transform duration-[160ms] motion-reduce:transition-none',
+                expanded && 'rotate-180'
+              )}
+            >
+              <path
+                d="m3 4.5 3 3 3-3"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+          {expanded ? (
+            <div
+              id={panelId}
+              className={cx(
+                'relative grid grid-cols-2 gap-x-10 border-t border-[#ececec] px-[var(--card-pad,20px)] pt-4 pb-3',
+                "before:absolute before:top-4 before:bottom-3 before:left-1/2 before:w-px before:bg-[#ececec] before:content-['']",
+                'md:grid-cols-1 md:gap-y-4 md:before:hidden'
+              )}
+            >
+              {SIDES.map(side => (
+                <ArgumentColumn key={side} claimId={claimId} spaceId={spaceId} side={side} />
+              ))}
+            </div>
+          ) : null}
         </div>
-      ) : null}
+      </div>
     </div>
   );
 }

@@ -154,6 +154,7 @@ describe('See more arguments row', () => {
       [row('s1', 'One'), row('s2', 'Two'), row('s3', 'Three'), row('s4', 'Four (a curated row on top)')],
       9
     );
+    counts = { supporting: 4, opposing: 4 };
     render(<Host open votedHere />);
     fireEvent.click(toggle());
 
@@ -173,6 +174,7 @@ describe('See more arguments row', () => {
 
   it('draws loading lines and no count while a side loads', () => {
     lists = { supporting: list([], 5, 'pending'), opposing: list([], 3, 'pending') };
+    counts = { supporting: 4, opposing: 4 };
     render(<Host open votedHere />);
     fireEvent.click(toggle());
 
@@ -184,6 +186,7 @@ describe('See more arguments row', () => {
 
   it('offers a retry when a side fails', () => {
     lists.opposing = list([], null, 'error');
+    counts = { supporting: 4, opposing: 4 };
     render(<Host open votedHere />);
     fireEvent.click(toggle());
 
@@ -191,13 +194,28 @@ describe('See more arguments row', () => {
     expect(lists.opposing.refetch).toHaveBeenCalledTimes(1);
   });
 
-  it('goes away when both sides come back empty', () => {
+  // After a vote here the row waits for the counts: drawn and then taken away at 0/0, it shrank the
+  // card by its 48px a moment after the tap (most claims have no arguments).
+  it('waits for the counts after a vote, and never draws for a claim with no arguments', () => {
     const { rerender } = render(<Host open votedHere />);
-    expect(toggle()).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^See (more|less)$/ })).toBeNull();
 
     counts = { supporting: 0, opposing: 0 };
     rerender(<Host open votedHere />);
     expect(screen.queryByRole('button', { name: /^See (more|less)$/ })).toBeNull();
+  });
+
+  it('eases the row open once the counts say there are arguments', () => {
+    const { container, rerender } = render(<Host open votedHere />);
+    const box = container.firstElementChild as HTMLElement;
+    expect(box).toHaveClass('grid-rows-[0fr]', 'transition-[grid-template-rows]');
+    expect(box).toHaveAttribute('inert');
+
+    counts = { supporting: 2, opposing: 0 };
+    rerender(<Host open votedHere />);
+    expect(box).toHaveClass('grid-rows-[1fr]');
+    expect(box).not.toHaveAttribute('inert');
+    expect(toggle()).toBeInTheDocument();
   });
 
   it('stays, open and focused, when both sides come back empty after a tap', () => {
