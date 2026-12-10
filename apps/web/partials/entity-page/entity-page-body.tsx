@@ -12,6 +12,7 @@ import {
 } from '~/core/claims/browse/claim-page-view';
 import { ClaimDebatePage } from '~/core/claims/page/claim-debate-page';
 import { FollowButton } from '~/core/follows/follow-button';
+import { useHydrated } from '~/core/hooks/use-hydrated';
 import { useSpace } from '~/core/hooks/use-space';
 import { useUserIsEditing } from '~/core/hooks/use-user-is-editing';
 import { useFeatureFlag } from '~/core/state/feature-flags';
@@ -220,6 +221,7 @@ export function EntityPageBody(props: EntityPageBodyProps) {
   const targetEntityType = commentTargetEntityType(entity);
   const exploreRedesign = useFeatureFlag('exploreRedesign');
   const pathname = usePathname();
+  const hydrated = useHydrated();
 
   const previewImageUrl = props.variant === 'sidePanel' ? props.previewImageUrl : undefined;
   const entityMediaUrl = useEntityMediaUrl(entityId, spaceId);
@@ -251,13 +253,12 @@ export function EntityPageBody(props: EntityPageBodyProps) {
   // The redesigned claim page (GEO-3974) replaces the cover and template on the claim's own route
   // only: the side panel, edit mode (which never reaches this view), the record tab routes
   // (/claims, /debates, /sources...) and the flag off keep today's page.
-  if (
+  const claimPageRoute =
     customView === 'claim' &&
-    exploreRedesign &&
     props.variant === 'route' &&
     !isEditing &&
-    resolveClaimTab({ pathname: pathname ?? '', authoredTabId: null, panel: null }) === 'overview'
-  ) {
+    resolveClaimTab({ pathname: pathname ?? '', authoredTabId: null, panel: null }) === 'overview';
+  if (claimPageRoute && exploreRedesign) {
     return (
       <>
         {routeEditInitializer}
@@ -273,6 +274,11 @@ export function EntityPageBody(props: EntityPageBodyProps) {
 
     return (
       <>
+        {/* The flag is only read after hydration, so the server HTML is today's page even where the
+            redesigned one will replace it. This marks that spot until then, so the app shell can lay
+            out its first paint for the redesigned page: no navbar, the white panel, nothing of today's
+            page in it. Hidden, so it takes no room; gone after hydration, flag on or off. */}
+        {claimPageRoute && !hydrated ? <span hidden data-claim-page-pending="" /> : null}
         {showClaimMedia && !enableV2Templates ? (
           props.variant === 'route' && props.coverSlot ? (
             props.coverSlot
