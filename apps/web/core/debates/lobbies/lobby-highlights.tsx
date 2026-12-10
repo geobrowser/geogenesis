@@ -442,6 +442,8 @@ export function LobbyClaimHostActions({
   const votingOnThis = running !== null && isSameLobbyClaim(running.claim, claim);
   const pending = setHighlight.isPending || addHighlight.isPending || startVote.isPending;
   const error = setHighlight.error ?? addHighlight.error ?? startVote.error;
+  const errorMessage =
+    error && error === addHighlight.error ? lobbyHighlightAddErrorMessage(error) : lobbyHighlightErrorMessage(error);
 
   /** Adds a claim geo-chat has no row for, by its graph ids; the answer names the row. */
   const addByGraphId = () =>
@@ -542,7 +544,7 @@ export function LobbyClaimHostActions({
       )}
       {error ? (
         <Text as="p" variant="footnote" color="red-01" className="px-3 pb-2">
-          {lobbyHighlightErrorMessage(error)}
+          {errorMessage}
         </Text>
       ) : null}
     </div>
@@ -582,6 +584,17 @@ export function lobbyHighlightErrorMessage(error: unknown) {
     }
   }
   return moderationErrorMessage(error);
+}
+
+/**
+ * A refused add by graph id (GEO-3995). A geo-chat from before #408 (a rollback) has no POST route and
+ * answers 404/405 with no code: that is a failed add worth another try, not a moderation error.
+ */
+export function lobbyHighlightAddErrorMessage(error: unknown) {
+  if (error instanceof GeoChatRequestError && error.code === null && (error.status === 404 || error.status === 405)) {
+    return LOBBY_HIGHLIGHTS_COPY.addFailed;
+  }
+  return lobbyHighlightErrorMessage(error);
 }
 
 /**

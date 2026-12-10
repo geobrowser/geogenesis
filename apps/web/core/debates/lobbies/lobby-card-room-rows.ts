@@ -46,8 +46,10 @@ export function useLobbyClaimsRoomRows(
   const agenda = useAgendaClaimFilterContext();
   const guest = useIsLobbyGuest();
   // Only the ids the room's agenda read lacks, so adding or removing an agenda claim's highlight
-  // leaves the read's key, and every present member's request, alone.
-  const lacking = agenda.active && !guest ? (id: string) => !agenda.has(id) : () => true;
+  // leaves the read's key, and every present member's request, alone. None while the agendas load:
+  // until they answer, every id would look lacking and be read once for nothing. Failed, all of them.
+  const filtered = agenda.active && !guest && !agenda.error;
+  const lacking = !filtered ? () => true : agenda.pending ? () => false : (id: string) => !agenda.has(id);
   const idsKey = [...new Set(claims.map(claim => claim.claim_entity_id).filter(lacking))].sort().join(',');
   const batches = React.useMemo(() => roomClaimIdBatches(idsKey ? idsKey.split(',') : []), [idsKey]);
   const read = useLobbyCardRoomRows(lobbyId, batches);

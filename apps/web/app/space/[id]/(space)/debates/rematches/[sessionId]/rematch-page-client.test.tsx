@@ -9164,6 +9164,31 @@ describe('From the lobby', () => {
     expect(screen.queryByRole('button', { name: /^From the lobby/ })).toBeNull();
   });
 
+  it('falls back to the source debate’s lobby only when geo-chat sends no lobby_id at all', async () => {
+    // A geo-chat from before #408 (a rollback) has no `lobby_id` on the session.
+    const { lobby_id: _omitted, ...withoutLobby } = session();
+    mocks.session = withoutLobby;
+    mocks.sourceDebate = { claim: { claim_entity_id: CLAIM_SOURCE, space_id: SPACE_1 }, lobby_id: 'lobby-1' };
+    mocks.sourceDebateLoading = true;
+    openLobby([L_TOP]);
+    const { rerender } = render(<DebateRematchPageClient sessionId="rematch-1" />);
+    await settleTabSwap();
+    // The fallback is still loading: nothing lands before it says.
+    expect(landingReport()).toBeUndefined();
+
+    mocks.sourceDebateLoading = false;
+    rerender(<DebateRematchPageClient sessionId="rematch-1" />);
+    await screen.findByRole('button', { name: /^From the lobby/, pressed: true });
+    expect(lobbyGuest.asked.at(-1)).toEqual({ lobbyId: 'lobby-1', enabled: true, poll: 'while-open' });
+    cleanup();
+
+    // An explicit null is geo-chat saying there is no lobby, whatever the debate says.
+    mocks.session = session({ lobby_id: null });
+    render(<DebateRematchPageClient sessionId="rematch-1" />);
+    await screen.findByRole('button', { name: /^Today’s claims/, pressed: true });
+    expect(screen.queryByRole('button', { name: /^From the lobby/ })).toBeNull();
+  });
+
   it('changes nothing for a pair who did not come from a lobby', async () => {
     // Older geo-chat sends no `lobby_id` at all; a profile challenge sends null.
     for (const lobbyId of [undefined, null]) {

@@ -74,6 +74,26 @@ describe('useLobbyClaimsRoomRows', () => {
     expect(mocks.batches).toEqual([]);
   });
 
+  it('reads nothing by id while the agendas load, and every highlight once they have failed', () => {
+    const claims = [claim(ON_AGENDA), claim(OFF_AGENDA)];
+    let filter = agendaFilterFixture({ ids: [ON_AGENDA], pending: true });
+    const { rerender } = renderHook(() => useLobbyClaimsRoomRows('lobby', claims), {
+      wrapper: ({ children }: { children: React.ReactNode }) => (
+        <AgendaClaimFilterContext.Provider value={filter}>{children}</AgendaClaimFilterContext.Provider>
+      ),
+    });
+    // Until the agendas answer every id looks off-agenda; reading them all would be thrown away.
+    expect(mocks.batches).toEqual([]);
+
+    filter = agendaFilterFixture({ ids: [ON_AGENDA] });
+    rerender();
+    expect(mocks.batches).toEqual([[OFF_AGENDA]]);
+
+    filter = agendaFilterFixture({ ids: [ON_AGENDA], error: new Error('gaia') });
+    rerender();
+    expect(mocks.batches).toEqual([[ON_AGENDA, OFF_AGENDA]]);
+  });
+
   it('keeps a guest’s room rows, which have no read by id', () => {
     mocks.guest = true;
     mocks.roomRows = [row(OFF_AGENDA)];

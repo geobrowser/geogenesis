@@ -13,6 +13,7 @@ import {
   LobbyRoomClaimsWithHighlights,
   LobbyRoomVote,
   lobbyClaimEntry,
+  lobbyHighlightAddErrorMessage,
   lobbyHighlightErrorMessage,
 } from './lobby-highlights';
 import type { LobbyHighlightsState } from './lobby-highlights-state';
@@ -350,6 +351,23 @@ describe('lobbyHighlightErrorMessage', () => {
     expect(
       lobbyHighlightErrorMessage(new GeoChatRequestError('full', 'lobby_highlight_limit', 409, null, { limit: 50 }))
     ).toBe('You’ve added the most claims a lobby can hold. Remove one first.');
+    // An older geo-chat pod's cap is 10: the copy names no number, so it reads right there too.
+    expect(
+      lobbyHighlightErrorMessage(new GeoChatRequestError('full', 'lobby_highlight_limit', 409, null, { limit: 10 }))
+    ).toBe('You’ve added the most claims a lobby can hold. Remove one first.');
+  });
+
+  it('asks for another try on an add a geo-chat without the POST route refused', () => {
+    // Before #408 the route has GET only: axum answers 405 (or 404) with no body, so no code.
+    for (const status of [404, 405]) {
+      expect(lobbyHighlightAddErrorMessage(new GeoChatRequestError(`${status}`, null, status, null))).toBe(
+        'Couldn’t add this claim. Try again.'
+      );
+    }
+    // Coded refusals keep their own copy.
+    expect(lobbyHighlightAddErrorMessage(new GeoChatRequestError('gone', 'lobby_not_found', 404, null))).toBe(
+      'This lobby no longer exists.'
+    );
   });
 
   it('asks for another try only when the graph read failed', () => {
@@ -533,6 +551,20 @@ describe('reordering highlights', () => {
     rerender(<LobbyRoomClaimsWithHighlights lobby={lobby(true)} />);
     await act(async () => answer.resolve(mocks.state));
     expect(shownOrder()).toEqual(['a', 'c', 'b']);
+  });
+
+  it('lets go of the move when geo-chat answers with a state no newer than it had', async () => {
+    // A geo-chat from before #408 ignores `after` and answers the unchanged state, same `as_of`.
+    const answer = deferred();
+    mocks.moveHighlight.mockReturnValue(answer.promise);
+    mocks.state = ordered(['a', 'b', 'c']);
+    render(<LobbyRoomClaimsWithHighlights lobby={lobby(true)} />);
+    await sortableLoaded();
+
+    act(() => mocks.sortable!.onMove({ claimId: 'c', after: null }));
+    expect(shownOrder()).toEqual(['c', 'a', 'b']);
+    await act(async () => answer.resolve(ordered(['a', 'b', 'c'])));
+    expect(shownOrder()).toEqual(['a', 'b', 'c']);
   });
 
   it('puts the order back and says so when geo-chat refuses the move', async () => {

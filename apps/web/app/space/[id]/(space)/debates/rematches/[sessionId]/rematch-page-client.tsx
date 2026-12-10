@@ -578,7 +578,11 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
    * stepped out, and the guest view answers anyone. It is `null` unless the lobby is open, which is
    * exactly when the tab goes, and polling stops there. The picker hears no lobby events, so it polls.
    * ---------------------------------------------------------------------------------------------*/
-  const lobbyId = session?.lobby_id ?? null;
+  // A geo-chat from before #408 (a rollback) sends no `lobby_id` at all: then the debate this session
+  // follows names it, one step back. An explicit `null` is geo-chat saying there is none.
+  const lobbyIdFromSourceDebate = session !== null && session.lobby_id === undefined;
+  const lobbyId = lobbyIdFromSourceDebate ? (sourceDebateQuery.data?.lobby_id ?? null) : (session?.lobby_id ?? null);
+  const lobbyIdPending = lobbyIdFromSourceDebate && sourceDebateQuery.isLoading;
   const lobbyHighlightsQuery = useDebateLobbyGuestView(lobbyId ?? '', {
     enabled: lobbyId !== null,
     poll: 'while-open',
@@ -1717,7 +1721,7 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
    *
    * Publishability is waited on for the reason Related gives: the pair can be landed here.
    */
-  const lobbyDiscoveryPending = lobbyId !== null && lobbyHighlightsQuery.isLoading;
+  const lobbyDiscoveryPending = lobbyIdPending || (lobbyId !== null && lobbyHighlightsQuery.isLoading);
   const lobbyRowsPending =
     lobbyClaimIds.length > 0 && (publishabilityPending || lobbyEntitiesQuery.isLoading || lobbyClaimsQuery.isLoading);
   const lobbyClaimsSettling = sessionQuery.isLoading || lobbyDiscoveryPending || lobbyRowsPending;

@@ -117,6 +117,21 @@ describe('parseLobbyHighlights', () => {
     expect(parseLobbyHighlights(highlights(null, null))).not.toBeNull();
   });
 
+  it('reads highlights with no position (an older gateway) and keeps them in the order sent', () => {
+    // Host order, not time order: the older highlight is on top.
+    const value = {
+      ...highlights('2026-10-07T12:00:01Z', null),
+      highlights: [
+        { claim: claim('a'), highlighted_by: null, highlighted_at: '2026-10-07T11:00:00Z' },
+        { claim: claim('c'), highlighted_by: null, highlighted_at: '2026-10-07T13:00:00Z' },
+        { claim: claim('b'), highlighted_by: null, highlighted_at: '2026-10-07T12:00:00Z' },
+      ],
+    };
+    const parsed = parseLobbyHighlights(value);
+    expect(parsed).not.toBeNull();
+    expect(listedHighlights(parsed!).map(highlight => highlight.claim.id)).toEqual(['a', 'c', 'b']);
+  });
+
   it.each([
     ['no highlights array', { ...highlights('2026-10-07T12:00:01Z'), highlights: undefined }],
     ['a bad as_of', highlights('yesterday')],
