@@ -265,6 +265,7 @@ export type Relation = LocalMetadata & {
     id: string;
     name: string | null;
     value: string;
+    names?: { spaceId: string; text: string }[];
   };
   renderableType: RenderableEntityType;
   position?: string;

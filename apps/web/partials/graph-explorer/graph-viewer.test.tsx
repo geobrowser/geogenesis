@@ -338,6 +338,35 @@ describe('GraphViewer', () => {
     expect(screen.getAllByText('This entity isn’t in the knowledge graph.').length).toBeGreaterThan(0);
   });
 
+  it('keeps the topic at its own step after a reload, current only when it is the centre', () => {
+    const onNavigate = vi.fn();
+    const client = new QueryClient();
+    const path = () => within(screen.getByRole('navigation', { name: 'Your path' }));
+    // Scope still resolving: no hop has named anything yet.
+    const reload = (history: GraphHistory) =>
+      render(
+        <QueryClientProvider client={client}>
+          <GraphViewer
+            history={history}
+            onNavigate={onNavigate}
+            scope={null}
+            topicId={TOPIC}
+            topicName="Israel-Gaza war"
+          />
+        </QueryClientProvider>
+      );
+
+    reload({ centreId: PERSON, back: [TOPIC] });
+    expect(screen.getByRole('navigation', { name: 'Your path' }).querySelector('[aria-current]')).toBeNull();
+    fireEvent.click(path().getByRole('button', { name: 'Israel-Gaza war' }));
+    expect(onNavigate).toHaveBeenCalledWith({ centreId: TOPIC, back: [] });
+    cleanup();
+
+    reload(startGraphHistory(TOPIC));
+    expect(path().getByText('Israel-Gaza war').getAttribute('aria-current')).toBe('location');
+    expect(path().queryByRole('button', { name: 'Israel-Gaza war' })).toBeNull();
+  });
+
   it('names the topic when no claims about a re-centred entity carry it', () => {
     render(
       <Viewer
@@ -823,7 +852,7 @@ describe('GraphViewer on a phone', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Details for Israel-Gaza war' }));
     const open = screen.getByRole('dialog', { name: 'Israel-Gaza war' });
     expect(within(open).getByText('A topic.')).toBeTruthy();
-    fireEvent.click(within(open).getByRole('button', { name: 'Close israel-gaza war' }));
+    fireEvent.click(within(open).getByRole('button', { name: 'Close Israel-Gaza war' }));
     expect(sheet()).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Details for Israel-Gaza war' }));
