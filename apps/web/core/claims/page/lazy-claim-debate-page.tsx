@@ -19,9 +19,8 @@ const LazyClaimDebatePage = React.lazy(() =>
 );
 
 /**
- * The redesigned claim page, its code loaded only where it is drawn. The server and hydration render
- * its loading shell, and the page mounts after hydration, so a dehydrated boundary never waits on the
- * chunk. Its reads start here, beside the chunk; the page shares their cache entries.
+ * The lazy claim page. Server and hydration render its loading shell, so no dehydrated boundary waits
+ * on the chunk; its reads start here, beside the chunk.
  */
 export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId: string }) {
   const searchParams = useSearchParams();
