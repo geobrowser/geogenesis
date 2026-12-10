@@ -110,8 +110,8 @@ vi.mock('~/core/debates/moments-player/moments-card-player', () => ({
       data-compact={String(Boolean(props.compact))}
       data-explore={String(props.exploreTools != null)}
     >
-      {/* Moves on a moment. A host that asks to hear of it is told the new moment's claim, so a
-          heading that followed the moments would show up here. */}
+      {/* Moves on a moment. The real reel no longer reports a moment's claim to its host (round 9);
+          this tripwire does, so a card that rewired its heading to the moments would show it. */}
       <button type="button" onClick={() => props.onMomentChange?.('The second moment’s claim')}>
         Next moment
       </button>
