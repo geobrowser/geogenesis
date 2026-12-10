@@ -295,4 +295,13 @@ describe('fetchQueuePage', () => {
     );
     expect(page.entries.map(entry => entry.debateId)).toEqual(expected);
   });
+
+  it("asks a mixed feed's next page for debates only, as the cursor it carries counts them", async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ items: [], reserve: [], nextCursor: null })));
+    const mixed = feed('cursor-2');
+    await fetchQueuePage({ ...mixed, input: { ...mixed.input, mix: true } });
+    const url = new URL(String(fetchMock.mock.calls.at(-1)![0]), 'http://localhost');
+    expect(url.searchParams.get('debatesOnly')).toBe('1');
+    expect(url.searchParams.get('cursor')).toBe('cursor-2');
+  });
 });

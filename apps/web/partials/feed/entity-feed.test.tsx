@@ -1996,6 +1996,14 @@ describe('EntityFeed full screen from Explore (GEO-3973)', () => {
     });
   });
 
+  it("records the mix with the feed, so the next page asks for debates only, as the cursor counts them", () => {
+    render(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" fullscreenQueue mix />);
+    fireEvent.click(screen.getByText('Full screen d1'));
+    const pushed = mocks.routerPush.mock.calls[0]?.[0] as string;
+    const record = readFullscreenQueue(new URL(pushed, 'https://geo.test').searchParams.get('fq'));
+    expect(record?.feed?.input).toMatchObject({ mix: true });
+  });
+
   it('leaves a modified click, and every click off Explore, to the plain link', () => {
     const { unmount } = render(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" fullscreenQueue />);
     fireEvent.click(screen.getByText('Full screen d1'), { metaKey: true });

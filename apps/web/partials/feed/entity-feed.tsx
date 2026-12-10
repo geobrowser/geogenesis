@@ -1017,7 +1017,8 @@ export function EntityFeed({
           isPlaceholderData || !data
             ? null
             : {
-                input: { apiEndpoint, ...feedParams },
+                // With the mix: its cursor counts debates only, so the next page has to ask for them.
+                input: feedQueryInput,
                 viewerAddress,
                 sendIdentityToken: wantsIdentityToken,
                 nextPageParam: hasNextPage ? (lastPage?.nextCursor ?? null) : null,
