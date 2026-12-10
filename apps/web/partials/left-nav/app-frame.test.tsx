@@ -6,8 +6,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   APP_FRAME_COLUMN_CLASS,
   APP_FRAME_COLUMN_PENDING_CLASS,
+  APP_SHELL_GUTTER_PENDING_CLASS,
   AppFrameMat,
   LEFT_NAV_SLOT_PENDING_CLASS,
+  PAGE_OWNS_HEAD_NAVBAR_PENDING_CLASS,
   appShellGutterClass,
   isFramedPath,
 } from './app-frame';
@@ -58,6 +60,13 @@ describe('before hydration', () => {
       `${mark}bg-[#f9f9f9]`,
       `[html[${EXPLORE_REDESIGN_ATTRIBUTE}]_&>*]:hidden`,
     ]);
+  });
+
+  it('hides the navbar and drops the 2ch gutter under the mark only, as Explore’s own head does after hydration', () => {
+    expect(PAGE_OWNS_HEAD_NAVBAR_PENDING_CLASS.split(' ')).toEqual([
+      `[html[${EXPLORE_REDESIGN_ATTRIBUTE}]_&_[data-app-navbar]]:hidden`,
+    ]);
+    expect(APP_SHELL_GUTTER_PENDING_CLASS.split(' ')).toEqual([`2xl:${mark}px-0`]);
   });
 
   it('shows a pending mat only under the mark', () => {
