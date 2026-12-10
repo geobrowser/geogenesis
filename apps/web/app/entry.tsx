@@ -57,6 +57,7 @@ import {
   APP_FRAME_COLUMN_PENDING_CLASS,
   APP_SHELL_GUTTER_PENDING_CLASS,
   AppFrameMat,
+  CLAIM_PAGE_PENDING_COLUMN_CLASS,
   LEFT_NAV_SLOT_PENDING_CLASS,
   PAGE_OWNS_HEAD_NAVBAR_PENDING_CLASS,
   appShellGutterClass,
@@ -374,13 +375,15 @@ function AppChrome({
         {!fullscreenActive && (redesign ? <LeftNav onSearch={openSearch} framed={framed} /> : <BrowseSidebar />)}
       </div>
       {/* The claim page's head takes the navbar's place (see `claimPageOwnsHeadAtom`). The atom is set
-          in an effect, after hydration; the :has rule hides the navbar in the server HTML too, so a
-          cold load doesn't paint it and then drop the page 44px. */}
+          in an effect, after hydration; the :has rule hides the navbar from the page's first render.
+          The server HTML is today's claim page (the flag is read after hydration), so until then
+          `CLAIM_PAGE_PENDING_COLUMN_CLASS` lays the column out as the redesigned page will. */}
       <div
         className={cx(
           'flex min-w-0 flex-1 flex-col [&:has([data-claim-page])_[data-app-navbar]]:hidden',
           framed ? APP_FRAME_COLUMN_CLASS : framedPath && !hydrated && APP_FRAME_COLUMN_PENDING_CLASS,
-          pageOwnsHeadPending && PAGE_OWNS_HEAD_NAVBAR_PENDING_CLASS
+          pageOwnsHeadPending && PAGE_OWNS_HEAD_NAVBAR_PENDING_CLASS,
+          !hydrated && CLAIM_PAGE_PENDING_COLUMN_CLASS
         )}
       >
         {!graphExplorerActive && !pageOwnsHead && (
@@ -444,6 +447,8 @@ function AppChrome({
         <AppFrameMat navWidth={sidebarOpen ? LEFT_NAV_WIDTH_PX : LEFT_NAV_RAIL_WIDTH_PX} />
       ) : framedPath && !hydrated ? (
         <AppFrameMat navWidth={LEFT_NAV_WIDTH_PX} pending />
+      ) : !hydrated ? (
+        <AppFrameMat navWidth={LEFT_NAV_WIDTH_PX} pending="claim-page" />
       ) : null}
     </>
   );

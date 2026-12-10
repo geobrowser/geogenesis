@@ -8,6 +8,7 @@ import {
   APP_FRAME_COLUMN_PENDING_CLASS,
   APP_SHELL_GUTTER_PENDING_CLASS,
   AppFrameMat,
+  CLAIM_PAGE_PENDING_COLUMN_CLASS,
   LEFT_NAV_SLOT_PENDING_CLASS,
   PAGE_OWNS_HEAD_NAVBAR_PENDING_CLASS,
   appShellGutterClass,
@@ -76,6 +77,28 @@ describe('before hydration', () => {
 
     rerender(<AppFrameMat navWidth={220} />);
     expect(mat).not.toHaveClass('hidden');
+  });
+
+  describe('on a claim route (GEO-3974)', () => {
+    const claimMark = `[html[${EXPLORE_REDESIGN_ATTRIBUTE}]_&:has([data-claim-page-pending])]:`;
+
+    it('hides the navbar and today’s page and draws the same frame, under both marks only', () => {
+      const frame = APP_FRAME_COLUMN_CLASS.split(' ').map(token =>
+        token.startsWith('mobile:') ? `mobile:${claimMark}${token.slice('mobile:'.length)}` : `${claimMark}${token}`
+      );
+      expect(CLAIM_PAGE_PENDING_COLUMN_CLASS.split(' ')).toEqual([
+        `[html[${EXPLORE_REDESIGN_ATTRIBUTE}]_&:has([data-claim-page-pending])_[data-app-navbar]]:hidden`,
+        `[html[${EXPLORE_REDESIGN_ATTRIBUTE}]_&:has([data-claim-page-pending])_main>*]:invisible`,
+        ...frame,
+      ]);
+    });
+
+    it('shows its pending mat only while the claim route is marked', () => {
+      const { container } = render(<AppFrameMat navWidth={220} pending="claim-page" />);
+      const mat = container.querySelector<HTMLElement>('[data-app-frame]')!;
+      expect(mat).toHaveClass('hidden', `[html[${EXPLORE_REDESIGN_ATTRIBUTE}]:has([data-claim-page-pending])_&]:block`);
+      expect(mat).not.toHaveClass(`${mark}block`);
+    });
   });
 });
 

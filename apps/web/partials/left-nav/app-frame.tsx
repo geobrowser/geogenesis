@@ -68,6 +68,17 @@ export const PAGE_OWNS_HEAD_NAVBAR_PENDING_CLASS = '[html[data-explore-redesign]
 export const APP_SHELL_GUTTER_PENDING_CLASS = '2xl:[html[data-explore-redesign]_&]:px-0';
 
 /**
+ * The redesigned claim page (GEO-3974) owns its head and sits in the same white panel, but the server
+ * can't tell it from today's claim page, so its HTML is today's page under the navbar, and at hydration
+ * the column moved into the panel (CLS 0.047 on a phone). Until then the route marks its server HTML
+ * (`data-claim-page-pending`, entity-page-body.tsx); while that marker and the head script's mark are
+ * both there, the column hides its navbar and today's page and takes the frame, as the redesigned page
+ * will. Keep the frame in step with `APP_FRAME_COLUMN_CLASS`.
+ */
+export const CLAIM_PAGE_PENDING_COLUMN_CLASS =
+  '[html[data-explore-redesign]_&:has([data-claim-page-pending])_[data-app-navbar]]:hidden [html[data-explore-redesign]_&:has([data-claim-page-pending])_main>*]:invisible [html[data-explore-redesign]_&:has([data-claim-page-pending])]:mt-4 [html[data-explore-redesign]_&:has([data-claim-page-pending])]:mr-4 [html[data-explore-redesign]_&:has([data-claim-page-pending])]:bg-white [html[data-explore-redesign]_&:has([data-claim-page-pending])]:[--app-frame-top:16px] mobile:[html[data-explore-redesign]_&:has([data-claim-page-pending])]:mx-1 mobile:[html[data-explore-redesign]_&:has([data-claim-page-pending])]:mt-1 mobile:[html[data-explore-redesign]_&:has([data-claim-page-pending])]:[--app-frame-top:4px]';
+
+/**
  * The prototype scrolls the feed inside its fixed panel. Here the window keeps scrolling (scroll
  * restoration on Back, the feed's window-scroll observers and the sticky head all rely on it), so the
  * panel's edge is a fixed overlay instead: a transparent rounded box whose spread shadow paints the
@@ -77,7 +88,14 @@ export const APP_SHELL_GUTTER_PENDING_CLASS = '2xl:[html[data-explore-redesign]_
  * (z-100 and up). `pending` draws it before hydration from the head script's mark on `<html>` (see
  * `APP_FRAME_COLUMN_PENDING_CLASS`).
  */
-export function AppFrameMat({ navWidth, pending = false }: { navWidth: number; pending?: boolean }) {
+export function AppFrameMat({
+  navWidth,
+  pending = false,
+}: {
+  navWidth: number;
+  /** `'claim-page'`: also only while the claim route's marker is there (`CLAIM_PAGE_PENDING_COLUMN_CLASS`). */
+  pending?: boolean | 'claim-page';
+}) {
   return (
     <div
       aria-hidden
@@ -85,7 +103,8 @@ export function AppFrameMat({ navWidth, pending = false }: { navWidth: number; p
       className={cx(
         'pointer-events-none fixed inset-y-0 right-0 z-[62] overflow-hidden transition-[left] duration-300 ease-[cubic-bezier(.28,.75,.15,1)] motion-reduce:transition-none mobile:left-0!',
         // Before the flag is read: shown only under the head script's mark, like the column's frame.
-        pending && 'hidden [html[data-explore-redesign]_&]:block'
+        pending === true && 'hidden [html[data-explore-redesign]_&]:block',
+        pending === 'claim-page' && 'hidden [html[data-explore-redesign]:has([data-claim-page-pending])_&]:block'
       )}
       style={{ left: navWidth }}
     >
