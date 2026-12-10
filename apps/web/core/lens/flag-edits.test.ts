@@ -104,6 +104,29 @@ describe('buildFlagOps', () => {
     expect(relations(ops, SystemIds.TYPES_PROPERTY, draft.flagId).map(r => r.to)).toEqual([ContentIds.COMMENT_TYPE]);
   });
 
+  it('stores the cleaned page address as the flag’s Web URL, the same as its page Article’s', () => {
+    const draft = testDraft({
+      page: { url: 'https://news.example.com/story?utm_source=x&id=7#top', title: 'Wages rose last year' },
+    });
+    const ops = build(draft);
+
+    expect(entity(ops, draft.flagId)!.values[ContentIds.WEB_URL_PROPERTY]).toBe('https://news.example.com/story?id=7');
+    expect(entity(ops, PAGE_ID)!.values[ContentIds.WEB_URL_PROPERTY]).toBe('https://news.example.com/story?id=7');
+  });
+
+  it('lowercases an X post’s username in the flag, its page Article and a matching source', () => {
+    const url = 'https://twitter.com/GeoBrowser/status/123?s=20';
+    const draft = parseFlagDraft(testWire({ page: { url, title: '' }, sources: [url] }))!;
+    const clean = 'https://x.com/geobrowser/status/123';
+    const ops = build(draft);
+    const page = readerLinkId(SPACE, clean);
+
+    expect(entity(ops, draft.flagId)!.values[ContentIds.WEB_URL_PROPERTY]).toBe(clean);
+    expect(entity(ops, page)!.values[ContentIds.WEB_URL_PROPERTY]).toBe(clean);
+    // The page and its source are one Article.
+    expect(relations(ops, ContentIds.SOURCES_PROPERTY, draft.flagId).map(r => r.to)).toEqual([page]);
+  });
+
   it('replies to the claim when there is one, and creates no page Article', () => {
     const draft = testDraft({ claim: CLAIM });
     const ops = build(draft);
@@ -174,13 +197,9 @@ describe('buildFlagOps', () => {
     expect(entity(ops, PAGE_ID)!.values[SystemIds.NAME_PROPERTY]).toBe(draft.page.title);
   });
 
-  it('keys the page Article by its normalised address, and gives it that address; the flag keeps the page’s', () => {
-    const sent = 'https://news.example.com/story?id=7&utm_source=x';
-    const tracked = testDraft({ page: { ...testDraft().page, url: sent } });
-    const ops = build(tracked);
-    expect(relations(ops, SystemIds.REPLY_TO_PROPERTY)[0]!.to).toBe(PAGE_ID);
-    expect(entity(ops, PAGE_ID)!.values[ContentIds.WEB_URL_PROPERTY]).toBe('https://news.example.com/story?id=7');
-    expect(entity(ops, tracked.flagId)!.values[ContentIds.WEB_URL_PROPERTY]).toBe(sent);
+  it('keys the page Article by the normalised address', () => {
+    const tracked = testDraft({ page: { ...testDraft().page, url: 'https://news.example.com/story?id=7&utm_source=x' } });
+    expect(relations(build(tracked), SystemIds.REPLY_TO_PROPERTY)[0]!.to).toBe(PAGE_ID);
   });
 
   it('leaves the page title out when there is none', () => {
