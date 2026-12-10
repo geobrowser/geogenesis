@@ -9142,6 +9142,49 @@ describe('From the lobby', () => {
     );
   });
 
+  it('asks Explore’s catalog only once the lobby’s highlights are known', async () => {
+    lobbyGuest.loading = true;
+    openLobby([L_TOP]);
+    const { rerender } = render(<DebateRematchPageClient sessionId="rematch-1" />);
+    await settleTabSwap();
+    // The warm-up would fill a key Explore never opens: the agendas' ids without the highlight.
+    expect(mocks.featuredEnabledWith.some(Boolean)).toBe(false);
+
+    lobbyGuest.loading = false;
+    rerender(<DebateRematchPageClient sessionId="rematch-1" />);
+    await screen.findByRole('button', { name: /^From the lobby/, pressed: true });
+    await waitFor(() => expect(mocks.featuredEnabledWith.some(Boolean)).toBe(true));
+    const asked = mocks.taggedFiltersAskedFor.filter(
+      (_filters: unknown, index: number) => mocks.featuredEnabledWith[index]
+    );
+    for (const filters of asked) expect(filters.onlyClaimIds).toContain(L_TOP);
+  });
+
+  it('keeps “Already debated” open while a host’s new highlight loads', async () => {
+    mocks.claims = [
+      { ...sharedClaim(), claim: claimSummary(L_TOP, 'Highlighted first by the hosts'), previously_debated: true },
+    ];
+    openLobby([L_TOP, L_NEXT]);
+    const { rerender } = render(<DebateRematchPageClient sessionId="rematch-1" />);
+    await screen.findByRole('button', { name: /^From the lobby/, pressed: true });
+    fireEvent.click(await screen.findByRole('button', { name: /Already debated with Salina/ }));
+    expect(screen.getByRole('button', { name: /Already debated with Salina/ })).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    );
+
+    // Another host highlights a claim; its rows are still on their way.
+    mocks.entityHydrationLoadingFor = OFF_AGENDA_THEIRS;
+    openLobby([L_TOP, L_NEXT, OFF_AGENDA_THEIRS]);
+    rerender(<DebateRematchPageClient sessionId="rematch-1" />);
+    await settleTabSwap();
+    expect(screen.getByRole('button', { name: /Already debated with Salina/ })).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    );
+    expect(screen.getByText('Highlighted second by the hosts')).toBeInTheDocument();
+  });
+
   it('leaves the strip when the lobby closes, and the other tabs go back to the agendas alone', async () => {
     openLobby([L_TOP]);
     const { rerender } = render(<DebateRematchPageClient sessionId="rematch-1" />);

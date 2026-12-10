@@ -588,6 +588,9 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
     poll: 'while-open',
     select: selectGuestViewHighlights,
   });
+  /** Until the session and its lobby's guest view have answered, which claims the lobby adds is unknown. */
+  const lobbyDiscoveryPending =
+    sessionQuery.isLoading || lobbyIdPending || (lobbyId !== null && lobbyHighlightsQuery.isLoading);
   /** The highlighted claims, top first, each once; empty with no lobby, while it loads, or once it closes. */
   const lobbyClaimIds = React.useMemo(() => {
     const highlights = lobbyHighlightsQuery.data?.highlights ?? [];
@@ -895,7 +898,10 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
    * What the tagged query waits on before it can be asked the right question. The agendas too: asked
    * before they answer, the list would be the whole tag or nothing. Failed, there is nothing to ask.
    */
-  const taggedScopePending = allowlistPending || excludePending || agendaFilterPending || Boolean(agendaFilterError);
+  // And the lobby's highlights (GEO-3995), which `agendaFilter` admits: asked before they answer, the
+  // warm-up would fill a key Explore never opens and every read would go out again once they do.
+  const taggedScopePending =
+    allowlistPending || excludePending || agendaFilterPending || Boolean(agendaFilterError) || lobbyDiscoveryPending;
 
   /**
    * The tag's topics under every filter but the search (GEO-3223) — what the search box matches
@@ -1721,10 +1727,9 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
    *
    * Publishability is waited on for the reason Related gives: the pair can be landed here.
    */
-  const lobbyDiscoveryPending = lobbyIdPending || (lobbyId !== null && lobbyHighlightsQuery.isLoading);
   const lobbyRowsPending =
     lobbyClaimIds.length > 0 && (publishabilityPending || lobbyEntitiesQuery.isLoading || lobbyClaimsQuery.isLoading);
-  const lobbyClaimsSettling = sessionQuery.isLoading || lobbyDiscoveryPending || lobbyRowsPending;
+  const lobbyClaimsSettling = lobbyDiscoveryPending || lobbyRowsPending;
   const lobbyClaimsNow = React.useMemo(
     () =>
       lobbyClaimsSettling
@@ -2826,7 +2831,9 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
   const tabIsLoading =
     sessionQuery.isLoading ||
     (tab === 'lobby'
-      ? lobbyClaimsSettling
+      ? // Only while nothing is held: a host's new highlight re-keys the rows while the list holds, and
+        // counting that as loading would unmount "Already debated" and fold it back up.
+        lobbyClaimsSettling && lobbyClaimsListed.length === 0
       : tab === 'todays'
         ? todaysSettling
         : tab === 'opponent' || tab === 'matches'

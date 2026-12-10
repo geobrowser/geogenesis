@@ -27,6 +27,8 @@ const mocks = vi.hoisted(() => ({
   roomClaim: undefined as unknown,
   setHighlight: vi.fn(),
   addHighlight: vi.fn(),
+  /** The add mutation's settled error, as react-query holds it after a refused add. */
+  addError: null as unknown,
   moveHighlight: vi.fn(),
   sortable: null as null | {
     ids: string[];
@@ -54,7 +56,7 @@ const mutation = (mutate: ReturnType<typeof vi.fn>) => ({
 vi.mock('./lobby-highlights-hooks', () => ({
   useLobbyHighlights: () => ({ data: mocks.state }),
   useSetLobbyHighlight: () => mutation(mocks.setHighlight),
-  useAddLobbyHighlight: () => ({ ...mutation(vi.fn()), mutateAsync: mocks.addHighlight }),
+  useAddLobbyHighlight: () => ({ ...mutation(vi.fn()), mutateAsync: mocks.addHighlight, error: mocks.addError }),
   useMoveLobbyHighlight: () => ({ ...mutation(vi.fn()), mutateAsync: mocks.moveHighlight }),
   useStartLobbyRoomVote: () => mutation(mocks.startVote),
   useEndLobbyRoomVote: () => mutation(mocks.endVote),
@@ -190,6 +192,7 @@ beforeEach(() => {
   mocks.roomClaim = roomClaim('r1');
   mocks.roomListProps = null;
   mocks.sortable = null;
+  mocks.addError = null;
   for (const fn of [
     mocks.setHighlight,
     mocks.addHighlight,
@@ -406,6 +409,13 @@ describe('LobbyClaimHostActions on a claim with no row', () => {
       expect(mocks.startVote).toHaveBeenCalledWith({ claimId: 'row-x', replace: false }, expect.anything())
     );
     expect(mocks.addHighlight).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for another try when a geo-chat without the add route refused it', () => {
+    // Before #408 the route has no POST: 405 (or 404) with no body, so no code.
+    mocks.addError = new GeoChatRequestError('405', null, 405, null);
+    render(<LobbyClaimHostActions lobbyId="lobby" claim={unrowed} state={stateWith({ vote: false })} />);
+    expect(screen.getByText('Couldn’t add this claim. Try again.')).toBeTruthy();
   });
 
   it('starts no vote when the add is refused', async () => {
