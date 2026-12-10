@@ -15,7 +15,6 @@ import { NavUtils } from '~/core/utils/utils';
 import { useGeoConnectLogin } from '~/core/wallet';
 import { useAccountAddress } from '~/core/wallet/account-readiness';
 
-import { Close } from '~/design-system/icons/close';
 import { Menu } from '~/design-system/menu';
 import { PrefetchLink as Link } from '~/design-system/prefetch-link';
 
@@ -39,7 +38,7 @@ export const ACCOUNT_CLUSTER_WIDTH_VAR = '--account-cluster-width';
 // The type is the app's Calibre, not the prototype's Geist. Calibre sets smaller, so it runs at 18px:
 // that matches Geist 15px in x-height (8px) and label width; 16px (`text-browseMenu`) reads ~11% small.
 const itemBase =
-  'group/nav-item flex h-9 min-h-9 w-full shrink-0 items-center gap-[13px] overflow-hidden rounded-lg text-left text-[18px] leading-none font-medium tracking-[-0.35px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text';
+  'group/nav-item flex h-9 min-h-9 w-full shrink-0 items-center gap-[13px] overflow-hidden rounded-[8px] text-left text-[18px] leading-none font-medium tracking-[-0.35px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text';
 const itemIdle = 'text-[#444] hover:bg-[#efefef]';
 const itemActive = 'bg-[#efefef] text-text';
 // The old More destinations, as a quieter footer under the spaces: smaller, gray, plain links (the
@@ -341,7 +340,8 @@ export function LeftNav({
             onClick={onClose}
             className="-mr-3 flex h-11 w-11 items-center justify-center rounded-lg text-[#555] hover:bg-[#efefef] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text"
           >
-            <Close />
+            {/* The prototype's drawer closes with the same panel glyph as the desktop collapse. */}
+            <PanelGlyph />
           </button>
         ) : (
           <button
