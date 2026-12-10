@@ -1815,11 +1815,13 @@ function PairedDebateFeedPlayer({
           real only where the render retained speech from before the incoming debater's clock
           started (GEO-2754), which is the one case where they are already talking as it lands. */}
         {subtitle &&
-          (stamped ? !announcementShown : !roundCard && !breakCue && !endCardShown) &&
+          // The viewer draws no round card (see below), so its captions do not stand down for one.
+          (stamped ? !announcementShown : (!roundCard || viewerChrome) && !breakCue && !endCardShown) &&
           (!betweenTurns || (stamped && Boolean(breakCue))) &&
           !refusedPrompt &&
           (!reducedOverlays || (active && playing && mutedByUser)) && (
             <span
+              data-debate-subtitle=""
               style={stamped ? { opacity: PLAYER_FURNITURE_OPACITY } : undefined}
               className={cx(
                 'pointer-events-none absolute top-1/2 left-1/2 z-20 w-max max-w-[70%] -translate-x-1/2 -translate-y-1/2 rounded-sm bg-black/78 px-1.5 py-1.5 text-center text-[1rem] leading-tight text-white',
@@ -1831,7 +1833,8 @@ function PairedDebateFeedPlayer({
             </span>
           )}
 
-        {stamped ? (
+        {/* Not in the full-screen viewer: the prototype draws no round title over its panes. */}
+        {viewerChrome ? null : stamped ? (
           <DebateRoundBanner
             cue={roundCard}
             sharedClock

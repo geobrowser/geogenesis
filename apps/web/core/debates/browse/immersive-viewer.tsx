@@ -752,6 +752,17 @@ const LIFTED_IDENTITY_CLASS = {
 } as const;
 
 /**
+ * The full debate's split: the speaking pane takes 65.75% of the stage, as the prototype's
+ * `#full-media` panes do; the other speaker keeps the rest. The live caption follows the seam. Not on a short landscape phone, where the
+ * panes sit side by side. Written out whole for each half so Tailwind builds them.
+ */
+const SPEAKING_PANE_CLASS = {
+  top: '[@media_not_all_and_(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:[&_[data-debate-slot][data-viewer-half=top]]:grow-[65.75] [@media_not_all_and_(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:[&_[data-debate-slot][data-viewer-half=bottom]]:grow-[34.25] [@media_not_all_and_(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:[&_[data-debate-subtitle]]:top-[65.75%]',
+  bottom:
+    '[@media_not_all_and_(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:[&_[data-debate-slot][data-viewer-half=top]]:grow-[34.25] [@media_not_all_and_(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:[&_[data-debate-slot][data-viewer-half=bottom]]:grow-[65.75] [@media_not_all_and_(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:[&_[data-debate-subtitle]]:top-[34.25%]',
+} as const;
+
+/**
  * The video, the vote overlay on the speaking half and the end screen: the prototype's `#full-media`
  * stage. The overlay shows the current moment's claim with Agree / Disagree on it, comments and
  * share, docked at the bottom of the speaking half with that speaker's name lifted above it; in Full
@@ -916,6 +927,9 @@ function ViewerStage({
           // stage, and its two tiles share the height instead of keeping their card aspect; on a
           // landscape phone they sit side by side, as the prototype's panes do.
           '[&_[data-debate-ready]]:min-h-0 [&_[data-debate-ready]]:flex-1 [&_[data-debate-slot]]:aspect-auto [&_[data-debate-slot]]:min-h-0 [&_[data-debate-slot]]:flex-1',
+          // The speaker gets the larger pane, moving with the turn.
+          fullMode && SPEAKING_PANE_CLASS[speakingHalf],
+          '[&_[data-debate-slot]]:transition-[flex-grow] [&_[data-debate-slot]]:duration-300 motion-reduce:[&_[data-debate-slot]]:transition-none',
           `[@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:relative [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:inset-auto [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:[&_[data-debate-ready]]:flex-row`
         )}
       >
@@ -940,12 +954,15 @@ function ViewerStage({
           className={cx(
             'absolute left-1/2 z-[15] flex -translate-x-1/2 -translate-y-1/2 items-center gap-6',
             'transition-[opacity,scale,top] duration-150 motion-reduce:transition-none',
-            // In the speaking half, centred in the room above its name and overlay. The prototype puts
-            // it min(23%, 100px) into a pane 65.75% tall; our halves are 50%, so that would land on the
-            // overlay at short heights.
-            speakingHalf === 'top'
-              ? 'top-[calc((50%-var(--viewer-transport-clear))/2)]'
-              : 'top-[calc(50%+(50%-var(--viewer-transport-clear))/2)]',
+            // In the speaking pane, centred in the room above its name and overlay. The prototype puts
+            // it min(23%, 100px) into its 65.75% pane, which would land on the overlay at short heights.
+            fullMode
+              ? speakingHalf === 'top'
+                ? 'top-[calc((65.75%-var(--viewer-transport-clear))/2)]'
+                : 'top-[calc(34.25%+(65.75%-var(--viewer-transport-clear))/2)]'
+              : speakingHalf === 'top'
+                ? 'top-[calc((50%-var(--viewer-transport-clear))/2)]'
+                : 'top-[calc(50%+(50%-var(--viewer-transport-clear))/2)]',
             `[@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:top-[45%]`,
             transportShown ? 'opacity-100' : 'pointer-events-none scale-[0.94] opacity-0'
           )}
@@ -966,8 +983,10 @@ function ViewerStage({
         <div
           data-viewer-overlay-dock=""
           className={cx(
-            // The speaking half, inset as the prototype's pane, the overlay at its foot.
-            'pointer-events-none absolute inset-x-0 z-[20] flex h-1/2 flex-col justify-end p-4 md:p-2.5',
+            // The speaking pane, inset as the prototype's, the overlay at its foot.
+            'pointer-events-none absolute inset-x-0 z-[20] flex flex-col justify-end p-4 md:p-2.5',
+            fullMode ? 'h-[65.75%]' : 'h-1/2',
+            'transition-[height] duration-300 motion-reduce:transition-none',
             speakingHalf === 'top' ? 'top-0' : 'bottom-0',
             `[@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:relative [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:inset-auto [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:row-start-2 [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:block [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:h-auto [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:p-0`
           )}

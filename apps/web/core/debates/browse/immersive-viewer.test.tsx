@@ -473,9 +473,13 @@ describe('ImmersiveViewerItem (GEO-3973)', () => {
     renderItem();
     const dock = document.querySelector('[data-viewer-overlay-dock]')!;
     expect(dock.className).toContain('top-0');
-    expect(dock.className).toContain('h-1/2');
+    // Full debate: the speaking pane is 65.75% of the stage, as the prototype's (parity S1).
+    expect(dock.className).toContain('h-[65.75%]');
     const stage = dock.parentElement!;
     expect(stage).toHaveAttribute('data-speaking-half', 'top');
+    expect(stage.querySelector('.rounded-\\[19px\\]')!.className).toContain(
+      '[&_[data-debate-slot][data-viewer-half=top]]:grow-[65.75]'
+    );
     expect(stage.style.getPropertyValue('--viewer-overlay-h')).toBe('132px');
     expect(stage.className).toContain('[&_[data-viewer-half=top]_[data-viewer-identity]]:bottom-');
     cleanup();
@@ -504,7 +508,7 @@ describe('ImmersiveViewerItem (GEO-3973)', () => {
     // The transport keeps clear of the overlay and the name above it, and of the name alone after.
     expect(stage().style.getPropertyValue('--viewer-transport-clear')).toBe('188px');
     expect(document.querySelector('[data-viewer-transport]')!.className).toContain(
-      'top-[calc(50%+(50%-var(--viewer-transport-clear))/2)]'
+      'top-[calc(34.25%+(65.75%-var(--viewer-transport-clear))/2)]'
     );
     act(() => vi.advanceTimersByTime(OVERLAY_VISIBLE_MS + 400));
     expect(overlay()).toHaveAttribute('data-away', 'true');
