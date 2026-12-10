@@ -998,20 +998,18 @@ export function useLiveTopicTemplate({
       TEMPLATE_ONTOLOGY.UNNAMED_SUBTOPIC_PROPERTY_ID,
     ]);
     const seenSubtopicNames = new Set<string>();
-    const subtopics = subtopicRels
-      .filter(rel => {
-        const name = rel.toEntity.name?.trim();
-        if (!name) return false;
-        const key = name.toLowerCase();
-        if (seenSubtopicNames.has(key)) return false;
-        seenSubtopicNames.add(key);
-        return true;
-      })
-      .map(rel => ({
-        id: rel.toEntity.id,
-        label: rel.toEntity.name!.trim(),
-        href: NavUtils.toEntity(rel.toSpaceId ?? spaceId, rel.toEntity.id),
-      }));
+    const subtopics = subtopicRels.flatMap(rel => {
+      const targetSpaceId = rel.toSpaceId ?? spaceId;
+      const label = Entities.nameInSpaceOr(
+        (rel.toEntity.names ?? []).filter(n => ID.equals(n.spaceId, targetSpaceId)).map(n => n.text),
+        rel.toEntity.name
+      );
+      if (!label) return [];
+      const key = label.toLowerCase();
+      if (seenSubtopicNames.has(key)) return [];
+      seenSubtopicNames.add(key);
+      return [{ id: rel.toEntity.id, label, href: NavUtils.toEntity(targetSpaceId, rel.toEntity.id) }];
+    });
 
     const extraTypeLabels = entity.types
       .filter(type => !ID.equals(type.id, TOPIC_TYPE_ID) && Boolean(type.name))

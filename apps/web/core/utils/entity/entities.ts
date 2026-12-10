@@ -120,6 +120,17 @@ export function nameInSpace(values: Value[], spaceId?: string): string | null {
   return (name(writtenIn(values, spaceId)) || null) ?? (name(values) || null);
 }
 
+export function nameInSpaceOr(
+  namesInSpace: readonly (string | null | undefined)[],
+  fallback: string | null | undefined
+): string | null {
+  for (const text of namesInSpace) {
+    const trimmed = text?.trim();
+    if (trimmed) return trimmed;
+  }
+  return fallback?.trim() || null;
+}
+
 /**
  * Unlike `nameInSpace`, this does **not** fall back: a space that has not described the entity
  * shows no description.
