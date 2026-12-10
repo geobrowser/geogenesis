@@ -46,10 +46,11 @@ function sliceIn(entity: Entity, spaceKey: string, targetKey: string): Omit<Flag
   const replies = relationsOf(REPLY_TO_PROPERTY_ID);
   // Optional, but never twice.
   const anchorParts = [TEXT_BEFORE_PROPERTY_ID, TEXT_AFTER_PROPERTY_ID, TEXT_ANCHOR_PROPERTY_ID].map(valuesOf);
-  const commentTypes = relationsOf(TYPES_PROPERTY_ID).filter(r => is(r.toEntity.id, COMMENT_TYPE_ID));
+  const types = relationsOf(TYPES_PROPERTY_ID);
   if (notes.length !== 1 || urls.length !== 1 || quotes.length !== 1 || titles.length > 1) return null;
-  if (stances.length !== 1 || replies.length !== 1 || commentTypes.length !== 1) return null;
-  if (uuidToHex(replies[0]!.toEntity.id) !== targetKey || anchorParts.some(part => part.length > 1)) return null;
+  if (stances.length !== 1 || replies.length !== 1 || types.length !== 1) return null;
+  if (uuidToHex(replies[0]!.toEntity.id) !== targetKey || !is(types[0]!.toEntity.id, COMMENT_TYPE_ID)) return null;
+  if (anchorParts.some(part => part.length > 1)) return null;
 
   const [url] = urls as [string];
   const [quote] = quotes as [string];

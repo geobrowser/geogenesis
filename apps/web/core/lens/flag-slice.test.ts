@@ -202,6 +202,11 @@ describe('readFlagSlice', () => {
     }
   );
 
+  it('is not a flag with a second Types relation in its space', () => {
+    const relations = [...flagRelations(), relation(TYPES_PROPERTY_ID, '55555555555555555555555555555555')];
+    expect(readFlagSlice(flag({ relations }), PERSONAL, CLAIM)).toBeNull();
+  });
+
   it('is not a flag when two personal spaces each hold a whole slice', () => {
     const entity = flag({
       values: [...flagValues(), ...flagValues(OTHER)],
