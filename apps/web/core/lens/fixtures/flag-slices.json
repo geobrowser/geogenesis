@@ -1,0 +1,1579 @@
+{
+ "about": "Golden cases for reading a Geo Lens flag back: the slice of one entity in one personal space, the space of its Web URL value. Shared by geo-lens-extension (tests/unit/flag-fixture.test.ts) and Geo web (readFlagSlice). Each side adapts `entity` to its own shape. `extension` is the list of flags the extension reads; `geoWeb` is readFlagSlice's result for thread target `target`, or null. The spaces in `personalSpaces` are personal, except a case's `daoSpace`, which is a DAO space.",
+ "url": "https://news.example.com/story",
+ "target": "cccccccccccccccccccccccccccccccc",
+ "personalSpaces": [
+  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+ ],
+ "ids": {
+  "comment": "82f6123a03234c6ca811701c5bc026e9",
+  "markdown": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+  "replyTo": "310d4a240e5b451cb2151bfce40d0fe6",
+  "types": "8f151ba4de204e3c9cb499ddf96f48f1",
+  "webURL": "412ff593e9154012a43d4c27ec5c68b6",
+  "quote": "00d6f2f1a26c49dd92e72428bfeaffde",
+  "textBefore": "3669534051b646809e1e86285c381da3",
+  "textAfter": "06f3d5472ac34973a7770b012c9c2b13",
+  "pageTitle": "1dc9c63c093f441ebcac87e700a0705b",
+  "textAnchor": "029bafc41e3b4f1897c92ca6bd93b815",
+  "stance": "4df0eb40720a4d4dbb50f49730949777",
+  "context": "b0536c5b2cf549acafdb148a89f6d9ca",
+  "dispute": "c3a1f0d27e8b4c6a9d5e2f7b1a0c4e38"
+ },
+ "cases": [
+  {
+   "name": "a valid flag",
+   "entity": {
+    "id": "11111111111111111111111111111111",
+    "values": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "412ff593e9154012a43d4c27ec5c68b6",
+      "text": "https://news.example.com/story"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "the economy grew 10 percent"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "3669534051b646809e1e86285c381da3",
+      "text": "Officials said "
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "06f3d5472ac34973a7770b012c9c2b13",
+      "text": " last year."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "029bafc41e3b4f1897c92ca6bd93b815",
+      "text": "{\"v\":1,\"quote\":{\"raised\":[]},\"prefix\":{\"raised\":[]},\"suffix\":{\"raised\":[]}}"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "It grew 2 percent."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "1dc9c63c093f441ebcac87e700a0705b",
+      "text": "The story"
+     }
+    ],
+    "relations": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "8f151ba4de204e3c9cb499ddf96f48f1",
+      "toEntityId": "82f6123a03234c6ca811701c5bc026e9",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "4df0eb40720a4d4dbb50f49730949777",
+      "toEntityId": "c3a1f0d27e8b4c6a9d5e2f7b1a0c4e38",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "310d4a240e5b451cb2151bfce40d0fe6",
+      "toEntityId": "cccccccccccccccccccccccccccccccc",
+      "toSpaceId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     }
+    ]
+   },
+   "extension": [
+    {
+     "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "stance": "Dispute",
+     "quote": "the economy grew 10 percent",
+     "note": "It grew 2 percent."
+    }
+   ],
+   "geoWeb": {
+    "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "stance": "Dispute",
+    "quote": "the economy grew 10 percent",
+    "note": "It grew 2 percent."
+   }
+  },
+  {
+   "name": "another space writes words, a note and a stance onto the flag",
+   "entity": {
+    "id": "11111111111111111111111111111111",
+    "values": [
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "forged words"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "3669534051b646809e1e86285c381da3",
+      "text": "Officials said "
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "06f3d5472ac34973a7770b012c9c2b13",
+      "text": " last year."
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "029bafc41e3b4f1897c92ca6bd93b815",
+      "text": "{\"v\":1,\"quote\":{\"raised\":[]},\"prefix\":{\"raised\":[]},\"suffix\":{\"raised\":[]}}"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "forged note"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "1dc9c63c093f441ebcac87e700a0705b",
+      "text": "The story"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "412ff593e9154012a43d4c27ec5c68b6",
+      "text": "https://news.example.com/story"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "the economy grew 10 percent"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "3669534051b646809e1e86285c381da3",
+      "text": "Officials said "
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "06f3d5472ac34973a7770b012c9c2b13",
+      "text": " last year."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "029bafc41e3b4f1897c92ca6bd93b815",
+      "text": "{\"v\":1,\"quote\":{\"raised\":[]},\"prefix\":{\"raised\":[]},\"suffix\":{\"raised\":[]}}"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "It grew 2 percent."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "1dc9c63c093f441ebcac87e700a0705b",
+      "text": "The story"
+     }
+    ],
+    "relations": [
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "typeId": "8f151ba4de204e3c9cb499ddf96f48f1",
+      "toEntityId": "82f6123a03234c6ca811701c5bc026e9",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "typeId": "4df0eb40720a4d4dbb50f49730949777",
+      "toEntityId": "b0536c5b2cf549acafdb148a89f6d9ca",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "typeId": "310d4a240e5b451cb2151bfce40d0fe6",
+      "toEntityId": "cccccccccccccccccccccccccccccccc",
+      "toSpaceId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "8f151ba4de204e3c9cb499ddf96f48f1",
+      "toEntityId": "82f6123a03234c6ca811701c5bc026e9",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "4df0eb40720a4d4dbb50f49730949777",
+      "toEntityId": "c3a1f0d27e8b4c6a9d5e2f7b1a0c4e38",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "310d4a240e5b451cb2151bfce40d0fe6",
+      "toEntityId": "cccccccccccccccccccccccccccccccc",
+      "toSpaceId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     }
+    ]
+   },
+   "extension": [
+    {
+     "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "stance": "Dispute",
+     "quote": "the economy grew 10 percent",
+     "note": "It grew 2 percent."
+    }
+   ],
+   "geoWeb": {
+    "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "stance": "Dispute",
+    "quote": "the economy grew 10 percent",
+    "note": "It grew 2 percent."
+   }
+  },
+  {
+   "name": "the note only from another space",
+   "entity": {
+    "id": "11111111111111111111111111111111",
+    "values": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "412ff593e9154012a43d4c27ec5c68b6",
+      "text": "https://news.example.com/story"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "the economy grew 10 percent"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "3669534051b646809e1e86285c381da3",
+      "text": "Officials said "
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "06f3d5472ac34973a7770b012c9c2b13",
+      "text": " last year."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "029bafc41e3b4f1897c92ca6bd93b815",
+      "text": "{\"v\":1,\"quote\":{\"raised\":[]},\"prefix\":{\"raised\":[]},\"suffix\":{\"raised\":[]}}"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "1dc9c63c093f441ebcac87e700a0705b",
+      "text": "The story"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "B note"
+     }
+    ],
+    "relations": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "8f151ba4de204e3c9cb499ddf96f48f1",
+      "toEntityId": "82f6123a03234c6ca811701c5bc026e9",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "4df0eb40720a4d4dbb50f49730949777",
+      "toEntityId": "c3a1f0d27e8b4c6a9d5e2f7b1a0c4e38",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "310d4a240e5b451cb2151bfce40d0fe6",
+      "toEntityId": "cccccccccccccccccccccccccccccccc",
+      "toSpaceId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     }
+    ]
+   },
+   "extension": [],
+   "geoWeb": null
+  },
+  {
+   "name": "a note in another space as well as its own",
+   "entity": {
+    "id": "11111111111111111111111111111111",
+    "values": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "412ff593e9154012a43d4c27ec5c68b6",
+      "text": "https://news.example.com/story"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "the economy grew 10 percent"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "3669534051b646809e1e86285c381da3",
+      "text": "Officials said "
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "06f3d5472ac34973a7770b012c9c2b13",
+      "text": " last year."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "029bafc41e3b4f1897c92ca6bd93b815",
+      "text": "{\"v\":1,\"quote\":{\"raised\":[]},\"prefix\":{\"raised\":[]},\"suffix\":{\"raised\":[]}}"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "It grew 2 percent."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "1dc9c63c093f441ebcac87e700a0705b",
+      "text": "The story"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "B note"
+     }
+    ],
+    "relations": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "8f151ba4de204e3c9cb499ddf96f48f1",
+      "toEntityId": "82f6123a03234c6ca811701c5bc026e9",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "4df0eb40720a4d4dbb50f49730949777",
+      "toEntityId": "c3a1f0d27e8b4c6a9d5e2f7b1a0c4e38",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "310d4a240e5b451cb2151bfce40d0fe6",
+      "toEntityId": "cccccccccccccccccccccccccccccccc",
+      "toSpaceId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     }
+    ]
+   },
+   "extension": [
+    {
+     "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "stance": "Dispute",
+     "quote": "the economy grew 10 percent",
+     "note": "It grew 2 percent."
+    }
+   ],
+   "geoWeb": {
+    "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "stance": "Dispute",
+    "quote": "the economy grew 10 percent",
+    "note": "It grew 2 percent."
+   }
+  },
+  {
+   "name": "two notes in its own space",
+   "entity": {
+    "id": "11111111111111111111111111111111",
+    "values": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "412ff593e9154012a43d4c27ec5c68b6",
+      "text": "https://news.example.com/story"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "the economy grew 10 percent"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "3669534051b646809e1e86285c381da3",
+      "text": "Officials said "
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "06f3d5472ac34973a7770b012c9c2b13",
+      "text": " last year."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "029bafc41e3b4f1897c92ca6bd93b815",
+      "text": "{\"v\":1,\"quote\":{\"raised\":[]},\"prefix\":{\"raised\":[]},\"suffix\":{\"raised\":[]}}"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "It grew 2 percent."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "1dc9c63c093f441ebcac87e700a0705b",
+      "text": "The story"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "second"
+     }
+    ],
+    "relations": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "8f151ba4de204e3c9cb499ddf96f48f1",
+      "toEntityId": "82f6123a03234c6ca811701c5bc026e9",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "4df0eb40720a4d4dbb50f49730949777",
+      "toEntityId": "c3a1f0d27e8b4c6a9d5e2f7b1a0c4e38",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "310d4a240e5b451cb2151bfce40d0fe6",
+      "toEntityId": "cccccccccccccccccccccccccccccccc",
+      "toSpaceId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     }
+    ]
+   },
+   "extension": [],
+   "geoWeb": null
+  },
+  {
+   "name": "two quotes",
+   "entity": {
+    "id": "11111111111111111111111111111111",
+    "values": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "412ff593e9154012a43d4c27ec5c68b6",
+      "text": "https://news.example.com/story"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "the economy grew 10 percent"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "3669534051b646809e1e86285c381da3",
+      "text": "Officials said "
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "06f3d5472ac34973a7770b012c9c2b13",
+      "text": " last year."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "029bafc41e3b4f1897c92ca6bd93b815",
+      "text": "{\"v\":1,\"quote\":{\"raised\":[]},\"prefix\":{\"raised\":[]},\"suffix\":{\"raised\":[]}}"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "It grew 2 percent."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "1dc9c63c093f441ebcac87e700a0705b",
+      "text": "The story"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "other words"
+     }
+    ],
+    "relations": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "8f151ba4de204e3c9cb499ddf96f48f1",
+      "toEntityId": "82f6123a03234c6ca811701c5bc026e9",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "4df0eb40720a4d4dbb50f49730949777",
+      "toEntityId": "c3a1f0d27e8b4c6a9d5e2f7b1a0c4e38",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "310d4a240e5b451cb2151bfce40d0fe6",
+      "toEntityId": "cccccccccccccccccccccccccccccccc",
+      "toSpaceId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     }
+    ]
+   },
+   "extension": [],
+   "geoWeb": null
+  },
+  {
+   "name": "two Web URLs in its own space",
+   "entity": {
+    "id": "11111111111111111111111111111111",
+    "values": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "412ff593e9154012a43d4c27ec5c68b6",
+      "text": "https://news.example.com/story"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "the economy grew 10 percent"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "3669534051b646809e1e86285c381da3",
+      "text": "Officials said "
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "06f3d5472ac34973a7770b012c9c2b13",
+      "text": " last year."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "029bafc41e3b4f1897c92ca6bd93b815",
+      "text": "{\"v\":1,\"quote\":{\"raised\":[]},\"prefix\":{\"raised\":[]},\"suffix\":{\"raised\":[]}}"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "It grew 2 percent."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "1dc9c63c093f441ebcac87e700a0705b",
+      "text": "The story"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "412ff593e9154012a43d4c27ec5c68b6",
+      "text": "https://news.example.com/story"
+     }
+    ],
+    "relations": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "8f151ba4de204e3c9cb499ddf96f48f1",
+      "toEntityId": "82f6123a03234c6ca811701c5bc026e9",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "4df0eb40720a4d4dbb50f49730949777",
+      "toEntityId": "c3a1f0d27e8b4c6a9d5e2f7b1a0c4e38",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "310d4a240e5b451cb2151bfce40d0fe6",
+      "toEntityId": "cccccccccccccccccccccccccccccccc",
+      "toSpaceId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     }
+    ]
+   },
+   "extension": [],
+   "geoWeb": null
+  },
+  {
+   "name": "two stances",
+   "entity": {
+    "id": "11111111111111111111111111111111",
+    "values": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "412ff593e9154012a43d4c27ec5c68b6",
+      "text": "https://news.example.com/story"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "the economy grew 10 percent"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "3669534051b646809e1e86285c381da3",
+      "text": "Officials said "
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "06f3d5472ac34973a7770b012c9c2b13",
+      "text": " last year."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "029bafc41e3b4f1897c92ca6bd93b815",
+      "text": "{\"v\":1,\"quote\":{\"raised\":[]},\"prefix\":{\"raised\":[]},\"suffix\":{\"raised\":[]}}"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "It grew 2 percent."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "1dc9c63c093f441ebcac87e700a0705b",
+      "text": "The story"
+     }
+    ],
+    "relations": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "8f151ba4de204e3c9cb499ddf96f48f1",
+      "toEntityId": "82f6123a03234c6ca811701c5bc026e9",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "4df0eb40720a4d4dbb50f49730949777",
+      "toEntityId": "c3a1f0d27e8b4c6a9d5e2f7b1a0c4e38",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "310d4a240e5b451cb2151bfce40d0fe6",
+      "toEntityId": "cccccccccccccccccccccccccccccccc",
+      "toSpaceId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "4df0eb40720a4d4dbb50f49730949777",
+      "toEntityId": "b0536c5b2cf549acafdb148a89f6d9ca",
+      "toSpaceId": null
+     }
+    ]
+   },
+   "extension": [],
+   "geoWeb": null
+  },
+  {
+   "name": "a stance to an unknown entity",
+   "entity": {
+    "id": "11111111111111111111111111111111",
+    "values": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "412ff593e9154012a43d4c27ec5c68b6",
+      "text": "https://news.example.com/story"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "the economy grew 10 percent"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "3669534051b646809e1e86285c381da3",
+      "text": "Officials said "
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "06f3d5472ac34973a7770b012c9c2b13",
+      "text": " last year."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "029bafc41e3b4f1897c92ca6bd93b815",
+      "text": "{\"v\":1,\"quote\":{\"raised\":[]},\"prefix\":{\"raised\":[]},\"suffix\":{\"raised\":[]}}"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "It grew 2 percent."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "1dc9c63c093f441ebcac87e700a0705b",
+      "text": "The story"
+     }
+    ],
+    "relations": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "8f151ba4de204e3c9cb499ddf96f48f1",
+      "toEntityId": "82f6123a03234c6ca811701c5bc026e9",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "4df0eb40720a4d4dbb50f49730949777",
+      "toEntityId": "99999999999999999999999999999999",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "310d4a240e5b451cb2151bfce40d0fe6",
+      "toEntityId": "cccccccccccccccccccccccccccccccc",
+      "toSpaceId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     }
+    ]
+   },
+   "extension": [],
+   "geoWeb": null
+  },
+  {
+   "name": "a blank quote",
+   "entity": {
+    "id": "11111111111111111111111111111111",
+    "values": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "412ff593e9154012a43d4c27ec5c68b6",
+      "text": "https://news.example.com/story"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "  \n "
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "3669534051b646809e1e86285c381da3",
+      "text": "Officials said "
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "06f3d5472ac34973a7770b012c9c2b13",
+      "text": " last year."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "029bafc41e3b4f1897c92ca6bd93b815",
+      "text": "{\"v\":1,\"quote\":{\"raised\":[]},\"prefix\":{\"raised\":[]},\"suffix\":{\"raised\":[]}}"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "It grew 2 percent."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "1dc9c63c093f441ebcac87e700a0705b",
+      "text": "The story"
+     }
+    ],
+    "relations": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "8f151ba4de204e3c9cb499ddf96f48f1",
+      "toEntityId": "82f6123a03234c6ca811701c5bc026e9",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "4df0eb40720a4d4dbb50f49730949777",
+      "toEntityId": "c3a1f0d27e8b4c6a9d5e2f7b1a0c4e38",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "310d4a240e5b451cb2151bfce40d0fe6",
+      "toEntityId": "cccccccccccccccccccccccccccccccc",
+      "toSpaceId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     }
+    ]
+   },
+   "extension": [],
+   "geoWeb": null
+  },
+  {
+   "name": "no Comment type",
+   "entity": {
+    "id": "11111111111111111111111111111111",
+    "values": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "412ff593e9154012a43d4c27ec5c68b6",
+      "text": "https://news.example.com/story"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "the economy grew 10 percent"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "3669534051b646809e1e86285c381da3",
+      "text": "Officials said "
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "06f3d5472ac34973a7770b012c9c2b13",
+      "text": " last year."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "029bafc41e3b4f1897c92ca6bd93b815",
+      "text": "{\"v\":1,\"quote\":{\"raised\":[]},\"prefix\":{\"raised\":[]},\"suffix\":{\"raised\":[]}}"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "It grew 2 percent."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "1dc9c63c093f441ebcac87e700a0705b",
+      "text": "The story"
+     }
+    ],
+    "relations": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "4df0eb40720a4d4dbb50f49730949777",
+      "toEntityId": "c3a1f0d27e8b4c6a9d5e2f7b1a0c4e38",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "310d4a240e5b451cb2151bfce40d0fe6",
+      "toEntityId": "cccccccccccccccccccccccccccccccc",
+      "toSpaceId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     }
+    ]
+   },
+   "extension": [],
+   "geoWeb": null
+  },
+  {
+   "name": "no Reply to",
+   "entity": {
+    "id": "11111111111111111111111111111111",
+    "values": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "412ff593e9154012a43d4c27ec5c68b6",
+      "text": "https://news.example.com/story"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "the economy grew 10 percent"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "3669534051b646809e1e86285c381da3",
+      "text": "Officials said "
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "06f3d5472ac34973a7770b012c9c2b13",
+      "text": " last year."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "029bafc41e3b4f1897c92ca6bd93b815",
+      "text": "{\"v\":1,\"quote\":{\"raised\":[]},\"prefix\":{\"raised\":[]},\"suffix\":{\"raised\":[]}}"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "It grew 2 percent."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "1dc9c63c093f441ebcac87e700a0705b",
+      "text": "The story"
+     }
+    ],
+    "relations": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "8f151ba4de204e3c9cb499ddf96f48f1",
+      "toEntityId": "82f6123a03234c6ca811701c5bc026e9",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "4df0eb40720a4d4dbb50f49730949777",
+      "toEntityId": "c3a1f0d27e8b4c6a9d5e2f7b1a0c4e38",
+      "toSpaceId": null
+     }
+    ]
+   },
+   "extension": [],
+   "geoWeb": null
+  },
+  {
+   "name": "Reply to only from another space",
+   "entity": {
+    "id": "11111111111111111111111111111111",
+    "values": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "412ff593e9154012a43d4c27ec5c68b6",
+      "text": "https://news.example.com/story"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "the economy grew 10 percent"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "3669534051b646809e1e86285c381da3",
+      "text": "Officials said "
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "06f3d5472ac34973a7770b012c9c2b13",
+      "text": " last year."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "029bafc41e3b4f1897c92ca6bd93b815",
+      "text": "{\"v\":1,\"quote\":{\"raised\":[]},\"prefix\":{\"raised\":[]},\"suffix\":{\"raised\":[]}}"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "It grew 2 percent."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "1dc9c63c093f441ebcac87e700a0705b",
+      "text": "The story"
+     }
+    ],
+    "relations": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "8f151ba4de204e3c9cb499ddf96f48f1",
+      "toEntityId": "82f6123a03234c6ca811701c5bc026e9",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "4df0eb40720a4d4dbb50f49730949777",
+      "toEntityId": "c3a1f0d27e8b4c6a9d5e2f7b1a0c4e38",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "typeId": "310d4a240e5b451cb2151bfce40d0fe6",
+      "toEntityId": "cccccccccccccccccccccccccccccccc",
+      "toSpaceId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     }
+    ]
+   },
+   "extension": [],
+   "geoWeb": null
+  },
+  {
+   "name": "Reply to another entity than the thread",
+   "why": "The extension lists a page’s flags with no thread; Geo web shows a flag only under the target it replies to.",
+   "entity": {
+    "id": "11111111111111111111111111111111",
+    "values": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "412ff593e9154012a43d4c27ec5c68b6",
+      "text": "https://news.example.com/story"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "the economy grew 10 percent"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "3669534051b646809e1e86285c381da3",
+      "text": "Officials said "
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "06f3d5472ac34973a7770b012c9c2b13",
+      "text": " last year."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "029bafc41e3b4f1897c92ca6bd93b815",
+      "text": "{\"v\":1,\"quote\":{\"raised\":[]},\"prefix\":{\"raised\":[]},\"suffix\":{\"raised\":[]}}"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "It grew 2 percent."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "1dc9c63c093f441ebcac87e700a0705b",
+      "text": "The story"
+     }
+    ],
+    "relations": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "8f151ba4de204e3c9cb499ddf96f48f1",
+      "toEntityId": "82f6123a03234c6ca811701c5bc026e9",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "4df0eb40720a4d4dbb50f49730949777",
+      "toEntityId": "c3a1f0d27e8b4c6a9d5e2f7b1a0c4e38",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "310d4a240e5b451cb2151bfce40d0fe6",
+      "toEntityId": "88888888888888888888888888888888",
+      "toSpaceId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     }
+    ]
+   },
+   "extension": [
+    {
+     "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "stance": "Dispute",
+     "quote": "the economy grew 10 percent",
+     "note": "It grew 2 percent."
+    }
+   ],
+   "geoWeb": null
+  },
+  {
+   "name": "the Web URL in a DAO space",
+   "entity": {
+    "id": "11111111111111111111111111111111",
+    "values": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "412ff593e9154012a43d4c27ec5c68b6",
+      "text": "https://news.example.com/story"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "the economy grew 10 percent"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "3669534051b646809e1e86285c381da3",
+      "text": "Officials said "
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "06f3d5472ac34973a7770b012c9c2b13",
+      "text": " last year."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "029bafc41e3b4f1897c92ca6bd93b815",
+      "text": "{\"v\":1,\"quote\":{\"raised\":[]},\"prefix\":{\"raised\":[]},\"suffix\":{\"raised\":[]}}"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "It grew 2 percent."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "1dc9c63c093f441ebcac87e700a0705b",
+      "text": "The story"
+     }
+    ],
+    "relations": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "8f151ba4de204e3c9cb499ddf96f48f1",
+      "toEntityId": "82f6123a03234c6ca811701c5bc026e9",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "4df0eb40720a4d4dbb50f49730949777",
+      "toEntityId": "c3a1f0d27e8b4c6a9d5e2f7b1a0c4e38",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "310d4a240e5b451cb2151bfce40d0fe6",
+      "toEntityId": "cccccccccccccccccccccccccccccccc",
+      "toSpaceId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     }
+    ]
+   },
+   "extension": [],
+   "geoWeb": null,
+   "daoSpace": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "name": "a Web URL that is not normalised",
+   "entity": {
+    "id": "11111111111111111111111111111111",
+    "values": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "412ff593e9154012a43d4c27ec5c68b6",
+      "text": "https://news.example.com/story#part"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "the economy grew 10 percent"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "3669534051b646809e1e86285c381da3",
+      "text": "Officials said "
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "06f3d5472ac34973a7770b012c9c2b13",
+      "text": " last year."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "029bafc41e3b4f1897c92ca6bd93b815",
+      "text": "{\"v\":1,\"quote\":{\"raised\":[]},\"prefix\":{\"raised\":[]},\"suffix\":{\"raised\":[]}}"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "It grew 2 percent."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "1dc9c63c093f441ebcac87e700a0705b",
+      "text": "The story"
+     }
+    ],
+    "relations": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "8f151ba4de204e3c9cb499ddf96f48f1",
+      "toEntityId": "82f6123a03234c6ca811701c5bc026e9",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "4df0eb40720a4d4dbb50f49730949777",
+      "toEntityId": "c3a1f0d27e8b4c6a9d5e2f7b1a0c4e38",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "310d4a240e5b451cb2151bfce40d0fe6",
+      "toEntityId": "cccccccccccccccccccccccccccccccc",
+      "toSpaceId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     }
+    ]
+   },
+   "extension": [],
+   "geoWeb": null
+  },
+  {
+   "name": "two personal spaces each hold a valid slice",
+   "why": "Decision B1: each (id, space) slice is its own flag in the extension; Geo web renders one comment per entity and falls back to a plain comment.",
+   "entity": {
+    "id": "11111111111111111111111111111111",
+    "values": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "412ff593e9154012a43d4c27ec5c68b6",
+      "text": "https://news.example.com/story"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "the economy grew 10 percent"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "3669534051b646809e1e86285c381da3",
+      "text": "Officials said "
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "06f3d5472ac34973a7770b012c9c2b13",
+      "text": " last year."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "029bafc41e3b4f1897c92ca6bd93b815",
+      "text": "{\"v\":1,\"quote\":{\"raised\":[]},\"prefix\":{\"raised\":[]},\"suffix\":{\"raised\":[]}}"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "It grew 2 percent."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "1dc9c63c093f441ebcac87e700a0705b",
+      "text": "The story"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "412ff593e9154012a43d4c27ec5c68b6",
+      "text": "https://news.example.com/story"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "data centers use more electricity"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "3669534051b646809e1e86285c381da3",
+      "text": "Officials said "
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "06f3d5472ac34973a7770b012c9c2b13",
+      "text": " last year."
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "029bafc41e3b4f1897c92ca6bd93b815",
+      "text": "{\"v\":1,\"quote\":{\"raised\":[]},\"prefix\":{\"raised\":[]},\"suffix\":{\"raised\":[]}}"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "B says"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "1dc9c63c093f441ebcac87e700a0705b",
+      "text": "The story"
+     }
+    ],
+    "relations": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "8f151ba4de204e3c9cb499ddf96f48f1",
+      "toEntityId": "82f6123a03234c6ca811701c5bc026e9",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "4df0eb40720a4d4dbb50f49730949777",
+      "toEntityId": "c3a1f0d27e8b4c6a9d5e2f7b1a0c4e38",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "310d4a240e5b451cb2151bfce40d0fe6",
+      "toEntityId": "cccccccccccccccccccccccccccccccc",
+      "toSpaceId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "typeId": "8f151ba4de204e3c9cb499ddf96f48f1",
+      "toEntityId": "82f6123a03234c6ca811701c5bc026e9",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "typeId": "4df0eb40720a4d4dbb50f49730949777",
+      "toEntityId": "b0536c5b2cf549acafdb148a89f6d9ca",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "typeId": "310d4a240e5b451cb2151bfce40d0fe6",
+      "toEntityId": "cccccccccccccccccccccccccccccccc",
+      "toSpaceId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     }
+    ]
+   },
+   "extension": [
+    {
+     "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "stance": "Dispute",
+     "quote": "the economy grew 10 percent",
+     "note": "It grew 2 percent."
+    },
+    {
+     "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "stance": "Context",
+     "quote": "data centers use more electricity",
+     "note": "B says"
+    }
+   ],
+   "geoWeb": null
+  },
+  {
+   "name": "no Text anchor",
+   "why": "Decision B2: the extension rebuilds the anchor, so it requires Text before, Text after and Text anchor; Geo web does not.",
+   "entity": {
+    "id": "11111111111111111111111111111111",
+    "values": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "412ff593e9154012a43d4c27ec5c68b6",
+      "text": "https://news.example.com/story"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "the economy grew 10 percent"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "3669534051b646809e1e86285c381da3",
+      "text": "Officials said "
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "06f3d5472ac34973a7770b012c9c2b13",
+      "text": " last year."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "It grew 2 percent."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "1dc9c63c093f441ebcac87e700a0705b",
+      "text": "The story"
+     }
+    ],
+    "relations": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "8f151ba4de204e3c9cb499ddf96f48f1",
+      "toEntityId": "82f6123a03234c6ca811701c5bc026e9",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "4df0eb40720a4d4dbb50f49730949777",
+      "toEntityId": "c3a1f0d27e8b4c6a9d5e2f7b1a0c4e38",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "310d4a240e5b451cb2151bfce40d0fe6",
+      "toEntityId": "cccccccccccccccccccccccccccccccc",
+      "toSpaceId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     }
+    ]
+   },
+   "extension": [],
+   "geoWeb": {
+    "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "stance": "Dispute",
+    "quote": "the economy grew 10 percent",
+    "note": "It grew 2 percent."
+   }
+  },
+  {
+   "name": "no Text before",
+   "why": "Decision B2.",
+   "entity": {
+    "id": "11111111111111111111111111111111",
+    "values": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "412ff593e9154012a43d4c27ec5c68b6",
+      "text": "https://news.example.com/story"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "the economy grew 10 percent"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "06f3d5472ac34973a7770b012c9c2b13",
+      "text": " last year."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "029bafc41e3b4f1897c92ca6bd93b815",
+      "text": "{\"v\":1,\"quote\":{\"raised\":[]},\"prefix\":{\"raised\":[]},\"suffix\":{\"raised\":[]}}"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "It grew 2 percent."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "1dc9c63c093f441ebcac87e700a0705b",
+      "text": "The story"
+     }
+    ],
+    "relations": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "8f151ba4de204e3c9cb499ddf96f48f1",
+      "toEntityId": "82f6123a03234c6ca811701c5bc026e9",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "4df0eb40720a4d4dbb50f49730949777",
+      "toEntityId": "c3a1f0d27e8b4c6a9d5e2f7b1a0c4e38",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "310d4a240e5b451cb2151bfce40d0fe6",
+      "toEntityId": "cccccccccccccccccccccccccccccccc",
+      "toSpaceId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     }
+    ]
+   },
+   "extension": [],
+   "geoWeb": {
+    "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "stance": "Dispute",
+    "quote": "the economy grew 10 percent",
+    "note": "It grew 2 percent."
+   }
+  },
+  {
+   "name": "no page title",
+   "entity": {
+    "id": "11111111111111111111111111111111",
+    "values": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "412ff593e9154012a43d4c27ec5c68b6",
+      "text": "https://news.example.com/story"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "the economy grew 10 percent"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "3669534051b646809e1e86285c381da3",
+      "text": "Officials said "
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "06f3d5472ac34973a7770b012c9c2b13",
+      "text": " last year."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "029bafc41e3b4f1897c92ca6bd93b815",
+      "text": "{\"v\":1,\"quote\":{\"raised\":[]},\"prefix\":{\"raised\":[]},\"suffix\":{\"raised\":[]}}"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "It grew 2 percent."
+     }
+    ],
+    "relations": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "8f151ba4de204e3c9cb499ddf96f48f1",
+      "toEntityId": "82f6123a03234c6ca811701c5bc026e9",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "4df0eb40720a4d4dbb50f49730949777",
+      "toEntityId": "c3a1f0d27e8b4c6a9d5e2f7b1a0c4e38",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "310d4a240e5b451cb2151bfce40d0fe6",
+      "toEntityId": "cccccccccccccccccccccccccccccccc",
+      "toSpaceId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     }
+    ]
+   },
+   "extension": [
+    {
+     "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "stance": "Dispute",
+     "quote": "the economy grew 10 percent",
+     "note": "It grew 2 percent."
+    }
+   ],
+   "geoWeb": {
+    "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "stance": "Dispute",
+    "quote": "the economy grew 10 percent",
+    "note": "It grew 2 percent."
+   }
+  },
+  {
+   "name": "two page titles",
+   "entity": {
+    "id": "11111111111111111111111111111111",
+    "values": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "412ff593e9154012a43d4c27ec5c68b6",
+      "text": "https://news.example.com/story"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "the economy grew 10 percent"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "3669534051b646809e1e86285c381da3",
+      "text": "Officials said "
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "06f3d5472ac34973a7770b012c9c2b13",
+      "text": " last year."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "029bafc41e3b4f1897c92ca6bd93b815",
+      "text": "{\"v\":1,\"quote\":{\"raised\":[]},\"prefix\":{\"raised\":[]},\"suffix\":{\"raised\":[]}}"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "It grew 2 percent."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "1dc9c63c093f441ebcac87e700a0705b",
+      "text": "The story"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "1dc9c63c093f441ebcac87e700a0705b",
+      "text": "Another"
+     }
+    ],
+    "relations": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "8f151ba4de204e3c9cb499ddf96f48f1",
+      "toEntityId": "82f6123a03234c6ca811701c5bc026e9",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "4df0eb40720a4d4dbb50f49730949777",
+      "toEntityId": "c3a1f0d27e8b4c6a9d5e2f7b1a0c4e38",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "310d4a240e5b451cb2151bfce40d0fe6",
+      "toEntityId": "cccccccccccccccccccccccccccccccc",
+      "toSpaceId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     }
+    ]
+   },
+   "extension": [],
+   "geoWeb": null
+  }
+ ]
+}
