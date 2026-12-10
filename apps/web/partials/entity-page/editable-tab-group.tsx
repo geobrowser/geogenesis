@@ -43,6 +43,7 @@ import { PrefetchLink as Link } from '~/design-system/prefetch-link';
 import {
   ActiveTabIndicator,
   Badge,
+  LiveDot,
   TabGroupDivider,
   type TabGroupTab,
   TabPendingMarker,
@@ -53,7 +54,7 @@ import {
 
 export type SystemTab = Pick<
   TabGroupTab,
-  'label' | 'href' | 'badge' | 'sidePanelKey' | 'onlyWhenNarrow' | 'dividerBefore' | 'activeOnRecordRoutes'
+  'label' | 'href' | 'badge' | 'live' | 'sidePanelKey' | 'onlyWhenNarrow' | 'dividerBefore' | 'activeOnRecordRoutes'
 >;
 
 export type EditableTab = {
@@ -285,7 +286,7 @@ export function EditableTabGroup({
   // The divider is part of the key because it takes width: the indicator measures offsets, so a row
   // whose tabs are unchanged but whose rule appeared still moved every tab after it.
   const systemTabLayoutKey = (tab: SystemTab) =>
-    `${tab.href}:${tab.label}:${String(tab.badge ?? '')}:${String(tab.dividerBefore ?? false)}`;
+    `${tab.href}:${tab.label}:${String(tab.badge ?? '')}:${String(tab.live ?? false)}:${String(tab.dividerBefore ?? false)}`;
   const indicatorLayoutKey = [
     ...systemTabsBefore.map(systemTabLayoutKey),
     ...editableTabs.map(tab => `${tab.relation.id}:${tab.name}`),
@@ -311,6 +312,7 @@ export function EditableTabGroup({
         href={tab.href}
         label={tab.label}
         badge={tab.badge}
+        live={tab.live}
         onlyWhenNarrow={tab.onlyWhenNarrow}
         active={isEntityTabActive({
           href: tab.href,
@@ -416,6 +418,7 @@ function StaticTab({
   href,
   label,
   badge,
+  live,
   active,
   onSelect,
   onlyWhenNarrow,
@@ -427,6 +430,7 @@ function StaticTab({
   href: string;
   label: string;
   badge?: React.ReactNode;
+  live?: boolean;
   active: boolean;
   clickNavigatesWhenSelected?: boolean;
   onSelect?: () => void;
@@ -469,6 +473,7 @@ function StaticTab({
       }}
     >
       {label}
+      {live && <LiveDot />}
       {badge && <Badge>{badge}</Badge>}
       <TabPendingMarker href={href} onPendingChange={onPendingChange} />
     </Link>

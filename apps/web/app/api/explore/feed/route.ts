@@ -13,10 +13,15 @@ import {
   resolveForYouViewer,
 } from '~/core/explore/for-you/resolve-for-you-viewer';
 import { readServingFreshSlotState } from '~/core/explore/fresh-slot/fresh-slot-store';
-import { readLastGoodPublicFeed, rememberPublicFeedPage } from '~/core/explore/last-good-public-feed';
+import {
+  type LastGoodPublicFeed,
+  readLastGoodPublicFeed,
+  rememberPublicFeedPage,
+} from '~/core/explore/last-good-public-feed';
 import { narrowExploreSpaceFilter } from '~/core/explore/narrow-explore-space-filter';
 import { resolveExploreFeedRequestContext } from '~/core/explore/resolve-explore-feed-request-context';
 import { seenDemotionPageConfig } from '~/core/explore/seen-demotion/seen-demotion-config';
+import { reportEvent } from '~/core/telemetry/logger';
 import { normId } from '~/core/utils/norm-id';
 import { runAfterResponse } from '~/core/utils/run-after-response';
 
@@ -60,6 +65,28 @@ const PUBLIC_FEED_CACHE_CONTROL = 'public, s-maxage=60, stale-while-revalidate=6
  */
 export const FEED_TIME_BUDGET_MS = 20_000;
 
+const LAST_GOOD_STAND_IN_CACHE_CONTROL = 'public, s-maxage=30';
+
+/**
+ * Once an outage outlasts the CDN's copy, every signed-out visit reaches the origin with the page
+ * still empty; one event a minute per instance is enough to alert on without spending Sentry quota
+ * per visit.
+ */
+const EMPTY_PUBLIC_FEED_REPORT_INTERVAL_MS = 60_000;
+let lastEmptyPublicFeedReportMs = -Infinity;
+
+function reportEmptyPublicFeed(servedKept: boolean): void {
+  const now = Date.now();
+  if (now - lastEmptyPublicFeedReportMs < EMPTY_PUBLIC_FEED_REPORT_INTERVAL_MS) return;
+  lastEmptyPublicFeedReportMs = now;
+  reportEvent({ name: 'explore-public-feed-empty', level: 'error', extra: { servedKept } });
+}
+
+/** Exported for tests. */
+export function resetEmptyPublicFeedReportForTests(): void {
+  lastEmptyPublicFeedReportMs = -Infinity;
+}
+
 /** Only exactly `?sort=best&public=1` is cached, so arbitrary query strings cannot fill the cache. */
 function isCacheablePublicFirstPage(searchParams: URLSearchParams): boolean {
   const keys = [...searchParams.keys()].sort();
@@ -84,17 +111,28 @@ function lastGoodMayStandIn(searchParams: URLSearchParams): boolean {
 async function lastGoodOrUnavailable(searchParams: URLSearchParams) {
   if (lastGoodMayStandIn(searchParams)) {
     const kept = await readLastGoodPublicFeed<Record<string, unknown>>();
-    if (kept) {
-      return NextResponse.json(kept.body, {
-        headers: {
-          // Never kept anywhere: the next request should try for a fresh page.
-          'cache-control': 'private, no-store',
-          'x-feed-stale-age': String(Math.round((Date.now() - kept.asOfMs) / 1000)),
-        },
-      });
-    }
+    if (kept) return lastGoodResponse(kept, searchParams);
   }
   return feedUnavailableResponse();
+}
+
+/**
+ * The last good public page standing in for one that could not be built, or came back empty.
+ *
+ * On the public URL it is the same page for every reader, so the CDN may hold it briefly and spare
+ * the origin a rebuild per visit during an outage; short, so a recovered feed replaces it quickly.
+ * Anywhere else it is never kept: the CDN ignores cookies, so caching it on the personal URL would
+ * hand signed-in readers the public page after their own feed is back.
+ */
+function lastGoodResponse(kept: LastGoodPublicFeed<Record<string, unknown>>, searchParams: URLSearchParams) {
+  return NextResponse.json(kept.body, {
+    headers: {
+      'cache-control': isCacheablePublicFirstPage(searchParams)
+        ? LAST_GOOD_STAND_IN_CACHE_CONTROL
+        : 'private, no-store',
+      'x-feed-stale-age': String(Math.round((Date.now() - kept.asOfMs) / 1000)),
+    },
+  });
 }
 
 export async function GET(request: Request) {
@@ -220,10 +258,17 @@ async function buildFeedResponse(request: Request, searchParams: URLSearchParams
   // A verified or pending-topic page belongs to one person, even when it temporarily uses the mix.
   if (viewerId !== null || pendingTopicFollows)
     return NextResponse.json(body, { headers: { 'cache-control': 'private, no-store' } });
-  // An empty page is never kept: it is as likely a dependency hiccup as a truth.
-  if (anonymous && isCacheablePublicFirstPage(searchParams) && items.length > 0) {
-    runAfterResponse(() => rememberPublicFeedPage(body));
-    return NextResponse.json(body, { headers: { 'cache-control': PUBLIC_FEED_CACHE_CONTROL } });
+  if (anonymous && isCacheablePublicFirstPage(searchParams)) {
+    if (items.length > 0) {
+      runAfterResponse(() => rememberPublicFeedPage(body));
+      return NextResponse.json(body, { headers: { 'cache-control': PUBLIC_FEED_CACHE_CONTROL } });
+    }
+    // The page every signed-out visitor lands on should never be empty (GEO-3953 left it empty for
+    // six hours unnoticed). Alert, and serve the last good page if one is kept; an empty page is
+    // never kept, as it is as likely a dependency hiccup as a truth.
+    const kept = await readLastGoodPublicFeed<Record<string, unknown>>();
+    reportEmptyPublicFeed(kept !== null);
+    if (kept) return lastGoodResponse(kept, searchParams);
   }
   return NextResponse.json(body);
 }

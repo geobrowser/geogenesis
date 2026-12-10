@@ -20,6 +20,7 @@ import {
 } from '~/core/utils/entity-tab-navigation';
 
 import { Dots } from '~/design-system/dots';
+import { LiveIndicatorDot } from '~/design-system/live-indicator';
 import { PrefetchLink as Link } from '~/design-system/prefetch-link';
 import { useHorizontalOverflow } from '~/design-system/use-horizontal-overflow';
 
@@ -27,6 +28,8 @@ export type TabGroupTab = {
   href: string;
   label: string;
   badge?: string;
+  /** A green dot after the label, while something on the tab is live. */
+  live?: boolean;
   disabled?: boolean;
   hidden?: boolean;
   /** In-place product tab key used when this tab group renders in an entity side panel. */
@@ -215,6 +218,7 @@ export function TabGroup({ tabs, className = '' }: TabGroupProps) {
                     href={t.href}
                     label={t.label}
                     badge={t.badge}
+                    live={t.live}
                     disabled={t.disabled}
                     hidden={t.hidden}
                     sidePanelKey={t.sidePanelKey}
@@ -231,6 +235,7 @@ export function TabGroup({ tabs, className = '' }: TabGroupProps) {
                   href={t.href}
                   label={t.label}
                   badge={t.badge}
+                  live={t.live}
                   disabled={t.disabled}
                   hidden={t.hidden}
                   sidePanelKey={t.sidePanelKey}
@@ -262,6 +267,7 @@ interface TabProps {
   href: string;
   label: string;
   badge?: React.ReactNode;
+  live?: boolean;
   disabled?: boolean;
   hidden?: boolean;
   sidePanelKey?: string;
@@ -338,6 +344,7 @@ function Tab({
   href,
   label,
   badge,
+  live,
   disabled,
   hidden,
   sidePanelKey,
@@ -419,9 +426,20 @@ function Tab({
       onClick={handleClick}
     >
       {label}
+      {live && <LiveDot />}
       {badge && <Badge>{badge}</Badge>}
       <TabPendingMarker href={href} onPendingChange={onPendingChange} />
     </Link>
+  );
+}
+
+/** The green dot a tab shows while something on it is live. */
+export function LiveDot() {
+  return (
+    <span className="flex shrink-0 items-center" data-testid="tab-live-dot">
+      <LiveIndicatorDot />
+      <span className="sr-only">live</span>
+    </span>
   );
 }
 

@@ -458,6 +458,18 @@ export function buildDeleteCallOps({
     }),
   ];
 
+  if (CALL_SCHEMA.AUTO_PUBLISH_AHEAD_PROPERTY) {
+    values.push(
+      buildUnsetValue({
+        entityRef,
+        spaceId,
+        propertyId: CALL_SCHEMA.AUTO_PUBLISH_AHEAD_PROPERTY,
+        propertyName: 'Auto publish ahead',
+        dataType: 'INTEGER',
+      })
+    );
+  }
+
   const relations = existingBlockRelations.map(r => ({ ...r, spaceId, isLocal: true, isDeleted: true }));
 
   return { values, relations };

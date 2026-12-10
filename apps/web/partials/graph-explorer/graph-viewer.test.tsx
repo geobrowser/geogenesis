@@ -852,7 +852,7 @@ describe('GraphViewer on a phone', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Details for Israel-Gaza war' }));
     const open = screen.getByRole('dialog', { name: 'Israel-Gaza war' });
     expect(within(open).getByText('A topic.')).toBeTruthy();
-    fireEvent.click(within(open).getByRole('button', { name: 'Close israel-gaza war' }));
+    fireEvent.click(within(open).getByRole('button', { name: 'Close Israel-Gaza war' }));
     expect(sheet()).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Details for Israel-Gaza war' }));

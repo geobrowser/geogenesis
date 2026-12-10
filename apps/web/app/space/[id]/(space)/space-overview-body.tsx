@@ -14,6 +14,8 @@ import { EntityPageSidebarLayout } from '~/partials/entity-page/entity-page-side
 import { ToggleEntityPage } from '~/partials/entity-page/toggle-entity-page';
 import { RootExploreSidePanelContainer } from '~/partials/explore/root-explore-side-panel-container';
 import { SpaceDebateActivitySection } from '~/partials/space-page/space-debate-activity-section';
+import { SpaceFeaturedTopicsContainer } from '~/partials/space-page/space-featured-topics-container';
+import { SpaceHomepageSidePanelGate } from '~/partials/space-page/space-homepage-side-panel-gate';
 import { SpaceOverviewSidePanelContainer } from '~/partials/space-page/space-overview-side-panel-container';
 
 import { cachedFetchEntityPage } from '../../(entity)/[id]/[entityId]/cached-fetch-entity';
@@ -101,13 +103,22 @@ export async function SpaceOverviewBody({
 /**
  * The Explore landing of a space whose home entity is a Topic.
  *
- * Keeps the Overview's rail, so landing on the space reads the same beside the feed as it did
- * beside the authored page — the header's width is seeded from this URL either way.
+ * Shares the Overview's rail, so landing on the space reads the same beside the feed as it does
+ * beside the authored page. Both sit behind `spaceHomepageSidePanel` (GEO-3908), and the header's
+ * first-paint width on either URL follows that flag's default.
  */
 export function SpaceTopicExploreBody({ spaceId, spaceTopicId }: { spaceId: string; spaceTopicId: string }) {
   return (
     <EntityPageSidebarLayout sidebar={<SpaceOverviewSidebar spaceId={spaceId} isRootSpace={spaceId === ROOT_SPACE} />}>
-      <SpaceTopicExploreContent spaceId={spaceId} spaceTopicId={spaceTopicId} />
+      <SpaceTopicExploreContent
+        spaceId={spaceId}
+        spaceTopicId={spaceTopicId}
+        topicsSection={
+          <React.Suspense fallback={null}>
+            <SpaceFeaturedTopicsContainer spaceId={spaceId} spaceTopicId={spaceTopicId} />
+          </React.Suspense>
+        }
+      />
     </EntityPageSidebarLayout>
   );
 }
@@ -115,16 +126,30 @@ export function SpaceTopicExploreBody({ spaceId, spaceTopicId }: { spaceId: stri
 /**
  * Both branches are containers under Suspense so the rail's query never delays the page's own
  * JSX; the gallery this replaces streamed the same way.
+ *
+ * A space's rail (subspaces, daily activities, community calls) is hidden behind
+ * `spaceHomepageSidePanel` (GEO-3908); the Community tab mounts the same panel on its own and keeps
+ * it. Root's Explore panel is not part of that and stays as it was.
+ *
+ * The server still renders the hidden rail, as Explore's hidden panel is still fed. On World affairs
+ * that is ~150 bytes of flight (empty subspaces and calls), and it streams under its own Suspense,
+ * so it costs the page nothing it waits on.
  */
 function SpaceOverviewSidebar({ spaceId, isRootSpace }: { spaceId: string; isRootSpace: boolean }) {
-  return (
-    <React.Suspense fallback={null}>
-      {isRootSpace ? (
+  if (isRootSpace) {
+    return (
+      <React.Suspense fallback={null}>
         <RootExploreSidePanelContainer spaceId={spaceId} includeSubspaces />
-      ) : (
+      </React.Suspense>
+    );
+  }
+
+  return (
+    <SpaceHomepageSidePanelGate>
+      <React.Suspense fallback={null}>
         <SpaceOverviewSidePanelContainer spaceId={spaceId} />
-      )}
-    </React.Suspense>
+      </React.Suspense>
+    </SpaceHomepageSidePanelGate>
   );
 }
 

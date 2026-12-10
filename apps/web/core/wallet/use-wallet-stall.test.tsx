@@ -114,6 +114,34 @@ describe('useWalletStall', () => {
     expect(events().map(event => event.stall_cause)).toEqual(['smart_account_error', 'smart_account_error']);
   });
 
+  it('carries what the smart-account build said, even after a refetch clears it', () => {
+    mocks.wallets = [{ walletClientType: 'privy' }];
+    const { rerender } = setup({ ...signedInNoAccount, error: new TypeError('Privy iframe not ready') });
+    act(() => vi.advanceTimersByTime(WALLET_STALL_GRACE_MS));
+    rerender(signedInNoAccount);
+    rerender({ ...signedInNoAccount, address: '0xabc' });
+
+    expect(events()).toEqual([
+      expect.objectContaining({
+        stall_phase: 'shown',
+        error_name: 'TypeError',
+        error_message: 'Privy iframe not ready',
+      }),
+      expect.objectContaining({
+        stall_phase: 'ended',
+        error_name: 'TypeError',
+        error_message: 'Privy iframe not ready',
+      }),
+    ]);
+  });
+
+  it('leaves the error fields off a stall with no error', () => {
+    setup(signedInNoAccount);
+    act(() => vi.advanceTimersByTime(WALLET_STALL_GRACE_MS));
+
+    expect(events()[0]).not.toHaveProperty('error_name');
+  });
+
   it('refetches the account and restarts Privy on Reconnect, and reports the recovery', () => {
     const { result, rerender } = setup(signedInNoAccount);
     act(() => vi.advanceTimersByTime(WALLET_STALL_GRACE_MS));
