@@ -18,6 +18,7 @@ import { useMediaQuery } from '~/core/hooks/use-media-query';
 
 import { ClaimPositions } from './debate-claim-footer';
 import { DebateFeedPlayer, type DebateFeedPlayerHandle } from './debate-feed-player';
+import { useInlinePlaybackUnavailable } from './inline-playback';
 import { DebateInteractionBar } from './debate-interaction-bar';
 import { type DebateMediaMode, useDebateMediaMode } from './debate-media-mode';
 import {
@@ -372,6 +373,10 @@ export function ImmersiveViewerItem({
   const media = useDebateMediaMode(debate.id, { enabled: !releaseMedia, initialMode: mode });
   const turns = useDebateMedia(debate.id, !releaseMedia && media.reel !== null).data?.turn_segments;
   const fullMode = media.mode === 'full';
+  // A browser that cannot play inline (TikTok's) gets the combined video, which has its own Play
+  // and no handle: the viewer's transport and seek bar would do nothing there, so they stand down.
+  const inlineUnavailable = useInlinePlaybackUnavailable();
+  const viewerControls = !(fullMode && inlineUnavailable);
   const reel = media.reel;
   const titleId = viewerTitleId(debate.id);
 
@@ -536,7 +541,7 @@ export function ImmersiveViewerItem({
           </h2>
           <div className="flex min-w-0 items-center gap-3">
             <div ref={setHeader} className="flex h-8 min-w-0 flex-1 items-center gap-1.5">
-              {fullMode ? (
+              {fullMode && viewerControls ? (
                 <ViewerSeekBar playhead={playhead} playerRef={playerRef} active={active} onSeek={bumpReveal} />
               ) : null}
             </div>
@@ -569,6 +574,7 @@ export function ImmersiveViewerItem({
           momentKey={`${media.mode}:${momentIndex}:${revealCount}`}
           speakingHalf={speakingHalf}
           paneHalf={paneHalf}
+          controls={viewerControls}
           onReplay={replay}
           onOpenComments={onOpenComments}
           transport={transport}
@@ -788,6 +794,7 @@ function ViewerStage({
   momentKey,
   speakingHalf,
   paneHalf,
+  controls,
   onReplay,
   onOpenComments,
   transport,
@@ -806,6 +813,8 @@ function ViewerStage({
   speakingHalf: 'top' | 'bottom';
   /** The half whose speaker has the turn in the full debate, larger; null for an even split. */
   paneHalf: 'top' | 'bottom' | null;
+  /** Whether the viewer draws its transport: not over a player with its own controls. */
+  controls: boolean;
   onReplay: () => void;
   onOpenComments: () => void;
   transport: ViewerTransport;
@@ -854,7 +863,7 @@ function ViewerStage({
   }, [tapCount]);
   // The transport unmounts off screen and on the end screen without a blur, so a hold from the
   // keyboard would otherwise outlive it and keep it up over the debate when it comes back.
-  const transportMounted = active && !ended;
+  const transportMounted = active && !ended && controls;
   const replayRef = React.useRef<HTMLButtonElement | null>(null);
   const transportFocusedRef = React.useRef(transportFocused);
   transportFocusedRef.current = transportFocused;

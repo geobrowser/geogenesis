@@ -32,10 +32,12 @@ const mocks = vi.hoisted(() => ({
   transcriptClaims: [] as Array<{ id: string; text: string; spaceId: string | null }>,
   landscape: false,
   holdsSide: false,
+  inlineUnavailable: false,
 }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ back: mocks.back, push: mocks.push }) }));
 vi.mock('~/core/debates/hooks', () => ({ useDebateMedia: () => ({ data: { turn_segments: [] } }) }));
+vi.mock('./inline-playback', () => ({ useInlinePlaybackUnavailable: () => mocks.inlineUnavailable }));
 vi.mock('~/core/hooks/use-comments', () => ({ useComments: () => ({ totalCount: 3 }) }));
 vi.mock('~/core/hooks/use-media-query', () => ({ useMediaQuery: () => mocks.landscape }));
 vi.mock('~/core/debates/use-drawable-debate-claims', () => ({
@@ -158,6 +160,7 @@ beforeEach(() => {
   vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver);
   mocks.reel = null;
   mocks.mode = 'full';
+  mocks.inlineUnavailable = false;
   mocks.transcriptClaims = [];
   mocks.landscape = false;
   mocks.holdsSide = false;
@@ -724,5 +727,16 @@ describe('ImmersiveViewerItem (GEO-3973)', () => {
   it('is inert off screen, so only the debate shown is in the dialog', () => {
     renderItem({ active: false });
     expect(document.querySelector('[data-viewer-item]')).toHaveAttribute('inert');
+  });
+});
+
+describe('ImmersiveViewerItem without inline playback (TikTok)', () => {
+  it("leaves the combined video's own Play as the only control: no transport, no seek bar", () => {
+    mocks.inlineUnavailable = true;
+    renderItem();
+    expect(screen.queryByRole('slider', { name: 'Debate playback position' })).toBeNull();
+    expect(document.querySelector('[data-viewer-transport]')).toBeNull();
+    fireEvent.pointerDown(screen.getByTestId('full-player'));
+    expect(document.querySelector('[data-viewer-transport]')).toBeNull();
   });
 });
