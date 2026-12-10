@@ -12,7 +12,11 @@ import { DebateFeedAutoplay } from '~/core/debates/debate-playback-gate';
 import type { DebateMomentsState } from '~/core/debates/moments-player/use-debate-moments';
 import type { ExploreFeedItem } from '~/core/explore/fetch-explore-feed';
 
-import { DebateExploreFeedCard, MOMENTS_READ_AHEAD_MARGIN } from './debate-explore-feed-card';
+import {
+  DebateExploreFeedCard,
+  MOMENTS_READ_AHEAD_MARGIN,
+  resetFirstMediaPaintedForTests,
+} from './debate-explore-feed-card';
 
 /**
  * The card's video (GEO-3833): the moments read decides whether there is a reel, a reel starts on
@@ -193,6 +197,7 @@ type Record = { callback: IntersectionObserverCallback; elements: Set<Element>; 
 let observers: Record[] = [];
 
 beforeEach(() => {
+  resetFirstMediaPaintedForTests();
   mocks.inlineUnavailable = false;
   mocks.moments = { status: 'loading', moments: [], slotNames: {} };
   mocks.momentsEnabled = [];
@@ -460,16 +465,33 @@ describe("DebateExploreFeedCard's explore look on the moments reel", () => {
     expectDebateClaimHeading(heading());
   });
 
-  it('reads its moments two screens ahead, so its reel is known before the card is near', () => {
+  // Below the screen, it waits for the page's first card media, whose stills it would share the
+  // connection with on a slow phone.
+  it('reads its moments two screens ahead once the first card media has painted', () => {
     mocks.moments = READY;
-    renderCard(true, { look: 'explore' });
+    const { container } = renderCard(true, { look: 'explore' });
     const readAhead = (record: Record) => record.options?.rootMargin === MOMENTS_READ_AHEAD_MARGIN;
     expect(observers.some(readAhead)).toBe(true);
-    expect(mocks.momentsEnabled.every(enabled => !enabled)).toBe(true);
-    // Inside the read-ahead margin but not the media window: the read starts, no media mounts yet.
     intersect(0.1, 2000, readAhead);
+    expect(mocks.momentsEnabled.every(enabled => !enabled)).toBe(true);
+    // A still loads: the read starts, and no media mounts yet.
+    fireEvent.load(container.querySelector('img[data-debate-poster]')!);
     expect(mocks.momentsEnabled).toContain(true);
     expect(screen.queryByTestId('reel')).toBeNull();
+  });
+
+  it('reads ahead anyway once the fallback passes with no still loaded', () => {
+    vi.useFakeTimers();
+    try {
+      mocks.moments = READY;
+      renderCard(true, { look: 'explore' });
+      intersect(0.1, 2000, record => record.options?.rootMargin === MOMENTS_READ_AHEAD_MARGIN);
+      expect(mocks.momentsEnabled.every(enabled => !enabled)).toBe(true);
+      act(() => vi.advanceTimersByTime(3_000));
+      expect(mocks.momentsEnabled).toContain(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('plays one of two cards that are both active mid-scroll, the first until it gives up', () => {

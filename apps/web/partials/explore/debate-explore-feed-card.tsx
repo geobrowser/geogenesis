@@ -160,6 +160,43 @@ type DebateExploreFeedCardProps = {
 export const MOMENTS_READ_AHEAD_MARGIN = '0px 0px 200% 0px';
 
 /**
+ * Whether the page's first card media has painted. Until then a card below the screen holds its
+ * moments read, which would otherwise share the connection with the lead's stills. A fallback timer
+ * releases it where no still ever loads.
+ */
+let firstMediaPainted = false;
+const firstMediaListeners = new Set<() => void>();
+const FIRST_MEDIA_FALLBACK_MS = 3_000;
+let firstMediaTimer: ReturnType<typeof setTimeout> | null = null;
+
+function markFirstMediaPainted() {
+  if (firstMediaPainted) return;
+  firstMediaPainted = true;
+  if (firstMediaTimer) clearTimeout(firstMediaTimer);
+  for (const listener of firstMediaListeners) listener();
+}
+
+function subscribeFirstMedia(listener: () => void) {
+  firstMediaListeners.add(listener);
+  firstMediaTimer ??= setTimeout(markFirstMediaPainted, FIRST_MEDIA_FALLBACK_MS);
+  return () => firstMediaListeners.delete(listener);
+}
+
+function useFirstMediaPainted() {
+  return React.useSyncExternalStore(
+    subscribeFirstMedia,
+    () => firstMediaPainted,
+    () => false
+  );
+}
+
+export function resetFirstMediaPaintedForTests() {
+  firstMediaPainted = false;
+  if (firstMediaTimer) clearTimeout(firstMediaTimer);
+  firstMediaTimer = null;
+}
+
+/**
  * Whether the element has come within `MOMENTS_READ_AHEAD_MARGIN` below the screen (or onto it). Sticky,
  * as a read that has started is cached for good. True where there is no `IntersectionObserver`, as in
  * `useNearViewport`.
@@ -427,7 +464,8 @@ export function DebateExploreFeedCard({
   // uses: a card the viewer reaches would have read it anyway, so the only extra reads are the cards
   // inside this lead where the viewer stops.
   const momentsReadAhead = useReadAhead(container, exploreLook && !inlineUnavailable);
-  useDebateMoments(debateId, { enabled: momentsReadAhead });
+  const firstMediaPainted = useFirstMediaPainted();
+  useDebateMoments(debateId, { enabled: momentsReadAhead && (onScreen || firstMediaPainted) });
 
   /*
    * Moments or the full debate (GEO-3833). A card with moments starts on them, and the button at the
@@ -912,6 +950,7 @@ function DebatePosterSkeleton({
               onError={fallBackToDurableStill(speakerStillContentUrl(debateId, index === 0 ? 1 : 2))}
               alt=""
               data-debate-poster=""
+              onLoad={markFirstMediaPainted}
               draggable={false}
               // The lead card's stills are the page's largest paint, so they go out eagerly and ahead
               // of the other images.
