@@ -5,6 +5,7 @@ import { DRAFT_LIMITS, normaliseLink } from './draft';
 import {
   COMMENT_TYPE_ID,
   type FlagStance,
+  MARKDOWN_CONTENT_PROPERTY_ID,
   PAGE_TITLE_PROPERTY_ID,
   QUOTE_PROPERTY_ID,
   REPLY_TO_PROPERTY_ID,
@@ -17,6 +18,8 @@ import {
 export type FlagSlice = {
   /** The personal space the flag's values and relations were read from: its author. */
   spaceId: string;
+  /** The comment's text, from the same space, so no one else's note shows under the author's name. */
+  note: string;
   quote: string;
   url: string;
   pageTitle: string | null;
@@ -32,13 +35,14 @@ function sliceIn(entity: Entity, spaceKey: string, targetKey: string): Omit<Flag
   const valuesOf = (property: string) => values.filter(v => is(v.property.id, property)).map(v => v.value);
   const relationsOf = (type: string) => relations.filter(r => is(r.type.id, type));
 
+  const notes = valuesOf(MARKDOWN_CONTENT_PROPERTY_ID);
   const urls = valuesOf(WEB_URL_PROPERTY_ID);
   const quotes = valuesOf(QUOTE_PROPERTY_ID);
   const titles = valuesOf(PAGE_TITLE_PROPERTY_ID);
   const stances = relationsOf(STANCE_PROPERTY_ID);
   const replies = relationsOf(REPLY_TO_PROPERTY_ID).filter(r => uuidToHex(r.toEntity.id) === targetKey);
   const commentTypes = relationsOf(TYPES_PROPERTY_ID).filter(r => is(r.toEntity.id, COMMENT_TYPE_ID));
-  if (urls.length !== 1 || quotes.length !== 1 || titles.length > 1) return null;
+  if (notes.length !== 1 || urls.length !== 1 || quotes.length !== 1 || titles.length > 1) return null;
   if (stances.length !== 1 || replies.length !== 1 || commentTypes.length !== 1) return null;
 
   const [url] = urls as [string];
@@ -52,7 +56,7 @@ function sliceIn(entity: Entity, spaceKey: string, targetKey: string): Omit<Flag
   const stance = STANCES.find(([, id]) => id === stanceKey)?.[0];
   if (!stance) return null;
 
-  return { quote, url, pageTitle: title.trim() ? title : null, stance };
+  return { note: notes[0]!, quote, url, pageTitle: title.trim() ? title : null, stance };
 }
 
 /**

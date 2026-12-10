@@ -79,6 +79,7 @@ describe('readFlagSlice', () => {
   it('reads the flag from the space of its Web URL, not the entity’s first space', () => {
     expect(readFlagSlice(flag(), PERSONAL, CLAIM)).toEqual({
       spaceId: AUTHOR,
+      note: 'The figure is for 2019.',
       quote: 'wages rose 10%',
       url: URL,
       pageTitle: 'Wages rose last year',
@@ -170,6 +171,18 @@ describe('readFlagSlice', () => {
     ['a capped value list', () => flag({ valuesComplete: false })],
     ['a capped relation list', () => flag({ relationsComplete: false })],
   ])('is not a flag with %s', (_, build) => expect(readFlagSlice(build(), PERSONAL, CLAIM)).toBeNull());
+
+  it('keeps the author’s note when another space adds one', () => {
+    const values = [value(MARKDOWN_CONTENT_PROPERTY_ID, 'Someone else’s words', OTHER), ...flagValues()];
+    expect(readFlagSlice(flag({ values }), PERSONAL, CLAIM)?.note).toBe('The figure is for 2019.');
+  });
+
+  it.each([
+    ['a second note', () => [...flagValues(), value(MARKDOWN_CONTENT_PROPERTY_ID, 'Another note')]],
+    ['no note', () => without(flagValues(), MARKDOWN_CONTENT_PROPERTY_ID)],
+  ])('is not a flag with %s in its space', (_, values) =>
+    expect(readFlagSlice(flag({ values: values() }), PERSONAL, CLAIM)).toBeNull()
+  );
 
   it('is not a flag when two personal spaces each hold a whole slice', () => {
     const entity = flag({

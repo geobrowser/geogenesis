@@ -60,7 +60,8 @@ function parseCommentEntity(
   depthMap: Map<string, number>,
   flag: FlagSlice | null = null
 ): CommentEntity {
-  const markdownContent = entity.values.find(v => v.property.id === COMMENT_MARKDOWN_CONTENT_ID)?.value ?? '';
+  const markdownContent =
+    flag?.note ?? entity.values.find(v => v.property.id === COMMENT_MARKDOWN_CONTENT_ID)?.value ?? '';
 
   const resolvedValue = entity.values.find(v => v.property.id === COMMENT_RESOLVED_ID)?.value;
   const resolved = resolvedValue === '1' || resolvedValue === 'true' || resolvedValue === 'True';

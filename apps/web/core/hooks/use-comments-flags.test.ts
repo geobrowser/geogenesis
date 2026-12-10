@@ -97,6 +97,19 @@ describe('fetchCommentEntitiesForTarget, flags', () => {
     expect(plain!.spaceId).toBe(DAO);
   });
 
+  it('shows the author’s note, not one another space added to the flag', async () => {
+    const spoofed: Entity = {
+      ...flagEntity,
+      values: [value(FLAG_ID, MARKDOWN_CONTENT_PROPERTY_ID, 'Not mine', PLAIN_AUTHOR), ...flagEntity.values],
+    };
+    vi.mocked(getCommentEntitiesViaReplyRelations).mockReturnValue(Effect.succeed([spoofed]));
+    vi.mocked(fetchPersonalSpaceIds).mockResolvedValue(new Set([AUTHOR, PLAIN_AUTHOR]));
+
+    const [flag] = await fetchCommentEntitiesForTarget(CLAIM);
+    expect(flag!.flag).toBeDefined();
+    expect(flag!.markdownContent).toBe('Note');
+  });
+
   it('skips the space lookup when no comment has a stance', async () => {
     vi.mocked(getCommentEntitiesViaReplyRelations).mockReturnValue(Effect.succeed([plainEntity]));
     await fetchCommentEntitiesForTarget(CLAIM);
