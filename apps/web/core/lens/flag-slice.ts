@@ -11,6 +11,9 @@ import {
   REPLY_TO_PROPERTY_ID,
   STANCE_ENTITY_IDS,
   STANCE_PROPERTY_ID,
+  TEXT_AFTER_PROPERTY_ID,
+  TEXT_ANCHOR_PROPERTY_ID,
+  TEXT_BEFORE_PROPERTY_ID,
   TYPES_PROPERTY_ID,
   WEB_URL_PROPERTY_ID,
 } from './ontology';
@@ -40,10 +43,13 @@ function sliceIn(entity: Entity, spaceKey: string, targetKey: string): Omit<Flag
   const quotes = valuesOf(QUOTE_PROPERTY_ID);
   const titles = valuesOf(PAGE_TITLE_PROPERTY_ID);
   const stances = relationsOf(STANCE_PROPERTY_ID);
-  const replies = relationsOf(REPLY_TO_PROPERTY_ID).filter(r => uuidToHex(r.toEntity.id) === targetKey);
+  const replies = relationsOf(REPLY_TO_PROPERTY_ID);
+  // Optional, but never twice.
+  const anchorParts = [TEXT_BEFORE_PROPERTY_ID, TEXT_AFTER_PROPERTY_ID, TEXT_ANCHOR_PROPERTY_ID].map(valuesOf);
   const commentTypes = relationsOf(TYPES_PROPERTY_ID).filter(r => is(r.toEntity.id, COMMENT_TYPE_ID));
   if (notes.length !== 1 || urls.length !== 1 || quotes.length !== 1 || titles.length > 1) return null;
   if (stances.length !== 1 || replies.length !== 1 || commentTypes.length !== 1) return null;
+  if (uuidToHex(replies[0]!.toEntity.id) !== targetKey || anchorParts.some(part => part.length > 1)) return null;
 
   const [url] = urls as [string];
   const [quote] = quotes as [string];

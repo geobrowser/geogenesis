@@ -11,6 +11,9 @@ import {
   REPLY_TO_PROPERTY_ID,
   STANCE_ENTITY_IDS,
   STANCE_PROPERTY_ID,
+  TEXT_AFTER_PROPERTY_ID,
+  TEXT_ANCHOR_PROPERTY_ID,
+  TEXT_BEFORE_PROPERTY_ID,
   TYPES_PROPERTY_ID,
   WEB_URL_PROPERTY_ID,
 } from './ontology';
@@ -182,6 +185,21 @@ describe('readFlagSlice', () => {
     ['no note', () => without(flagValues(), MARKDOWN_CONTENT_PROPERTY_ID)],
   ])('is not a flag with %s in its space', (_, values) =>
     expect(readFlagSlice(flag({ values: values() }), PERSONAL, CLAIM)).toBeNull()
+  );
+
+  it('is not a flag with a second Reply to in its space, even to another entity', () => {
+    const relations = [...flagRelations(), relation(REPLY_TO_PROPERTY_ID, '55555555555555555555555555555555')];
+    expect(readFlagSlice(flag({ relations }), PERSONAL, CLAIM)).toBeNull();
+  });
+
+  it.each([TEXT_BEFORE_PROPERTY_ID, TEXT_AFTER_PROPERTY_ID, TEXT_ANCHOR_PROPERTY_ID])(
+    'is not a flag with anchor part %s twice',
+    property => {
+      const values = [...flagValues(), value(property, 'a'), value(property, 'b')];
+      expect(readFlagSlice(flag({ values }), PERSONAL, CLAIM)).toBeNull();
+      // Once is fine.
+      expect(readFlagSlice(flag({ values: [...flagValues(), value(property, 'a')] }), PERSONAL, CLAIM)).not.toBeNull();
+    }
   );
 
   it('is not a flag when two personal spaces each hold a whole slice', () => {

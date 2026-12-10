@@ -1,5 +1,7 @@
 import type * as React from 'react';
 
+import type { FlagStance } from '~/core/lens/ontology';
+
 export interface CommentEntity {
   id: string;
   name: string | null;
@@ -31,7 +33,7 @@ export interface CommentEntity {
     /** The page, as `lensPageAddress` stores it. */
     url: string;
     pageTitle: string | null;
-    stance: 'Context' | 'Dispute';
+    stance: FlagStance;
   };
   /**
    * True while the chain publish (IPFS upload + userOp) is in flight. Surfaces as the
