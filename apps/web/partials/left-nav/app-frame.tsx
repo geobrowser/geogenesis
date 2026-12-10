@@ -57,6 +57,17 @@ export function appShellGutterClass({
 }
 
 /**
+ * Explore under the redesign draws its own head, so the shell renders no navbar and no 2ch gutter
+ * there (`pageOwnsHead` in entry.tsx). The flag is only read after hydration, so the server HTML
+ * still had the 44px navbar, and the whole column jumped up 44px when it went (CLS 0.05 on a phone).
+ * Before hydration, while the head script's mark is on `<html>` (see app-frame-prepaint.ts), the page
+ * column takes the first class to hide its navbar and the page's wrapper takes the second to drop the
+ * gutter, so the first paint already matches. Without the mark (flag off) they do nothing.
+ */
+export const PAGE_OWNS_HEAD_NAVBAR_PENDING_CLASS = '[html[data-explore-redesign]_&_[data-app-navbar]]:hidden';
+export const APP_SHELL_GUTTER_PENDING_CLASS = '2xl:[html[data-explore-redesign]_&]:px-0';
+
+/**
  * The prototype scrolls the feed inside its fixed panel. Here the window keeps scrolling (scroll
  * restoration on Back, the feed's window-scroll observers and the sticky head all rely on it), so the
  * panel's edge is a fixed overlay instead: a transparent rounded box whose spread shadow paints the
