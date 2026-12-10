@@ -23,6 +23,7 @@ import { useAppHeadHeight } from '~/core/hooks/use-app-head-height';
 import { useEntityCommentsPanel } from '~/core/hooks/use-entity-comments-panel';
 import { useEntitySidePanel } from '~/core/hooks/use-entity-side-panel';
 import { useGeoLogoutCleanup } from '~/core/hooks/use-geo-logout';
+import { useHydrated } from '~/core/hooks/use-hydrated';
 import { useKeyboardShortcuts } from '~/core/hooks/use-keyboard-shortcuts';
 import { useOnboarding } from '~/core/hooks/use-onboarding';
 import { useSticky } from '~/core/hooks/use-sticky';
@@ -52,7 +53,13 @@ import { EntityStickyHeaderHost } from '~/partials/entity-page/entity-sticky-hea
 import { PersonalProfileCreatePostSidePanelSync } from '~/partials/entity-page/personal-profile-create-post-side-panel-sync';
 import { GovernanceReopenEditLoadingBar } from '~/partials/governance/governance-reopen-edit-loading-bar';
 import { AccountCluster } from '~/partials/left-nav/account-cluster';
-import { APP_FRAME_COLUMN_CLASS, AppFrameMat, isFramedPath } from '~/partials/left-nav/app-frame';
+import {
+  APP_FRAME_COLUMN_CLASS,
+  APP_FRAME_COLUMN_PENDING_CLASS,
+  AppFrameMat,
+  LEFT_NAV_SLOT_PENDING_CLASS,
+  isFramedPath,
+} from '~/partials/left-nav/app-frame';
 import { LEFT_NAV_RAIL_WIDTH_PX, LEFT_NAV_WIDTH_PX, LeftNav } from '~/partials/left-nav/left-nav';
 import { LeftNavDrawer } from '~/partials/left-nav/left-nav-drawer';
 import { Main } from '~/partials/main';
@@ -331,7 +338,11 @@ function AppChrome({
   useAppHeadHeight(redesign);
   // The prototype's white panel on the nav's gray, on Explore only (see `AppFrameMat`).
   const pathname = usePathname();
-  const framed = redesign && !fullscreenActive && isFramedPath(pathname);
+  const framedPath = !fullscreenActive && isFramedPath(pathname);
+  const framed = redesign && framedPath;
+  // The flag is only read after hydration; until then the head script's mark on <html> draws the
+  // frame, so the column doesn't move down when it arrives (see app-frame-prepaint.ts).
+  const hydrated = useHydrated();
 
   React.useEffect(() => {
     if (fullscreenActive) setMobileBrowseOpen(false);
@@ -342,10 +353,15 @@ function AppChrome({
 
   return (
     <>
-      <div className="mobile:hidden">
+      <div className={cx('mobile:hidden', !redesign && !hydrated && LEFT_NAV_SLOT_PENDING_CLASS)}>
         {!fullscreenActive && (redesign ? <LeftNav onSearch={openSearch} framed={framed} /> : <BrowseSidebar />)}
       </div>
-      <div className={cx('flex min-w-0 flex-1 flex-col', framed && APP_FRAME_COLUMN_CLASS)}>
+      <div
+        className={cx(
+          'flex min-w-0 flex-1 flex-col',
+          framed ? APP_FRAME_COLUMN_CLASS : framedPath && !hydrated && APP_FRAME_COLUMN_PENDING_CLASS
+        )}
+      >
         {!graphExplorerActive && (
           <Navbar
             browseOpen={mobileBrowseOpen && !fullscreenActive}
@@ -389,7 +405,11 @@ function AppChrome({
           <Main>{children}</Main>
         </div>
       </div>
-      {framed ? <AppFrameMat navWidth={sidebarOpen ? LEFT_NAV_WIDTH_PX : LEFT_NAV_RAIL_WIDTH_PX} /> : null}
+      {framed ? (
+        <AppFrameMat navWidth={sidebarOpen ? LEFT_NAV_WIDTH_PX : LEFT_NAV_RAIL_WIDTH_PX} />
+      ) : framedPath && !hydrated ? (
+        <AppFrameMat navWidth={LEFT_NAV_WIDTH_PX} pending />
+      ) : null}
     </>
   );
 }
