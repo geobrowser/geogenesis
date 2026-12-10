@@ -52,6 +52,7 @@ import { Menu, MenuItem } from '~/design-system/menu';
 import { Skeleton } from '~/design-system/skeleton';
 
 import type { ClaimCardVariant } from '~/partials/explore/claim-explore-feed-card';
+import { ExploreCardColumn } from '~/partials/explore/explore-card/explore-card-column';
 import type { ExploreCardLook } from '~/partials/explore/explore-card/explore-card-shell';
 import { ExploreFeedCard } from '~/partials/explore/explore-feed-card';
 import { ExploreFeedEmpty } from '~/partials/explore/explore-feed-empty';
@@ -1322,20 +1323,6 @@ function FeedAnchor({ entityId, look }: { entityId: string; look: ExploreCardLoo
       className={cx('block h-0 scroll-mt-20', look === 'explore' && '-mb-6 md:-mb-[18px]')}
       data-feed-anchor={normId(entityId)}
     />
-  );
-}
-
-/**
- * The explore look's cards are framed boxes, so they stand in a column with the prototype's gap
- * between them (24px, 18px on phones). Today's cards are rows divided by their own rules and get no
- * wrapper at all, so nothing about their DOM changes.
- */
-function ExploreCardColumn({ look, children }: { look: ExploreCardLook; children: React.ReactNode }) {
-  if (look !== 'explore') return <>{children}</>;
-  return (
-    <div data-explore-card-column="" className="flex flex-col gap-6 md:gap-[18px]">
-      {children}
-    </div>
   );
 }
 

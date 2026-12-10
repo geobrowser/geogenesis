@@ -18,7 +18,11 @@ vi.mock('@tanstack/react-query', () => ({
 }));
 
 vi.mock('./explore-feed-card', () => ({
-  ExploreFeedCard: ({ item }: { item: { entityId: string } }) => <div data-testid="card">{item.entityId}</div>,
+  ExploreFeedCard: ({ item, look }: { item: { entityId: string }; look?: string }) => (
+    <div data-testid="card" data-look={look}>
+      {item.entityId}
+    </div>
+  ),
 }));
 
 const topic = (id: string) => ({ entityId: id, spaceId: 's', types: [] });
@@ -45,6 +49,15 @@ describe('ExploreTopicsFeed', () => {
     expect(mocks.options?.queryKey).toEqual(['explore-inserts', 'mix.1', 'best', null, 'space', 'topics']);
     // A topic two pages both returned shows once.
     expect(screen.getAllByTestId('card').map(card => card.textContent)).toEqual(['t1', 't2', 't3']);
+  });
+
+  // The format is the redesign's alone: its topic cards, in the feed's column and gap.
+  it("draws the redesign's topic cards in the feed's card column", () => {
+    mocks.result = { status: 'success', data: { pages: [page(['t1'], null)] }, hasNextPage: false };
+    render(<ExploreTopicsFeed sort="best" time={undefined} spaceId={null} onReset={() => {}} />);
+    const card = screen.getByTestId('card');
+    expect(card.getAttribute('data-look')).toBe('explore');
+    expect(card.closest('[data-explore-card-column]')).not.toBeNull();
   });
 
   it('says the view is empty and offers the way back', () => {

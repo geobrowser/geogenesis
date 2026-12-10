@@ -79,11 +79,13 @@ const SORT_GLYPHS: Record<ExplorePageSort, GlyphKey> = {
   top: 'vote',
 };
 
-/** Prototype `feedOptions.filters`, word for word. */
+/**
+ * Prototype `feedOptions.filters`, word for word, less Clips: until its own feed (#3298) lands it
+ * would show exactly Full debates. A link that names it still opens, on Full debates.
+ */
 export const EXPLORE_FORMAT_OPTIONS: { value: ExploreFormat; label: string; glyph: GlyphKey }[] = [
   { value: 'all', label: 'All formats', glyph: 'formats' },
   { value: 'debates', label: 'Full debates', glyph: 'debate' },
-  { value: 'clips', label: 'Clips', glyph: 'clip' },
   { value: 'claims', label: 'Claims', glyph: 'claim' },
   { value: 'topics', label: 'Topics', glyph: 'topic' },
 ];
@@ -306,7 +308,7 @@ export function ExploreFeedOptions({
         value: option.value,
         label: option.label,
         glyph: option.glyph,
-        checked: option.value === format,
+        checked: option.value === (format === 'clips' ? 'debates' : format),
         onSelect: () => {
           onFormatChange(option.value);
           setOpenMenu(null);

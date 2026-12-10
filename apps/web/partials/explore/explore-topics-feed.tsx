@@ -11,6 +11,7 @@ import { normId } from '~/core/utils/norm-id';
 
 import { Skeleton } from '~/design-system/skeleton';
 
+import { ExploreCardColumn } from './explore-card/explore-card-column';
 import { ExploreFeedCard } from './explore-feed-card';
 import { ExploreFeedEmpty } from './explore-feed-empty';
 
@@ -110,16 +111,20 @@ export function ExploreTopicsFeed({
 
   return (
     <div>
-      {topics.map((item, index) => (
-        <ExploreFeedCard
-          key={item.entityId}
-          itemPosition={index + 1}
-          item={item}
-          titleOpensSidePanel
-          claimCardVariant="debate-panel-mobile"
-          deferUntilNearViewport={index >= EAGER_CARD_COUNT}
-        />
-      ))}
+      {/* The redesign's topic cards, in the feed's column and gap (this format is only the redesign's). */}
+      <ExploreCardColumn look="explore">
+        {topics.map((item, index) => (
+          <ExploreFeedCard
+            key={item.entityId}
+            itemPosition={index + 1}
+            item={item}
+            titleOpensSidePanel
+            claimCardVariant="debate-panel-mobile"
+            deferUntilNearViewport={index >= EAGER_CARD_COUNT}
+            look="explore"
+          />
+        ))}
+      </ExploreCardColumn>
       <div ref={sentinelRef} className="h-4 w-full" aria-hidden />
       {stalled ? (
         <p role="alert" className="mt-4 text-browseMenu text-red-01">

@@ -133,7 +133,8 @@ describe('ExploreFeedOptions', () => {
   it('offers the formats word for word', () => {
     render(<Harness />);
     fireEvent.click(screen.getByRole('button', { name: 'Filter debates' }));
-    expect(names()).toEqual(['All formats', 'Full debates', 'Clips', 'Claims', 'Topics']);
+    // No Clips until its feed (#3298): it would be Full debates again.
+    expect(names()).toEqual(['All formats', 'Full debates', 'Claims', 'Topics']);
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Topics' }));
     expect(handlers.format).toHaveBeenCalledWith('topics');
   });
@@ -151,8 +152,6 @@ describe('ExploreFeedOptions', () => {
     expect(document.activeElement?.textContent).toBe('Topics');
     fireEvent.keyDown(menu, { key: 'Home' });
     expect(document.activeElement?.textContent).toBe('All formats');
-    fireEvent.keyDown(menu, { key: 'c' });
-    expect(document.activeElement?.textContent).toBe('Clips');
     fireEvent.keyDown(menu, { key: 'c' });
     expect(document.activeElement?.textContent).toBe('Claims');
   });
