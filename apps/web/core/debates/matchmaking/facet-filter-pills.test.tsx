@@ -1,9 +1,9 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ResizeObserverStub } from '../resize-observer-fixtures';
+import { ResizeObserverStub, fireResize } from '../resize-observer-fixtures';
 import { FacetFilterPills, type FacetPillOption, rowLines } from './facet-filter-pills';
 
 const topics = (n: number): FacetPillOption[] =>
@@ -153,6 +153,42 @@ describe('FacetFilterPills', () => {
 
     expect(within(row()).getAllByRole('button', { name: /^Topic/ })).toHaveLength(7);
     expect(within(row()).getByRole('button', { name: 'More filters (10)' })).toBeInTheDocument();
+  });
+
+  it('fits again when a pill changes width, though the row does not', () => {
+    ResizeObserverStub.instances = [];
+    vi.stubGlobal('ResizeObserver', ResizeObserverStub);
+    // Two 150px pills to a line: All, two pills and "More".
+    layOut({ pill: 150, row: 320 });
+    renderPills({ options: topics(10) });
+    expect(within(row()).getAllByRole('button', { name: /^Topic/ })).toHaveLength(2);
+
+    layOut({ pill: 100, row: 320 });
+    const rulerPill = row().parentElement!.lastElementChild!.children[1]!;
+    act(() => fireResize(rulerPill));
+
+    expect(within(row()).getAllByRole('button', { name: /^Topic/ })).toHaveLength(4);
+  });
+
+  it('fits again once the web fonts have loaded, even if no observer fires', async () => {
+    let loaded!: () => void;
+    const ready = new Promise<void>(resolve => (loaded = resolve));
+    Object.defineProperty(document, 'fonts', { configurable: true, value: { ready } });
+    try {
+      layOut({ pill: 150, row: 320 });
+      renderPills({ options: topics(10) });
+      expect(within(row()).getAllByRole('button', { name: /^Topic/ })).toHaveLength(2);
+
+      layOut({ pill: 100, row: 320 });
+      await act(async () => {
+        loaded();
+        await ready;
+      });
+
+      expect(within(row()).getAllByRole('button', { name: /^Topic/ })).toHaveLength(4);
+    } finally {
+      delete (document as { fonts?: unknown }).fonts;
+    }
   });
 
   it('always draws every picked option, however full the row is', () => {

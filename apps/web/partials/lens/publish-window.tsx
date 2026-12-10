@@ -8,17 +8,21 @@ import { usePrivySignIn } from '~/core/hooks/use-privy-sign-in';
 import { checkClaim } from '~/core/lens/claim-check';
 import type { FlagDraft, StoredText } from '~/core/lens/draft';
 import {
+  type EndReason,
   type LensChannel,
   PROTOCOL_VERSION,
+  bindAccount,
   chromeChannel,
   forgetHandoff,
+  markAttempted,
   report,
   reportPublished,
   requestDraft,
   takeHandoff,
+  wasAttempted,
 } from '~/core/lens/handoff';
 import { FlagOntologyNotReadyError } from '~/core/lens/publish-flag';
-import { FlagSpaceNotReadyError, usePublishFlag } from '~/core/lens/use-publish-flag';
+import { FlagSignerChangedError, FlagSpaceNotReadyError, usePublishFlag } from '~/core/lens/use-publish-flag';
 import { type InvalidReason, initialWindowState, reduceWindow } from '~/core/lens/window-state';
 import { usePendingPersonalSpace } from '~/core/state/pending-personal-space';
 import { toUserFacingError } from '~/core/utils/error-diagnostics';
@@ -39,6 +43,9 @@ const INVALID_COPY: Record<InvalidReason, string> = {
     "The claim this flag is about isn't in the space Geo Lens named. Pick the claim again in Geo Lens.",
   'claim-unavailable': "Couldn't check the claim in Geo. Open the flag again from Geo Lens.",
 };
+
+const WRONG_ACCOUNT = 'This flag was started under another Geo account. Sign in to that account to publish it.';
+const NOT_BOUND = "Geo Lens didn't confirm this flag, so nothing was published. Try again.";
 
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -138,6 +145,10 @@ export function PublishWindow({ channelFor = chromeChannel }: { channelFor?: (ex
 
   const spaceId = authenticated && isRegistered && personalSpaceId ? personalSpaceId : null;
 
+  // Set once a write starts, and kept across a reload: from then on the flag may land, so a cancel
+  // can't say nothing was published.
+  const attempted = React.useRef(false);
+
   // Once per page load, StrictMode's second effect included: the extension counts each delivery.
   const started = React.useRef(false);
   React.useEffect(() => {
@@ -150,10 +161,27 @@ export function PublishWindow({ channelFor = chromeChannel }: { channelFor?: (ex
     }
     const channel = channelFor(start.handoff.extensionId);
     handoffRef.current = { nonce: start.handoff.nonce, channel };
+    attempted.current = wasAttempted(window, start.handoff.nonce);
+    // A delivered draft that can't be shown ends the handoff, so the extension isn't left checking.
+    const endDelivered = (reason: EndReason) => {
+      dispatch({ type: 'invalid', reason });
+      forgetHandoff(window);
+      void report(channel, {
+        type: 'cancelled',
+        v: PROTOCOL_VERSION,
+        nonce: start.handoff.nonce,
+        attempted: attempted.current,
+        reason,
+      });
+    };
     requestDraft(channel, start.handoff.nonce).then(
       async reply => {
-        if (reply.kind !== 'draft') {
-          dispatch({ type: 'invalid', reason: reply.kind === 'refused' ? 'refused' : 'malformed' });
+        if (reply.kind === 'refused') {
+          dispatch({ type: 'invalid', reason: 'refused' });
+          return;
+        }
+        if (reply.kind === 'malformed') {
+          endDelivered('malformed');
           return;
         }
         const { draft } = reply;
@@ -164,25 +192,57 @@ export function PublishWindow({ channelFor = chromeChannel }: { channelFor?: (ex
         // The claim shown is the graph's, never the extension's word for it.
         const check = await checkClaim(draft.claim);
         if (check.kind === 'ok') dispatch({ type: 'draft', draft: { ...draft, claim: check.claim } });
-        else dispatch({ type: 'invalid', reason: `claim-${check.kind}` });
+        else endDelivered(`claim-${check.kind}`);
       },
       () => dispatch({ type: 'invalid', reason: 'unreachable' })
     );
   }, [channelFor]);
 
-  // A press made while the personal space was still being set up publishes once it is ready.
-  const waitingForSpace = state.kind === 'review' && state.phase.kind === 'waiting-for-space';
+  const phase = state.kind === 'review' ? state.phase : null;
+
+  // A press made while the personal space was still being set up binds once it is ready.
+  const waitingForSpace = phase?.kind === 'waiting-for-space';
   React.useEffect(() => {
-    if (waitingForSpace && spaceId) dispatch({ type: 'space-ready' });
+    if (waitingForSpace && spaceId) dispatch({ type: 'space-ready', spaceId });
   }, [waitingForSpace, spaceId]);
 
-  const publishing = state.kind === 'review' && state.phase.kind === 'publishing';
+  // The press counts only for the account it was made with: another signer or space needs a new one.
+  const pressedSigner = phase?.kind === 'waiting-for-space' || phase?.kind === 'binding' ? phase.signer : null;
+  const pressedSpace = phase?.kind === 'binding' ? phase.spaceId : null;
+  React.useEffect(() => {
+    if (pressedSigner === null) return;
+    const otherSigner = address?.toLowerCase() !== pressedSigner.toLowerCase();
+    const otherSpace = pressedSpace !== null && spaceId !== pressedSpace;
+    if (otherSigner || otherSpace) dispatch({ type: 'signer-changed' });
+  }, [pressedSigner, pressedSpace, address, spaceId]);
+
+  // Nothing is written until the extension binds the draft to this account.
+  const bindFor = phase?.kind === 'binding' ? phase : null;
+  const startBinding = React.useEffectEvent((signer: string, boundSpace: string) => {
+    const handoff = handoffRef.current;
+    if (!handoff) return;
+    void bindAccount(handoff.channel, handoff.nonce, boundSpace).then(binding => {
+      if (binding === 'bound') dispatch({ type: 'bound', signer, spaceId: boundSpace });
+      else dispatch({ type: 'bind-failed', message: binding === 'wrong-account' ? WRONG_ACCOUNT : NOT_BOUND });
+    });
+  });
+  const bindSigner = bindFor?.signer ?? null;
+  const bindSpace = bindFor?.spaceId ?? null;
+  React.useEffect(() => {
+    if (bindSigner && bindSpace) startBinding(bindSigner, bindSpace);
+  }, [bindSigner, bindSpace]);
+
+  const publishing = phase?.kind === 'publishing' ? phase : null;
   const draft = state.kind === 'review' ? state.draft : null;
   // Reads the current draft without making it a reason to publish again.
-  const startPublish = React.useEffectEvent(() => {
+  const startPublish = React.useEffectEvent((signer: string, boundSpace: string) => {
     if (!draft) return;
     const handoff = handoffRef.current;
-    publish(draft).then(
+    const onAttempt = () => {
+      attempted.current = true;
+      if (handoff) markAttempted(window, handoff.nonce);
+    };
+    publish(draft, { signer, spaceId: boundSpace, onAttempt }).then(
       flag => {
         dispatch({ type: 'publish-succeeded', flag });
         forgetHandoff(window);
@@ -196,6 +256,11 @@ export function PublishWindow({ channelFor = chromeChannel }: { channelFor?: (ex
           });
       },
       (error: unknown) => {
+        // Found before anything was written: the reader presses again for the account now signed in.
+        if (error instanceof FlagSignerChangedError) {
+          dispatch({ type: 'signer-changed' });
+          return;
+        }
         const message =
           error instanceof FlagOntologyNotReadyError || error instanceof FlagSpaceNotReadyError
             ? error.message
@@ -211,17 +276,26 @@ export function PublishWindow({ channelFor = chromeChannel }: { channelFor?: (ex
       }
     );
   });
+  const publishSigner = publishing?.signer ?? null;
+  const publishSpace = publishing?.spaceId ?? null;
   // Once per publishing phase.
   React.useEffect(() => {
-    if (publishing) startPublish();
-  }, [publishing]);
+    if (publishSigner && publishSpace) startPublish(publishSigner, publishSpace);
+  }, [publishSigner, publishSpace]);
 
   const cancel = () => {
-    dispatch({ type: 'cancelled' });
+    const wasAttempted = attempted.current;
+    dispatch({ type: 'cancelled', attempted: wasAttempted });
     const handoff = handoffRef.current;
     forgetHandoff(window);
-    // The extension closes the window when it hears this, and treats a closed window as cancelled.
-    if (handoff) void report(handoff.channel, { type: 'cancelled', v: PROTOCOL_VERSION, nonce: handoff.nonce });
+    // After an attempt the extension checks whether the flag landed before calling it cancelled.
+    if (handoff)
+      void report(handoff.channel, {
+        type: 'cancelled',
+        v: PROTOCOL_VERSION,
+        nonce: handoff.nonce,
+        attempted: wasAttempted,
+      });
   };
 
   return (
@@ -245,7 +319,9 @@ export function PublishWindow({ channelFor = chromeChannel }: { channelFor?: (ex
 
       {state.kind === 'cancelled' ? (
         <p className="text-body" role="status" data-testid="lens-cancelled">
-          Cancelled. Nothing was published. You can close this window.
+          {state.attempted
+            ? 'Closed. Geo Lens will check whether it was published.'
+            : 'Cancelled. Nothing was published. You can close this window.'}
         </p>
       ) : null}
 
@@ -293,10 +369,15 @@ export function PublishWindow({ channelFor = chromeChannel }: { channelFor?: (ex
             </Button>
             {!ready ? null : authenticated ? (
               <Button
-                onClick={() => dispatch({ type: 'publish-pressed', spaceReady: spaceId !== null })}
-                disabled={state.phase.kind === 'publishing' || state.phase.kind === 'waiting-for-space'}
+                onClick={() => address && dispatch({ type: 'publish-pressed', signer: address, spaceId })}
+                disabled={
+                  !address ||
+                  state.phase.kind === 'publishing' ||
+                  state.phase.kind === 'binding' ||
+                  state.phase.kind === 'waiting-for-space'
+                }
               >
-                {state.phase.kind === 'publishing'
+                {state.phase.kind === 'publishing' || state.phase.kind === 'binding'
                   ? 'Publishing…'
                   : state.phase.kind === 'failed'
                     ? 'Try again'

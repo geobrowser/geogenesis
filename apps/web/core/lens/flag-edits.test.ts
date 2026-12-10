@@ -5,22 +5,24 @@ import { describe, expect, it } from 'vitest';
 import { ARTICLE_TYPE_ID, TWEET_TYPE_ID } from '~/core/topics/ontology';
 import { getCommentName } from '~/core/utils/comment-name';
 
+import { parseFlagDraft, readStoredAnchor } from './draft';
 import { REPLY_TO_POSITION, buildFlagOps, flagReplyTarget } from './flag-edits';
 import { lensRelationIds, readerLinkId } from './ids';
 import {
   PAGE_TITLE_PROPERTY_ID,
   QUOTE_PROPERTY_ID,
+  STANCE_ENTITY_IDS,
   STANCE_PROPERTY_ID,
   TEXT_AFTER_PROPERTY_ID,
   TEXT_ANCHOR_PROPERTY_ID,
   TEXT_BEFORE_PROPERTY_ID,
 } from './ontology';
-import { CLAIM, testDraft } from './test-draft';
+import { CLAIM, EXACT_ANCHOR, testDraft, testWire } from './test-draft';
 
 const SPACE = '66666666666666666666666666666666';
 const OTHER_SPACE = '88888888888888888888888888888888';
-const PAGE_ID = readerLinkId(SPACE, 'page', 'https://news.example.com/story?id=7');
-const SOURCE_ID = readerLinkId(SPACE, 'source', 'https://stats.example.org/wages');
+const PAGE_ID = readerLinkId(SPACE, 'https://news.example.com/story?id=7');
+const SOURCE_ID = readerLinkId(SPACE, 'https://stats.example.org/wages');
 const build = (draft = testDraft(), personalSpaceId = SPACE) => readable(buildFlagOps({ draft, personalSpaceId }));
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
@@ -87,9 +89,18 @@ describe('buildFlagOps', () => {
       [TEXT_AFTER_PROPERTY_ID]: draft.anchor.suffix.text,
       [ContentIds.WEB_URL_PROPERTY]: draft.page.url,
       [PAGE_TITLE_PROPERTY_ID]: draft.page.title,
-      [STANCE_PROPERTY_ID]: 'Dispute',
     });
-    expect(JSON.parse(flag.values[TEXT_ANCHOR_PROPERTY_ID] as string)).toEqual(draft.anchor);
+    expect(flag.values).not.toHaveProperty(STANCE_PROPERTY_ID);
+    expect(relations(ops, STANCE_PROPERTY_ID, draft.flagId).map(r => r.to)).toEqual([STANCE_ENTITY_IDS.Dispute]);
+    expect(relations(build(testDraft({ label: 'Context' })), STANCE_PROPERTY_ID, draft.flagId).map(r => r.to)).toEqual([
+      STANCE_ENTITY_IDS.Context,
+    ]);
+    expect(JSON.parse(flag.values[TEXT_ANCHOR_PROPERTY_ID] as string)).toEqual({
+      v: 1,
+      quote: { raised: draft.anchor.quote.raised },
+      prefix: { raised: draft.anchor.prefix.raised },
+      suffix: { raised: draft.anchor.suffix.raised },
+    });
     expect(relations(ops, SystemIds.TYPES_PROPERTY, draft.flagId).map(r => r.to)).toEqual([ContentIds.COMMENT_TYPE]);
   });
 
@@ -121,7 +132,7 @@ describe('buildFlagOps', () => {
 
   it('links each source to an Article in the reader’s space, named by its host', () => {
     const draft = testDraft({ sources: ['https://stats.example.org/wages', 'https://other.example.org/a'] });
-    const other = readerLinkId(SPACE, 'source', 'https://other.example.org/a');
+    const other = readerLinkId(SPACE, 'https://other.example.org/a');
     const ops = build(draft);
 
     expect(relations(ops, ContentIds.SOURCES_PROPERTY, draft.flagId)).toMatchObject([
@@ -154,11 +165,22 @@ describe('buildFlagOps', () => {
     expect(relations(otherReader, SystemIds.REPLY_TO_PROPERTY)[0]!.to).not.toBe(PAGE_ID);
   });
 
-  it('keys the page Article by its normalised address', () => {
-    const tracked = testDraft({
-      page: { ...testDraft().page, url: 'https://news.example.com/story?id=7&utm_source=x' },
-    });
-    expect(relations(build(tracked), SystemIds.REPLY_TO_PROPERTY)[0]!.to).toBe(PAGE_ID);
+  it('writes one Article for a link that is both the page and a source', () => {
+    const draft = testDraft({ sources: ['https://news.example.com/story?id=7'] });
+    const ops = build(draft);
+    expect(relations(ops, ContentIds.SOURCES_PROPERTY)[0]!.to).toBe(PAGE_ID);
+    expect(ops.filter(op => op.type === 'entity' && op.id === PAGE_ID)).toHaveLength(1);
+    expect(relations(ops, SystemIds.TYPES_PROPERTY, PAGE_ID)).toHaveLength(1);
+    expect(entity(ops, PAGE_ID)!.values[SystemIds.NAME_PROPERTY]).toBe(draft.page.title);
+  });
+
+  it('keys the page Article by its normalised address, and gives it that address; the flag keeps the page’s', () => {
+    const sent = 'https://news.example.com/story?id=7&utm_source=x';
+    const tracked = testDraft({ page: { ...testDraft().page, url: sent } });
+    const ops = build(tracked);
+    expect(relations(ops, SystemIds.REPLY_TO_PROPERTY)[0]!.to).toBe(PAGE_ID);
+    expect(entity(ops, PAGE_ID)!.values[ContentIds.WEB_URL_PROPERTY]).toBe('https://news.example.com/story?id=7');
+    expect(entity(ops, tracked.flagId)!.values[ContentIds.WEB_URL_PROPERTY]).toBe(sent);
   });
 
   it('leaves the page title out when there is none', () => {
@@ -178,12 +200,12 @@ describe('buildFlagOps, as Geo writes comments and sources', () => {
   it('types an X post source as a Tweet and anything else as an Article', () => {
     const tweet = 'https://x.com/geo/status/123';
     const ops = build(testDraft({ sources: [tweet, 'https://a.example/1'] }));
-    expect(relations(ops, SystemIds.TYPES_PROPERTY, readerLinkId(SPACE, 'source', tweet)).map(r => r.to)).toEqual([
+    expect(relations(ops, SystemIds.TYPES_PROPERTY, readerLinkId(SPACE, tweet)).map(r => r.to)).toEqual([
       TWEET_TYPE_ID,
     ]);
-    expect(
-      relations(ops, SystemIds.TYPES_PROPERTY, readerLinkId(SPACE, 'source', 'https://a.example/1')).map(r => r.to)
-    ).toEqual([ARTICLE_TYPE_ID]);
+    expect(relations(ops, SystemIds.TYPES_PROPERTY, readerLinkId(SPACE, 'https://a.example/1')).map(r => r.to)).toEqual(
+      [ARTICLE_TYPE_ID]
+    );
   });
 
   it('names the flag as Geo names comments', () => {
@@ -200,5 +222,37 @@ describe('flagReplyTarget', () => {
       spaceId: CLAIM.spaceId,
     });
     expect(flagReplyTarget(testDraft(), SPACE)).toEqual({ entityId: PAGE_ID, spaceId: SPACE });
+  });
+});
+
+describe('the page’s exact words', () => {
+  it('publish Quote, Text before and Text after unchanged, and rebuild the anchor exactly', () => {
+    const draft = parseFlagDraft(testWire({ anchor: EXACT_ANCHOR }))!;
+    expect(draft.anchor).toEqual(EXACT_ANCHOR);
+
+    const flag = entity(build(draft), draft.flagId)!;
+    expect(flag.values[QUOTE_PROPERTY_ID]).toBe('January 2025 \u2014 while x2');
+    expect(flag.values[TEXT_BEFORE_PROPERTY_ID]).toBe('The \u201coffice\u201d \ufb01gures, caf\u00e9 notes, ');
+    expect(flag.values[TEXT_AFTER_PROPERTY_ID]).toBe(' ministers said \ufffd.\nNext block');
+    // The words live once, in the three texts; Text anchor holds only the version and spans.
+    expect(flag.values[TEXT_ANCHOR_PROPERTY_ID]).not.toContain('January');
+    expect(
+      readStoredAnchor({
+        quote: flag.values[QUOTE_PROPERTY_ID] as string,
+        textBefore: flag.values[TEXT_BEFORE_PROPERTY_ID] as string,
+        textAfter: flag.values[TEXT_AFTER_PROPERTY_ID] as string,
+        textAnchor: flag.values[TEXT_ANCHOR_PROPERTY_ID] as string,
+      })
+    ).toEqual(EXACT_ANCHOR);
+  });
+
+  it('rebuilds nothing from values that don’t fit together', () => {
+    const values = { quote: 'ab', textBefore: '', textAfter: '', textAnchor: '' };
+    const spans = (quote: unknown) =>
+      JSON.stringify({ v: 1, quote: { raised: quote }, prefix: { raised: [] }, suffix: { raised: [] } });
+    expect(readStoredAnchor({ ...values, textAnchor: spans([[0, 1, 'sup']]) })).toMatchObject({ v: 1 });
+    expect(readStoredAnchor({ ...values, textAnchor: spans([[0, 9, 'sup']]) })).toBeNull();
+    expect(readStoredAnchor({ ...values, textAnchor: 'not json' })).toBeNull();
+    expect(readStoredAnchor({ ...values, textAnchor: JSON.stringify({ v: 2 }) })).toBeNull();
   });
 });

@@ -21,31 +21,17 @@ export const QUOTE_PROPERTY_ID = '00d6f2f1a26c49dd92e72428bfeaffde';
 export const TEXT_BEFORE_PROPERTY_ID = '3669534051b646809e1e86285c381da3';
 export const TEXT_AFTER_PROPERTY_ID = '06f3d5472ac34973a7770b012c9c2b13';
 export const PAGE_TITLE_PROPERTY_ID = '1dc9c63c093f441ebcac87e700a0705b';
-/** The extension's StoredAnchor v1 as JSON, for exact re-matching. The three texts above are for display. */
+/** The StoredAnchor's version and raised spans as JSON; its words are the three texts above (`readStoredAnchor`). */
 export const TEXT_ANCHOR_PROPERTY_ID = '029bafc41e3b4f1897c92ca6bd93b815';
 export const STANCE_PROPERTY_ID = '4df0eb40720a4d4dbb50f49730949777';
 
-/** False while any id above is a placeholder. */
+/** False while any id here is a placeholder, the stance entities below included. */
 export const LENS_ONTOLOGY_READY = false;
 
 export type FlagStance = 'Context' | 'Dispute';
 
-/**
- * How stance is written. Undecided (GEO-3902): a Text value, or a relation to a Context or Dispute
- * entity. Switching is a change here only.
- */
-export const STANCE_ENCODING: 'text' | 'relation' = 'text';
-/** Placeholder entities for the relation encoding. */
+/** The flag's Stance relation points at one of these. Placeholders until governance creates them. */
 export const STANCE_ENTITY_IDS: Record<FlagStance, string> = {
   Context: 'b0536c5b2cf549acafdb148a89f6d9ca',
   Dispute: 'c3a1f0d27e8b4c6a9d5e2f7b1a0c4e38',
 };
-
-export type StanceEdit =
-  { kind: 'value'; propertyId: string; value: string } | { kind: 'relation'; propertyId: string; toEntityId: string };
-
-export function stanceEdit(stance: FlagStance): StanceEdit {
-  return STANCE_ENCODING === 'text'
-    ? { kind: 'value', propertyId: STANCE_PROPERTY_ID, value: stance }
-    : { kind: 'relation', propertyId: STANCE_PROPERTY_ID, toEntityId: STANCE_ENTITY_IDS[stance] };
-}
