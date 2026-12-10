@@ -1,3 +1,4 @@
+import { isFetchableUrl } from '~/core/server/public-fetch';
 import { stripHtml } from '~/core/server/strip-html';
 
 import type { SourcePreview } from '../source-preview';
@@ -198,7 +199,7 @@ function firstText(max: number, ...candidates: unknown[]): string | null {
 }
 
 /** Title, publisher and published date from OpenGraph, JSON-LD and meta tags, in that order of trust. */
-export function parsePageMetadata(html: string): SourcePreview {
+export function parsePageMetadata(html: string, pageUrl?: string): SourcePreview {
   const { meta, title, jsonLd } = scan(html);
   const ld = jsonLdFacts(jsonLd);
 
@@ -214,9 +215,29 @@ export function parsePageMetadata(html: string): SourcePreview {
   let publishedAt: string | null = null;
   for (const date of dates) publishedAt ??= toPublishedAt(date);
 
+  let imageUrl: string | undefined;
+  for (const raw of [
+    meta.get('og:image'),
+    meta.get('og:image:url'),
+    meta.get('twitter:image'),
+    meta.get('twitter:image:src'),
+  ]) {
+    if (!raw) continue;
+    try {
+      const candidate = new URL(stripHtml(raw.replace(/</g, '&lt;')).trim(), pageUrl).href;
+      if (isFetchableUrl(candidate)) {
+        imageUrl = candidate;
+        break;
+      }
+    } catch {
+      /* Ignore unusable publisher metadata. */
+    }
+  }
+
   return {
     title: firstText(MAX_TITLE_CHARS, meta.get('og:title'), ld?.title, meta.get('twitter:title'), title),
     siteName: firstText(MAX_SITE_CHARS, meta.get('og:site_name'), ld?.siteName, meta.get('application-name')),
     publishedAt,
+    ...(imageUrl ? { imageUrl } : {}),
   };
 }

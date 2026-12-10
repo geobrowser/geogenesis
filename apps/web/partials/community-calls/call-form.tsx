@@ -53,6 +53,13 @@ const REPEAT_OPTIONS = [
   { value: 'MONTHLY', label: 'Monthly' },
 ];
 
+/** "Auto publish ahead" with community calls on, where it sets how many calls Upcoming lists. */
+export const UPCOMING_COUNT_COPY = {
+  label: 'Upcoming calls shown',
+  help: 'How many upcoming calls of this series the Calls tab shows, up to 5. Leave it blank or 0 for the default list.',
+  placeholder: 'Default',
+} as const;
+
 const fieldClass = 'rounded-md border border-grey-02 px-3 py-2 text-metadata';
 
 /** `YYYY-MM-DD` for "today" in `tz`, used as the `<input type="date">` floor on new calls —
@@ -130,7 +137,7 @@ export function CallForm(props: Props) {
 
   /** The Calls tab once the publish confirms; the proposal may still be waiting on governance. */
   const doneHref = async (seriesId: string, proposalId: string | undefined, schedule: string) =>
-    spaceCalls && proposalId ? afterSeriesPublish({ seriesId, proposalId, schedule }) : backHref;
+    spaceCalls && proposalId ? afterSeriesPublish({ seriesId, proposalId, schedule, autoPublishAhead }) : backHref;
 
   const buildSchedule = () => {
     if (storedSchedule) return editedSchedule(storedSchedule, fields);
@@ -286,17 +293,37 @@ export function CallForm(props: Props) {
           />
         )}
 
-        <Field label="Auto publish ahead" chip="123">
-          <input
-            type="number"
-            min={0}
-            max={5}
-            value={autoPublishAhead}
-            onChange={e => setAutoPublishAhead(Math.max(0, Math.min(5, Number(e.target.value))))}
-            className={fieldClass}
-            placeholder="Add value…"
-          />
-        </Field>
+        {spaceCalls ? (
+          <Field label={UPCOMING_COUNT_COPY.label} chip="123">
+            <input
+              type="number"
+              min={0}
+              max={5}
+              step={1}
+              aria-label={UPCOMING_COUNT_COPY.label}
+              aria-describedby="call-form-upcoming-count-help"
+              value={autoPublishAhead || ''}
+              onChange={e => setAutoPublishAhead(Math.trunc(Math.max(0, Math.min(5, Number(e.target.value)))))}
+              className={fieldClass}
+              placeholder={UPCOMING_COUNT_COPY.placeholder}
+            />
+            <span id="call-form-upcoming-count-help" className="text-footnote text-grey-04">
+              {UPCOMING_COUNT_COPY.help}
+            </span>
+          </Field>
+        ) : (
+          <Field label="Auto publish ahead" chip="123">
+            <input
+              type="number"
+              min={0}
+              max={5}
+              value={autoPublishAhead}
+              onChange={e => setAutoPublishAhead(Math.max(0, Math.min(5, Number(e.target.value))))}
+              className={fieldClass}
+              placeholder="Add value…"
+            />
+          </Field>
+        )}
       </div>
 
       {!configured && (

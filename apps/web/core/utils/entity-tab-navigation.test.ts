@@ -43,6 +43,8 @@ describe('entity tab navigation', () => {
     expect(at('/space/s/chat', '/space/s/chat/markets')).toBe(true);
     expect(at('/space/s', '/space/s/chat/markets')).toBe(false);
     expect(at('/space/s/chat', '/space/s/chatter')).toBe(false);
+    expect(at('/space/s/calls', '/space/s/calls/series/abc')).toBe(true);
+    expect(at('/space/s/calls', '/space/s/callsx')).toBe(false);
   });
 
   it('keeps Overview selected on a record route when asked to (GEO-3820)', () => {

@@ -58,16 +58,11 @@ import {
   resolvePostAuthor,
   resolveTemplateImageUrl,
 } from '../ontology';
-import {
-  type FrozenClaimOrder,
-  applyFrozenClaimOrder,
-  claimOrderKey,
-  freezeClaimOrder,
-  orderClaimsByVotes,
-} from './claim-vote-order';
+import { type FrozenClaimOrder, applyFrozenClaimOrder, claimOrderKey, freezeClaimOrder } from './claim-vote-order';
 import { debateParticipantsKey, toDebateGalleryModel } from './debate-gallery-model';
-import { agendaClaimsForTopic, useRecentAgendaClaims } from './recent-agenda-claims';
+import { type RecentAgendaClaim, useRecentAgendaClaims } from './recent-agenda-claims';
 import { topicCoverageIngestionLink } from './source-ingestion-links';
+import { buildTopicClaimSeeds, claimVoteTotalFor, orderTopicClaims, tagCheckedDebates } from './topic-claim-order';
 import { aggregateClaimVotes, baselineVoteFor } from './topic-claim-votes';
 import {
   TIMELINE_FIRST_PAGE,
@@ -84,9 +79,7 @@ import {
   TOPIC_CLAIM_VOTES_QUERY_PREFIX,
   TOPIC_FEED_STALE_MS,
   type TopicBestDebates,
-  buildOrderedClaimSeeds,
   fetchTopicClaimVotes,
-  keepTaggedItems,
   topicBestDebatesQueryKey,
   topicClaimVotesQueryKey,
   topicFeedDebates as topicFeedDebatesOf,
@@ -95,7 +88,7 @@ import {
   topicVoteClaimIds,
 } from './topic-template-queries';
 import { useDebateParticipantsBatch } from './use-debate-participants-batch';
-import { type TweetAuthorMetadata, fetchPostAuthorMetadata } from './use-hydrated-source-cards';
+import { type TweetAuthorMetadata, fetchPostAuthorMetadata, useHydratedSourceCards } from './use-hydrated-source-cards';
 import { useInitialHydrationGate } from './use-initial-hydration-gate';
 import { useLiveEntityActions } from './use-live-entity-actions';
 import { useTopicTaggedInSpace } from './use-topic-tagged-in-space';
@@ -105,6 +98,7 @@ import { type ViewerTopicSource, useViewerSpaceId, useViewerTopicSources } from 
 const CLAIM_VOTES_MAX_WAIT_MS = 4000;
 const NO_COVERAGE_ROWS: TopicCoveragePage['rows'] = [];
 const NO_ENTITIES: Entity[] = [];
+const NO_AGENDA_CLAIMS: RecentAgendaClaim[] = [];
 /** How many of the viewer's own personal-space claims or events a Topic reads. */
 const VIEWER_ADDED_LIMIT = 8;
 /**
@@ -336,16 +330,15 @@ export function useLiveTopicTemplate({
     // One check once every slice has landed, rather than one per slice.
     enabled: !awaitingSeed && !topClaimsQuery.isLoading && !bestClaimsQuery.isLoading && !bestDebatesQuery.isLoading,
   });
-  const keepTagged = React.useCallback(
-    (items: ExploreFeedItem[] | undefined): ExploreFeedItem[] => keepTaggedItems(items, taggedInSpace, isTaggedLoading),
-    [isTaggedLoading, taggedInSpace]
-  );
-  const topClaims = React.useMemo(() => keepTagged(topClaimsQuery.data), [keepTagged, topClaimsQuery.data]);
-  const bestClaims = React.useMemo(() => keepTagged(bestClaimsQuery.data), [bestClaimsQuery.data, keepTagged]);
   const bestDebates = React.useMemo(
     () =>
-      bestDebatesQuery.data?.fromSpaceFeed ? bestDebatesQuery.data.items : keepTagged(bestDebatesQuery.data?.items),
-    [bestDebatesQuery.data, keepTagged]
+      tagCheckedDebates({
+        bestDebates: bestDebatesQuery.data?.items,
+        debatesFromSpaceFeed: bestDebatesQuery.data?.fromSpaceFeed ?? false,
+        taggedInSpace,
+        isTaggedLoading,
+      }),
+    [bestDebatesQuery.data, isTaggedLoading, taggedInSpace]
   );
 
   const debateIdsForParticipants = React.useMemo(
@@ -527,6 +520,17 @@ export function useLiveTopicTemplate({
       }),
     [coverage.page.rows, coverageTailPages, directStories, sourcesActive, viewerCoverageRows, viewerLocalSources]
   );
+  // Direct Stories and staged sources only carry names here. Hydrate them through the same
+  // source-card adapter as other templates so their covers and publisher URLs are not discarded.
+  const sourceSeeds = React.useMemo(
+    () => sourceEntries.flatMap(entry => (entry.kind === 'row' ? [] : [entry.kind === 'story' ? entry : entry.source])),
+    [sourceEntries]
+  );
+  const hydratedSources = useHydratedSourceCards({ sources: sourceSeeds, spaceId });
+  const hydratedSourceById = React.useMemo(
+    () => new Map(hydratedSources.items.map(item => [ID.uuidToHex(item.id), item])),
+    [hydratedSources.items]
+  );
 
   // Present for every Topic, even one with nothing more to load, so the rail pairs its cards the same
   // way before and after the last page lands.
@@ -653,30 +657,43 @@ export function useLiveTopicTemplate({
 
   // Claims from any Debate agenda in the last 21 days lead the list (GEO-3873), read once for every Topic.
   const recentAgendaClaimsQuery = useRecentAgendaClaims();
-  const agendaClaims = React.useMemo(
-    () => agendaClaimsForTopic(recentAgendaClaimsQuery.data ?? [], entityId, spaceId),
-    [entityId, recentAgendaClaimsQuery.data, spaceId]
-  );
 
   const directClaimRels = React.useMemo(
     () => readEntityRelations(entity, TEMPLATE_ONTOLOGY.TOPIC_CLAIMS_PROPERTY_ID),
     [entity]
   );
 
-  // Best order, agenda claims first (GEO-3868, GEO-3873): see `buildOrderedClaimSeeds`.
-  const orderedClaimSeeds = React.useMemo(
+  // Best order, agenda claims first (GEO-3868, GEO-3873): see `buildTopicClaimSeeds`. The vote order
+  // is the second step, below, once the counts for these seeds are in.
+  const { seeds: orderedClaimSeeds, agendaLeadCount } = React.useMemo(
     () =>
-      buildOrderedClaimSeeds({
+      buildTopicClaimSeeds({
         spaceId,
-        bestClaims,
-        topClaims,
-        bestDebates,
+        topicId: entityId,
+        bestClaims: bestClaimsQuery.data,
+        topClaims: topClaimsQuery.data,
+        bestDebates: bestDebatesQuery.data?.items,
+        debatesFromSpaceFeed: bestDebatesQuery.data?.fromSpaceFeed ?? false,
+        taggedInSpace,
+        isTaggedLoading,
         linkedClaims,
         directClaimRels,
-        agendaClaims,
+        recentAgendaClaims: recentAgendaClaimsQuery.data ?? NO_AGENDA_CLAIMS,
         viewerLinkedClaims,
       }),
-    [agendaClaims, bestClaims, bestDebates, directClaimRels, linkedClaims, spaceId, topClaims, viewerLinkedClaims]
+    [
+      bestClaimsQuery.data,
+      bestDebatesQuery.data,
+      directClaimRels,
+      entityId,
+      isTaggedLoading,
+      linkedClaims,
+      recentAgendaClaimsQuery.data,
+      spaceId,
+      taggedInSpace,
+      topClaimsQuery.data,
+      viewerLinkedClaims,
+    ]
   );
 
   // Batch-hydrate claim entities that came from `/api/topics/feed` so we read their real `Is factual` value
@@ -725,10 +742,6 @@ export function useLiveTopicTemplate({
   // settled and the counts for those claims are in, and then held, so a refetch (say after the viewer
   // votes) never moves a row. Once the rows are drawn they hold even when the claim set changes: see
   // the freeze after the sections gate below.
-  const agendaLeadCount = React.useMemo(
-    () => new Set(agendaClaims.map(claim => ID.uuidToHex(claim.id))).size,
-    [agendaClaims]
-  );
   const currentClaimOrderKey = React.useMemo(
     () => claimOrderKey(orderedClaimSeeds, agendaLeadCount),
     [agendaLeadCount, orderedClaimSeeds]
@@ -746,13 +759,10 @@ export function useLiveTopicTemplate({
   const byVotesNow = React.useMemo(
     () =>
       votesForOrder
-        ? orderClaimsByVotes({
+        ? orderTopicClaims({
             seeds: orderedClaimSeeds,
-            leadingCount: agendaLeadCount,
-            voteTotalFor: hex => {
-              const raw = votesForOrder.get(hex);
-              return (raw?.totalPositive ?? 0) + (raw?.totalNegative ?? 0);
-            },
+            agendaLeadCount,
+            voteTotalFor: claimVoteTotalFor(votesForOrder),
           })
         : null,
     [agendaLeadCount, orderedClaimSeeds, votesForOrder]
@@ -921,6 +931,8 @@ export function useLiveTopicTemplate({
           mediaType: 'article',
           publisher: 'News story',
           title: entry.name,
+          thumbnailUrl: hydratedSourceById.get(ID.uuidToHex(entry.id))?.thumbnailUrl,
+          externalUrl: hydratedSourceById.get(ID.uuidToHex(entry.id))?.externalUrl,
           href: NavUtils.toEntity(entry.spaceId ?? spaceId, entry.id),
         };
       }
@@ -934,6 +946,8 @@ export function useLiveTopicTemplate({
           mediaType,
           publisher: label,
           title: source.name || source.id,
+          thumbnailUrl: hydratedSourceById.get(ID.uuidToHex(source.id))?.thumbnailUrl,
+          externalUrl: hydratedSourceById.get(ID.uuidToHex(source.id))?.externalUrl,
           href: NavUtils.toEntity(source.spaceId, source.id),
         };
       }
@@ -957,7 +971,8 @@ export function useLiveTopicTemplate({
         date: formatOntologyDate(row.publishedAt),
         title: row.title || row.entityId,
         excerpt: row.description ?? undefined,
-        thumbnailUrl: resolveTemplateImageUrl(row.imageUrl) ?? undefined,
+        thumbnailUrl: row.imageUrl ?? undefined,
+        externalUrl: row.sourceUrl ?? undefined,
         href: NavUtils.toEntity(row.spaceId || spaceId, row.entityId),
       };
     });
@@ -1031,6 +1046,7 @@ export function useLiveTopicTemplate({
     bestDebates,
     countsByTopicId,
     debateParticipantsQuery.data,
+    hydratedSourceById,
     entity,
     entityId,
     hydratedClaimKindByHex,
