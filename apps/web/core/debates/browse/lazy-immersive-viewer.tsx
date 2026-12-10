@@ -6,7 +6,9 @@ const loadViewer = () => import('./immersive-viewer');
 
 /** The full-screen viewer (GEO-3973), loaded on demand; the screen dims as its backdrop does until then. */
 export const ImmersiveViewerShell = dynamic(() => loadViewer().then(module => module.ImmersiveViewerShell), {
-  loading: () => <div aria-hidden="true" className="fixed inset-0 z-[75] bg-[rgb(25_25_25/0.91)] backdrop-blur-[16px]" />,
+  loading: () => (
+    <div aria-hidden="true" className="fixed inset-0 z-[75] bg-[rgb(25_25_25/0.91)] backdrop-blur-[16px]" />
+  ),
 });
 
 export const ImmersiveViewerItem = dynamic(() => loadViewer().then(module => module.ImmersiveViewerItem));
