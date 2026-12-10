@@ -1,0 +1,98 @@
+---
+title: Two things called DOGE
+links:
+  dogeGov: graph://13ec5505f56a46b49d2b904d2a51f078?s=4582fbbee28a16589154f7e36f1ee3c5
+  dogeCoin: graph://aaa1645bdd684a18b2c818ce420cf1e8?s=c9f267dcb0d270718c2a3c45a64afd32
+  dogecoinNet: graph://e7f0e8ad714d443e9e169de191e88fc4?s=c9f267dcb0d270718c2a3c45a64afd32
+  musk: graph://0223cfba58724616889e091c83ae1a39?s=4582fbbee28a16589154f7e36f1ee3c5
+  usa: graph://0093d90725d94cb08903515673538d40?s=89bd89bf28ff8a0963faf92a8c905e20
+  usPolitics: graph://space/4582fbbee28a16589154f7e36f1ee3c5
+  crypto: graph://space/c9f267dcb0d270718c2a3c45a64afd32
+  podcasts: graph://space/b5a31f8182b042437ede0f84ee02f104
+  worldAffairs: graph://space/89bd89bf28ff8a0963faf92a8c905e20
+  dogeX: graph://fact/13ec5505f56a46b49d2b904d2a51f078/0d6259784b3c4b57a86fde45c997c73c?s=4582fbbee28a16589154f7e36f1ee3c5
+  dogeSupply: graph://fact/aaa1645bdd684a18b2c818ce420cf1e8/ca83704fb19244e3ab1601f42651758b?s=c9f267dcb0d270718c2a3c45a64afd32
+  dogeConsensus: graph://fact/e7f0e8ad714d443e9e169de191e88fc4/c9f267dc00000000000000000000cc01?s=c9f267dcb0d270718c2a3c45a64afd32
+  usLeader: graph://fact/0093d90725d94cb08903515673538d40/9752009e95894170bca19ac6173b69a8?s=89bd89bf28ff8a0963faf92a8c905e20
+  motion: graph://claim/97a31d0303b743e5a7d7247a992bd5da
+  sup1: graph://claim/ef9d6d3e64805a2b857b599d99fe5643
+  sup2: graph://claim/4ca493dbace1543c85651284655be437
+  opp1: graph://claim/5e5a94e72d28511da20d899a381692f6
+  opp2: graph://claim/4b8007177a285980a6b99b915b80b705
+  chuang: graph://claim/d2a8dff672764410838d54a67cb5bee1
+  dismantled: graph://claim/2481accd9adb4b9286504a6782ee9ff1
+  chatgpt: graph://claim/886f2cdae2a14818b6d4d6f527c2bb32
+  whales: graph://claim/79d4765d56a04aeab944c6ef8b1666cb
+---
+
+{% band "dark" %}
+{% hero "Two things called DOGE" eyebrow="Disambiguation" %}
+**In Geo, "DOGE" is both a US government cost-cutting initiative and a meme cryptocurrency, and they have nothing to do with each other.** One lives in the [US Politics](@usPolitics) space, the other in the [Crypto](@crypto) space. This page shows which is which.
+
+{% fact-card "@dogeConsensus" label="Dogecoin consensus" %}The coin is a proof-of-work network; the initiative is a federal agency.{% /fact-card %}
+{% /hero %}
+{% /band %}
+
+{% band %}
+{% section "One name, two entities" intro="Geo holds dozens of things named DOGE: podcast topics, tweets, dataset assets and tokens. These are the two that matter." %}
+{% columns %}
+### The government initiative
+
+{% entity-card "@dogeGov" /%}
+
+[DOGE](@dogeGov) is a federal agency and project in the [US Politics](@usPolitics) space. Its X account, as US Politics records it:
+
+{% stat fact="@dogeX" label="X account" /%}
+
+---
+
+### The cryptocurrency
+
+{% entity-card "@dogeCoin" /%}
+
+[DOGE](@dogeCoin) is the token of the [Dogecoin](@dogecoinNet) network in the [Crypto](@crypto) space. Its circulating supply, as Crypto records it:
+
+{% stat fact="@dogeSupply" label="Circulating supply" format="compact" /%}
+
+The network runs on [](@dogeConsensus).
+{% /columns %}
+{% /section %}
+{% /band %}
+
+{% band "muted" %}
+{% section "The USAID debate" intro="The government DOGE is most argued about through one Geo debate motion in [US Politics](@usPolitics)." %}
+{% claim-card "@motion" /%}
+
+{% columns %}
+#### Supporting
+
+{% claim-card "@sup1" of="@motion" /%}
+
+{% claim-card "@sup2" of="@motion" /%}
+
+---
+
+#### Opposing
+
+{% claim-card "@opp1" of="@motion" /%}
+
+{% claim-card "@opp2" of="@motion" /%}
+{% /columns %}
+{% /section %}
+{% /band %}
+
+{% band %}
+{% section "Where the two stories meet: Elon Musk" %}
+[Elon Musk](@musk) is the thread people pull on when they confuse the two. He was the public face of the government initiative, and Geo's US Politics space records that [U.S. District Judge Theodore Chuang ruled that the efforts by Elon Musk and DOGE to shut down USAID likely violated the U.S. Constitution](@chuang). The [Podcasts](@podcasts) space puts it more bluntly: [Elon Musk's newly created Department of Government Efficiency (DOGE) dismantled USAID.](@dismantled) It also notes that ["Doge" staffers used ChatGPT to scan contracts for DEI-related content.](@chatgpt), an early case of AI-driven cuts.
+
+The coin has its own story in the [Crypto](@crypto) space, unrelated to any agency: [Dogecoin whale holdings reached a record high in early May 2026](@whales).
+
+For context, the [United States](@usa), as the [World affairs](@worldAffairs) space records it, is led by [](@usLeader).
+{% /section %}
+{% /band %}
+
+{% band "muted" %}
+{% note "How to tell them apart:" %}if it has a supply, a price or a consensus mechanism, it is the coin; if it has staff, lawsuits or an X account at x.com/DOGE, it is the initiative.{% /note %}
+
+{% references /%}
+{% /band %}

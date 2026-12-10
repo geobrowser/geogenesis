@@ -43,11 +43,7 @@ import { AddTypeButton, SquareButton } from '~/design-system/button';
 import { Checkbox, getChecked } from '~/design-system/checkbox';
 import { LinkableMediaChip } from '~/design-system/chip';
 import { DateField } from '~/design-system/editable-fields/date-field';
-import {
-  PageImageField,
-  PageStringField,
-  PageVideoField,
-} from '~/design-system/editable-fields/editable-fields';
+import { PageImageField, PageStringField, PageVideoField } from '~/design-system/editable-fields/editable-fields';
 import { GeoLocationPointFields, GeoLocationWrapper } from '~/design-system/editable-fields/geo-location-field';
 import { NumberField } from '~/design-system/editable-fields/number-field';
 import { ScheduleField } from '~/design-system/editable-fields/schedule-field';
@@ -71,9 +67,11 @@ import { propertyIsSkillsProperty } from '~/atoms/personal-profile-suggested';
 type EditableEntityPageProps = {
   id: string;
   spaceId: string;
+  /** Properties edited somewhere else on the page (e.g. an Explainer's source), left out of the sheet. */
+  hiddenPropertyIds?: readonly string[];
 };
 
-export function EditableEntityPage({ id, spaceId }: EditableEntityPageProps) {
+export function EditableEntityPage({ id, spaceId, hiddenPropertyIds }: EditableEntityPageProps) {
   const { createProperty, addPropertyToEntity } = useCreateProperty(spaceId);
   const { storage } = useMutate();
 
@@ -116,9 +114,10 @@ export function EditableEntityPage({ id, spaceId }: EditableEntityPageProps) {
     },
     [id, name, spaceId, storage.relations, typePropertyRelations]
   );
-  const visiblePropertySections = useVisiblePropertySections(id, spaceId);
+  const visiblePropertySections = useVisiblePropertySections(id, spaceId, hiddenPropertyIds);
   const visibleFlatPropertiesEntries = useVisiblePropertiesEntries(id, spaceId, {
     hideTypeGroupingFields: isTypeEntity,
+    hiddenPropertyIds,
   });
   // Memoised because the type-entity branch builds a fresh array every render, and the effect
   // below is keyed on this — so for a type entity it re-ran on every render. The other branch
@@ -378,7 +377,7 @@ type VisiblePropertySection = {
 function useVisiblePropertiesEntries(
   entityId: string,
   spaceId: string,
-  options?: { hideTypeGroupingFields?: boolean }
+  options?: { hideTypeGroupingFields?: boolean; hiddenPropertyIds?: readonly string[] }
 ): [string, Property][] {
   const renderedProperties = useEditableProperties(entityId, spaceId);
   const propertiesEntries = Object.entries(renderedProperties);
@@ -393,6 +392,7 @@ function useVisiblePropertiesEntries(
 
   return propertiesEntries.filter(([propertyId]) => {
     if (SYSTEM_PROPERTIES.includes(propertyId)) return false;
+    if (options?.hiddenPropertyIds?.some(hidden => ID.equals(hidden, propertyId))) return false;
     if (propertyId === IS_TYPE_PROPERTY && isNonRelationProperty) return false;
     if (
       options?.hideTypeGroupingFields &&
@@ -1304,10 +1304,11 @@ const SYSTEM_PROPERTIES = [
 
 function useVisiblePropertySections(
   entityId: string,
-  spaceId: string
+  spaceId: string,
+  hiddenPropertyIds?: readonly string[]
 ): { sections: VisiblePropertySection[]; hasGroups: boolean; totalProperties: number } {
   const schemaWithGroups = useEntitySchemaWithGroups(entityId, spaceId);
-  const visibleEntries = useVisiblePropertiesEntries(entityId, spaceId);
+  const visibleEntries = useVisiblePropertiesEntries(entityId, spaceId, { hiddenPropertyIds });
 
   if (!schemaWithGroups.hasPropertyGroups) {
     return {

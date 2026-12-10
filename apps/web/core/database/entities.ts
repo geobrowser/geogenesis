@@ -16,6 +16,7 @@ import { useQueryEntity } from '../sync/use-store';
 import { store as geoStore } from '../sync/use-sync-engine';
 import { Entity, EntityWithSchema, Property, Relation, Value } from '../types';
 import { sortRelations } from '../utils/utils';
+import { readTypes } from './read-types';
 
 // Stable empties: `?? []` mints a new array every render, so the memos below recomputed each time.
 const NO_VALUES: Value[] = [];
@@ -353,17 +354,6 @@ export async function getSchemaFromTypeIds(
  * The triples and relations here should already be merged with the entity's
  * local and remote state.
  */
-export function readTypes(relations: Relation[]): { id: string; name: string | null }[] {
-  const typeIdsViaRelations = relations
-    .filter(r => r.type.id === SystemIds.TYPES_PROPERTY)
-    .map(r => ({
-      id: r.toEntity.id,
-      name: r.toEntity.name,
-    }));
-
-  return dedupeWith(typeIdsViaRelations, (a, b) => a.id === b.id);
-}
-
 /**
  * Compute schema from both explicit type IDs and IS_TYPE_PROPERTY relations.
  *

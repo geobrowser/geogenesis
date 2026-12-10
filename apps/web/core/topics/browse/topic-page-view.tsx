@@ -3,7 +3,7 @@
 import * as React from 'react';
 
 import { CURATED_TOPIC_TAG_ID, TAG_PROPERTY_ID, TOPIC_TYPE_ID } from '~/core/constants';
-import { readTypes } from '~/core/database/entities';
+import { readTypes } from '~/core/database/read-types';
 import { TopicFollowControl } from '~/core/follows/follow-control';
 import { ID } from '~/core/id';
 import { useActiveTabIdForEditor, useEditorInstance } from '~/core/state/editor/editor-provider';

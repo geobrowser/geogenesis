@@ -13,7 +13,7 @@ import {
   RENDERABLE_TYPE_PROPERTY,
   UNIT_PROPERTY,
 } from '../constants';
-import { readTypes } from '../database/entities';
+import { readTypes } from '../database/read-types';
 import { createValueId } from '../id/create-id';
 import { getStrictRenderableType } from '../io/dto/properties';
 import { DataType, Entity, Property, Relation, Value } from '../types';

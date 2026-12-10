@@ -1,4 +1,5 @@
 import { ID } from '~/core/id';
+import { EXPLAINER_TYPE_ID } from '~/core/pages/ontology';
 
 import { TEMPLATE_ONTOLOGY } from './ontology';
 
@@ -10,10 +11,10 @@ import { TEMPLATE_ONTOLOGY } from './ontology';
  * `entityTemplatesV2` feature flag while their surfaces and data adapters are built out.
  */
 export type EntityTemplateId =
-  'claim' | 'topic' | 'event' | 'news-story' | 'podcast' | 'episode' | 'source' | 'post' | 'person';
+  'explainer' | 'claim' | 'topic' | 'event' | 'news-story' | 'podcast' | 'episode' | 'source' | 'post' | 'person';
 
 /** Templates enabled without the `entityTemplatesV2` feature flag. */
-export type StableEntityTemplateId = 'claim' | 'topic' | 'person';
+export type StableEntityTemplateId = 'explainer' | 'claim' | 'topic' | 'person';
 
 /** Templates currently gated behind the `entityTemplatesV2` feature flag. */
 export type V2EntityTemplateId = Exclude<EntityTemplateId, StableEntityTemplateId>;
@@ -37,6 +38,11 @@ export interface EntityTemplateDefinition {
   readonly requiresV2Flag: boolean;
   /** Default max content width (px) for the template column. */
   readonly contentMaxWidth: number;
+  /**
+   * The template is the whole page in both modes: it draws its own editor (others fall back to the
+   * generic one) and no entity chrome around it, the sticky header included.
+   */
+  readonly fullPage?: boolean;
 }
 
 /**
@@ -60,7 +66,7 @@ export const SOCIAL_POST_TEMPLATE_TYPE_IDS: readonly string[] = [
  * Precedence-ordered registry of entity templates.
  *
  * Narrower, product-owned record types come first:
- *   event > claim > topic > news-story > podcast > episode > source > post > person
+ *   explainer > event > claim > topic > news-story > podcast > episode > source > post > person
  *
  * Event sits above Claim because every News event in the graph is also typed Claim, and the Event
  * template is the page those entities are written for (GEO-3819). Event is a v2 template, so with
@@ -70,6 +76,18 @@ export const SOCIAL_POST_TEMPLATE_TYPE_IDS: readonly string[] = [
  * precedence from this list rather than duplicating `if` chains.
  */
 export const ENTITY_TEMPLATE_REGISTRY: readonly EntityTemplateDefinition[] = [
+  {
+    // Agent-style Markdoc pages (GEO-3937), on the placeholder type in core/pages/ontology.ts. Not
+    // flag-gated: every viewer gets the page. Nothing is co-typed Explainer, so its place at the top
+    // changes no other entity's template.
+    id: 'explainer',
+    label: 'Explainer',
+    typeIds: [EXPLAINER_TYPE_ID],
+    requiresSpaceCheck: false,
+    requiresV2Flag: false,
+    contentMaxWidth: 1240,
+    fullPage: true,
+  },
   {
     id: 'event',
     label: 'Event',

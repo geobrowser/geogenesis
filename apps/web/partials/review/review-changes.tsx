@@ -3,11 +3,13 @@
 import { Position, SystemIds } from '@geoprotocol/geo-sdk/lite';
 import { useQuery } from '@tanstack/react-query';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { useSelector } from '@xstate/store/react';
 
 import * as React from 'react';
 
 import cx from 'classnames';
 import { Effect } from 'effect';
+import equal from 'fast-deep-equal';
 import { useSetAtom, useStore } from 'jotai';
 
 import { useActionContext } from '~/core/action-context-provider';
@@ -30,6 +32,7 @@ import { ID } from '~/core/id';
 import type { Space } from '~/core/io/dto/spaces';
 import { getAllEntities, getEntityNames, getRelationsByToEntityIds, getSpaces } from '~/core/io/queries';
 import { fetchSpaceWithParents } from '~/core/io/subgraph/fetch-space-with-parents';
+import { pendingChanges } from '~/core/review/pending-changes';
 import {
   buildIsNewEntity,
   buildOwnershipIndex,
@@ -45,6 +48,7 @@ import { useNetChanges } from '~/core/review/use-net-changes';
 import { useDiff } from '~/core/state/diff-store';
 import { isPendingPersonalSpaceId, usePendingPersonalSpace } from '~/core/state/pending-personal-space';
 import { statusBarStateAtom, useStatusBar } from '~/core/state/status-bar-store';
+import { resolveRelationNames } from '~/core/sync/store';
 import { useMutate } from '~/core/sync/use-mutate';
 import { useRelations, useValues } from '~/core/sync/use-store';
 import { useSyncEngine } from '~/core/sync/use-sync-engine';
@@ -216,15 +220,17 @@ export const ReviewChanges = () => {
   const rawProposalName = proposals[activeSpace]?.name ?? '';
   const proposalName = rawProposalName.trim();
 
-  const valuesFromSpace = useValues({
-    selector: t => t.spaceId === activeSpace && t.isLocal === true && t.hasBeenPublished === false,
-    includeDeleted: true,
-  });
+  const valuesFromSpace = useSelector(
+    pendingChanges,
+    changes => changes.values.filter(value => value.spaceId === activeSpace),
+    equal
+  );
 
-  const relationsFromSpace = useRelations({
-    selector: r => r.spaceId === activeSpace && r.isLocal === true && r.hasBeenPublished === false,
-    includeDeleted: true,
-  });
+  const relationsFromSpace = useSelector(
+    pendingChanges,
+    changes => changes.relations.filter(relation => relation.spaceId === activeSpace).map(resolveRelationNames),
+    equal
+  );
 
   const allSpaceRelations = useRelations({
     selector: r => r.spaceId === activeSpace,

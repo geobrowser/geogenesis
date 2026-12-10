@@ -8,6 +8,7 @@ import { useParams, usePathname, useSearchParams } from 'next/navigation';
 
 import { ID } from '~/core/id';
 import { useEditable } from '~/core/state/editable-store';
+import { readStoredFeatureFlag } from '~/core/state/feature-flags';
 import { useMutate } from '~/core/sync/use-mutate';
 
 export const AutomaticModeToggle = () => {
@@ -79,6 +80,14 @@ export const AutomaticModeToggle = () => {
           },
           value: newEntityName,
         });
+      }
+
+      // New explainer (navbar Create menu): type, name and a starter page. Only with the flag, like the
+      // menu item, since the URL can be typed. Loaded on demand so entity pages do not carry it.
+      if (spaceId && entityId && entityType === 'explainer' && readStoredFeatureFlag('explainerPages')) {
+        void import('~/core/pages/explainer-store').then(({ createExplainer }) =>
+          createExplainer(storage, { entityId, spaceId, name: newEntityName ?? undefined })
+        );
       }
 
       // Create property if type parameter is provided

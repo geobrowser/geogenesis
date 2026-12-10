@@ -1,0 +1,92 @@
+---
+title: Tokyo vs Paris
+links:
+  tokyo: graph://ee207bc438724e84bdbda72a230163b2?s=84a679ce188f061ac9a92380bac2bab5
+  paris: graph://55205fbcbc4c4979840f49aafac10711?s=84a679ce188f061ac9a92380bac2bab5
+  japan: graph://a961ffb09a9c46899a532a0cde5738ba?s=89bd89bf28ff8a0963faf92a8c905e20
+  france: graph://61eea59b116e475588ade41cdb9bd2cf?s=89bd89bf28ff8a0963faf92a8c905e20
+  places: graph://space/84a679ce188f061ac9a92380bac2bab5
+  world: graph://space/89bd89bf28ff8a0963faf92a8c905e20
+  tokyoPop: graph://fact/ee207bc438724e84bdbda72a230163b2/c6b263ea84974485a66d87b96a402e1f?s=84a679ce188f061ac9a92380bac2bab5
+  tokyoCountry: graph://fact/ee207bc438724e84bdbda72a230163b2/6d8cd471f7af415f941118b1ef106434?s=84a679ce188f061ac9a92380bac2bab5
+  parisPop: graph://fact/55205fbcbc4c4979840f49aafac10711/c6b263ea84974485a66d87b96a402e1f?s=84a679ce188f061ac9a92380bac2bab5
+  parisCountry: graph://fact/55205fbcbc4c4979840f49aafac10711/6d8cd471f7af415f941118b1ef106434?s=84a679ce188f061ac9a92380bac2bab5
+  japanArea: graph://fact/a961ffb09a9c46899a532a0cde5738ba/221234f1cdd8462685dc2002cae3631b?s=89bd89bf28ff8a0963faf92a8c905e20
+  japanPop: graph://fact/a961ffb09a9c46899a532a0cde5738ba/c6b263ea84974485a66d87b96a402e1f?s=89bd89bf28ff8a0963faf92a8c905e20
+  franceArea: graph://fact/61eea59b116e475588ade41cdb9bd2cf/221234f1cdd8462685dc2002cae3631b?s=89bd89bf28ff8a0963faf92a8c905e20
+  francePop: graph://fact/61eea59b116e475588ade41cdb9bd2cf/c6b263ea84974485a66d87b96a402e1f?s=89bd89bf28ff8a0963faf92a8c905e20
+  franceLeader: graph://fact/61eea59b116e475588ade41cdb9bd2cf/9752009e95894170bca19ac6173b69a8?s=89bd89bf28ff8a0963faf92a8c905e20
+---
+
+{% query "japan-cities" types=["01b05333941a4b00bc78fac5a15b467d"]
+   where=[{relation: "6d8cd471f7af415f941118b1ef106434", to: "a961ffb09a9c46899a532a0cde5738ba"}]
+   sort={property: "c6b263ea84974485a66d87b96a402e1f", direction: "desc"} limit=10 /%}
+
+{% band "dark" %}
+{% hero "Tokyo vs Paris" eyebrow="Two capitals, side by side" entity="@tokyo" %}
+**Tokyo is the bigger city by far.** [Tokyo](@tokyo) counts [](@tokyoPop) people against [](@parisPop) in [Paris](@paris), going by the [Places](@places) space.
+
+{% chart "bar" title="City population (Places space)" format="compact" %}
+| City | Population |
+|---|---:|
+| [Tokyo](@tokyo) | [](@tokyoPop) |
+| [Paris](@paris) | [](@parisPop) |
+{% /chart %}
+{% /hero %}
+{% /band %}
+
+{% band %}
+{% section "The two cities" intro="Each card and fact comes from the [Places](@places) space." %}
+{% columns %}
+{% entity-card "@tokyo" /%}
+
+{% stat fact="@tokyoPop" label="Population" format="integer" /%}
+
+{% stat fact="@tokyoCountry" label="Country" /%}
+
+---
+
+{% entity-card "@paris" /%}
+
+{% stat fact="@parisPop" label="Population" format="integer" /%}
+
+{% stat fact="@parisCountry" label="Country" /%}
+{% /columns %}
+{% /section %}
+{% /band %}
+
+{% band "muted" %}
+{% section "The two countries" intro="Area (km²) and population as the [World affairs](@world) space records them." %}
+{% columns %}
+### [Japan](@japan)
+
+{% stat fact="@japanArea" label="Area (km²)" format="integer" /%}
+
+{% stat fact="@japanPop" label="Population" format="compact" /%}
+
+---
+
+### [France](@france)
+
+{% stat fact="@franceArea" label="Area (km²)" format="integer" /%}
+
+{% stat fact="@francePop" label="Population" format="compact" /%}
+{% /columns %}
+
+{% note "Who leads them:" %}In [World affairs](@world), [France](@france) is led by [](@franceLeader). Geo has no "Led by" value for [Japan](@japan) in any space, so this page does not name its leader.{% /note %}
+{% /section %}
+{% /band %}
+
+{% band %}
+{% section "Japan's 10 most populous cities in Geo" intro="Every [City](graph://01b05333941a4b00bc78fac5a15b467d) whose Country is [Japan](@japan), by population, live from Geo." %}
+{% chart "bar" query="japan-cities" x="name" y="Population" sort="-y" format="compact" horizontal=true title="Most populous cities in Japan (Geo)" /%}
+{% /section %}
+{% /band %}
+
+{% band "muted" %}
+{% section "How they compare" %}
+[Tokyo](@tokyo), capital of [Japan](@japan), has roughly four and a half times the city population of [Paris](@paris), capital of [France](@france). Yet [France](@france) is the larger country by area, while [Japan](@japan) has nearly twice as many people, so [Japan](@japan) is far more densely settled. [Tokyo](@tokyo) also tops the list of cities in [Japan](@japan) in Geo by a wide margin, more than double the next one.
+{% /section %}
+
+{% references /%}
+{% /band %}

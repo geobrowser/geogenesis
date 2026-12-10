@@ -19,6 +19,7 @@ const eslintConfig = defineConfig([
     // its own `/* eslint-disable */` header, which the linter then reports as an unused directive —
     // and there is no point editing a file that `bun codegen` rewrites.
     'core/gql/**',
+    'core/pages/geo/gql/**',
   ]),
   {
     // `eslint-config-next/typescript` is the TypeScript subset and carries no react-hooks rules, so

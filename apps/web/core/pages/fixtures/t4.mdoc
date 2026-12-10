@@ -1,0 +1,76 @@
+---
+title: Alexandria Ocasio-Cortez — money and votes
+links:
+  aoc: graph://0959e3ee41a01c6d865402e7c6bc3843?s=4582fbbee28a16589154f7e36f1ee3c5
+  aocCm: graph://0959e3ee41a01c6d865402e7c6bc3843?s=7788fc2b7470f47108d2c5512e6fc93e
+  aocKg: graph://75b47b54983d4597b712e6c847286c7b?s=e8173628fb65f0957475a58933040614
+  usPolitics: graph://space/4582fbbee28a16589154f7e36f1ee3c5
+  corruptionMap: graph://space/7788fc2b7470f47108d2c5512e6fc93e
+  kevin: graph://space/e8173628fb65f0957475a58933040614
+  dems: graph://d86ad26a8e68427090b4d3a11b5dd349?s=4582fbbee28a16589154f7e36f1ee3c5
+  newYork: graph://b89b1f9ee203460eb9043e4ba90ee3ac?s=84a679ce188f061ac9a92380bac2bab5
+  reelected: graph://cdafe21fef7049888da837390c36289a?s=4582fbbee28a16589154f7e36f1ee3c5
+  favorable: graph://b9e2e5cd8e61444cbfa0ad7ccf8f5930?s=4582fbbee28a16589154f7e36f1ee3c5
+  latestReport: graph://bfc980afccd641c7b2a9de6f003c85f4?s=e8173628fb65f0957475a58933040614
+  party: graph://fact/0959e3ee41a01c6d865402e7c6bc3843/4e0ea25001e08d93346ed90fa605c004?s=7788fc2b7470f47108d2c5512e6fc93e
+  capture: graph://fact/0959e3ee41a01c6d865402e7c6bc3843/d6f2d7bd6ac616ac9af85a8da1cbd9a6?s=7788fc2b7470f47108d2c5512e6fc93e
+  district: graph://fact/75b47b54983d4597b712e6c847286c7b/f14d4c1efb7d44648d2bc9cdb776601c?s=e8173628fb65f0957475a58933040614
+  cash: graph://fact/bfc980afccd641c7b2a9de6f003c85f4/dbac97d81f66450e92469cf77f041820?s=e8173628fb65f0957475a58933040614
+---
+
+{% query "aoc-reports" types=["908f8513cc074e4db649874d6bb47009"]
+   where=[{relation: "db92a432f4e448948cbcd3fa12e8282a", to: "75b47b54983d4597b712e6c847286c7b", direction: "in"}]
+   sort={property: "62f88de680e343d2953cfe17c9c12526", direction: "asc"} limit=20 /%}
+
+{% band "dark" %}
+{% hero "Alexandria Ocasio-Cortez" eyebrow="Money and votes, from three Geo spaces" entity="@aoc" focus="face" %}
+**A war chest that roughly quadrupled in two years.** [Alexandria Ocasio-Cortez](@aoc) represents [](@district) for the [Democratic Party](@dems); her campaign reported [](@cash) cash on hand in its latest FEC filing.
+
+{% chart "line" query="aoc-reports" x="Quarter" y="Cash on Hand" format="compact" title="Cash on hand by quarter" /%}
+{% /hero %}
+{% /band %}
+
+{% band %}
+{% section "At a glance" intro="Each number links to the fact and space it comes from." %}
+{% stat-row %}
+{% stat fact="@party" label="Party" variant="row" %}From [Corruption Map](@corruptionMap){% /stat %}
+{% stat fact="@capture" label="Combined capture score" variant="row" %}From [Corruption Map](@corruptionMap){% /stat %}
+{% stat fact="@district" label="District" variant="row" %}From [Kevin Garvey](@kevin)'s personal space{% /stat %}
+{% stat fact="@cash" label="Latest cash on hand" variant="row" format="compact" prefix="$" %}Q2 2026 report, from [Kevin Garvey](@kevin){% /stat %}
+{% /stat-row %}
+{% /section %}
+{% /band %}
+
+{% band "muted" %}
+{% section "Campaign finance by quarter" intro="Her FEC reports as recorded in [Kevin Garvey](@kevin)'s personal space." %}
+{% columns widths=[55,45] %}
+{% chart "bar" query="aoc-reports" x="Quarter" y=["Total Raised", "Total Spent"] format="compact" title="Raised vs spent by quarter" /%}
+
+---
+
+{% table query="aoc-reports" title="FEC reports" columns=["Quarter", {field: "Total Raised", label: "Raised", format: "currency"}, {field: "Total Spent", label: "Spent", format: "currency"}, {field: "Cash on Hand", format: "currency"}] /%}
+{% /columns %}
+{% /section %}
+{% /band %}
+
+{% band %}
+{% section "Party, state and the record" %}
+[Alexandria Ocasio-Cortez](@aoc) is a member of the [Democratic Party](@dems) representing a district in [New York](@newYork). The [US Politics](@usPolitics) space tracks her through tweets: one reports that [Rep. Alexandria Ocasio-Cortez has been reelected](@reelected) to New York's 14th district, and another that among Democrats nationally she polls at [69% favorable](@favorable). The [Corruption Map](@corruptionMap) space, meanwhile, gives [her](@aocCm) a combined capture score of [](@capture) and lists her donations by sector.
+
+{% columns %}
+{% entity-card "@reelected" /%}
+
+---
+
+{% entity-card "@favorable" /%}
+{% /columns %}
+{% /section %}
+{% /band %}
+
+{% band "muted" %}
+{% callout "The FEC data lives in a personal space" tone="warning" %}
+The district and every FEC report on this page come from [Kevin Garvey](@kevin), a personal space. Its data is curated by one person and is not reviewed by a community, so treat the figures as one editor's transcription of FEC filings and check them against the FEC before relying on them. That space also holds its own [Alexandria Ocasio-Cortez](@aocKg) entity, separate from the one in [US Politics](@usPolitics) and [Corruption Map](@corruptionMap). Note too that the [latest report](@latestReport) covers only June 4 to June 30, 2026, so its raised and spent figures are partial.
+{% /callout %}
+
+{% references /%}
+{% /band %}

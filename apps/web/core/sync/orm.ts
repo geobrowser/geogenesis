@@ -9,7 +9,7 @@ import { convertWhereConditionToEntityFilter, extractTypeIdsFromWhere } from '~/
 import { SortOrder } from '~/core/io/sort-order';
 import { chunk } from '~/core/utils/chunk';
 
-import { readTypes } from '../database/entities';
+import { readTypes } from '../database/read-types';
 import {
   ENTITY_ID_BATCH_SIZE,
   getAllEntities,
