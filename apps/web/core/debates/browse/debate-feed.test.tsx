@@ -60,6 +60,11 @@ const mocks = vi.hoisted(() => ({
   router: { back: vi.fn(), push: vi.fn() },
 }));
 
+// The viewer loads with next/dynamic in the app; here it is the module itself, drawn on the first render.
+vi.mock('./lazy-immersive-viewer', async () => {
+  const viewer = await import('./immersive-viewer');
+  return { ImmersiveViewerItem: viewer.ImmersiveViewerItem, ImmersiveViewerShell: viewer.ImmersiveViewerShell };
+});
 vi.mock('./use-queued-debates', () => ({
   useQueuedDebates: (entries: readonly unknown[]) =>
     entries.length > 0 ? mocks.queued : { debates: [], firstSettled: true, exhausted: true },

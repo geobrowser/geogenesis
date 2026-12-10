@@ -29,7 +29,10 @@ import {
   sameClaimText,
   tickOverlay,
   viewerTimecode,
+  viewerTitleId,
 } from './immersive-viewer-model';
+
+export { viewerTitleId };
 import { DebateShareDialog } from './lazy-share-dialog';
 import { useDebateShareAction } from './use-debate-share-action';
 
@@ -629,9 +632,6 @@ export function ImmersiveViewerItem({
   );
 }
 
-export function viewerTitleId(debateId: string) {
-  return `viewer-title-${debateId}`;
-}
 
 /** Each moment's spoken range on the recordings' clock, which the full player's playhead reads. */
 function momentSpans(

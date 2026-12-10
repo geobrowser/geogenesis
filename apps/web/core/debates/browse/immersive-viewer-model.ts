@@ -91,3 +91,8 @@ export function viewerDocumentTitle(debate: {
   const claim = debate.claim.claim.trim();
   return names.length > 0 ? `${claim} | ${names.join(' vs. ')}` : claim;
 }
+
+/** The id of a debate's title in the viewer, which names the dialog while that debate is shown. */
+export function viewerTitleId(debateId: string) {
+  return `viewer-title-${debateId}`;
+}

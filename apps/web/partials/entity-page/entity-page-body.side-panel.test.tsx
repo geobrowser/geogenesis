@@ -56,7 +56,7 @@ vi.mock('next/navigation', async importOriginal => ({
   ...(await importOriginal<typeof import('next/navigation')>()),
   usePathname: () => mocks.pathname,
 }));
-vi.mock('~/core/claims/page/claim-debate-page', () => ({
+vi.mock('~/core/claims/page/lazy-claim-debate-page', () => ({
   ClaimDebatePage: (props: Record<string, unknown>) => {
     mocks.claimDebatePage = props;
     React.useEffect(() => {
