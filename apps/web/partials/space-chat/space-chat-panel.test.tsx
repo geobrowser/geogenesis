@@ -6,12 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GeoChatRequestError } from '~/core/debates/api';
 import type { SpaceChatRoom } from '~/core/space-chat/api';
 
-import { MEMBER_RECHECK_MS, SPACE_CHAT_COPY, SpaceChatPanel } from './space-chat-panel';
+import { MEMBER_RECHECK_MS, SPACE_CHAT_COPY, SpaceChatPanel, callThreadState } from './space-chat-panel';
 import { SPACE_CHAT_VIEW_COPY } from './space-chat-view';
 
 const SPACE = '0243bd171b651379954685365870e6a6';
 
 const mocks = vi.hoisted(() => ({
+  people: new Map() as Map<string, unknown>,
   ready: true,
   authenticated: false,
   settingUp: false,
@@ -30,6 +31,8 @@ const mocks = vi.hoisted(() => ({
   threaded: undefined as boolean | undefined,
   thread: null as unknown,
   markRead: vi.fn(),
+  calls: undefined as unknown,
+  markThreadRead: vi.fn(),
 }));
 
 vi.mock('~/core/debates/hooks', () => ({
@@ -47,7 +50,7 @@ vi.mock('~/core/hooks/use-pending-memberships', () => ({ useIsMembershipPending:
 vi.mock('~/core/hooks/use-access-control', () => ({ useAccessControl: () => mocks.access }));
 vi.mock('~/core/space-chat/people', () => ({
   useSpaceChatParticipants: () => [],
-  useChatPeople: () => new Map(),
+  useChatPeople: () => mocks.people,
   unknownPerson: (id: string) => ({ id, name: id, avatarUrl: null, avatarSeed: id }),
 }));
 vi.mock('./call-message-card', () => ({
@@ -58,7 +61,12 @@ vi.mock('./call-message-card', () => ({
     </div>
   ),
 }));
-vi.mock('~/core/space-chat/channel-hooks', () => ({ useMarkChannelRead: mocks.markRead }));
+vi.mock('~/core/space-calls/hooks', () => ({ useSpaceCalls: () => ({ data: mocks.calls }) }));
+vi.mock('~/core/space-calls/series/past-calls', () => ({ useSpacePastCalls: () => ({ data: undefined }) }));
+vi.mock('~/core/space-chat/channel-hooks', () => ({
+  useMarkChannelRead: mocks.markRead,
+  useMarkThreadRead: mocks.markThreadRead,
+}));
 vi.mock('~/core/space-chat/hooks', () => ({
   useChatViewer: () => (mocks.authenticated ? { userId: 'viewer', personId: mocks.personId } : null),
   useSpaceChatAuth: () => ({ ready: mocks.ready, auth: null, settingUp: mocks.settingUp }),
@@ -106,6 +114,8 @@ beforeEach(() => {
   mocks.personId = null;
   mocks.threaded = undefined;
   mocks.thread = null;
+  mocks.calls = undefined;
+  mocks.people = new Map();
 });
 afterEach(cleanup);
 
@@ -503,6 +513,17 @@ describe('SpaceChatPanel in a call, where #general has channel rules (GEO-3818)'
   });
 });
 
+describe('SpaceChatPanel header faces', () => {
+  const person = (id: string) => ({ id, name: id, avatarUrl: null, avatarSeed: id, profileLink: null });
+  it('fills a quiet channel’s faces from the space’s people, up to four, authors first', () => {
+    mocks.messages = [
+      { id: 'm1', author_id: 'a', body: 'hi', created_at: '2026-12-01T12:00:00Z', edited_at: null, deleted_at: null },
+    ];
+    render(<SpaceChatPanel spaceId={SPACE} fillPeople={['a', 'b', 'c', 'd', 'e'].map(person)} />);
+    expect(screen.getByTestId('space-chat-header-people').querySelectorAll('li')).toHaveLength(4);
+  });
+});
+
 describe('SpaceChatPanel threads and calls (GEO-3885)', () => {
   const wire = (id: string, extra: Record<string, unknown> = {}) => ({
     id,
@@ -559,6 +580,37 @@ describe('SpaceChatPanel threads and calls (GEO-3885)', () => {
     expect(onOpenThread).toHaveBeenCalledWith(null);
   });
 
+  it('pills the call’s host in its thread', () => {
+    mocks.thread = ready;
+    mocks.messages = [reply('a2'), wire('a1', { author_id: 'viewer', thread, call: { call_id: 'c', name: 'Weekly' } })];
+    mocks.calls = { calls: [{ call_id: 'c', hosts: [{ profile_space_id: 's2' }], started_by: null }] };
+    const them = { id: 'them', name: 'Them', avatarUrl: null, avatarSeed: 'them', profileLink: null };
+    // Matched on the personal space id, not the avatar seed.
+    mocks.people = new Map([['them', them]]);
+    const { unmount } = panel({ openMessageId: 'a2' });
+    expect(screen.queryByText(SPACE_CHAT_VIEW_COPY.host)).not.toBeInTheDocument();
+    unmount();
+    mocks.people = new Map([['them', { ...them, spaceId: 's2' }]]);
+    panel({ openMessageId: 'a2' });
+    expect(screen.getByText(SPACE_CHAT_VIEW_COPY.host)).toBeInTheDocument();
+  });
+
+  it('lists only a call thread’s replies, under the call’s name and state', () => {
+    mocks.thread = ready;
+    mocks.messages = [
+      reply('a2'),
+      wire('a1', {
+        author_id: 'viewer',
+        thread,
+        call: { call_id: 'c', name: 'Weekly', status: 'live', starts_at: '' },
+      }),
+    ];
+    panel({ openMessageId: 'a2' });
+    expect(screen.getAllByTestId('call-card')).toHaveLength(1);
+    expect(screen.getByText(/Weekly · live/)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(SPACE_CHAT_COPY.replyInCallThread)).toBeInTheDocument();
+  });
+
   it('draws a flat list, with no thread, from a geo-chat without them', () => {
     mocks.threaded = undefined;
     mocks.thread = { ...ready, rootId: null, status: 'unsupported' };
@@ -603,6 +655,20 @@ describe('SpaceChatPanel threads and calls (GEO-3885)', () => {
       fireEvent.click(screen.getByRole('button', { name: SPACE_CHAT_VIEW_COPY.send }));
     });
     expect(mocks.send).toHaveBeenCalledWith('hey', null, { kind: 'call', callId: 'c' });
+  });
+
+  it('marks a call’s chat read with its newest reply only while shown', () => {
+    mocks.thread = ready;
+    mocks.messages = [reply('a2'), wire('a1'), wire('a0')];
+    render(<SpaceChatPanel spaceId={SPACE} callId="c" />);
+    expect(mocks.markThreadRead).toHaveBeenLastCalledWith('a1', 'a2', true);
+    cleanup();
+    render(<SpaceChatPanel spaceId={SPACE} callId="c" shown={false} />);
+    expect(mocks.markThreadRead).toHaveBeenLastCalledWith('a1', 'a2', false);
+    cleanup();
+    mocks.thread = { ...ready, status: 'loading' };
+    render(<SpaceChatPanel spaceId={SPACE} callId="c" />);
+    expect(mocks.markThreadRead).toHaveBeenLastCalledWith('a1', null, true);
   });
 
   it('offers no composer on a call page whose server has no call chat', () => {
@@ -738,5 +804,14 @@ describe('SpaceChatPanel threads and calls (GEO-3885)', () => {
       rerender(call());
       expect(onArrival).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('callThreadState', () => {
+  it('reads live, cancelled, else the date', () => {
+    expect(callThreadState({ status: 'live', starts_at: '' })).toBe('live');
+    expect(callThreadState({ status: 'cancelled', starts_at: '' })).toBe('cancelled');
+    expect(callThreadState({ status: 'ended', starts_at: '2026-10-14T16:00:00Z' })).toMatch(/^Wed, Oct 14$/);
+    expect(callThreadState({ status: 'ended', starts_at: '' })).toBeNull();
   });
 });

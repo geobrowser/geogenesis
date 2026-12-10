@@ -23,6 +23,8 @@ const mocks = vi.hoisted(() => ({
   canManage: false,
   channelsEnabled: true,
   panel: vi.fn(),
+  callsFlag: false,
+  series: undefined as unknown,
 }));
 
 vi.mock('next/navigation', () => ({
@@ -64,6 +66,12 @@ vi.mock('./space-chat-panel', () => ({
       </div>
     );
   },
+}));
+vi.mock('~/core/state/feature-flags', () => ({
+  useFeatureFlag: (flag: string) => flag === 'spaceCalls' && mocks.callsFlag,
+}));
+vi.mock('~/core/space-calls/hooks', () => ({
+  useSpaceCalls: (_space: string, enabled: boolean) => ({ data: enabled ? { series: mocks.series } : undefined }),
 }));
 vi.mock('./channel-settings-dialog', () => ({ ChannelSettingsDialog: () => null }));
 // The real menu needs the sync engine; this keeps its trigger, open state and link-or-button items.
@@ -111,6 +119,8 @@ const MARKETS = room({ name: 'markets', position: 2, unread_count: 120 });
 const OLD = room({ name: 'old', position: 3, archived: true });
 
 beforeEach(() => {
+  mocks.callsFlag = false;
+  mocks.series = undefined;
   mocks.channel = undefined;
   mocks.revoked = false;
   mocks.readmit.mockReset();
@@ -136,6 +146,27 @@ describe('SpaceChannels', () => {
     expect(screen.getByTestId('panel')).toHaveTextContent('general · Everyone can read. Members can post.');
     expect(within(list()).queryByRole('button', { name: SPACE_CHANNELS_COPY.newChannel })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: SPACE_CHANNELS_COPY.settings })).not.toBeInTheDocument();
+  });
+
+  it('names the recurring series under #general and in its line, with calls on', () => {
+    mocks.callsFlag = true;
+    mocks.series = [
+      { series_id: 'a', name: 'Community Call', one_off: false },
+      { series_id: 'b', name: 'Launch party', one_off: true },
+    ];
+    render(<SpaceChannels spaceId={SPACE} />);
+    expect(within(list()).getByTestId('channel-series')).toHaveTextContent('Community Call');
+    expect(within(list()).getAllByTestId('channel-series')).toHaveLength(1);
+    expect(screen.getByTestId('panel')).toHaveTextContent(
+      'general · Everyone can read. Members can post. Community Call posts here.'
+    );
+  });
+
+  it('names no series with calls off', () => {
+    mocks.series = [{ series_id: 'a', name: 'Community Call', one_off: false }];
+    render(<SpaceChannels spaceId={SPACE} />);
+    expect(screen.queryByTestId('channel-series')).not.toBeInTheDocument();
+    expect(screen.getByTestId('panel')).not.toHaveTextContent('posts here');
   });
 
   it('shows #general and #editors alone while geo-chat has channels switched off', () => {

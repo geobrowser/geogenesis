@@ -14,6 +14,7 @@ import {
   rememberLobbyReturnDestination,
 } from '~/core/debates/debate-return-navigation';
 import type { DebateRoomTakeoverContext } from '~/core/debates/debate-room-ownership';
+import { formatTurnDuration } from '~/core/debates/formats';
 import {
   carryLobbyJoinChoice,
   clearCarriedLobbyChoice,
@@ -4225,6 +4226,30 @@ describe('DebateRoomPageClient', () => {
 
     await waitFor(() => expect(remoteVideo.muted).toBe(true));
     expectDebateVideoTileInColor('remote');
+  });
+
+  it('labels each timed turn in the debug panel as the room does', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-07-02T00:00:20.000Z'));
+    mocks.featureFlags.debateDebugging = true;
+    mocks.debate = {
+      ...completedDebate(),
+      status: 'in_progress',
+      first_participant_slot: 2,
+      current_turn_index: 0,
+      current_speaker_slot: 2,
+      turn_durations_ms: [60_000, 90_000, 120_000],
+      turn_started_at: '2026-07-02T00:00:10.000Z',
+      turn_ends_at: '2026-07-02T00:01:10.000Z',
+      completed_at: null,
+    };
+
+    render(<DebateRoomPageClient spaceId="space-1" debateId="debate-1" />);
+
+    await screen.findByRole('list', { name: 'Debate phases' });
+    [60_000, 90_000, 120_000].forEach((durationMs, index) => {
+      const turn = screen.getByText(`Timed turn ${index + 1}`).closest('li')!;
+      expect(within(turn).getByText(formatTurnDuration(durationMs))).toBeInTheDocument();
+    });
   });
 
   // The pill is driven by the recorder's own `start` event rather than by the debate status, so
