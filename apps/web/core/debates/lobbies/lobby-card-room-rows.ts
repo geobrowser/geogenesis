@@ -43,7 +43,12 @@ export function useLobbyClaimsRoomRows(
   claims: readonly { space_id: string; claim_entity_id: string }[]
 ): ReadonlyMap<string, DebateLobbyClaim> {
   const { data: room } = useLobbyRoomClaims(lobbyId);
-  const idsKey = [...new Set(claims.map(claim => claim.claim_entity_id))].sort().join(',');
+  const agenda = useAgendaClaimFilterContext();
+  const guest = useIsLobbyGuest();
+  // Only the ids the room's agenda read lacks, so adding or removing an agenda claim's highlight
+  // leaves the read's key, and every present member's request, alone.
+  const lacking = agenda.active && !guest ? (id: string) => !agenda.has(id) : () => true;
+  const idsKey = [...new Set(claims.map(claim => claim.claim_entity_id).filter(lacking))].sort().join(',');
   const batches = React.useMemo(() => roomClaimIdBatches(idsKey ? idsKey.split(',') : []), [idsKey]);
   const read = useLobbyCardRoomRows(lobbyId, batches);
   return React.useMemo(() => {

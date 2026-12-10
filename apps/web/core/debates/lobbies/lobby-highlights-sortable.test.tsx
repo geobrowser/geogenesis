@@ -2,7 +2,8 @@ import { render, screen } from '@testing-library/react';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { HighlightGrip, SortableHighlightRow, SortableHighlights, highlightMoveFor } from './lobby-highlights-sortable';
+import { HighlightGrip } from './lobby-highlight-grip';
+import { SortableHighlightRow, SortableHighlights, highlightMoveFor } from './lobby-highlights-sortable';
 
 /** GEO-3995: a drop is sent as "after the row now above it", which survives others' changes. */
 describe('highlightMoveFor', () => {

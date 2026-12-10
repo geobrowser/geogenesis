@@ -20,6 +20,7 @@ import { roomRowFor, useLobbyClaimsRoomRows } from './lobby-card-room-rows';
 import { moderationErrorMessage, personName } from './lobby-format';
 import { LOBBY_GUEST_COPY } from './lobby-guest';
 import { useIsLobbyGuest } from './lobby-guest-hooks';
+import { HighlightGrip } from './lobby-highlight-grip';
 import {
   useAddLobbyHighlight,
   useEndLobbyRoomVote,
@@ -29,7 +30,6 @@ import {
   useSetLobbyHighlight,
   useStartLobbyRoomVote,
 } from './lobby-highlights-hooks';
-import { HighlightGrip, SortableHighlightRow, SortableHighlights } from './lobby-highlights-sortable';
 import {
   type LobbyHighlightMove,
   type LobbyHighlightsState,
@@ -181,19 +181,29 @@ function LobbyHighlightedClaims({
   onMove?: (move: LobbyHighlightMove) => void;
   listId?: React.ComponentProps<typeof LobbyRoomClaimsList>['listId'];
 }) {
-  // While a drag is on, the rows hold still: a state arriving mid-drag waits for the drop.
+  // While a drag is on, the rows hold still: a state arriving mid-drag waits for the drop. Only while
+  // the list can be sorted: losing hosting mid-drag unmounts the drag without a drop or a cancel.
   const [held, setHeld] = React.useState<readonly DebateLobbyHighlight[] | null>(null);
-  const shown = held ?? highlights;
-  const claims = React.useMemo(() => shown.map(highlight => highlight.claim), [shown]);
-  const roomRows = useLobbyClaimsRoomRows(lobby.lobby_id, claims);
+  const canSort = onMove !== undefined;
+  React.useEffect(() => {
+    if (!canSort) setHeld(null);
+  }, [canSort]);
+  const shown = (canSort ? held : null) ?? highlights;
+  const roomRows = useHighlightRoomRows(lobby.lobby_id);
   const entries = shown.map(highlight => lobbyClaimEntry(highlight.claim, roomRowFor(roomRows, highlight.claim)));
   const byClaimId = new Map(shown.map(highlight => [highlight.claim.id, highlight]));
   const renderOffer = React.useCallback(
     (offer: LobbyRoomOffer) => <LobbyClaimRequest lobbyId={lobby.lobby_id} offer={offer} />,
     [lobby.lobby_id]
   );
-  const sortable = onMove !== undefined && shown.length > 1;
-  const ids = claims.map(claim => claim.id);
+  // dnd-kit arrives only for a host whose list can be sorted; until then the rows draw as a plain list.
+  const dnd = useSortableHighlightsModule(canSort && shown.length > 1);
+  const ids = shown.map(highlight => highlight.claim.id);
+  // A drop goes out only while the dragged highlight is still there: the PUT adds a claim that isn't,
+  // so a drop after another host removed it would bring it back.
+  const moveIfStillHighlighted = (move: LobbyHighlightMove) => {
+    if (highlights.some(highlight => highlight.claim.id === move.claimId)) onMove?.(move);
+  };
 
   return (
     <section aria-label="Highlighted claims" data-testid="lobby-highlighted-claims">
@@ -204,25 +214,72 @@ function LobbyHighlightedClaims({
         renderMenu={renderMenu}
         renderHeader={entry => <HighlightedBy highlight={byClaimId.get(entry.claim.id)} />}
         container={
-          sortable
+          dnd
             ? rows => (
-                <SortableHighlights
+                <dnd.SortableHighlights
                   ids={ids}
-                  onMove={onMove}
+                  onMove={moveIfStillHighlighted}
                   onDragStart={() => setHeld(highlights)}
                   onDragDone={() => setHeld(null)}
                 >
                   {rows}
-                </SortableHighlights>
+                </dnd.SortableHighlights>
               )
             : undefined
         }
         wrapRow={
-          sortable ? (entry, row) => <SortableHighlightRow id={entry.claim.id}>{row}</SortableHighlightRow> : undefined
+          dnd
+            ? (entry, row) => <dnd.SortableHighlightRow id={entry.claim.id}>{row}</dnd.SortableHighlightRow>
+            : undefined
         }
       />
     </section>
   );
+}
+
+type SortableHighlightsModule = typeof import('./lobby-highlights-sortable');
+let sortableHighlightsModule: Promise<SortableHighlightsModule> | null = null;
+
+/**
+ * The sortable list's module once `enabled`, else `null`. Loaded on demand so dnd-kit stays out of
+ * the room page for everyone but a host with rows to reorder; one load per page.
+ */
+function useSortableHighlightsModule(enabled: boolean): SortableHighlightsModule | null {
+  const [loaded, setLoaded] = React.useState<SortableHighlightsModule | null>(null);
+  React.useEffect(() => {
+    if (!enabled || loaded) return;
+    let live = true;
+    sortableHighlightsModule ??= import('./lobby-highlights-sortable');
+    sortableHighlightsModule.then(
+      module => {
+        if (live) setLoaded(module);
+      },
+      () => {
+        // A failed chunk leaves the plain list; the next mount tries again.
+        sortableHighlightsModule = null;
+      }
+    );
+    return () => {
+      live = false;
+    };
+  }, [enabled, loaded]);
+  return enabled ? loaded : null;
+}
+
+/**
+ * The room's rows for every highlight and the voted claim, from one read shared by the Highlighted
+ * list, the block above Explore and the vote card, so all three key it the same way.
+ */
+function useHighlightRoomRows(lobbyId: string) {
+  const { data: state } = useLobbyHighlights(lobbyId);
+  const claims = React.useMemo(
+    () => [
+      ...(state?.highlights ?? []).map(highlight => highlight.claim),
+      ...(state?.room_vote ? [state.room_vote.claim] : []),
+    ],
+    [state?.highlights, state?.room_vote]
+  );
+  return useLobbyClaimsRoomRows(lobbyId, claims);
 }
 
 function HighlightedBy({ highlight }: { highlight: DebateLobbyHighlight | undefined }) {
@@ -258,8 +315,7 @@ function RoomVoteCard({
   vote: DebateLobbyRoomVote;
   state: LobbyHighlightsState | undefined;
 }) {
-  const voted = React.useMemo(() => [vote.claim], [vote.claim]);
-  const roomRows = useLobbyClaimsRoomRows(lobby.lobby_id, voted);
+  const roomRows = useHighlightRoomRows(lobby.lobby_id);
   const endVote = useEndLobbyRoomVote(lobby.lobby_id);
   const guest = useIsLobbyGuest();
   const entry = lobbyClaimEntry(vote.claim, roomRowFor(roomRows, vote.claim), viewerRoomVotePosition(state));

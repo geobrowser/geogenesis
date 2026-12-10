@@ -55,16 +55,16 @@ export const hubCardMotion = {
 } as const;
 
 /**
- * A list whose rows reorder, arrive, and leave. `popLayout` pops an exiting row out of flow at
- * once, so the rows above it close the gap while it is still fading rather than after.
- */
-/**
  * GEO-3995. Whether hub cards animate their position on re-render (`hubCardMotion.layout`). A sortable
  * list turns it off: a drag already moves the card, and framer animating the same node from where the
  * drag left it makes a dropped card jump.
  */
 export const HubCardLayoutContext = React.createContext(true);
 
+/**
+ * A list whose rows reorder, arrive, and leave. `popLayout` pops an exiting row out of flow at
+ * once, so the rows above it close the gap while it is still fading rather than after.
+ */
 export function HubCardList({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
     <div className={className ?? 'flex flex-col gap-2'}>

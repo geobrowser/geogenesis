@@ -136,7 +136,6 @@ vi.mock('./lobby-highlights-sortable', () => ({
   SortableHighlightRow: ({ id, children }: { id: string; children: React.ReactNode }) => (
     <div data-sortable-row={id}>{children}</div>
   ),
-  HighlightGrip: () => null,
 }));
 
 vi.mock('~/design-system/menu', () => ({
@@ -491,9 +490,13 @@ describe('reordering highlights', () => {
     return { promise, resolve, reject };
   };
 
-  it('makes the rows sortable for hosts only, and only with two or more', () => {
+  /** The sortable list loads on demand (GEO-3995: dnd-kit only for hosts); wait for it to draw. */
+  const sortableLoaded = () => waitFor(() => expect(mocks.sortable).not.toBeNull());
+
+  it('makes the rows sortable for hosts only, and only with two or more', async () => {
     mocks.state = ordered(['a', 'b', 'c']);
     render(<LobbyRoomClaimsWithHighlights lobby={lobby(true)} />);
+    await sortableLoaded();
     expect(mocks.sortable?.ids).toEqual(['a', 'b', 'c']);
     expect(document.querySelectorAll('[data-sortable-row]')).toHaveLength(3);
 
@@ -514,6 +517,7 @@ describe('reordering highlights', () => {
     mocks.moveHighlight.mockReturnValue(answer.promise);
     mocks.state = ordered(['a', 'b', 'c']);
     const { rerender } = render(<LobbyRoomClaimsWithHighlights lobby={lobby(true)} />);
+    await sortableLoaded();
 
     act(() => mocks.sortable!.onMove({ claimId: 'c', after: 'a' }));
     expect(mocks.moveHighlight).toHaveBeenCalledWith({ claimId: 'c', after: 'a' });
@@ -537,15 +541,17 @@ describe('reordering highlights', () => {
     );
     mocks.state = ordered(['a', 'b', 'c']);
     render(<LobbyRoomClaimsWithHighlights lobby={lobby(true)} />);
+    await sortableLoaded();
 
     await act(async () => mocks.sortable!.onMove({ claimId: 'c', after: null }));
     expect(shownOrder()).toEqual(['a', 'b', 'c']);
     expect(screen.getByText('That didn’t work. Try again.')).toBeTruthy();
   });
 
-  it('holds the rows still while a drag is on, whatever arrives', () => {
+  it('holds the rows still while a drag is on, whatever arrives', async () => {
     mocks.state = ordered(['a', 'b', 'c']);
     const { rerender } = render(<LobbyRoomClaimsWithHighlights lobby={lobby(true)} />);
+    await sortableLoaded();
 
     act(() => mocks.sortable!.onDragStart?.());
     mocks.state = ordered(['c', 'a', 'b'], '2026-10-07T12:00:05Z');
@@ -554,6 +560,37 @@ describe('reordering highlights', () => {
 
     act(() => mocks.sortable!.onDragDone?.());
     expect(shownOrder()).toEqual(['c', 'a', 'b']);
+  });
+
+  it('sends no drop for a highlight another host removed during the drag', async () => {
+    mocks.state = ordered(['a', 'b', 'c']);
+    const { rerender } = render(<LobbyRoomClaimsWithHighlights lobby={lobby(true)} />);
+    await sortableLoaded();
+
+    act(() => mocks.sortable!.onDragStart?.());
+    mocks.state = ordered(['a', 'b'], '2026-10-07T12:00:05Z');
+    rerender(<LobbyRoomClaimsWithHighlights lobby={lobby(true)} />);
+    // The PUT would add 'c' back; the drop is dropped instead.
+    act(() => mocks.sortable!.onMove({ claimId: 'c', after: 'a' }));
+    act(() => mocks.sortable!.onDragDone?.());
+    expect(mocks.moveHighlight).not.toHaveBeenCalled();
+    expect(shownOrder()).toEqual(['a', 'b']);
+  });
+
+  it('lets go of the held rows when hosting ends mid-drag', async () => {
+    mocks.state = ordered(['a', 'b', 'c']);
+    const { rerender } = render(<LobbyRoomClaimsWithHighlights lobby={lobby(true)} />);
+    await sortableLoaded();
+
+    act(() => mocks.sortable!.onDragStart?.());
+    // Demoted mid-drag: the drag unmounts with no drop or cancel.
+    mocks.state = ordered(['c', 'a'], '2026-10-07T12:00:05Z');
+    rerender(<LobbyRoomClaimsWithHighlights lobby={lobby(false)} />);
+    expect(shownOrder()).toEqual(['c', 'a']);
+
+    // Hosting back: the old snapshot is gone, not drawn again.
+    rerender(<LobbyRoomClaimsWithHighlights lobby={lobby(true)} />);
+    expect(shownOrder()).toEqual(['c', 'a']);
   });
 
   it('draws the Explore block in host order with no drag', () => {

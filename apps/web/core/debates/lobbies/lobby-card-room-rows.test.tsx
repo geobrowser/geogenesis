@@ -63,7 +63,7 @@ describe('useLobbyClaimsRoomRows', () => {
     const claims = [claim(ON_AGENDA), claim(OFF_AGENDA)];
     const { result } = renderHook(() => useLobbyClaimsRoomRows('lobby', claims), { wrapper: inAgendaLobby });
 
-    expect(mocks.batches).toEqual([[ON_AGENDA, OFF_AGENDA].sort()]);
+    expect(mocks.batches).toEqual([[OFF_AGENDA]]);
     expect(roomRowFor(result.current, claim(ON_AGENDA))).toBe(mocks.roomRows[0]);
     expect(roomRowFor(result.current, claim(OFF_AGENDA))).toBe(mocks.readRows[0]);
   });
