@@ -197,7 +197,7 @@ export function TabGroup({ tabs, className = '' }: TabGroupProps) {
       <div
         ref={scrollRef}
         className={cx(
-          'relative z-0 -mt-1 -ml-1 overflow-x-auto overflow-y-clip pt-1 pl-1 select-none',
+          'relative z-0 -mx-1 -mt-1 overflow-x-auto overflow-y-clip px-1 pt-1 select-none',
           isScrollable && 'cursor-grab active:cursor-grabbing',
           '[scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden',
           className

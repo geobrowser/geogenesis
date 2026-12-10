@@ -353,7 +353,7 @@ export function EditableTabGroup({
       >
         <div
           className={cx(
-            'relative z-0 -mt-1 -ml-1 overflow-x-auto overflow-y-clip pt-1 pl-1',
+            'relative z-0 -mx-1 -mt-1 overflow-x-auto overflow-y-clip px-1 pt-1',
             '[scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden',
             className
           )}
@@ -397,7 +397,7 @@ export function EditableTabGroup({
             </button>
             <ActiveTabIndicator indicator={indicator} />
           </div>
-          <div className="absolute right-0 bottom-0 left-0 z-0 h-px bg-grey-02" />
+          <div className="absolute right-1 bottom-0 left-1 z-0 h-px bg-grey-02" />
         </div>
 
         <DragOverlay>
