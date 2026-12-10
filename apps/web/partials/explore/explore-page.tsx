@@ -11,6 +11,7 @@ import { EXPLORE_FEED_COLUMN_CLASS } from '~/core/explore/explore-layout';
 import { MAX_EXPLORE_TOPIC_SELECTIONS } from '~/core/explore/explore-topic-ids';
 import { type ExploreFeedView, defaultExploreFeedView, useExploreFeedView } from '~/core/explore/use-explore-feed-view';
 import { useAwaitedSmartAccount } from '~/core/hooks/use-awaited-smart-account';
+import { useLastSettled } from '~/core/hooks/use-last-settled';
 import { usePastCallInterleave } from '~/core/space-calls/recording/explore-past-calls';
 import { useFeatureFlag } from '~/core/state/feature-flags';
 import { useFollowedTopics } from '~/core/topics/use-followed-topics';
@@ -246,7 +247,11 @@ function ExploreRedesignPage({
 
   const browse = useCachedBrowseSidebarData();
   // A failed Featured lookup arrives with no rows; it is not an answer to check a tab against.
-  const featured = browse && !browse.featuredError ? browse.featured : null;
+  const loadedFeatured = browse && !browse.featuredError ? browse.featured : null;
+  // The sidebar query is keyed on the account, which resolves in steps (none, the wallet, the personal
+  // space), each starting empty. Featured is the same for everyone, so the tabs keep the last list
+  // through those instead of dropping to Featured alone and refilling.
+  const featured = useLastSettled(loadedFeatured, loadedFeatured === null, 'featured');
   const featuredTabIds = React.useMemo(() => featured?.map(row => normId(row.id)) ?? null, [featured]);
   const tabs = React.useMemo<ExploreCategoryTab[]>(
     () => [{ id: null, label: 'Featured' }, ...(featured ?? []).map(row => ({ id: normId(row.id), label: row.name }))],
@@ -267,7 +272,14 @@ function ExploreRedesignPage({
   return (
     <div className={EXPLORE_HEAD_SCOPE_CLASS}>
       <ExploreFeedHead
-        tabs={<ExploreCategoryTabs tabs={tabs} selectedId={view.tab} onSelect={tab => changeView({ ...view, tab })} />}
+        tabs={
+          <ExploreCategoryTabs
+            tabs={tabs}
+            pending={featured === null}
+            selectedId={view.tab}
+            onSelect={tab => changeView({ ...view, tab })}
+          />
+        }
         options={
           <ExploreFeedOptions
             sort={view.sort}

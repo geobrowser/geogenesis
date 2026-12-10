@@ -10,6 +10,7 @@ import { useBountiesEnabled } from '~/core/bounties/config';
 import { type BrowseSpaceRow, browseSidebarVisibleSpaces } from '~/core/browse/fetch-browse-sidebar-data';
 import { DOCUMENTATION_SPACE_ENTITY_ID, DOCUMENTATION_SPACE_ID } from '~/core/constants';
 import { useDebatesHub } from '~/core/debates/matchmaking/use-debates-hub';
+import { useLastSettled } from '~/core/hooks/use-last-settled';
 import { browseSidebarShownAtom } from '~/core/state/browse-sidebar-state';
 import { NavUtils } from '~/core/utils/utils';
 import { useGeoConnectLogin } from '~/core/wallet';
@@ -283,13 +284,17 @@ export function LeftNav({
   const bountiesEnabled = useBountiesEnabled();
   const hub = useDebatesHub();
   const { data, personalSpaceId, memberOfRows } = useBrowseSidebarBackground();
-  const moreSpaces = React.useMemo(
+  const loadedMoreSpaces = React.useMemo(
     () =>
       data
         ? leftNavMoreSpaces({ signedIn, featured: data.featured, editorOf: data.editorOf, memberOf: memberOfRows })
         : null,
     [data, memberOfRows, signedIn]
   );
+  // The query's key moves from the wallet to the personal space as the account resolves, starting
+  // empty each time: the menu keeps the account's last spaces through that rather than going back to
+  // "Loading spaces…". Another account's are never carried over.
+  const moreSpaces = useLastSettled(loadedMoreSpaces, loadedMoreSpaces === null, address ?? '');
 
   const isExplore = pathname === '/explore' || pathname.startsWith('/explore/');
   const isBounties = pathname === '/bounties' || pathname.startsWith('/bounties/');

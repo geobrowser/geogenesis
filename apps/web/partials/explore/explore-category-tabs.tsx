@@ -11,12 +11,17 @@ export type ExploreCategoryTab = { id: string | null; label: string };
 const SPRING_EASING =
   'linear(0,.033,.121,.238,.367,.494,.611,.713,.799,.868,.922,.962,.991,1.009,1.02,1.024,1.024,1.021,1.017,1.013,1.009,1.005,1.003,1.001,1)';
 
+/** Room for the featured spaces' tabs while they load, about as wide as theirs. */
+const PENDING_TAB_WIDTHS = ['w-14', 'w-10', 'w-20', 'w-16'] as const;
+
 function prefersMotion(): boolean {
   return typeof window.matchMedia !== 'function' || !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 type Props = {
   tabs: readonly ExploreCategoryTab[];
+  /** The featured spaces are still loading: the row keeps their room with placeholders. */
+  pending?: boolean;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
 };
@@ -26,7 +31,7 @@ type Props = {
  * slides to the selected tab, and the selected tab scrolled to the middle when the row overflows.
  * Arrows, Home and End move and select, as in the prototype.
  */
-export function ExploreCategoryTabs({ tabs, selectedId, onSelect }: Props) {
+export function ExploreCategoryTabs({ tabs, pending = false, selectedId, onSelect }: Props) {
   const railRef = React.useRef<HTMLDivElement>(null);
   const lineRef = React.useRef<HTMLDivElement>(null);
   const inkRef = React.useRef<HTMLDivElement>(null);
@@ -143,6 +148,18 @@ export function ExploreCategoryTabs({ tabs, selectedId, onSelect }: Props) {
             </button>
           );
         })}
+        {pending
+          ? PENDING_TAB_WIDTHS.map(width => (
+              <span
+                key={width}
+                aria-hidden="true"
+                data-explore-tab-pending=""
+                className="flex h-11 items-center px-6 md:px-3.5 lg:min-[768px]:px-4"
+              >
+                <span className={cx('h-3.5 animate-pulse rounded bg-[#efefef]', width)} />
+              </span>
+            ))
+          : null}
       </div>
     </div>
   );

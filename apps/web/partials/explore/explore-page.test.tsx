@@ -301,6 +301,20 @@ describe('ExplorePage top bar (exploreRedesign)', () => {
     });
   });
 
+  // The sidebar query restarts empty at each step of the account resolving: the tabs keep theirs.
+  it('keeps the featured tabs while the account resolves, and holds their room on a first load', () => {
+    const { rerender } = renderExplore();
+    mocks.browse = null;
+    rerender(<ExplorePage sidePanel={<aside data-testid="explore-side-panel" />} />);
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Featured', 'Crypto', 'History']);
+    expect(document.querySelector('[data-explore-tab-pending]')).toBeNull();
+    cleanup();
+
+    renderExplore();
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Featured']);
+    expect(document.querySelectorAll('[data-explore-tab-pending]').length).toBeGreaterThan(0);
+  });
+
   it('switches the feed and the URL on a tab, without a navigation', () => {
     window.history.replaceState(null, '', '/explore');
     renderExplore();

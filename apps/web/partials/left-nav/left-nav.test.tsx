@@ -267,6 +267,35 @@ describe('LeftNav', () => {
     await waitFor(() => expect(screen.queryByRole('group', { name: 'Spaces' })).not.toBeInTheDocument());
   });
 
+  // The query restarts empty as the account resolves (wallet, then personal space): More keeps the
+  // account's spaces instead of flickering to "Loading spaces…", and never carries another account's.
+  it("keeps More's spaces while the same account's query restarts, not across accounts", async () => {
+    const user = userEvent.setup();
+    mocks.address = '0xabc';
+    mocks.background = {
+      data: { featured: [space('f1', 'Crypto')], editorOf: [], memberOf: [] },
+      personalSpaceId: null,
+      memberOfRows: [],
+    };
+    const store = createStore();
+    const view = renderNav({}, store);
+    const rerender = () =>
+      view.rerender(
+        <Provider store={store}>
+          <LeftNav onSearch={vi.fn()} />
+        </Provider>
+      );
+    mocks.background = { data: null, personalSpaceId: 'p1', memberOfRows: [] };
+    rerender();
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    const spaces = await screen.findByRole('group', { name: 'Spaces' });
+    expect(within(spaces).getByRole('link', { name: 'Crypto' })).toBeInTheDocument();
+
+    mocks.address = '0xdef';
+    rerender();
+    expect(within(screen.getByRole('group', { name: 'Spaces' })).getByText('Loading spaces…')).toBeInTheDocument();
+  });
+
   it('lists featured spaces only in More when signed out', async () => {
     const user = userEvent.setup();
     mocks.background = {
