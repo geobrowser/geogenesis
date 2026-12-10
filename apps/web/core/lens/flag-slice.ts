@@ -60,10 +60,8 @@ function sliceIn(entity: Entity, spaceKey: string, targetKey: string): Omit<Flag
 }
 
 /**
- * A comment's flag, read only from the personal space that holds its Web URL value: anyone can attach
- * values to any entity from their own space, so nothing outside that space counts. Null, and the comment
- * shows as a plain one, when the slice has a duplicate, a second stance, a missing piece, or no Reply to
- * the thread's target; or when more than one space holds a valid slice.
+ * A comment's flag, read only from the personal space holding its Web URL: anyone can write onto any
+ * entity from their own space. Null (a plain comment) unless exactly one space holds one whole, unique slice.
  */
 export function readFlagSlice(
   entity: Entity,
