@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import {
   type FullscreenQueueEntry,
   type FullscreenQueueFeed,
+  type FullscreenQueueSource,
   queueEntriesForClick,
   withFullscreenQueue,
   writeFullscreenQueue,
@@ -25,6 +26,7 @@ export type ExploreFullscreenQueueSnapshot = {
 };
 
 type ExploreFullscreenQueueValue = {
+  source: FullscreenQueueSource;
   snapshot: () => ExploreFullscreenQueueSnapshot;
   push: (href: string) => void;
 };
@@ -36,20 +38,25 @@ const ExploreFullscreenQueueContext = React.createContext<ExploreFullscreenQueue
  * mounted, so the flag settling after hydration never changes the feed's tree and remounts its cards.
  * The router is read only while live, so the cards, which render on many surfaces, never need one
  * off Explore.
+ *
+ * A claim page wraps its lead debate in one too (`source="claim"`), with the page's own debates as the
+ * queue and the page as `returnHref`, so its full screen is the same viewer, closing back to it.
  */
 export function ExploreFullscreenQueueProvider({
   enabled,
+  source = 'explore',
   snapshot,
   children,
 }: {
   enabled: boolean;
+  source?: FullscreenQueueSource;
   snapshot: () => ExploreFullscreenQueueSnapshot;
   children: React.ReactNode;
 }) {
   const push = React.useRef<((href: string) => void) | null>(null);
   const value = React.useMemo(
-    () => (enabled ? { snapshot, push: (href: string) => push.current?.(href) } : null),
-    [enabled, snapshot]
+    () => (enabled ? { source, snapshot, push: (href: string) => push.current?.(href) } : null),
+    [enabled, source, snapshot]
   );
   return (
     <ExploreFullscreenQueueContext.Provider value={value}>
@@ -89,7 +96,7 @@ export function useExploreFullscreenOpen(
       const entries = queueEntriesForClick(snapshot.entries, debateId, spaceId);
       if (!entries) return;
       const { feed, returnHref } = snapshot;
-      const nonce = writeFullscreenQueue({ source: 'explore', returnHref, feed, entries });
+      const nonce = writeFullscreenQueue({ source: queue.source, returnHref, feed, entries });
       if (!nonce) return;
       event.preventDefault();
       queue.push(withFullscreenQueue(href, nonce));

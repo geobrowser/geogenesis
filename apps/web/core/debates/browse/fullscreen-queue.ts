@@ -31,7 +31,14 @@ export type FullscreenQueueFeed = {
   nextPageParam: string | null;
 };
 
-export type FullscreenQueueSource = 'explore';
+/**
+ * Where full screen was opened: Explore's feed, or a claim page's lead debate. The claim page records
+ * its own debates, and Close goes back to it, as the prototype's viewer opened from its debate page
+ * does. Explore brings its card back into view only for its own records.
+ */
+export type FullscreenQueueSource = 'explore' | 'claim';
+
+const SOURCES: readonly unknown[] = ['explore', 'claim'] satisfies FullscreenQueueSource[];
 
 export type FullscreenQueueRecord = {
   nonce: string;
@@ -65,7 +72,7 @@ function isRecord(value: unknown): value is FullscreenQueueRecord {
   return (
     typeof record?.nonce === 'string' &&
     typeof record.createdAt === 'number' &&
-    record.source === 'explore' &&
+    SOURCES.includes(record.source) &&
     typeof record.returnHref === 'string' &&
     (record.lastDebateId === null || typeof record.lastDebateId === 'string') &&
     (record.leftAt === null || typeof record.leftAt === 'number') &&
