@@ -547,6 +547,7 @@ export function DebateExploreFeedCard({
             />
           }
           actions={actions}
+          look={compactChrome ? 'default' : 'app'}
         />
       </div>
 

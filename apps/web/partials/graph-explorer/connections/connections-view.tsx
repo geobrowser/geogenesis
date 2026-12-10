@@ -19,7 +19,7 @@ import { InfoSmall } from '~/design-system/icons/info-small';
 import { useElevatedPopoverPortal } from '~/design-system/use-elevated-popover-portal';
 
 import { ClaimBatchRow, useClaimSpaceBatches } from '../graph-claim-list';
-import { ConnectionsCanvas } from './connections-canvas';
+import { CENTRE_BOTTOM_VAR, ConnectionsCanvas } from './connections-canvas';
 import { BAND_SWATCHES, NodeCard } from './node-card';
 import { SkeletonNode } from './skeleton-node';
 
@@ -62,6 +62,7 @@ export function ConnectionsStage({
           <SkeletonNode
             kind={entry.node.kind === 'claim' ? 'claim' : 'ent'}
             isCentre={isCentre}
+            hop={entry.hop}
             phone={phone}
             pulse={!reduceMotion && 'animate-pulse'}
           />
@@ -105,7 +106,11 @@ export function ConnectionsStage({
         labelFor={labelFor}
       >
         {selection.nodes.length === 1 && !isSkeletonSelection(selection) && (
-          <p className="pointer-events-none absolute inset-x-6 top-1/2 mt-20 text-center text-[13px] text-[#a8a8a8]">
+          <p
+            data-testid="graph-empty-message"
+            style={{ top: `calc(var(${CENTRE_BOTTOM_VAR}, calc(50% + 64px)) + 16px)` }}
+            className="pointer-events-none absolute inset-x-6 text-center text-[13px] text-[#a8a8a8]"
+          >
             {emptyMessage}
           </p>
         )}

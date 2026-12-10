@@ -3,18 +3,34 @@ import { IdUtils, Position, SystemIds } from '@geoprotocol/geo-sdk/lite';
 import { ID } from '~/core/id';
 import type { DataType, Relation, Value } from '~/core/types';
 
-import type { ClaimKind, ClaimStance } from '../models';
+import type { ClaimKind, ClaimStance, SourceAddStage, TemplateAddResult } from '../models';
 import { TEMPLATE_ONTOLOGY } from '../ontology';
+import type { SourceMatch } from '../source-add/source-lookup';
+import type { SourcePreview } from '../source-add/source-preview';
+import { parseXPostUrl, sourceHostname } from '../source-add/source-url';
+import { type IngestionLink, ingestionLinkEnds } from './source-ingestion-links';
 
 export type TemplateOwnerKind = 'topic' | 'claim' | 'source' | 'event' | 'news-story' | 'post' | 'podcast' | 'episode';
 
 export type ClaimDraft = { title: string; kind: ClaimKind; stance?: ClaimStance; note?: string };
 export type EventDraft = { title: string; when?: string; summary?: string };
 export type QuoteDraft = { text: string; speaker?: string; location?: string };
+export type SourceDraft = {
+  url: string;
+  /** Minted at the press and kept across retries, so a retry of a publish that did land rewrites it. */
+  entityId: string;
+  /** The section's own link: what makes the source one of its rows. */
+  link: IngestionLink;
+  /** The rows the section showed, which a link to one of them would repeat. */
+  listedIds?: readonly string[];
+};
 
 /** What a template `+` adds, as it is queued across sign-up (JSON in the queue's `intent`). */
 export type TemplateAddAction =
-  { kind: 'claim'; draft: ClaimDraft } | { kind: 'event'; draft: EventDraft } | { kind: 'quote'; draft: QuoteDraft };
+  | { kind: 'claim'; draft: ClaimDraft }
+  | { kind: 'event'; draft: EventDraft }
+  | { kind: 'quote'; draft: QuoteDraft }
+  | { kind: 'source'; draft: SourceDraft };
 
 /** The page the `+` was pressed on. */
 /** `spaceId` is the page's own space, which links to the page carry when the edit goes elsewhere. */
@@ -26,12 +42,34 @@ export type TemplateAddOwner = {
 };
 
 /** A link to the page from an edit in another space (a personal space) names the page's space. */
-function toPage(owner: TemplateAddOwner, spaceId: string, relation: Relation): Relation {
-  return owner.spaceId && owner.spaceId !== spaceId ? { ...relation, toSpaceId: owner.spaceId } : relation;
+function toPage(page: { spaceId?: string }, spaceId: string, relation: Relation): Relation {
+  return page.spaceId && page.spaceId !== spaceId ? { ...relation, toSpaceId: page.spaceId } : relation;
 }
 
 /** One new entity and every value and relation that makes it and links it to the page. */
-export type TemplateAddEdits = { entityId: string; name: string; values: Value[]; relations: Relation[] };
+export type TemplateAddEdits = {
+  entityId: string;
+  name: string;
+  values: Value[];
+  relations: Relation[];
+  /** The space `entityId` opens in, when it is not the one written to (a link to an existing source). */
+  entitySpaceId?: string;
+};
+
+/** An add's edits, built once the space they are written to is known. */
+export type BuiltTemplateAdd = {
+  /** What is being added, as the messages name it ("source"). */
+  noun: string;
+  /** The analytics of the add. `surface` is the "+" it came from. */
+  kind: TemplateAddAction['kind'];
+  surface?: string;
+  /** Anything read before the write. Runs before a space is picked, and may settle the add itself. */
+  prepare?: () => Promise<TemplateAddResult | ((spaceId: string) => TemplateAddEdits | null)>;
+  build?: (spaceId: string) => TemplateAddEdits | null;
+  onStage?: (stage: SourceAddStage) => void;
+  /** The caller shows failures on the page itself, so none goes to the status bar from here. */
+  quiet?: boolean;
+};
 
 export function makeLocalRelation({
   spaceId,
@@ -301,9 +339,90 @@ export function buildQuoteEdits(owner: TemplateAddOwner, draft: QuoteDraft, spac
   return { entityId: quoteId, name: text, values, relations };
 }
 
+/** The relation that makes a source one of the section's rows. */
+function buildSourceLink(link: IngestionLink, source: SourceMatch, spaceId: string): Relation {
+  const { from, to } = ingestionLinkEnds(link, source);
+  const relation = makeLocalRelation({
+    spaceId,
+    typeId: link.propertyId,
+    typeName: link.propertyName,
+    fromId: from.id,
+    fromName: from.name,
+    toId: to.id,
+    toName: to.name,
+  });
+  return link.direction === 'target-to-source'
+    ? { ...relation, toSpaceId: source.spaceId }
+    : toPage({ spaceId: link.targetSpaceId }, spaceId, relation);
+}
+
+/** A source already in the graph: only the link to the page is published. */
+export function buildExistingSourceEdits(link: IngestionLink, source: SourceMatch, spaceId: string): TemplateAddEdits {
+  return {
+    entityId: source.id,
+    entitySpaceId: source.spaceId,
+    name: source.name,
+    values: [],
+    relations: [buildSourceLink(link, source, spaceId)],
+  };
+}
+
+/** A new source: a Tweet for an X post, otherwise an Article, and its link to the page. */
+export function buildSourceEdits(
+  draft: SourceDraft,
+  { preview, publisher }: { preview: SourcePreview | null; publisher: SourceMatch | null },
+  spaceId: string
+): TemplateAddEdits {
+  const entityId = draft.entityId;
+  const name = preview?.title?.trim() || sourceHostname(draft.url);
+  const value = (propertyId: string, propertyName: string, dataType: DataType, v: string) =>
+    makeLocalValue({ spaceId, entityId, entityName: name, propertyId, propertyName, dataType, value: v });
+  const type = parseXPostUrl(draft.url)
+    ? { id: TEMPLATE_ONTOLOGY.TWEET_TYPE_ID, name: 'Tweet' }
+    : { id: TEMPLATE_ONTOLOGY.ARTICLE_TYPE_ID, name: 'Article' };
+
+  const values = [
+    value(SystemIds.NAME_PROPERTY, 'Name', 'TEXT', name),
+    value(TEMPLATE_ONTOLOGY.WEB_URL_PROPERTY_ID, 'Web URL', 'TEXT', draft.url),
+  ];
+  const publishedAt = preview?.publishedAt ? toStoredDate(preview.publishedAt) : null;
+  if (publishedAt) {
+    values.push(value(TEMPLATE_ONTOLOGY.PUBLISH_DATE_PROPERTY_ID, 'Publish datetime', 'DATETIME', publishedAt));
+  }
+
+  const relations = [
+    makeLocalRelation({
+      spaceId,
+      typeId: SystemIds.TYPES_PROPERTY,
+      typeName: 'Types',
+      fromId: entityId,
+      fromName: name,
+      toId: type.id,
+      toName: type.name,
+    }),
+  ];
+  if (publisher) {
+    relations.push({
+      ...makeLocalRelation({
+        spaceId,
+        typeId: TEMPLATE_ONTOLOGY.PUBLISHER_PROPERTY_ID,
+        typeName: 'Publisher',
+        fromId: entityId,
+        fromName: name,
+        toId: publisher.id,
+        toName: publisher.name,
+      }),
+      toSpaceId: publisher.spaceId,
+    });
+  }
+  relations.push(buildSourceLink(draft.link, { id: entityId, name, spaceId }, spaceId));
+  return { entityId, name, values, relations };
+}
+
+/** Edits for an add whose form holds everything it needs. A source also reads its page (`prepareSource`). */
 export function buildTemplateAddEdits(
   owner: TemplateAddOwner,
-  action: TemplateAddAction,
+  action: Exclude<TemplateAddAction, { kind: 'source' }>,
   spaceId: string
 ): TemplateAddEdits | null {
   switch (action.kind) {

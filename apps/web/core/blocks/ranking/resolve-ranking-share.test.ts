@@ -1,3 +1,5 @@
+import { SystemIds } from '@geoprotocol/geo-sdk/lite';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -42,6 +44,26 @@ function dateValue(propertyId: string, value: string): Value {
     spaceId: BLOCK_SPACE,
     isDeleted: false,
   } as unknown as Value;
+}
+
+// Ranked entries live in their own space (e.g. topics in Root), not the block's.
+const ENTRY_SPACE = 'entry-space';
+
+function textValue(entityId: string, propertyId: string, value: string, spaceId = ENTRY_SPACE): Value {
+  return {
+    id: `${entityId}-${propertyId}-${spaceId}`,
+    entity: { id: entityId, name: null },
+    property: { id: propertyId, name: null },
+    value,
+    spaceId,
+    isDeleted: false,
+  } as unknown as Value;
+}
+
+function rankedEntity(id: string, name: string, description: string | null = null): Entity {
+  const values = [textValue(id, SystemIds.NAME_PROPERTY, name)];
+  if (description) values.push(textValue(id, SystemIds.DESCRIPTION_PROPERTY, description));
+  return { id, name, description, relations: [], values } as unknown as Entity;
 }
 
 const submittedRel = rel({
@@ -248,13 +270,7 @@ describe('resolvePersonalRankingShareImpl', () => {
       RANK_ID,
       personalDeps({
         fetchEntities: async ids =>
-          ids.map(id => ({
-            id,
-            name: id === 'ent-a' ? 'Alpha' : 'Beta',
-            description: id === 'ent-a' ? 'first' : null,
-            relations: [],
-            values: [],
-          })) as unknown as Entity[],
+          ids.map(id => (id === 'ent-a' ? rankedEntity(id, 'Alpha', 'first') : rankedEntity(id, 'Beta'))),
       })
     );
 
@@ -263,6 +279,21 @@ describe('resolvePersonalRankingShareImpl', () => {
       { entityId: 'ent-a', name: 'Alpha', description: 'first', image: null },
       { entityId: 'ent-b', name: 'Beta', description: null, image: null },
     ]);
+  });
+
+  it('looks ranked entries up across every space, not just the block space', async () => {
+    const calls: unknown[][] = [];
+    await resolvePersonalRankingShareImpl(
+      RANK_ID,
+      personalDeps({
+        fetchEntities: async (...args: unknown[]) => {
+          calls.push(args);
+          return [];
+        },
+      })
+    );
+
+    expect(calls).toEqual([[['ent-a', 'ent-b']]]);
   });
 
   it('falls back to "Untitled" entries when entity details are missing', async () => {
@@ -325,11 +356,7 @@ describe('resolveGlobalRankingShareImpl', () => {
         { id: REL_ID, fromEntityId: PARENT_ID, toEntityId: BLOCK_ID, spaceId: BLOCK_SPACE },
       ],
       fetchProfile: async () => null,
-      fetchEntities: async () =>
-        [
-          { id: 'ent-a', name: 'A', description: null, relations: [], values: [] },
-          { id: 'ent-b', name: 'B', description: null, relations: [], values: [] },
-        ] as unknown as Entity[],
+      fetchEntities: async () => [rankedEntity('ent-a', 'A'), rankedEntity('ent-b', 'B')],
       fetchPersonalCardData: async () => null,
       fetchGlobalCardData: async () => globalCardData,
       ...overrides,

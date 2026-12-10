@@ -18,6 +18,9 @@ export interface LiveTopicTemplateViewProps {
   compact?: boolean;
   /** Embedded inside a Topic Space shell (suppresses duplicate cover/header). */
   embedded?: boolean;
+  /** Drawn while the page's seed for this Topic is still streaming: no feed reads, section skeletons. */
+  awaitingSeed?: boolean;
+  topicsSection?: React.ReactNode;
 }
 
 /**
@@ -30,6 +33,8 @@ export function LiveTopicTemplateView({
   serverCoverUrl,
   compact = false,
   embedded = false,
+  awaitingSeed = false,
+  topicsSection,
 }: LiveTopicTemplateViewProps) {
   useEntityTemplatePageOnScreen(!compact && !embedded);
   const { data, isLoading, isSectionsLoading, actionCallbacks } = useLiveTopicTemplate({
@@ -37,6 +42,7 @@ export function LiveTopicTemplateView({
     spaceId,
     serverCoverUrl,
     isSpaceHome: embedded,
+    awaitingSeed,
   });
 
   if (isLoading) {
@@ -63,6 +69,7 @@ export function LiveTopicTemplateView({
       compact={compact}
       embedded={embedded}
       isLoadingSections={isSectionsLoading}
+      topicsSection={topicsSection}
       headerActions={
         embedded ? undefined : (
           <EntityPageActions
@@ -70,6 +77,7 @@ export function LiveTopicTemplateView({
             spaceId={spaceId}
             compact={compact}
             variant="template"
+            graphEntryPoint="topic_page"
             leading={<TopicFollowControl topic={{ id: entityId, name: data.title }} />}
           />
         )

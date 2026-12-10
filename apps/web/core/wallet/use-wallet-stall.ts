@@ -36,6 +36,20 @@ function markReloaded() {
   }
 }
 
+const ERROR_MESSAGE_MAX = 300;
+
+/**
+ * What the failed smart-account build said, so a `smart_account_error` stall carries its cause.
+ * Trimmed: the message is for telling failures apart, not a log line, and viem's run long.
+ */
+export function describeStallError(error: unknown): { error_name: string; error_message: string } | null {
+  if (!error) return null;
+  if (error instanceof Error) {
+    return { error_name: error.name, error_message: error.message.slice(0, ERROR_MESSAGE_MAX) };
+  }
+  return { error_name: typeof error, error_message: String(error).slice(0, ERROR_MESSAGE_MAX) };
+}
+
 function send(properties: Record<string, unknown>) {
   try {
     capture('wallet_connection_stalled', properties);
@@ -76,6 +90,8 @@ export function useWalletStall({
   const episode = React.useRef<{
     startedAt: number;
     hadError: boolean;
+    /** The last smart-account error seen in this stall, kept after a refetch clears it. */
+    lastError: unknown;
     shownCause: WalletStallCause | null;
     reconnectAttempts: number;
     privyRestarts: number;
@@ -95,6 +111,7 @@ export function useWalletStall({
       privy_restarts: current?.privyRestarts ?? 0,
       account_has_wallet: latest.current.accountHasWallet,
       after_reload: hasReloaded(),
+      ...describeStallError(latest.current.error ?? current?.lastError),
     };
   };
   const propertiesRef = React.useRef(properties);
@@ -106,6 +123,7 @@ export function useWalletStall({
     episode.current = {
       startedAt: Date.now(),
       hadError: Boolean(latest.current.error),
+      lastError: latest.current.error ?? null,
       shownCause: null,
       reconnectAttempts: 0,
       privyRestarts: 0,
@@ -144,7 +162,10 @@ export function useWalletStall({
 
   // An error that a refetch later clears still names the stall.
   React.useEffect(() => {
-    if (error && episode.current) episode.current.hadError = true;
+    if (error && episode.current) {
+      episode.current.hadError = true;
+      episode.current.lastError = error;
+    }
   }, [error]);
 
   // `ended` is sent from here rather than the cleanup above, which cannot tell an account that

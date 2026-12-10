@@ -20,7 +20,10 @@ const mocks = vi.hoisted(() => ({
   wallets: [] as Array<{ walletClientType: string; address: string }>,
   generateZeroDevAccount: vi.fn(),
   authenticated: true,
+  reportError: vi.fn(),
 }));
+
+vi.mock('~/core/telemetry/logger', () => ({ reportError: mocks.reportError }));
 
 vi.mock('~/core/wallet/auth-hooks', () => ({
   usePrivy: () => ({
@@ -61,6 +64,7 @@ beforeEach(() => {
   resetWalletSessionClientForTests();
   resetWalletSessionWaitForTests();
   mocks.authenticated = true;
+  mocks.reportError.mockReset();
 });
 
 afterEach(() => {
@@ -156,6 +160,22 @@ describe('useSmartAccount', () => {
 
     await waitFor(() => expect(result.current.error).not.toBeNull());
     expect(result.current).toEqual(expect.objectContaining({ smartAccount: null, isLoading: false }));
+  });
+
+  it('sends a failed build to Sentry once, however many components hold the hook', async () => {
+    const failure = new Error('Privy iframe not ready');
+    mocks.generateZeroDevAccount.mockRejectedValue(failure);
+    mocks.wallets = [embedded];
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(() => [useSmartAccount(), useSmartAccount(), useSmartAccount()], { wrapper });
+
+    await waitFor(() => expect(result.current[0].error).not.toBeNull());
+    expect(mocks.reportError).toHaveBeenCalledTimes(1);
+    expect(mocks.reportError).toHaveBeenCalledWith(failure, { tags: { area: 'smart_account_init' } });
   });
 });
 

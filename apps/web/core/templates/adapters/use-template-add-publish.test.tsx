@@ -7,12 +7,14 @@ import { Effect } from 'effect';
 import { Provider, createStore } from 'jotai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { registerPageTemplate } from '~/core/action-context';
 import { pendingActionsAtom } from '~/core/state/pending-actions';
 
 import type { TemplateAddResult } from '../models';
 import { TEMPLATE_ONTOLOGY } from '../ontology';
+import { topicCoverageIngestionLink } from './source-ingestion-links';
 import type { TemplateAddOwner } from './template-add-edits';
-import { useTemplateAddPublish } from './use-template-add-publish';
+import { parseTemplateAddIntent, refetchPageLists, useTemplateAddPublish } from './use-template-add-publish';
 
 const auth = vi.hoisted(() => ({ authenticated: true, resolving: false, promptSignIn: vi.fn() }));
 const account = vi.hoisted(() => ({
@@ -29,6 +31,12 @@ const mocks = vi.hoisted(() => ({
   makeProposal: vi.fn(),
   dispatch: vi.fn(),
   store: { setValues: vi.fn(), setRelations: vi.fn(), setAsPublished: vi.fn() },
+  capture: vi.fn(),
+}));
+
+vi.mock('~/core/analytics', async importOriginal => ({
+  ...(await importOriginal<typeof import('~/core/analytics')>()),
+  capture: mocks.capture,
 }));
 
 vi.mock('~/core/wallet/auth-hooks', () => ({
@@ -61,6 +69,9 @@ vi.mock('~/core/access/request-space-membership', () => ({ ensureSpaceMembership
 vi.mock('~/core/hooks/use-publish', () => ({ usePublish: () => ({ makeProposal: mocks.makeProposal }) }));
 vi.mock('~/core/sync/use-sync-engine', () => ({ useSyncEngine: () => ({ store: mocks.store }) }));
 vi.mock('~/core/state/status-bar-store', () => ({ useStatusBar: () => ({ dispatch: mocks.dispatch }) }));
+
+const source = vi.hoisted(() => ({ prepare: vi.fn() }));
+vi.mock('../source-add/prepare-source', () => ({ prepareSource: source.prepare }));
 
 const PAGE = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const PAGE_SPACE = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
@@ -108,6 +119,7 @@ beforeEach(() => {
   mocks.ensure.mockReset().mockResolvedValue(false);
   mocks.makeProposal.mockReset();
   mocks.dispatch.mockReset();
+  mocks.capture.mockReset();
   Object.values(mocks.store).forEach(fn => fn.mockReset());
   role(true);
   publishes(true);
@@ -382,5 +394,355 @@ describe('useTemplateAddPublish', () => {
     unmount();
     expect(store.get(pendingActionsAtom)).toHaveLength(0);
     await expect(pending).resolves.toMatchObject({ ok: false });
+  });
+});
+
+/** The `action_completed` / `action_failed` events the add recorded. */
+function captured(event: string) {
+  return mocks.capture.mock.calls.filter(([name]) => name === event).map(([, properties]) => properties);
+}
+
+describe('useTemplateAddPublish analytics', () => {
+  it('a published add records one publish action with its page, kind, surface and new entity', async () => {
+    const { result } = renderPublisher();
+
+    let outcome: TemplateAddResult | undefined;
+    await act(async () => {
+      result.current.holdAddDraft(() => {}, 'add_supporting_claim');
+      outcome = await result.current.add(CLAIM);
+    });
+
+    expect(captured('action_completed')).toEqual([
+      expect.objectContaining({
+        action_kind: 'publish',
+        outcome: 'succeeded',
+        component: 'template_add_form',
+        target_type: 'entity',
+        target_id: PAGE,
+        add_kind: 'claim',
+        add_surface: 'add_supporting_claim',
+        replayed: false,
+        entity_id: outcome?.ok ? outcome.id : 'missing',
+        space_id: PAGE_SPACE,
+      }),
+    ]);
+    // Nothing the viewer wrote goes out with it.
+    expect(JSON.stringify(mocks.capture.mock.calls)).not.toContain('Aid entered');
+    expect(captured('action_failed')).toEqual([]);
+  });
+
+  it('a failed publish records the publish as failed', async () => {
+    publishes(false);
+    const { result } = renderPublisher();
+
+    await act(async () => {
+      await result.current.add({ kind: 'event', draft: { title: 'Ceasefire signed' } });
+    });
+
+    expect(captured('action_completed')).toEqual([
+      expect.objectContaining({
+        action_kind: 'publish',
+        outcome: 'failed',
+        failure_code: 'publish_failed',
+        add_kind: 'event',
+        replayed: false,
+      }),
+    ]);
+    expect(captured('action_failed')).toEqual([expect.objectContaining({ failure_code: 'publish_failed' })]);
+  });
+
+  it('a draft queued signed out records nothing until it publishes after sign-up, then records the replay', async () => {
+    role(false, false);
+    auth.authenticated = false;
+    Object.assign(account, { personalSpaceId: null, isRegistered: false, address: null });
+    const { result, rerender, store, queryClient } = renderPublisher();
+
+    // Pressed on the topic's own page, drawn by its template.
+    const pressPath = `/space/${PAGE_SPACE}/${PAGE}`;
+    window.history.replaceState(null, '', pressPath);
+    const unregister = registerPageTemplate({ entityId: PAGE, template: 'topic', renderer: 'template' });
+    act(() => {
+      result.current.holdAddDraft(() => {}, 'add_claim');
+      void result.current.add(CLAIM);
+    });
+    const [queued] = store.get(pendingActionsAtom);
+    const pressViewId = queued!.context?.page_view_id;
+    // The "+" it came from survives the sign-up (and a Google redirect) inside the queued intent.
+    expect(JSON.parse(queued!.intent!)).toEqual({ ...CLAIM, surface: 'add_claim' });
+    expect(queued!.context).toMatchObject({ component: 'template_add_form', page_template: 'topic' });
+    expect(captured('action_completed')).toEqual([]);
+
+    // By the time it publishes the viewer is somewhere else, with no template registered.
+    unregister();
+    window.history.replaceState(null, '', '/explore');
+
+    auth.authenticated = true;
+    Object.assign(account, { personalSpaceId: PERSONAL_SPACE, isRegistered: true, address: ADDRESS });
+    queryClient.setQueryData(['personal-space-id', ADDRESS.toLowerCase()], {
+      isRegistered: true,
+      personalSpaceId: PERSONAL_SPACE,
+      personalEntityId: null,
+    });
+    rerender();
+    await act(async () => {
+      await queued!.run();
+    });
+
+    expect(captured('action_completed')).toEqual([
+      expect.objectContaining({
+        action_kind: 'publish',
+        outcome: 'succeeded',
+        component: 'template_add_form',
+        target_id: PAGE,
+        add_kind: 'claim',
+        add_surface: 'add_claim',
+        replayed: true,
+        space_id: PERSONAL_SPACE,
+        // The press's page, not the one the viewer is on when it publishes.
+        page_path: pressPath,
+        page_view_id: pressViewId,
+        page_template: 'topic',
+        page_template_renderer: 'template',
+      }),
+    ]);
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('drops a surface that is not a plain form name', async () => {
+    const { result } = renderPublisher();
+    await act(async () => {
+      result.current.holdAddDraft(() => {}, 'Aid entered on Monday');
+      await result.current.add(CLAIM);
+    });
+    expect(captured('action_completed')[0]).not.toHaveProperty('add_surface');
+  });
+});
+
+describe('a source add', () => {
+  const SOURCE = {
+    kind: 'source' as const,
+    draft: {
+      url: 'https://example.com/a',
+      entityId: 'c'.repeat(32),
+      link: topicCoverageIngestionLink(PAGE, 'Gaza ceasefire', PAGE_SPACE),
+    },
+  };
+  const edits = (spaceId: string) => ({
+    entityId: SOURCE.draft.entityId,
+    name: 'The story',
+    values: [],
+    relations: [{ spaceId }],
+  });
+  beforeEach(() => {
+    source.prepare.mockReset().mockResolvedValue({ kind: 'edits', build: edits });
+  });
+  const captured = (event: string) => mocks.capture.mock.calls.filter(([name]) => name === event).map(call => call[1]);
+
+  it.each([
+    ['an editor', true, PAGE_SPACE],
+    ['anyone else', false, PERSONAL_SPACE],
+  ])("%s publishes it as one edit, in the space template adds use, and it's recorded", async (_who, editor, space) => {
+    role(editor, editor);
+    const { result } = renderPublisher();
+    const stages: string[] = [];
+    let outcome: TemplateAddResult | undefined;
+    await act(async () => {
+      result.current.holdAddDraft(() => {}, 'add_source');
+      outcome = await result.current.add(SOURCE, { onStage: stage => stages.push(stage) });
+    });
+    expect(outcome).toEqual({ ok: true, id: SOURCE.draft.entityId, spaceId: space, name: 'The story' });
+    expect(stages).toEqual(['fetching', 'publishing']);
+    expect(mocks.makeProposal).toHaveBeenCalledTimes(1);
+    expect(mocks.makeProposal.mock.calls[0]![0]).toMatchObject({ spaceId: space, name: 'Add source: The story' });
+    expect(captured('action_completed')[0]).toMatchObject({ add_kind: 'source', add_surface: 'add_source' });
+  });
+
+  it('a duplicate publishes nothing and asks nobody into the space', async () => {
+    role(false, false);
+    source.prepare.mockResolvedValue({ kind: 'duplicate', message: 'Already here.' });
+    const { result } = renderPublisher();
+    await act(async () => {
+      expect(await result.current.add(SOURCE)).toEqual({ ok: false, error: 'Already here.', reason: 'duplicate' });
+    });
+    expect(mocks.makeProposal).not.toHaveBeenCalled();
+    expect(mocks.ensure).not.toHaveBeenCalled();
+    expect(mocks.dispatch).not.toHaveBeenCalled();
+    expect(captured('action_failed')[0]).toMatchObject({ failure_code: 'conflict' });
+  });
+
+  it('an earlier try that landed counts as added, without a second publish', async () => {
+    source.prepare.mockResolvedValue({ kind: 'landed', id: SOURCE.draft.entityId, spaceId: PAGE_SPACE, name: 'S' });
+    const { result } = renderPublisher();
+    await act(async () => expect(await result.current.add(SOURCE)).toMatchObject({ ok: true }));
+    expect(mocks.makeProposal).not.toHaveBeenCalled();
+  });
+
+  it('a read that fails publishes nothing, and the row says so rather than the status bar', async () => {
+    source.prepare.mockRejectedValue(new Error('graph down'));
+    const { result } = renderPublisher();
+    await act(async () => {
+      const outcome = await result.current.add(SOURCE);
+      expect(outcome).toMatchObject({ ok: false });
+      expect(outcome).not.toHaveProperty('reason');
+    });
+    expect(mocks.makeProposal).not.toHaveBeenCalled();
+    expect(mocks.dispatch).not.toHaveBeenCalled();
+  });
+
+  it('signed out, it waits for the sign-up and then publishes to the press that is waiting', async () => {
+    auth.authenticated = false;
+    const { result, rerender, store } = renderPublisher();
+    const stages: string[] = [];
+    let pending!: Promise<TemplateAddResult>;
+    act(() => {
+      pending = result.current.add(SOURCE, { onStage: stage => stages.push(stage) });
+    });
+    expect(auth.promptSignIn).toHaveBeenCalledTimes(1);
+    expect(source.prepare).not.toHaveBeenCalled();
+    auth.authenticated = true;
+    rerender();
+    await act(async () => {
+      await store.get(pendingActionsAtom)[0]!.run();
+    });
+    await expect(pending).resolves.toMatchObject({ ok: true });
+    expect(stages).toEqual(['fetching', 'publishing']);
+  });
+
+  it('withdrawn while its page is being read, it publishes nothing and its link goes back in the form', async () => {
+    auth.authenticated = false;
+    let prepared!: (value: unknown) => void;
+    source.prepare.mockReturnValue(new Promise(resolve => (prepared = resolve)));
+    const { result, rerender, store } = renderPublisher();
+    const restore = vi.fn();
+    let pending!: Promise<TemplateAddResult>;
+    act(() => {
+      result.current.holdAddDraft(restore, 'add_source');
+      pending = result.current.add(SOURCE);
+    });
+    auth.authenticated = true;
+    rerender();
+    let replay!: Promise<void> | void;
+    act(() => {
+      replay = store.get(pendingActionsAtom)[0]!.run();
+    });
+    await act(async () => {
+      store.set(pendingActionsAtom, []);
+      prepared({ kind: 'edits', build: edits });
+      await replay;
+    });
+    await expect(pending).resolves.toMatchObject({ ok: false, reason: 'withdrawn' });
+    expect(restore).toHaveBeenCalledTimes(1);
+    expect(mocks.makeProposal).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['published', { kind: 'edits', build: edits }],
+    ['a duplicate', { kind: 'duplicate', message: 'Already here.' }],
+  ])('a replay that ran (%s) leaves the form alone', async (_name, prepared) => {
+    auth.authenticated = false;
+    source.prepare.mockResolvedValue(prepared);
+    const { result, rerender, store } = renderPublisher();
+    const restore = vi.fn();
+    act(() => {
+      result.current.holdAddDraft(restore, 'add_source');
+      void result.current.add(SOURCE);
+    });
+    auth.authenticated = true;
+    rerender();
+    await act(async () => {
+      await store.get(pendingActionsAtom)[0]!.run();
+    });
+    expect(restore).not.toHaveBeenCalled();
+  });
+
+  it('a claim withdrawn during its replay goes back in its form too', async () => {
+    auth.authenticated = false;
+    const { result, rerender, store } = renderPublisher();
+    const restore = vi.fn();
+    let pending!: Promise<TemplateAddResult>;
+    act(() => {
+      result.current.holdAddDraft(restore, 'add_claim');
+      pending = result.current.add({ kind: 'claim', draft: { title: 'A claim', kind: 'fact' } });
+    });
+    auth.authenticated = true;
+    rerender();
+    await act(async () => {
+      const replay = store.get(pendingActionsAtom)[0]!.run();
+      store.set(pendingActionsAtom, []);
+      await replay;
+    });
+    await expect(pending).resolves.toMatchObject({ ok: false, reason: 'withdrawn' });
+    expect(restore).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['its own page', PAGE, true],
+    ['another page', 'd'.repeat(32), false],
+  ])('a replay carries the link of %s', async (_name, pageId, published) => {
+    auth.authenticated = false;
+    const { result, rerender, store } = renderPublisher();
+    const link = topicCoverageIngestionLink(pageId, 'Gaza ceasefire', PAGE_SPACE);
+    let pending!: Promise<TemplateAddResult>;
+    act(() => {
+      pending = result.current.add({ ...SOURCE, draft: { ...SOURCE.draft, link } });
+    });
+    auth.authenticated = true;
+    rerender();
+    await act(async () => {
+      await store.get(pendingActionsAtom)[0]!.run();
+    });
+    await expect(pending).resolves.toMatchObject({ ok: published });
+    if (published) expect(source.prepare).toHaveBeenCalledWith(expect.objectContaining({ draft: SOURCE.draft }));
+    else expect(source.prepare).not.toHaveBeenCalled();
+  });
+
+  it('a stored draft that was tampered with is dropped', () => {
+    const intent = (draft: unknown) => JSON.stringify({ kind: 'source', draft });
+    expect(parseTemplateAddIntent(intent(SOURCE.draft))).toEqual(SOURCE);
+    expect(parseTemplateAddIntent(intent({ ...SOURCE.draft, url: 'javascript:alert(1)' }))).toBeNull();
+    expect(parseTemplateAddIntent(intent({ ...SOURCE.draft, entityId: 'nope' }))).toBeNull();
+    expect(parseTemplateAddIntent(intent({ ...SOURCE.draft, link: undefined }))).toBeNull();
+    const link = { ...SOURCE.draft.link, propertyId: 'd'.repeat(32) };
+    expect(parseTemplateAddIntent(intent({ ...SOURCE.draft, link }))).toBeNull();
+    expect(parseTemplateAddIntent(intent(null))).toBeNull();
+  });
+});
+
+describe('publishBuilt', () => {
+  const build = (spaceId: string) => ({ entityId: 'c'.repeat(32), name: 'Built', values: [], relations: [], spaceId });
+  it('publishes edits made elsewhere with the same write-space rule', async () => {
+    role(false, true);
+    const { result } = renderPublisher();
+    await act(async () => {
+      expect(await result.current.publishBuilt({ noun: 'source', kind: 'source', build })).toMatchObject({ ok: true });
+    });
+    expect(mocks.makeProposal.mock.calls[0]![0]).toMatchObject({ spaceId: PERSONAL_SPACE });
+  });
+  it('refuses a viewer with no account to write from', async () => {
+    Object.assign(account, { personalSpaceId: null, isRegistered: false });
+    const { result } = renderPublisher();
+    await act(async () => {
+      expect(await result.current.publishBuilt({ noun: 'source', kind: 'source', build })).toMatchObject({ ok: false });
+    });
+    expect(mocks.makeProposal).not.toHaveBeenCalled();
+  });
+});
+
+describe('refetchPageLists', () => {
+  it('refetches the page’s lists but not the pages a reader loaded with Show more (GEO-3920)', async () => {
+    const topic = 'abcdef0123456789abcdef0123456789';
+    const queryClient = new QueryClient();
+    const firstPage = ['topic', 'coverage', topic, 12, null, null, 'relation-scoped'];
+    const tail = [...firstPage, 'paged-tail', 'cursor-page-1'];
+    const elsewhere = ['topic', 'coverage', 'fedcba9876543210fedcba9876543210', 12, null, null];
+    for (const key of [firstPage, tail, elsewhere]) queryClient.setQueryData(key, { rows: [] });
+
+    await refetchPageLists(queryClient, topic);
+
+    // A later page is keyset and can't gain a row from an add; re-reading it would refetch every
+    // page loaded so far.
+    expect(queryClient.getQueryState(firstPage)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(tail)?.isInvalidated).toBe(false);
+    expect(queryClient.getQueryState(elsewhere)?.isInvalidated).toBe(false);
   });
 });

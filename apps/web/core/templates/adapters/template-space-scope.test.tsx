@@ -1,15 +1,16 @@
-import { ContentIds } from '@geoprotocol/geo-sdk/lite';
-import { renderHook, waitFor } from '@testing-library/react';
+import { ContentIds, SystemIds } from '@geoprotocol/geo-sdk/lite';
+import { act, renderHook, waitFor } from '@testing-library/react';
 
 import { Effect } from 'effect';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CLAIM_TYPE_ID, TOPICS_PROPERTY_ID } from '~/core/claims/ontology';
 import { EntityQuery, type WhereCondition } from '~/core/sync/experimental_query-layer';
-import type { Entity, Relation } from '~/core/types';
+import { reactiveValues, resolveRelationNames } from '~/core/sync/store';
+import type { Entity, Relation, Value } from '~/core/types';
 
 import { TEMPLATE_ONTOLOGY } from '../ontology';
-import { CLAIM_STANCE_VOTE_KIND, activeStanceVotes, aggregateClaimVotes } from './topic-claim-votes';
+import { CLAIM_STANCE_VOTE_KIND, activeStanceVotes } from './topic-claim-votes';
 import { useLiveClaimTemplate } from './use-live-claim-template';
 import { useLiveEventTemplate } from './use-live-event-template';
 import { useLiveNewsStoryTemplate } from './use-live-news-story-template';
@@ -40,14 +41,46 @@ const state = vi.hoisted(() => ({
     title: string;
     types?: { id: string; name: string | null }[];
     relationSpaceId?: string;
+    publishedAt?: string;
   }[],
   tweetAuthors: undefined as Map<string, { name?: string; handle?: string; avatarUrl?: string | null }> | undefined,
+  /** Author lookups for "Show more" pages, by the ids key the adapter asks with (GEO-3920). */
+  tailTweetAuthors: new Map<string, Map<string, { name?: string; handle?: string }>>(),
+  /** The first coverage page's cursor state, and whether it is the previous topic's placeholder. */
+  coverageHasNextPage: false,
+  coveragePlaceholder: false,
+  /** What the Sources tail (`useTopicCoverageMore`) returns, and the calls it got. */
+  coverageTail: {} as {
+    data?: { pages: { rows: unknown[]; endCursor: string | null; hasNextPage: boolean }[] };
+    hasNextPage?: boolean;
+    isFetching?: boolean;
+    isError?: boolean;
+  },
+  coverageTailCalls: [] as { anchorCursor: string | null; enabled: boolean }[],
+  fetchNextTailPage: (() => {}) as () => void,
+  refetchTail: (() => {}) as () => void,
+  removedQueries: [] as unknown[],
+  /** Timeline reads past this `first` fail (no data, an error), like a grown read that timed out. */
+  failEventsReadsAbove: null as number | null,
+  eventsReadFirsts: [] as number[],
+  refetchEvents: (() => {}) as () => void,
   entityReads: [] as { id?: string; spaceId?: string }[],
   infiniteQueries: [] as { queryKey: unknown[]; queryFn: (ctx: { pageParam: string | null }) => Promise<unknown> }[],
   graphqlVariables: [] as Record<string, unknown>[],
   votes: undefined as unknown,
+  /** Recent Debate agenda claims (GEO-3873), and whether that read is still loading. */
+  agendaClaims: undefined as unknown,
+  agendaLoading: false,
   /** Topic feed claims, and which of them the viewed space tagged (null: still checking). */
   feedClaims: undefined as { entityId: string; title: string; spaceId: string }[] | undefined,
+  /** Best-ranked topic feed claims and best debates (GEO-3868). */
+  bestClaims: undefined as { entityId: string; title: string; spaceId: string }[] | undefined,
+  bestDebates: undefined as
+    | {
+        items: { entityId: string; title: string; spaceId: string; debateClaim?: { entityId: string; name: string } }[];
+        fromSpaceFeed: boolean;
+      }
+    | undefined,
   taggedInSpace: null as Set<string> | null,
   feedNews: undefined as
     | { items: { entityId: string; title: string; spaceId: string; createdAtSec: number }[]; fromSpaceFeed: boolean }
@@ -60,6 +93,8 @@ const mocks = vi.hoisted(() => ({
   useTopicConnectionCounts: vi.fn(),
 }));
 
+vi.mock('~/core/sync/use-sync-engine', () => ({}));
+
 vi.mock('~/core/sync/use-store', () => ({
   useValues: () => [],
   useQueryEntity: (args: { id?: string; spaceId?: string }) => {
@@ -70,14 +105,52 @@ vi.mock('~/core/sync/use-store', () => ({
     where,
     first,
     enabled = true,
+    sort,
   }: {
     where: WhereCondition;
     first?: number;
     enabled?: boolean;
+    sort?: { propertyId: string; direction: 'asc' | 'desc' };
   }) => {
     if (!enabled) return { entities: [], isLoading: false };
-    const query = new EntityQuery(state.corpus).where(where);
-    return { entities: (first ? query.limit(first) : query).execute(), isLoading: false };
+    const isEventsRead = JSON.stringify(where).includes(TEMPLATE_ONTOLOGY.NEWS_EVENT_TYPE_ID);
+    if (isEventsRead && first) state.eventsReadFirsts.push(first);
+    if (isEventsRead && first && state.failEventsReadsAbove !== null && first > state.failEventsReadsAbove) {
+      // What `useQueryEntities` hands back after a failed first read: the store's own rows, in its
+      // own (last updated) order, no data and an error.
+      return {
+        entities: [...new EntityQuery(state.corpus).where(where).execute()].reverse(),
+        isLoading: false,
+        hasData: false,
+        isPlaceholderData: false,
+        error: new Error('timeout'),
+        isFetching: false,
+        refetch: () => state.refetchEvents(),
+        hasNextPage: false,
+      };
+    }
+    let matched = new EntityQuery(state.corpus).where(where).execute();
+    // Stands in for the server's property order: newest value first, entities without one after.
+    if (sort) {
+      const valueOf = (entity: Entity) =>
+        entity.values.find(value => value.property.id === sort.propertyId)?.value ?? null;
+      matched = [...matched].sort((a, b) => {
+        const left = valueOf(a);
+        const right = valueOf(b);
+        if (left === null || right === null) return left === null ? (right === null ? 0 : 1) : -1;
+        return sort.direction === 'desc' ? right.localeCompare(left) : left.localeCompare(right);
+      });
+    }
+    return {
+      entities: first ? matched.slice(0, first) : matched,
+      isLoading: false,
+      hasData: true,
+      isPlaceholderData: false,
+      error: null,
+      isFetching: false,
+      refetch: vi.fn(),
+      hasNextPage: first ? matched.length > first : false,
+    };
   },
 }));
 
@@ -85,18 +158,37 @@ vi.mock('@tanstack/react-query', async importOriginal => ({
   ...(await importOriginal<typeof import('@tanstack/react-query')>()),
   useQuery: ({ queryKey }: { queryKey: unknown[] }) => ({
     data:
-      queryKey[1] === 'multi-space-votes'
-        ? state.votes
-        : queryKey[1] === 'tweet-authors'
-          ? state.tweetAuthors
-          : queryKey[1] === 'top-claims'
-            ? state.feedClaims
-            : queryKey[1] === 'best-news'
-              ? state.feedNews
-              : undefined,
-    isLoading: false,
+      queryKey[0] === 'recent-agenda-claims'
+        ? state.agendaClaims
+        : queryKey[1] === 'multi-space-votes'
+          ? state.votes
+          : queryKey[1] === 'tweet-authors'
+            ? state.tweetAuthors
+            : queryKey[1] === 'top-claims'
+              ? state.feedClaims
+              : queryKey[1] === 'best-claims'
+                ? state.bestClaims
+                : queryKey[1] === 'best-debates'
+                  ? state.bestDebates
+                  : queryKey[1] === 'best-news'
+                    ? state.feedNews
+                    : undefined,
+    isLoading: queryKey[0] === 'recent-agenda-claims' && state.agendaLoading,
   }),
-  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+  useQueryClient: () => ({
+    invalidateQueries: vi.fn(),
+    removeQueries: (filters: { queryKey: unknown[] }) => state.removedQueries.push(filters.queryKey),
+  }),
+  useQueries: ({
+    queries,
+    combine,
+  }: {
+    queries: { queryKey: unknown[] }[];
+    combine?: (results: { data: unknown }[]) => unknown;
+  }) => {
+    const results = queries.map(query => ({ data: state.tailTweetAuthors.get(String(query.queryKey[2])) }));
+    return combine ? combine(results) : results;
+  },
   useInfiniteQuery: (options: (typeof state.infiniteQueries)[number]) => {
     state.infiniteQueries.push(options);
     return { data: undefined, isLoading: false, hasNextPage: false, fetchNextPage: vi.fn() };
@@ -167,7 +259,22 @@ vi.mock('~/core/topics/browse/use-topic-ancestors', () => ({ useTopicAncestors: 
 vi.mock('~/core/topics/browse/use-topic-connection-counts', () => ({
   useTopicConnectionCounts: mocks.useTopicConnectionCounts,
 }));
-vi.mock('~/core/topics/browse/use-topic-coverage', () => ({ useTopicCoverage: mocks.useTopicCoverage }));
+vi.mock('~/core/topics/browse/use-topic-coverage', () => ({
+  useTopicCoverage: mocks.useTopicCoverage,
+  topicCoverageMoreQueryKey: (_args: unknown, anchorCursor: string | null) => ['tail', anchorCursor],
+  useTopicCoverageMore: ({ anchorCursor, enabled }: { anchorCursor: string | null; enabled: boolean }) => {
+    state.coverageTailCalls.push({ anchorCursor, enabled });
+    const tail = enabled ? state.coverageTail : {};
+    return {
+      data: tail.data,
+      hasNextPage: tail.hasNextPage ?? false,
+      isFetching: tail.isFetching ?? false,
+      isError: tail.isError ?? false,
+      fetchNextPage: () => state.fetchNextTailPage(),
+      refetch: () => state.refetchTail(),
+    };
+  },
+}));
 
 function relation(typeId: string, toId: string, spaceId: string, toName = toId): Relation {
   return {
@@ -194,6 +301,17 @@ function linked(id: string, name: string, spaceId: string, typeIds: string[], li
   };
 }
 
+/** A News event's `Event date` value, as the store holds it. */
+function eventDate(entityId: string, spaceId: string, date: string): Entity['values'][number] {
+  return {
+    id: `${entityId}-date`,
+    entity: { id: entityId, name: null },
+    spaceId,
+    property: { id: TEMPLATE_ONTOLOGY.EVENT_DATE_PROPERTY_ID, name: 'Event date', dataType: 'DATETIME' },
+    value: date,
+  } as Entity['values'][number];
+}
+
 function pageEntity(typeId: string, relations: Relation[] = []): Entity {
   return {
     id: PAGE,
@@ -215,8 +333,23 @@ beforeEach(() => {
   state.infiniteQueries = [];
   state.graphqlVariables = [];
   state.votes = undefined;
+  state.agendaClaims = undefined;
+  state.agendaLoading = false;
   state.tweetAuthors = undefined;
+  state.tailTweetAuthors = new Map();
+  state.coverageHasNextPage = false;
+  state.coveragePlaceholder = false;
+  state.coverageTail = {};
+  state.coverageTailCalls = [];
+  state.fetchNextTailPage = () => {};
+  state.refetchTail = () => {};
+  state.removedQueries = [];
+  state.failEventsReadsAbove = null;
+  state.eventsReadFirsts = [];
+  state.refetchEvents = () => {};
   state.feedClaims = undefined;
+  state.bestClaims = undefined;
+  state.bestDebates = undefined;
   state.taggedInSpace = null;
   state.feedNews = undefined;
   mocks.useClaimRecord.mockReset().mockReturnValue({
@@ -245,14 +378,15 @@ beforeEach(() => {
             .map(({ relationSpaceId: _relationSpaceId, ...row }) => ({
               ...row,
               types: row.types ?? [],
-              createdAtSec: 0,
+              createdAtSec: 1_796_048_456,
               description: null,
               imageUrl: null,
             })),
-          endCursor: null,
-          hasNextPage: false,
+          endCursor: state.coverageHasNextPage ? 'cursor-page-1' : null,
+          hasNextPage: state.coverageHasNextPage,
         },
         isLoading: false,
+        isPlaceholderData: state.coveragePlaceholder,
       })
     );
 });
@@ -287,6 +421,46 @@ describe('Claim template', () => {
     expect(model.subClaims?.map(claim => claim.title).sort()).toEqual(['Opposes, here', 'Supports, here']);
     const quotes = model.sections.find(section => section.id === 'quotes');
     expect(quotes?.items.map(item => item.title)).toEqual(['Quote, here']);
+  });
+
+  it('splits supporting and opposing quotes into their own sections', () => {
+    // Named like the live properties, so an unexcluded one would show under Properties.
+    const quote = (id: string, typeId: string) => {
+      const rel = relation(typeId, id, SPACE, `Quote ${id}`);
+      return { ...rel, type: { id: typeId, name: 'Quotes that oppose or support claims' } } as Relation;
+    };
+    state.page = pageEntity(CLAIM_TYPE_ID, [
+      quote('s1', TEMPLATE_ONTOLOGY.QUOTES_THAT_SUPPORT_CLAIMS_LIVE_PROPERTY_ID),
+      quote('s2', TEMPLATE_ONTOLOGY.QUOTES_THAT_SUPPORT_CLAIMS_PROPERTY_ID),
+      quote('o1', TEMPLATE_ONTOLOGY.QUOTES_THAT_OPPOSE_CLAIMS_PROPERTY_ID),
+    ]);
+    state.corpus = [
+      linked('s3', 'Quote s3', SPACE, [TEMPLATE_ONTOLOGY.QUOTE_TYPE_ID], TEMPLATE_ONTOLOGY.CLAIM_SUPPORTS_PROPERTY_ID),
+      linked('o2', 'Quote o2', SPACE, [TEMPLATE_ONTOLOGY.QUOTE_TYPE_ID], TEMPLATE_ONTOLOGY.CLAIM_OPPOSES_PROPERTY_ID),
+    ];
+
+    const { result } = renderHook(() => useLiveClaimTemplate({ entityId: PAGE, spaceId: SPACE }));
+    const model = result.current.data!;
+
+    const supporting = model.sections.find(section => section.id === 'quotes');
+    const opposing = model.sections.find(section => section.id === 'opposing-quotes');
+    expect(supporting?.title).toBe('Supporting quotes');
+    expect(supporting?.items.map(item => item.title)).toEqual(['Quote s1', 'Quote s2', 'Quote s3']);
+    expect(opposing?.title).toBe('Opposing quotes');
+    expect(opposing?.items.map(item => item.title)).toEqual(['Quote o1', 'Quote o2']);
+    // Shown as a section, so not repeated under Properties.
+    const propertyLabels = (model.graphConnections ?? []).flatMap(group => group.items.map(item => item.label));
+    expect(propertyLabels).not.toContain('Quote o1');
+  });
+
+  it('shows no opposing quotes section for a claim without any', () => {
+    state.page = pageEntity(CLAIM_TYPE_ID, [
+      relation(TEMPLATE_ONTOLOGY.QUOTES_THAT_SUPPORT_CLAIMS_LIVE_PROPERTY_ID, 's1', SPACE, 'Quote s1'),
+    ]);
+
+    const { result } = renderHook(() => useLiveClaimTemplate({ entityId: PAGE, spaceId: SPACE }));
+
+    expect(result.current.data!.sections.some(section => section.id === 'opposing-quotes')).toBe(false);
   });
 
   it('reads more claims in the topic and debates in the viewed space alone', () => {
@@ -417,9 +591,9 @@ describe('Topic template', () => {
     topicCorpus();
     const { result } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
 
-    await waitFor(() => expect(result.current.data?.contestedClaims).toBeDefined());
+    await waitFor(() => expect(result.current.data?.claims).toBeDefined());
     const model = result.current.data!;
-    expect(model.contestedClaims?.map(claim => claim.title)).toEqual(['Claim here']);
+    expect(model.claims?.map(claim => claim.title)).toEqual(['Claim here']);
     expect(model.timelineHighlights?.map(item => item.title)).toEqual(['Event here']);
     expect(model.sections?.[0]?.items.map(item => item.title)).toEqual(['Source here']);
     expect(mocks.useTopicConnectionCounts).toHaveBeenCalledWith([PAGE], { spaceId: SPACE });
@@ -435,32 +609,295 @@ describe('Topic template', () => {
     const { result, rerender } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
     // Held back while the check loads, rather than shown and then dropped.
     await waitFor(() => expect(result.current.data).toBeDefined());
-    expect(result.current.data!.contestedClaims ?? []).toEqual([]);
+    expect(result.current.data!.claims ?? []).toEqual([]);
 
     state.taggedInSpace = new Set(['f1']);
     rerender();
     await waitFor(() =>
-      expect(result.current.data!.contestedClaims?.map(claim => claim.title)).toEqual(['Feed claim tagged here'])
+      expect(result.current.data!.claims?.map(claim => claim.title)).toEqual(['Feed claim tagged here'])
     );
   });
 
-  it.each([
-    [true, ['Space story', 'Story the space tagged']],
-    [false, ['Story the space tagged']],
-  ])('checks news tags only for topic-feed rows (from the space feed: %s)', async (fromSpaceFeed, expected) => {
+  it('lists the claims with the most votes first, then the rest in Best order, then Top, debate and linked claims (GEO-3876)', async () => {
     topicCorpus();
-    state.corpus = [];
-    state.taggedInSpace = new Set(['n2']);
-    state.feedNews = {
-      fromSpaceFeed,
+    state.bestClaims = [
+      { entityId: 'b1', title: 'Best 1, accepted', spaceId: SPACE },
+      { entityId: 'b2', title: 'Best 2, disputed', spaceId: SPACE },
+    ];
+    state.feedClaims = [
+      { entityId: 't1', title: 'Top 1, most votes', spaceId: SPACE },
+      { entityId: 'b2', title: 'Best 2, disputed', spaceId: SPACE },
+    ];
+    state.bestDebates = {
+      fromSpaceFeed: false,
       items: [
-        { entityId: 'n1', title: 'Space story', spaceId: SPACE, createdAtSec: 2 },
-        { entityId: 'n2', title: 'Story the space tagged', spaceId: SPACE, createdAtSec: 1 },
+        { entityId: 'd1', title: 'Debate', spaceId: SPACE, debateClaim: { entityId: 'dc1', name: 'Debated claim' } },
       ],
     };
-    const { result } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE, isSpaceHome: true }));
+    state.taggedInSpace = new Set(['b1', 'b2', 't1', 'd1']);
+    // Top 1 has the most votes, then Best 1; the claims with none keep Best order and the fill order.
+    const vote = (userId: string, objectId: string, voteType: number) => ({
+      userId,
+      objectId,
+      spaceId: SPACE,
+      voteType,
+      voteKind: CLAIM_STANCE_VOTE_KIND,
+    });
+    state.votes = activeStanceVotes([
+      vote('u1', 'b1', 0),
+      vote('u2', 'b1', 0),
+      ...['u1', 'u2', 'u3', 'u4', 'u5', 'u6'].map((u, i) => vote(u, 't1', i % 2)),
+    ]);
+    const { result } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
 
-    await waitFor(() => expect(result.current.data?.timelineHighlights?.map(item => item.title)).toEqual(expected));
+    await waitFor(() => expect(result.current.data?.claims).toBeDefined());
+    const claims = result.current.data!.claims!;
+    expect(claims.map(claim => claim.title)).toEqual([
+      'Top 1, most votes',
+      'Best 1, accepted',
+      'Best 2, disputed',
+      'Debated claim',
+      'Claim here',
+    ]);
+    expect(claims.map(claim => claim.split.totalVotes)).toEqual([6, 2, undefined, undefined, undefined]);
+    expect(claims.map(claim => claim.split.isSplit)).toEqual([true, false, true, true, true]);
+  });
+
+  it('keeps the sections loading past the usual wait until the claim vote counts are in (GEO-3876)', async () => {
+    vi.useFakeTimers();
+    try {
+      topicCorpus();
+      state.corpus = [];
+      state.bestClaims = [{ entityId: 'b1', title: 'Best 1', spaceId: SPACE }];
+      state.taggedInSpace = new Set(['b1']);
+      const { result, rerender } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
+      await act(async () => {
+        vi.advanceTimersByTime(2000);
+      });
+      // The other sections' wait (1.1 s) is over, but the Claims order needs its counts.
+      expect(result.current.isSectionsLoading).toBe(true);
+
+      state.votes = [];
+      rerender();
+      await act(async () => {
+        vi.advanceTimersByTime(0);
+      });
+      expect(result.current.isSectionsLoading).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('waits for the agenda claims before drawing the vote order, then puts them first (GEO-3876)', async () => {
+    vi.useFakeTimers();
+    try {
+      topicCorpus();
+      state.corpus = [];
+      state.bestClaims = [
+        { entityId: 'b1', title: 'Best 1', spaceId: SPACE },
+        { entityId: 'b2', title: 'Best 2', spaceId: SPACE },
+      ];
+      state.taggedInSpace = new Set(['b1', 'b2']);
+      const vote = (userId: string, objectId: string) => ({
+        userId,
+        objectId,
+        spaceId: SPACE,
+        voteType: 0,
+        voteKind: CLAIM_STANCE_VOTE_KIND,
+      });
+      state.votes = activeStanceVotes([vote('u1', 'b2'), vote('u2', 'b2'), vote('u1', 'b1')]);
+      state.agendaLoading = true;
+      const { result, rerender } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
+      await act(async () => {
+        vi.advanceTimersByTime(2000);
+      });
+      // Counts are in, but the agenda read that moves Best 1 to the top is not.
+      expect(result.current.isSectionsLoading).toBe(true);
+
+      state.agendaLoading = false;
+      state.agendaClaims = [
+        {
+          id: 'b1',
+          name: 'Best 1',
+          spaceIds: [SPACE],
+          topicSpaces: new Map([[PAGE, new Set([SPACE])]]),
+          listedAt: 1,
+        },
+      ];
+      rerender();
+      await act(async () => {
+        vi.advanceTimersByTime(0);
+      });
+      expect(result.current.isSectionsLoading).toBe(false);
+      expect(result.current.data!.claims!.map(c => c.title)).toEqual(['Best 1', 'Best 2']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('draws the claims in Best order past the wait for their counts, and holds that order when the counts land (GEO-3876)', async () => {
+    vi.useFakeTimers();
+    try {
+      topicCorpus();
+      state.corpus = [];
+      state.bestClaims = [
+        { entityId: 'b1', title: 'Best 1', spaceId: SPACE },
+        { entityId: 'b2', title: 'Best 2', spaceId: SPACE },
+      ];
+      state.taggedInSpace = new Set(['b1', 'b2']);
+      const { result, rerender } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
+      await act(async () => {
+        vi.advanceTimersByTime(4100);
+      });
+      // The vote read is still out: the sections stop waiting and the rows keep Best order.
+      expect(result.current.isSectionsLoading).toBe(false);
+      expect(result.current.data!.claims!.map(c => c.title)).toEqual(['Best 1', 'Best 2']);
+
+      // The counts land and would put Best 2 first: the rows already drawn stay put.
+      state.votes = activeStanceVotes([
+        { userId: 'u1', objectId: 'b2', spaceId: SPACE, voteType: 0, voteKind: CLAIM_STANCE_VOTE_KIND },
+      ]);
+      rerender();
+      await act(async () => {
+        vi.advanceTimersByTime(0);
+      });
+      expect(result.current.data!.claims!.map(c => [c.title, c.split.totalVotes])).toEqual([
+        ['Best 1', undefined],
+        ['Best 2', 1],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('holds the vote order when the counts change or a claim joins the list once the rows are drawn (GEO-3876)', async () => {
+    topicCorpus();
+    state.corpus = [];
+    state.bestClaims = [
+      { entityId: 'b1', title: 'Best 1', spaceId: SPACE },
+      { entityId: 'b2', title: 'Best 2', spaceId: SPACE },
+    ];
+    state.taggedInSpace = new Set(['b1', 'b2', 'b3']);
+    const vote = (userId: string, objectId: string) => ({
+      userId,
+      objectId,
+      spaceId: SPACE,
+      voteType: 0,
+      voteKind: CLAIM_STANCE_VOTE_KIND,
+    });
+    const votesFor = (votes: [string, string][]) => activeStanceVotes(votes.map(([u, c]) => vote(u, c)));
+    state.votes = votesFor([['u1', 'b2']]);
+    const { result, rerender } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
+    await waitFor(() => expect(result.current.data?.claims?.map(c => c.title)).toEqual(['Best 2', 'Best 1']));
+
+    // The viewer votes and Best 1 pulls ahead: the count changes, the rows stay put.
+    state.votes = votesFor([
+      ['u1', 'b2'],
+      ['u2', 'b1'],
+      ['u3', 'b1'],
+    ]);
+    rerender();
+    expect(result.current.data!.claims!.map(c => [c.title, c.split.totalVotes])).toEqual([
+      ['Best 2', 1],
+      ['Best 1', 2],
+    ]);
+
+    // A new claim joins the list with the most votes: the rows on screen stay put and it goes after them.
+    state.bestClaims = [...state.bestClaims, { entityId: 'b3', title: 'Best 3', spaceId: SPACE }];
+    state.votes = votesFor([
+      ['u1', 'b2'],
+      ['u2', 'b1'],
+      ['u3', 'b1'],
+      ['u1', 'b3'],
+      ['u2', 'b3'],
+      ['u3', 'b3'],
+    ]);
+    rerender();
+    await waitFor(() => expect(result.current.data?.claims?.map(c => c.title)).toEqual(['Best 2', 'Best 1', 'Best 3']));
+    rerender();
+    expect(result.current.data!.claims!.map(c => c.title)).toEqual(['Best 2', 'Best 1', 'Best 3']);
+  });
+
+  it('shows the first 40 Best claims alone when Best has 40 or more', async () => {
+    topicCorpus();
+    state.bestClaims = Array.from({ length: 41 }, (_, i) => ({
+      entityId: `b${i}`,
+      title: `Best ${i}`,
+      spaceId: SPACE,
+    }));
+    state.feedClaims = [{ entityId: 't1', title: 'Top 1', spaceId: SPACE }];
+    state.taggedInSpace = new Set([...state.bestClaims.map(item => item.entityId), 't1']);
+    const { result } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
+
+    await waitFor(() => expect(result.current.data?.claims).toBeDefined());
+    expect(result.current.data!.claims!.map(claim => claim.title)).toEqual(
+      Array.from({ length: 40 }, (_, i) => `Best ${i}`)
+    );
+  });
+
+  it('lists the newest News events by Event date, never News stories', async () => {
+    topicCorpus();
+    const dated = (id: string, name: string, spaceId: string, date: string | null): Entity => ({
+      ...linked(id, name, spaceId, [TEMPLATE_ONTOLOGY.NEWS_EVENT_TYPE_ID], TOPICS_PROPERTY_ID),
+      values: date ? [eventDate(id, spaceId, date)] : [],
+    });
+    // Listed oldest first, the way a page ordered by last update can come back: an old event edited
+    // last week sorts ahead of one that happened last week.
+    state.corpus = [
+      dated('old1', 'Event from 2025', SPACE, '2025-09-29T00:00:00Z'),
+      dated('old2', 'Event from early 2026', SPACE, '2026-01-21T00:00:00Z'),
+      dated('undated', 'Event with no date', SPACE, null),
+      ...Array.from({ length: 8 }, (_, i) =>
+        dated(`n${i}`, `November ${23 - i * 2}`, SPACE, `2026-11-${String(23 - i * 2).padStart(2, '0')}T00:00:00Z`)
+      ),
+      dated('mine', 'Viewer event, November 20', VIEWER, '2026-11-20T00:00:00Z'),
+    ];
+    state.viewerSpaceId = VIEWER;
+    state.taggedInSpace = new Set(['story']);
+    state.feedNews = {
+      fromSpaceFeed: false,
+      items: [{ entityId: 'story', title: 'Newest news story', spaceId: SPACE, createdAtSec: 1_900_000_000 }],
+    };
+    const { result } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
+
+    await waitFor(() => expect(result.current.data?.timelineHighlights).toBeDefined());
+    expect(result.current.data!.timelineHighlights!.map(item => item.title)).toEqual([
+      'November 23',
+      'November 21',
+      'Viewer event, November 20',
+      'November 19',
+      'November 17',
+      'November 15',
+      'November 13',
+      'November 11',
+      // GEO-3920: the viewer's event no longer pushes the space's eighth out; "Show more" reads on.
+      'November 9',
+    ]);
+    expect(result.current.data!.timelineHighlights![0]!.when).toBe('Nov 23, 2026');
+  });
+
+  it('lists an undated News event after every dated one, pre-1970 included', async () => {
+    topicCorpus();
+    state.corpus = [
+      linked('undated', 'Event with no date', SPACE, [TEMPLATE_ONTOLOGY.NEWS_EVENT_TYPE_ID], TOPICS_PROPERTY_ID),
+      {
+        ...linked('d1', 'Dated event', SPACE, [TEMPLATE_ONTOLOGY.NEWS_EVENT_TYPE_ID], TOPICS_PROPERTY_ID),
+        values: [eventDate('d1', SPACE, '2026-11-01T00:00:00Z')],
+      },
+      // Before 1970 its timestamp is negative, which must still rank above having no date at all.
+      {
+        ...linked('d0', 'Event from 1967', SPACE, [TEMPLATE_ONTOLOGY.NEWS_EVENT_TYPE_ID], TOPICS_PROPERTY_ID),
+        values: [eventDate('d0', SPACE, '1967-06-05T00:00:00Z')],
+      },
+    ];
+    const { result } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
+
+    await waitFor(() => expect(result.current.data?.timelineHighlights).toBeDefined());
+    expect(result.current.data!.timelineHighlights!.map(item => [item.title, item.when])).toEqual([
+      ['Dated event', 'Nov 1, 2026'],
+      ['Event from 1967', 'Jun 5, 1967'],
+      ['Event with no date', 'Event'],
+    ]);
   });
 
   it('reads coverage by where the Topics relation was published, not only where the source lives', async () => {
@@ -473,15 +910,31 @@ describe('Topic template', () => {
     expect(viewerRead).toMatchObject({ spaceIds: [VIEWER], scopeRelationToSpaces: true, enabled: true });
   });
 
+  it('dates a source by when it was published, never by when it was added', async () => {
+    topicCorpus();
+    state.coverage = [
+      { entityId: 'r1', spaceId: SPACE, title: 'Dated', publishedAt: '2003-08-24T00:00:00Z' },
+      { entityId: 'r2', spaceId: SPACE, title: 'Undated' },
+    ];
+    const { result } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
+
+    await waitFor(() => expect(result.current.data?.sections).toBeDefined());
+    expect(result.current.data!.sections?.[0]?.items.map(item => [item.title, item.date])).toEqual([
+      ['Dated', 'Aug 24, 2003'],
+      ['Undated', undefined],
+    ]);
+  });
+
   it('keeps the viewer’s own personal-space sources for that viewer', async () => {
     topicCorpus();
     state.viewerSpaceId = VIEWER;
     const { result } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
 
     await waitFor(() => expect(result.current.data?.sections).toBeDefined());
+    // Pinned first (GEO-3920): only this viewer sees them, and they just added them.
     expect(result.current.data!.sections?.[0]?.items.map(item => item.title)).toEqual([
-      'Source here',
       'Source the viewer added',
+      'Source here',
     ]);
   });
 
@@ -509,16 +962,11 @@ describe('Topic template', () => {
       voteType,
       voteKind: CLAIM_STANCE_VOTE_KIND,
     });
-    state.votes = {
-      byClaim: aggregateClaimVotes(
-        activeStanceVotes([vote('u1', SPACE, 0), vote('u2', OTHER, 0), vote('u3', OTHER, 1)]),
-        null
-      ),
-    };
+    state.votes = activeStanceVotes([vote('u1', SPACE, 0), vote('u2', OTHER, 0), vote('u3', OTHER, 1)]);
     const { result } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
 
-    await waitFor(() => expect(result.current.data?.contestedClaims).toBeDefined());
-    const [claim] = result.current.data!.contestedClaims!;
+    await waitFor(() => expect(result.current.data?.claims).toBeDefined());
+    const [claim] = result.current.data!.claims!;
     expect(claim!.split.rows).toEqual([expect.objectContaining({ label: 'Everyone', voterCount: 3 })]);
   });
 
@@ -549,5 +997,361 @@ describe('Topic template', () => {
     const [named, unnamed] = result.current.data!.sections![0]!.items;
     expect(named).toMatchObject({ publisher: 'Shashank Joshi', authorHandle: '@shashj' });
     expect(unnamed).toMatchObject({ publisher: 'Tweet', authorHandle: undefined });
+  });
+
+  it("labels each subtopic chip with the name of the space it opens in, else the graph's", async () => {
+    const subtopic = (toId: string, graphName: string, names: { spaceId: string; text: string }[]) => {
+      const rel = relation(TEMPLATE_ONTOLOGY.SUBTOPICS_PROPERTY_ID, toId, SPACE, graphName);
+      return { ...rel, toEntity: { ...rel.toEntity, names } };
+    };
+    state.page = pageEntity(TEMPLATE_ONTOLOGY.TOPIC_TYPE_ID, [
+      subtopic('s1', 'AGI', [
+        { spaceId: OTHER, text: 'AGI' },
+        { spaceId: SPACE, text: 'Artificial general intelligence (AGI)' },
+      ]),
+      subtopic('s2', 'AI prompting', [{ spaceId: OTHER, text: 'Prompt engineering' }]),
+      { ...subtopic('s3', 'AI safety', [{ spaceId: OTHER, text: 'AI Safety' }]), toSpaceId: OTHER },
+    ]);
+    const { result } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
+
+    await waitFor(() => expect(result.current.data?.subtopics).toBeDefined());
+    expect(result.current.data!.subtopics!.map(chip => chip.label)).toEqual([
+      'Artificial general intelligence (AGI)',
+      'AI prompting',
+      'AI Safety',
+    ]);
+  });
+
+  describe('subtopic chips follow local Name edits', () => {
+    const subtopicName = (id: string, spaceId: string, value: string, isDeleted = false) =>
+      ({
+        id,
+        entity: { id: 's1', name: null },
+        property: { id: SystemIds.NAME_PROPERTY, name: null, dataType: 'TEXT' },
+        value,
+        spaceId,
+        isDeleted,
+      }) as unknown as Value;
+
+    const pageWithSubtopic = () => {
+      const rel = relation(TEMPLATE_ONTOLOGY.SUBTOPICS_PROPERTY_ID, 's1', SPACE, 'AI for cyber defense');
+      const fetched = {
+        ...rel,
+        toEntity: {
+          ...rel.toEntity,
+          names: [
+            { spaceId: OTHER, text: 'AI for cyber defense' },
+            { spaceId: SPACE, text: 'AI cybersecurity' },
+          ],
+        },
+      };
+      return pageEntity(TEMPLATE_ONTOLOGY.TOPIC_TYPE_ID, [resolveRelationNames(fetched)]);
+    };
+
+    const chipLabels = async () => {
+      const { result } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
+      await waitFor(() => expect(result.current.data?.subtopics).toBeDefined());
+      return result.current.data!.subtopics!.map(chip => chip.label);
+    };
+
+    afterEach(() => reactiveValues.set([]));
+
+    it('shows a local rename in the target space', async () => {
+      reactiveValues.set([
+        subtopicName('n-other', OTHER, 'AI for cyber defense'),
+        subtopicName('n-space', SPACE, 'Cyber defense with AI'),
+      ]);
+      state.page = pageWithSubtopic();
+
+      expect(await chipLabels()).toEqual(['Cyber defense with AI']);
+    });
+
+    it("falls back to the global name once the target space's Name is deleted locally", async () => {
+      reactiveValues.set([
+        subtopicName('n-other', OTHER, 'AI for cyber defense'),
+        subtopicName('n-space', SPACE, 'AI cybersecurity', true),
+      ]);
+      state.page = pageWithSubtopic();
+
+      expect(await chipLabels()).toEqual(['AI for cyber defense']);
+    });
+  });
+});
+
+describe('Topic template paging (GEO-3920)', () => {
+  const coverageRow = (entityId: string, title: string, extra: Record<string, unknown> = {}) => ({
+    entityId,
+    spaceId: SPACE,
+    title,
+    types: [],
+    createdAtSec: 1_796_048_456,
+    description: null,
+    imageUrl: null,
+    ...extra,
+  });
+  const tailPage = (rows: ReturnType<typeof coverageRow>[], hasNextPage: boolean) => ({
+    rows,
+    endCursor: hasNextPage ? `after-${rows.at(-1)?.entityId}` : null,
+    hasNextPage,
+  });
+  const sources = (result: { current: ReturnType<typeof useLiveTopicTemplate> }) =>
+    result.current.data!.sections![0]!.items.map(item => item.title);
+  const sourcesMore = (result: { current: ReturnType<typeof useLiveTopicTemplate> }) =>
+    result.current.data!.sections![0]!.more!;
+
+  function pagedSources() {
+    state.page = pageEntity(TEMPLATE_ONTOLOGY.TOPIC_TYPE_ID, [
+      relation(TEMPLATE_ONTOLOGY.STORIES_PROPERTY_ID, 'story1', SPACE, 'Curated story'),
+    ]);
+    state.corpus = [];
+    state.coverage = [
+      { entityId: 'r1', spaceId: SPACE, title: 'Newest' },
+      { entityId: 'r2', spaceId: SPACE, title: 'Second newest' },
+    ];
+    state.coverageHasNextPage = true;
+  }
+
+  it('reads nothing past the first page until Show more, then starts at its cursor and appends after Stories', async () => {
+    pagedSources();
+    const { result, rerender } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
+    await waitFor(() => expect(result.current.data?.sections).toBeDefined());
+
+    expect(sources(result)).toEqual(['Newest', 'Second newest', 'Curated story']);
+    expect(sourcesMore(result)).toMatchObject({ hasMore: true, isLoading: false, isError: false });
+    expect(state.coverageTailCalls.every(call => !call.enabled)).toBe(true);
+
+    act(() => sourcesMore(result).onShowMore());
+    expect(state.coverageTailCalls.at(-1)).toEqual({ anchorCursor: 'cursor-page-1', enabled: true });
+    // A tail cached from an earlier visit is dropped, so the first press reads one page, not all.
+    expect(state.removedQueries).toEqual([['tail', 'cursor-page-1']]);
+
+    // Pending: the tile reads "Loading…" and stays.
+    state.coverageTail = { isFetching: true };
+    rerender();
+    expect(sourcesMore(result)).toMatchObject({ hasMore: true, isLoading: true });
+
+    // Page 2 lands; the Story it repeats keeps its place right after page 1.
+    state.coverageTail = {
+      data: { pages: [tailPage([coverageRow('story1', 'Curated story'), coverageRow('r3', 'Third')], true)] },
+      hasNextPage: true,
+    };
+    rerender();
+    expect(sources(result)).toEqual(['Newest', 'Second newest', 'Curated story', 'Third']);
+
+    // A second press reads the next page through the same query.
+    const fetchNextTailPage = vi.fn();
+    state.fetchNextTailPage = fetchNextTailPage;
+    act(() => sourcesMore(result).onShowMore());
+    expect(fetchNextTailPage).toHaveBeenCalledTimes(1);
+
+    // The last page: nothing is left, so the control goes, but the section still pages its layout.
+    state.coverageTail = {
+      data: {
+        pages: [tailPage([coverageRow('r3', 'Third')], true), tailPage([coverageRow('r4', 'Oldest')], false)],
+      },
+      hasNextPage: false,
+    };
+    rerender();
+    expect(sources(result)).toEqual(['Newest', 'Second newest', 'Curated story', 'Third', 'Oldest']);
+    expect(sourcesMore(result).hasMore).toBe(false);
+  });
+
+  it('does nothing on a press while the first page is still the previous topic’s', async () => {
+    // The side panel swaps topics without remounting, and keeps the last topic's first page on screen
+    // while the next one loads. Its cursor belongs to that topic: anchoring here would draw its rows.
+    pagedSources();
+    state.coveragePlaceholder = true;
+    const { result } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
+    await waitFor(() => expect(result.current.data?.sections).toBeDefined());
+
+    expect(sourcesMore(result)).toMatchObject({ hasMore: true, isLoading: true });
+    act(() => sourcesMore(result).onShowMore());
+    expect(state.coverageTailCalls.every(call => !call.enabled)).toBe(true);
+    expect(state.removedQueries).toEqual([]);
+  });
+
+  it('holds the rows above the pages once a reader has paged, except the viewer’s own', async () => {
+    pagedSources();
+    state.viewerSpaceId = VIEWER;
+    const { result, rerender } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
+    await waitFor(() => expect(result.current.data?.sections).toBeDefined());
+    act(() => sourcesMore(result).onShowMore());
+    state.coverageTail = { data: { pages: [tailPage([coverageRow('r3', 'Third')], false)] } };
+    rerender();
+    expect(sources(result)).toEqual(['Newest', 'Second newest', 'Curated story', 'Third']);
+
+    // A refetch brings a newer source onto page 1, a new Story, and the viewer publishes one of theirs.
+    state.coverage = [
+      { entityId: 'r0', spaceId: SPACE, title: 'Tagged a moment ago' },
+      { entityId: 'r1', spaceId: SPACE, title: 'Newest, renamed' },
+      { entityId: 'r2', spaceId: SPACE, title: 'Second newest' },
+      { entityId: 'v1', spaceId: VIEWER, title: 'The viewer’s own' },
+    ];
+    state.page = pageEntity(TEMPLATE_ONTOLOGY.TOPIC_TYPE_ID, [
+      relation(TEMPLATE_ONTOLOGY.STORIES_PROPERTY_ID, 'story0', SPACE, 'A newer story'),
+      relation(TEMPLATE_ONTOLOGY.STORIES_PROPERTY_ID, 'story1', SPACE, 'Curated story'),
+    ]);
+    rerender();
+
+    // Nothing the reader has passed moves: the arrivals wait for a reload, a held row takes fresh data.
+    expect(sources(result)).toEqual(['The viewer’s own', 'Newest, renamed', 'Second newest', 'Curated story', 'Third']);
+  });
+
+  it('names Tweet authors on later pages from one lookup per page, leaving the first page’s alone', async () => {
+    pagedSources();
+    const tweet = { types: [{ id: TEMPLATE_ONTOLOGY.TWEET_TYPE_ID, name: 'Tweet' }] };
+    state.coverage = [{ entityId: 'a1b2c3d4e5f60718293a4b5c6d7e8f90', spaceId: SPACE, title: 'First tweet', ...tweet }];
+    state.tweetAuthors = new Map([['a1b2c3d4e5f60718293a4b5c6d7e8f90', { name: 'First author' }]]);
+    const { result, rerender } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
+    await waitFor(() => expect(result.current.data?.sections).toBeDefined());
+    act(() => sourcesMore(result).onShowMore());
+
+    state.coverageTail = {
+      data: { pages: [tailPage([coverageRow('c1c2c3d4e5f60718293a4b5c6d7e8f90', 'Later tweet', tweet)], false)] },
+    };
+    state.tailTweetAuthors = new Map([
+      ['c1c2c3d4e5f60718293a4b5c6d7e8f90', new Map([['c1c2c3d4e5f60718293a4b5c6d7e8f90', { name: 'Later author' }]])],
+    ]);
+    rerender();
+
+    const items = result.current.data!.sections![0]!.items;
+    expect(items.map(item => item.publisher)).toEqual(['First author', 'News story', 'Later author']);
+  });
+
+  it('shows a failed page as an error to retry: the first tail page by refetch, a later one by fetching it again', async () => {
+    pagedSources();
+    const { result, rerender } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
+    await waitFor(() => expect(result.current.data?.sections).toBeDefined());
+    act(() => sourcesMore(result).onShowMore());
+
+    const refetchTail = vi.fn();
+    const fetchNextTailPage = vi.fn();
+    state.refetchTail = refetchTail;
+    state.fetchNextTailPage = fetchNextTailPage;
+
+    state.coverageTail = { isError: true };
+    rerender();
+    expect(sourcesMore(result)).toMatchObject({ hasMore: true, isLoading: false, isError: true });
+    act(() => sourcesMore(result).onRetry());
+    expect(refetchTail).toHaveBeenCalledTimes(1);
+
+    state.coverageTail = {
+      data: { pages: [tailPage([coverageRow('r3', 'Third')], true)] },
+      hasNextPage: true,
+      isError: true,
+    };
+    rerender();
+    act(() => sourcesMore(result).onRetry());
+    expect(fetchNextTailPage).toHaveBeenCalledTimes(1);
+    // The rows already loaded stay.
+    expect(sources(result)).toEqual(['Newest', 'Second newest', 'Curated story', 'Third']);
+  });
+
+  describe('Timeline', () => {
+    const dated = (id: string, name: string, date: string | null, spaceId = SPACE): Entity => ({
+      ...linked(id, name, spaceId, [TEMPLATE_ONTOLOGY.NEWS_EVENT_TYPE_ID], TOPICS_PROPERTY_ID),
+      values: date ? [eventDate(id, spaceId, date)] : [],
+    });
+    /** Twenty events, November 30 back to November 11. */
+    const twenty = () =>
+      Array.from({ length: 20 }, (_, i) =>
+        dated(`n${i}`, `November ${30 - i}`, `2026-11-${String(30 - i).padStart(2, '0')}T00:00:00Z`)
+      );
+    const timeline = (result: { current: ReturnType<typeof useLiveTopicTemplate> }) =>
+      result.current.data!.timelineHighlights!.map(item => item.title);
+
+    it('grows the one read by doubling, keeps the rows shown in place, and holds a newer event back', async () => {
+      state.page = pageEntity(TEMPLATE_ONTOLOGY.TOPIC_TYPE_ID);
+      state.corpus = [...twenty(), dated('mine', 'Viewer event, November 12', '2026-11-12T00:00:00Z', VIEWER)];
+      state.viewerSpaceId = VIEWER;
+      const { result, rerender } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
+      await waitFor(() => expect(result.current.data?.timelineHighlights).toBeDefined());
+
+      const firstEight = Array.from({ length: 8 }, (_, i) => `November ${30 - i}`);
+      // The viewer's November 12 is older than the oldest loaded row: it waits for paging to reach it.
+      expect(timeline(result)).toEqual(firstEight);
+      expect(result.current.data!.timelineMore).toMatchObject({ hasMore: true, isLoading: false, isError: false });
+
+      // A newer event arrives in the store before the press: the bigger read would put it on top.
+      state.corpus = [...state.corpus, dated('late', 'December 1', '2026-12-01T00:00:00Z')];
+      act(() => result.current.data!.timelineMore!.onShowMore());
+      rerender();
+
+      expect(state.eventsReadFirsts).toContain(16);
+      expect(timeline(result)).toEqual([
+        ...firstEight,
+        'November 22',
+        'November 21',
+        'November 20',
+        'November 19',
+        'November 18',
+        'November 17',
+        'November 16',
+        // November 15 is the read's sixteenth row no longer: December 1 took a slot, and is held.
+      ]);
+
+      act(() => result.current.data!.timelineMore!.onShowMore());
+      rerender();
+      expect(state.eventsReadFirsts).toContain(32);
+      const all = timeline(result);
+      // Everything, the viewer's own sorted in once in range, and the late arrival still held.
+      expect(all.slice(-5)).toEqual([
+        'November 14',
+        'November 13',
+        'November 12',
+        'Viewer event, November 12',
+        'November 11',
+      ]);
+      expect(all).not.toContain('December 1');
+      expect(result.current.data!.timelineMore!.hasMore).toBe(false);
+    });
+
+    it('keeps the rows the reader had, in order, when the bigger read fails, and retries it', async () => {
+      state.page = pageEntity(TEMPLATE_ONTOLOGY.TOPIC_TYPE_ID);
+      state.corpus = twenty();
+      state.failEventsReadsAbove = 8;
+      const { result, rerender } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
+      await waitFor(() => expect(result.current.data?.timelineHighlights).toBeDefined());
+      const firstEight = timeline(result);
+
+      act(() => result.current.data!.timelineMore!.onShowMore());
+      rerender();
+
+      expect(timeline(result)).toEqual(firstEight);
+      expect(result.current.data!.timelineMore).toMatchObject({ hasMore: true, isLoading: false, isError: true });
+      const refetchEvents = vi.fn();
+      state.refetchEvents = refetchEvents;
+      act(() => result.current.data!.timelineMore!.onRetry());
+      expect(refetchEvents).toHaveBeenCalledTimes(1);
+    });
+
+    it('draws another topic unpaged, without the last one’s pages, and gives them back on return', async () => {
+      // The side panel swaps topics under one mounted page, so paging state outlives a topic switch.
+      const OTHER_TOPIC = '9a1f2c3d4e5f40718293a4b5c6d7e8f9';
+      pagedSources();
+      state.corpus = twenty();
+      const { result, rerender } = renderHook(
+        ({ entityId }: { entityId: string }) => useLiveTopicTemplate({ entityId, spaceId: SPACE }),
+        { initialProps: { entityId: PAGE } }
+      );
+      await waitFor(() => expect(result.current.data?.timelineHighlights).toBeDefined());
+
+      act(() => sourcesMore(result).onShowMore());
+      state.coverageTail = { data: { pages: [tailPage([coverageRow('r3', 'Third')], false)] } };
+      act(() => result.current.data!.timelineMore!.onShowMore());
+      rerender({ entityId: PAGE });
+      expect(sources(result)).toContain('Third');
+      expect(state.eventsReadFirsts.at(-1)).toBe(16);
+
+      rerender({ entityId: OTHER_TOPIC });
+      expect(sources(result)).not.toContain('Third');
+      expect(state.coverageTailCalls.at(-1)).toMatchObject({ enabled: false });
+      expect(state.eventsReadFirsts.at(-1)).toBe(8);
+      expect(sourcesMore(result)).toMatchObject({ hasMore: true, isLoading: false, isError: false });
+
+      rerender({ entityId: PAGE });
+      expect(sources(result)).toEqual(['Newest', 'Second newest', 'Curated story', 'Third']);
+      expect(state.eventsReadFirsts.at(-1)).toBe(16);
+    });
   });
 });

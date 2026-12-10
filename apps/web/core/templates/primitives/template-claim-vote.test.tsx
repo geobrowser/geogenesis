@@ -298,7 +298,7 @@ describe('ClaimVotePills: the debates app buttons (GEO-3845)', () => {
       // The app's label type (GEO-3857): 14px system face, 18px thumb.
       expect(pill).toHaveClass('text-[14px]', 'tracking-[-0.3px]');
       // Phones keep the app's 4px side padding so "Disagree" fits a 320px row.
-      expect(pill).toHaveClass('px-1', '@[760px]:px-3.5', '@[760px]:min-w-[112px]');
+      expect(pill).toHaveClass('px-1', '@[640px]:px-3.5', '@[640px]:min-w-[112px]');
       expect(pill.className).toContain('[font-family:-apple-system');
       expect(pill.querySelector('svg')).toHaveClass('size-[18px]');
       expect(pill).not.toHaveTextContent(/\d/);
@@ -431,7 +431,7 @@ describe('ClaimExplorer voting', () => {
     const onVote = vi.fn();
     render(
       <EntityActionProvider>
-        <ClaimExplorer contestedClaims={[claim({ voteTarget: TARGET, onVote, userVote: null })]} agreedClaims={[]} />
+        <ClaimExplorer claims={[claim({ voteTarget: TARGET, onVote, userVote: null })]} />
       </EntityActionProvider>
     );
 
@@ -451,7 +451,7 @@ describe('ClaimExplorer voting', () => {
     });
     const view = render(
       <EntityActionProvider>
-        <ClaimExplorer contestedClaims={[noVotes]} agreedClaims={[]} />
+        <ClaimExplorer claims={[noVotes]} />
       </EntityActionProvider>
     );
     expect(screen.getByText('No votes yet')).toBeInTheDocument();
@@ -462,7 +462,7 @@ describe('ClaimExplorer voting', () => {
     setControl({ viewerPosition: true });
     render(
       <EntityActionProvider>
-        <ClaimExplorer contestedClaims={[noVotes]} agreedClaims={[]} />
+        <ClaimExplorer claims={[noVotes]} />
       </EntityActionProvider>
     );
     expect(screen.queryByText('No votes yet')).toBeNull();
@@ -478,7 +478,7 @@ describe('ClaimExplorer voting', () => {
     render(
       <EntityActionProvider>
         <ClaimExplorer
-          contestedClaims={[
+          claims={[
             claim({
               voteTarget: TARGET,
               userVote: null,
@@ -491,7 +491,6 @@ describe('ClaimExplorer voting', () => {
               },
             }),
           ]}
-          agreedClaims={[]}
         />
       </EntityActionProvider>
     );
@@ -509,7 +508,7 @@ describe('ClaimExplorer voting', () => {
     render(
       <EntityActionProvider>
         <ClaimExplorer
-          contestedClaims={[
+          claims={[
             claim({
               voteTarget: TARGET,
               userVote: 'agree',
@@ -524,7 +523,6 @@ describe('ClaimExplorer voting', () => {
               },
             }),
           ]}
-          agreedClaims={[]}
         />
       </EntityActionProvider>
     );
@@ -568,7 +566,7 @@ describe('ClaimExplorer voting', () => {
     const onVote = vi.fn();
     render(
       <EntityActionProvider>
-        <ClaimExplorer contestedClaims={[claim({ onVote, userVote: null })]} agreedClaims={[]} />
+        <ClaimExplorer claims={[claim({ onVote, userVote: null })]} />
       </EntityActionProvider>
     );
 
@@ -592,7 +590,7 @@ describe('list attribution on template votes', () => {
     });
     render(
       <EntityActionProvider>
-        <ClaimExplorer contestedClaims={[row(TARGET), row(second)]} agreedClaims={[]} />
+        <ClaimExplorer claims={[row(TARGET), row(second)]} />
       </EntityActionProvider>
     );
 
@@ -680,9 +678,12 @@ describe('list attribution on template votes', () => {
     const topChip = container.querySelector('[data-speaker-chip="top"]');
     const bottomChip = container.querySelector('[data-speaker-chip="bottom"]');
     expect(topChip).toHaveTextContent('Ada');
-    // It rides above the play button at every card width, so a long name never slides under the button.
-    expect(topChip).toHaveClass('bottom-7', 'left-2.5');
-    expect(topChip?.className).not.toMatch(/(^|\s)(@\[\d+px\]:)?(top-2|bottom-2)(\s|$)/);
+    // The same inset as the bottom chip at every width; the play button draws over it where they meet.
+    expect(topChip).toHaveClass('bottom-2', 'left-2.5');
+    expect(topChip?.className).not.toMatch(/(^|\s)(@\[\d+px\]:)?(top-2|bottom-7)(\s|$)/);
+    const playZ = /z-\[(\d+)\]/.exec(link.querySelector('[data-debate-play]')?.className ?? '')?.[1];
+    const chipZ = /z-\[(\d+)\]/.exec(topChip?.className ?? '')?.[1];
+    expect(Number(playZ)).toBeGreaterThan(Number(chipZ));
     expect(bottomChip).toHaveTextContent('Bo');
     expect(bottomChip).toHaveClass('bottom-2', 'left-2.5');
   });
