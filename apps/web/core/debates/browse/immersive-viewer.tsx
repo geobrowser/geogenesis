@@ -384,6 +384,8 @@ export function ImmersiveViewerItem({
   const [reelStart, setReelStart] = React.useState(0);
   const [ended, setEnded] = React.useState(false);
   const [playing, setPlaying] = React.useState(false);
+  /** Whose turn the full debate is playing: that speaker gets the larger pane. */
+  const [speakerSlot, setSpeakerSlot] = React.useState<1 | 2 | null>(null);
   /** The full debate is paused by the viewer: the transport stays up. */
   const [fullHeld, setFullHeld] = React.useState(false);
   const [reelTransport, setReelTransport] = React.useState({ paused: true, held: false });
@@ -486,7 +488,10 @@ export function ImmersiveViewerItem({
 
   const moment = reel?.[Math.min(momentIndex, reel.length - 1)] ?? null;
   const topSlot = compositeTopSlot(debate.participants);
+  // The moment's speaker docks the claim; the turn's speaker gets the larger pane (50/50 until known).
   const speakingHalf: 'top' | 'bottom' = moment?.participantSlot === topSlot ? 'top' : 'bottom';
+  const paneHalf: 'top' | 'bottom' | null =
+    fullMode && speakerSlot !== null ? (speakerSlot === topSlot ? 'top' : 'bottom') : null;
 
   return (
     <section
@@ -563,6 +568,7 @@ export function ImmersiveViewerItem({
           moment={moment}
           momentKey={`${media.mode}:${momentIndex}:${revealCount}`}
           speakingHalf={speakingHalf}
+          paneHalf={paneHalf}
           onReplay={replay}
           onOpenComments={onOpenComments}
           transport={transport}
@@ -607,6 +613,7 @@ export function ImmersiveViewerItem({
               onPlaybackRequest={onPlaybackRequest}
               onPlaybackState={onPlayerState}
               onPlayheadChange={onPlayheadChange}
+              onSpeakerChange={setSpeakerSlot}
               onEndedChange={setEnded}
             />
           )}
@@ -780,6 +787,7 @@ function ViewerStage({
   moment,
   momentKey,
   speakingHalf,
+  paneHalf,
   onReplay,
   onOpenComments,
   transport,
@@ -794,7 +802,10 @@ function ViewerStage({
   moment: DebateMoment | null;
   /** Changes with the moment on screen and the mode: the overlay comes back for each. */
   momentKey: string;
+  /** The half whose moment claim is docked. */
   speakingHalf: 'top' | 'bottom';
+  /** The half whose speaker has the turn in the full debate, larger; null for an even split. */
+  paneHalf: 'top' | 'bottom' | null;
   onReplay: () => void;
   onOpenComments: () => void;
   transport: ViewerTransport;
@@ -888,6 +899,8 @@ function ViewerStage({
     return () => observer.disconnect();
   }, [overlay]);
   const lifted = claim.text != null && !hidden && !docked && overlayHeight > 0;
+  // The transport sits in the larger pane, or with the claim when the split is even.
+  const transportHalf = paneHalf ?? speakingHalf;
 
   const actions = (
     <DebateInteractionBar
@@ -908,7 +921,7 @@ function ViewerStage({
           ...(lifted ? { '--viewer-overlay-h': `${overlayHeight}px` } : null),
           // What the transport keeps clear of at the foot of the speaking half: the overlay and the name
           // above it (16 + 8 + 32px), or the name alone.
-          '--viewer-transport-clear': lifted ? `${overlayHeight + 56}px` : '44px',
+          '--viewer-transport-clear': lifted && transportHalf === speakingHalf ? `${overlayHeight + 56}px` : '44px',
         } as React.CSSProperties
       }
       className={cx(
@@ -928,7 +941,7 @@ function ViewerStage({
           // landscape phone they sit side by side, as the prototype's panes do.
           '[&_[data-debate-ready]]:min-h-0 [&_[data-debate-ready]]:flex-1 [&_[data-debate-slot]]:aspect-auto [&_[data-debate-slot]]:min-h-0 [&_[data-debate-slot]]:flex-1',
           // The speaker gets the larger pane, moving with the turn.
-          fullMode && SPEAKING_PANE_CLASS[speakingHalf],
+          paneHalf && SPEAKING_PANE_CLASS[paneHalf],
           '[&_[data-debate-slot]]:transition-[flex-grow] [&_[data-debate-slot]]:duration-300 motion-reduce:[&_[data-debate-slot]]:transition-none',
           `[@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:relative [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:inset-auto [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:[&_[data-debate-ready]]:flex-row`
         )}
@@ -956,11 +969,11 @@ function ViewerStage({
             'transition-[opacity,scale,top] duration-150 motion-reduce:transition-none',
             // In the speaking pane, centred in the room above its name and overlay. The prototype puts
             // it min(23%, 100px) into its 65.75% pane, which would land on the overlay at short heights.
-            fullMode
-              ? speakingHalf === 'top'
+            paneHalf
+              ? paneHalf === 'top'
                 ? 'top-[calc((65.75%-var(--viewer-transport-clear))/2)]'
                 : 'top-[calc(34.25%+(65.75%-var(--viewer-transport-clear))/2)]'
-              : speakingHalf === 'top'
+              : transportHalf === 'top'
                 ? 'top-[calc((50%-var(--viewer-transport-clear))/2)]'
                 : 'top-[calc(50%+(50%-var(--viewer-transport-clear))/2)]',
             `[@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:top-[45%]`,
@@ -985,7 +998,7 @@ function ViewerStage({
           className={cx(
             // The speaking pane, inset as the prototype's, the overlay at its foot.
             'pointer-events-none absolute inset-x-0 z-[20] flex flex-col justify-end p-4 md:p-2.5',
-            fullMode ? 'h-[65.75%]' : 'h-1/2',
+            !paneHalf ? 'h-1/2' : paneHalf === speakingHalf ? 'h-[65.75%]' : 'h-[34.25%]',
             'transition-[height] duration-300 motion-reduce:transition-none',
             speakingHalf === 'top' ? 'top-0' : 'bottom-0',
             `[@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:relative [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:inset-auto [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:row-start-2 [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:block [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:h-auto [@media(min-width:550px)_and_(max-height:520px)_and_(orientation:landscape)]:p-0`

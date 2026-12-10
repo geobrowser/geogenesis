@@ -670,6 +670,12 @@ describe('DebateFeedPlayer audio gating (GEO-2947)', () => {
     expect(slot1.muted).toBe(true);
     expect(slot2.muted).toBe(true);
   });
+  it("tells the viewer whose turn it is, for the speaker's larger pane", () => {
+    const onSpeakerChange = vi.fn();
+    mocks.controller = controllerFixture({ mutedByUser: false, turnSlot: 2 });
+    render(<DebateFeedPlayer debate={debate} active onSpeakerChange={onSpeakerChange} />);
+    expect(onSpeakerChange).toHaveBeenLastCalledWith(2);
+  });
 });
 
 describe('the Unmute tap and iOS gesture activation (GEO-3115)', () => {

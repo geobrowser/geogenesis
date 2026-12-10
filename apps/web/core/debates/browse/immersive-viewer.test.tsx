@@ -473,13 +473,22 @@ describe('ImmersiveViewerItem (GEO-3973)', () => {
     renderItem();
     const dock = document.querySelector('[data-viewer-overlay-dock]')!;
     expect(dock.className).toContain('top-0');
-    // Full debate: the speaking pane is 65.75% of the stage, as the prototype's (parity S1).
-    expect(dock.className).toContain('h-[65.75%]');
     const stage = dock.parentElement!;
+    const panes = () => stage.querySelector('.rounded-\\[19px\\]')!.className;
+    // An even split until the player says whose turn it is.
+    expect(dock.className).toContain('h-1/2');
+    expect(panes()).not.toContain('grow-[65.75]');
+    // Full debate: the speaker's pane is 65.75% of the stage, as the prototype's (parity S1).
+    const speaker = mocks.playerProps!.onSpeakerChange as (slot: 1 | 2 | null) => void;
+    act(() => speaker(1));
+    expect(dock.className).toContain('h-[65.75%]');
     expect(stage).toHaveAttribute('data-speaking-half', 'top');
-    expect(stage.querySelector('.rounded-\\[19px\\]')!.className).toContain(
-      '[&_[data-debate-slot][data-viewer-half=top]]:grow-[65.75]'
-    );
+    expect(panes()).toContain('[&_[data-debate-slot][data-viewer-half=top]]:grow-[65.75]');
+    // The other speaker's turn: the panes follow the turn, the claim stays with its moment's speaker.
+    act(() => speaker(2));
+    expect(panes()).toContain('[&_[data-debate-slot][data-viewer-half=bottom]]:grow-[65.75]');
+    expect(dock.className).toContain('top-0');
+    expect(dock.className).toContain('h-[34.25%]');
     expect(stage.style.getPropertyValue('--viewer-overlay-h')).toBe('132px');
     expect(stage.className).toContain('[&_[data-viewer-half=top]_[data-viewer-identity]]:bottom-');
     cleanup();
@@ -503,6 +512,7 @@ describe('ImmersiveViewerItem (GEO-3973)', () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ height: 132 } as DOMRect);
     renderItem();
     act(() => (mocks.playerProps!.onPlaybackState as (s: unknown) => void)({ ready: true, playing: true }));
+    act(() => (mocks.playerProps!.onSpeakerChange as (slot: 1 | 2 | null) => void)(2));
     const stage = () => document.querySelector<HTMLElement>('[data-speaking-half]')!;
     expect(stage().style.getPropertyValue('--viewer-overlay-h')).toBe('132px');
     // The transport keeps clear of the overlay and the name above it, and of the name alone after.

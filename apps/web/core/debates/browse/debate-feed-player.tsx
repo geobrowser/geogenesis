@@ -213,6 +213,11 @@ type DebateFeedPlayerProps = {
    */
   onPlayheadChange?: (seconds: number) => void;
   /**
+   * Told whose turn is playing (`participant_slot`), or null before the first turn is known: the
+   * full-screen viewer gives that speaker the larger pane. Only the paired player reports it.
+   */
+  onSpeakerChange?: (slot: 1 | 2 | null) => void;
+  /**
    * The speed both recordings play at (GEO-3773): 1, the default, everywhere but the moments
    * editor. Drift sync and the automatic break cuts keep time at it. Only the paired player plays
    * at it; the combined fallback stays at 1.
@@ -352,6 +357,7 @@ function PairedDebateFeedPlayer({
   initialSeekSeconds = null,
   onPlaybackState,
   onPlayheadChange,
+  onSpeakerChange,
   holdFullPlayback: holdFullPlaybackProp = false,
   tapToPlay = false,
   previewClips,
@@ -796,6 +802,10 @@ function PairedDebateFeedPlayer({
   React.useEffect(() => {
     onPlayheadChange?.(playheadSeconds);
   }, [onPlayheadChange, playheadSeconds]);
+  const speakerSlot = turnState?.slot ?? null;
+  React.useEffect(() => {
+    onSpeakerChange?.(speakerSlot);
+  }, [onSpeakerChange, speakerSlot]);
 
   // The live claim layer. Loaded alongside the recordings so a card is ready the moment the claim
   // it belongs to is spoken, rather than appearing a beat late on the first one.
