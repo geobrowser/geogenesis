@@ -73,7 +73,6 @@ export function ExploreCardTitle({
   linked = true,
   claimPage,
   className,
-  text: textOverride,
 }: {
   item: ExploreFeedItem;
   opensSidePanel: boolean;
@@ -104,16 +103,8 @@ export function ExploreCardTitle({
   claimPage?: ExploreClaimPageTarget;
   /** Replaces the default heading type, for a card look with its own (GEO-3963). */
   className?: string;
-  /**
-   * Words to show instead of the item's own heading; the link target stays the item's. An unclamped
-   * heading keeps the item's own height while it shows them (see `HeldHeadingText`).
-   */
-  text?: string;
 }) {
-  const { text: itemText, target } = exploreCardHeading(item);
-  const text = textOverride ?? itemText;
-  // A clamped heading has a fixed two-line budget already, and the clamp works on plain text only.
-  const held = !clamped && text !== itemText;
+  const { text, target } = exploreCardHeading(item);
   const [headingElement, setHeadingElement] = React.useState<HTMLHeadingElement | null>(null);
   const isOverflowing = useLineClampOverflow(headingElement, {
     maxLines: 2,
@@ -128,7 +119,7 @@ export function ExploreCardTitle({
       {...(debateClaimTitle && !linked ? { 'data-debate-claim-title': '' } : {})}
       className={cx(className ?? EXPLORE_CARD_TITLE_CLASS_NAME, linked && 'hover:underline', clamped && 'line-clamp-2')}
     >
-      {held ? <HeldHeadingText own={itemText} shown={text} /> : text}
+      {text}
     </HeadingTag>
   );
 
@@ -144,55 +135,4 @@ export function ExploreCardTitle({
       {heading}
     </ExploreCardEntityLink>
   );
-}
-
-/**
- * Other words (the explore debate card's moment claims, GEO-3963) in the room of the item's own.
- *
- * The item's own heading stays laid out, unseen and unread, so the heading is exactly as tall as it is
- * whichever words show: switching moments never moves the card or anything below it, and a card
- * never holds room for a longer moment claim it may not show (Preston's round 8: that room read as a
- * blank band under the picture). The words shown are drawn over it, clamped to the lines it takes,
- * with an ellipsis when they run longer; a shorter claim sits at the bottom of the room, so the row
- * under the heading stays its own gap under the words it answers.
- *
- * A heading's underline (a linked one's hover) does not carry into an absolutely positioned box, so
- * the shown words take it over explicitly, through the cell between them and the heading.
- */
-function HeldHeadingText({ own, shown }: { own: string; shown: string }) {
-  const [ownElement, setOwnElement] = React.useState<HTMLSpanElement | null>(null);
-  const lines = useLineCount(ownElement);
-  return (
-    <span className="relative block [text-decoration-line:inherit]" data-held-heading="">
-      <span ref={setOwnElement} className="invisible block" aria-hidden="true" data-held-heading-own="">
-        {own}
-      </span>
-      <span
-        className="absolute inset-x-0 bottom-0 max-h-full overflow-hidden [text-decoration-line:inherit]"
-        style={lines ? { display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: lines } : undefined}
-        data-held-heading-shown=""
-      >
-        {shown}
-      </span>
-    </span>
-  );
-}
-
-/** How many lines the element's text takes, by its height over its line height; null until known. */
-function useLineCount(element: HTMLElement | null) {
-  const [lines, setLines] = React.useState<number | null>(null);
-  React.useLayoutEffect(() => {
-    if (!element) return;
-    const measure = () => {
-      const lineHeight = parseFloat(getComputedStyle(element).lineHeight);
-      const height = element.getBoundingClientRect().height;
-      setLines(lineHeight > 0 && height > 0 ? Math.max(1, Math.round(height / lineHeight)) : null);
-    };
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [element]);
-  return lines;
 }

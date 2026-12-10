@@ -102,8 +102,6 @@ export type MomentsCardPlayerProps = {
    * a "+" and a name. No Moments / Full debate button: that switch is full screen's.
    */
   exploreTools?: ExploreMediaTools;
-  /** Told the claim of each moment as it comes on screen, for a host whose heading follows it. */
-  onMomentChange?: (claimText: string | null) => void;
   /**
    * The full-screen viewer's reel (GEO-3973, the prototype's `#immersive`): the moment bars and
    * "Moment X of N" are drawn in the viewer's header instead of over the clip, the Moments / Full
@@ -187,7 +185,6 @@ function MomentsCardReel({
   surface = 'explore',
   compact = false,
   exploreTools,
-  onMomentChange: onClaimChange,
   viewer,
   ref,
 }: MomentsCardPlayerProps) {
@@ -292,10 +289,6 @@ function MomentsCardReel({
   React.useEffect(() => {
     analytics.show(moments[index]!, index);
   }, [analytics, moments, index]);
-  const momentClaim = moment.claimText;
-  React.useEffect(() => {
-    onClaimChange?.(momentClaim);
-  }, [momentClaim, onClaimChange]);
   React.useEffect(() => {
     const update = () => analytics.setLive(live && inForeground());
     update();

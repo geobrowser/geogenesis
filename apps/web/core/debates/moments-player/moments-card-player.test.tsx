@@ -712,17 +712,6 @@ describe('MomentsCardPlayer explore look', () => {
     expect(screen.queryByRole('button', { name: 'Full debate' })).toBeNull();
   });
 
-  it('tells the host the claim of each moment as it comes on screen', () => {
-    const onMomentChange = vi.fn();
-    const moments = MOMENTS.map((m, i) => ({ ...m, claimText: `Claim ${i + 1}` }));
-    renderPlayer({ exploreTools, moments, onMomentChange });
-    expect(onMomentChange).toHaveBeenLastCalledWith('Claim 1');
-
-    playing(videoIn(0), 9);
-    ended(videoIn(0));
-    expect(onMomentChange).toHaveBeenLastCalledWith('Claim 2');
-  });
-
   it('keeps the default card as it was', () => {
     renderPlayer();
     expect(screen.getByTestId('moments-bar')).toBeInTheDocument();
