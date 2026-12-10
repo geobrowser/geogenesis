@@ -198,7 +198,9 @@ describe('buildFlagOps', () => {
   });
 
   it('keys the page Article by the normalised address', () => {
-    const tracked = testDraft({ page: { ...testDraft().page, url: 'https://news.example.com/story?id=7&utm_source=x' } });
+    const tracked = testDraft({
+      page: { ...testDraft().page, url: 'https://news.example.com/story?id=7&utm_source=x' },
+    });
     expect(relations(build(tracked), SystemIds.REPLY_TO_PROPERTY)[0]!.to).toBe(PAGE_ID);
   });
 

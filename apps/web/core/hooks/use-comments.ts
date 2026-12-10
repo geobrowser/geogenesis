@@ -11,7 +11,9 @@ import { PLACEHOLDER_SPACE_IMAGE } from '~/core/constants';
 import { commentsQueryOptions } from '~/core/hooks/comments-query-options';
 import { uuidToHex } from '~/core/id/normalize';
 import { getCommentEntitiesViaReplyRelations } from '~/core/io/queries';
+import { fetchPersonalSpaceIds } from '~/core/io/subgraph/fetch-personal-space-ids';
 import { fetchProfilesBySpaceIds } from '~/core/io/subgraph/fetch-profile';
+import { type FlagSlice, flagCandidateSpaceIds, readFlagSlice } from '~/core/lens/flag-slice';
 import type { Entity } from '~/core/types';
 
 import type { CommentEntity, CommentWithReplies } from '~/partials/comments/types';
@@ -55,7 +57,8 @@ function parseCommentEntity(
   entity: Entity,
   commentIdKeySet: Set<string>,
   targetEntityId: string,
-  depthMap: Map<string, number>
+  depthMap: Map<string, number>,
+  flag: FlagSlice | null = null
 ): CommentEntity {
   const markdownContent = entity.values.find(v => v.property.id === COMMENT_MARKDOWN_CONTENT_ID)?.value ?? '';
 
@@ -80,7 +83,8 @@ function parseCommentEntity(
 
   const replyToEntityRelation = replyToRelations.find(r => uuidToHex(r.toEntity.id) === targetKey);
 
-  const spaceId = entity.spaces[0] ?? '';
+  // A flag's author is the personal space its slice was read from (`readFlagSlice`).
+  const spaceId = flag?.spaceId ?? entity.spaces[0] ?? '';
 
   return {
     id: entity.id,
@@ -100,7 +104,21 @@ function parseCommentEntity(
       parseEntityTimestamp(entity.createdAt) ?? parseEntityTimestamp(entity.updatedAt) ?? new Date().toISOString(),
     spaceId,
     resolved,
+    ...(flag ? { flag: { quote: flag.quote, url: flag.url, pageTitle: flag.pageTitle, stance: flag.stance } } : {}),
   };
+}
+
+/** Which of these comments' Web URL spaces are personal; none when the lookup fails, so flags show as comments. */
+async function personalFlagSpaces(entities: Entity[], signal?: AbortSignal): Promise<Set<string>> {
+  const candidates = flagCandidateSpaceIds(entities);
+  if (candidates.length === 0) return new Set();
+  try {
+    return await fetchPersonalSpaceIds(candidates, signal);
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    console.error('Failed to read flag spaces', error);
+    return new Set();
+  }
 }
 
 function buildCommentTree(comments: CommentEntity[]): CommentWithReplies[] {
@@ -163,7 +181,12 @@ export async function fetchCommentEntitiesForTarget(
     entity.relations.some(r => uuidToHex(r.type.id) === replyToType && uuidToHex(r.toEntity.id) === targetKey)
   );
 
-  const uniqueSpaceIds = [...new Set(allEntities.map(e => e.spaces[0]).filter(Boolean))];
+  const personalSpaces = await personalFlagSpaces(allEntities, signal);
+  const flags = new Map(allEntities.map(e => [e, readFlagSlice(e, personalSpaces, entityId)]));
+
+  const uniqueSpaceIds = [
+    ...new Set(allEntities.map(e => flags.get(e)?.spaceId ?? e.spaces[0]).filter((id): id is string => !!id)),
+  ];
   const profileMap = new Map<string, { address: string; name: string | null; avatarUrl: string | null }>();
 
   if (uniqueSpaceIds.length > 0) {
@@ -206,7 +229,7 @@ export async function fetchCommentEntitiesForTarget(
   }
 
   return allEntities.map(entity => {
-    const comment = parseCommentEntity(entity, allCommentIdKeys, entityId, depthMap);
+    const comment = parseCommentEntity(entity, allCommentIdKeys, entityId, depthMap, flags.get(entity));
     const profileInfo = profileMap.get(comment.spaceId);
     if (profileInfo) {
       comment.author = {
