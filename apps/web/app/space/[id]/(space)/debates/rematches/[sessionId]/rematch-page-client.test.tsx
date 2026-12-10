@@ -1065,6 +1065,8 @@ vi.mock('~/core/debates/todays-claims/agenda-claim-filter', async importOriginal
 const lobbyGuest = vi.hoisted(() => ({
   view: undefined as unknown,
   loading: false,
+  /** Answerless and failed, as react-query is on a first read that failed (`retry: false`). */
+  error: null as Error | null,
   asked: [] as Array<{ lobbyId: string; enabled: boolean; poll: unknown }>,
 }));
 vi.mock('~/core/debates/lobbies/lobby-guest-hooks', async importOriginal => ({
@@ -1075,11 +1077,12 @@ vi.mock('~/core/debates/lobbies/lobby-guest-hooks', async importOriginal => ({
   ) => {
     lobbyGuest.asked.push({ lobbyId, enabled, poll });
     const on = enabled && Boolean(lobbyId);
-    const view = on && !lobbyGuest.loading ? lobbyGuest.view : undefined;
+    const failed = on && !lobbyGuest.loading && lobbyGuest.error !== null;
+    const view = on && !lobbyGuest.loading && !failed ? lobbyGuest.view : undefined;
     return {
       data: view === undefined ? undefined : select ? select(view) : view,
       isLoading: on && lobbyGuest.loading,
-      error: null,
+      error: failed ? lobbyGuest.error : null,
     };
   },
 }));
@@ -9071,6 +9074,7 @@ describe('From the lobby', () => {
     todays.members = {};
     lobbyGuest.view = undefined;
     lobbyGuest.loading = false;
+    lobbyGuest.error = null;
     lobbyGuest.asked.length = 0;
     mocks.session = session({ lobby_id: 'lobby-1' });
     agendaListing([CLAIM_SHARED]);
@@ -9087,6 +9091,155 @@ describe('From the lobby', () => {
   afterEach(() => {
     pickerMode.agendaOnly = false;
     lobbyGuest.view = undefined;
+    lobbyGuest.error = null;
+  });
+
+  const debatedLobbyClaim = (claimId: string, name: string) => ({
+    ...sharedClaim(),
+    claim: claimSummary(claimId, name),
+    previously_debated: true,
+  });
+  const lobbyTab = () => screen.queryByRole('button', { name: /^From the lobby/ });
+
+  /**
+   * The tab's first-load states, input → offered, landing, and what the tab draws. Each lands on
+   * Today's claims (it has a claim) unless the lobby tab has one to debate.
+   */
+  it.each([
+    {
+      state: 'the guest view fails: read as no lobby, not as an error',
+      arrange: () => {
+        openLobby([L_TOP]);
+        lobbyGuest.error = new Error('guest view failed');
+      },
+      offered: false,
+      lands: 'todays',
+      draws: null,
+    },
+    {
+      state: 'the graph read fails with nothing held: offered with the error, not landed on',
+      arrange: () => {
+        openLobby([L_TOP]);
+        mocks.entityHydrationErrorFor = L_TOP;
+      },
+      offered: true,
+      lands: 'todays',
+      draws: 'Something went wrong.',
+    },
+    {
+      state: 'geo-chat’s rows fail but the graph answers: drawn, as geo-chat only refines them',
+      arrange: () => {
+        openLobby([L_TOP]);
+        mocks.rematchLookupErrorFor = L_TOP;
+      },
+      offered: true,
+      lands: 'lobby',
+      draws: 'Highlighted first by the hosts',
+    },
+    {
+      state: 'no highlight is usable: no tab',
+      arrange: () => openLobby([L_UNPUBLISHED]),
+      offered: false,
+      lands: 'todays',
+      draws: null,
+    },
+    {
+      state: 'every usable highlight is already debated: offered empty, not landed on',
+      arrange: () => {
+        openLobby([L_TOP]);
+        mocks.claims = [debatedLobbyClaim(L_TOP, 'Highlighted first by the hosts')];
+      },
+      offered: true,
+      lands: 'todays',
+      // The page's own copy for a list that is all "Already debated", as on every tab.
+      draws: 'You and Salina have already debated every claim here.',
+    },
+  ])('on first load, when $state', async ({ arrange, offered, lands, draws }) => {
+    arrange();
+    render(<DebateRematchPageClient sessionId="rematch-1" />);
+    await screen.findByRole('button', {
+      name: lands === 'lobby' ? /^From the lobby/ : /^Today’s claims/,
+      pressed: true,
+    });
+    await waitFor(() => expect(landingReport()).toBeDefined());
+    if (!offered) {
+      expect(lobbyTab()).toBeNull();
+      return;
+    }
+    expect(lobbyTab()).not.toBeNull();
+    if (lands !== 'lobby') fireEvent.click(lobbyTab()!);
+    expect(await screen.findByText(draws!)).toBeInTheDocument();
+    if (draws !== 'Something went wrong.') expect(screen.queryByText('Something went wrong.')).toBeNull();
+  });
+
+  it('keeps the count at 0, not a skeleton, while a host’s new highlight loads and every usable one is debated', async () => {
+    openLobby([L_TOP]);
+    mocks.claims = [debatedLobbyClaim(L_TOP, 'Highlighted first by the hosts')];
+    const { rerender } = render(<DebateRematchPageClient sessionId="rematch-1" />);
+    await screen.findByRole('button', { name: /^Today’s claims/, pressed: true });
+    expect(lobbyTab()).toHaveTextContent(/0$/);
+
+    mocks.entityHydrationLoadingFor = L_NEXT;
+    openLobby([L_TOP, L_NEXT]);
+    rerender(<DebateRematchPageClient sessionId="rematch-1" />);
+    await settleTabSwap();
+    expect(within(lobbyTab()!).queryByLabelText('Counting claims from the lobby')).toBeNull();
+    expect(lobbyTab()).toHaveTextContent(/0$/);
+  });
+
+  it('stays out of the strip while a host’s new highlight loads when none so far is usable', async () => {
+    openLobby([L_UNPUBLISHED]);
+    const { rerender } = render(<DebateRematchPageClient sessionId="rematch-1" />);
+    await screen.findByRole('button', { name: /^Today’s claims/, pressed: true });
+    expect(lobbyTab()).toBeNull();
+
+    mocks.entityHydrationLoadingFor = L_TOP;
+    openLobby([L_UNPUBLISHED, L_TOP]);
+    rerender(<DebateRematchPageClient sessionId="rematch-1" />);
+    await settleTabSwap();
+    expect(lobbyTab()).toBeNull();
+
+    // And in once the new one's rows land.
+    mocks.entityHydrationLoadingFor = null;
+    rerender(<DebateRematchPageClient sessionId="rematch-1" />);
+    await waitFor(() => expect(lobbyTab()).not.toBeNull());
+  });
+
+  it('shows no error while geo-chat’s read has failed and the graph read is still out', async () => {
+    openLobby([L_TOP]);
+    mocks.entityHydrationLoadingFor = L_TOP;
+    mocks.rematchLookupErrorFor = L_TOP;
+    const { rerender } = render(<DebateRematchPageClient sessionId="rematch-1" />);
+    await waitFor(() => expect(lobbyTab()).not.toBeNull());
+    fireEvent.click(lobbyTab()!);
+    await settleTabSwap();
+    expect(screen.queryByText('Something went wrong.')).toBeNull();
+
+    mocks.entityHydrationLoadingFor = null;
+    rerender(<DebateRematchPageClient sessionId="rematch-1" />);
+    expect(await screen.findByText('Highlighted first by the hosts')).toBeInTheDocument();
+    expect(screen.queryByText('Something went wrong.')).toBeNull();
+  });
+
+  it('brings the tab in only with its rows when a guest view that failed first later names a claim', async () => {
+    openLobby([L_TOP]);
+    lobbyGuest.error = new Error('guest view failed');
+    const { rerender } = render(<DebateRematchPageClient sessionId="rematch-1" />);
+    await screen.findByRole('button', { name: /^Today’s claims/, pressed: true });
+
+    lobbyGuest.error = null;
+    mocks.entityHydrationLoadingFor = L_TOP;
+    mocks.rematchLookupErrorFor = L_TOP;
+    rerender(<DebateRematchPageClient sessionId="rematch-1" />);
+    await settleTabSwap();
+    expect(lobbyTab()).toBeNull();
+
+    mocks.entityHydrationLoadingFor = null;
+    rerender(<DebateRematchPageClient sessionId="rematch-1" />);
+    await waitFor(() => expect(lobbyTab()).not.toBeNull());
+    fireEvent.click(lobbyTab()!);
+    expect(await screen.findByText('Highlighted first by the hosts')).toBeInTheDocument();
+    expect(screen.queryByText('Something went wrong.')).toBeNull();
   });
 
   it('leads the strip and the landing, lists the highlights in the hosts’ order and counts the usable ones', async () => {

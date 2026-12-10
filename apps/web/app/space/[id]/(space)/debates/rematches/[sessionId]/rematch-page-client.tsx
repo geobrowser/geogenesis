@@ -156,7 +156,7 @@ import { useEffectOnceWhen } from '~/core/hooks/use-effect-once';
 import { useEntityResponse, useEntityResponseIndexingSnapshot } from '~/core/hooks/use-entity-vote';
 import { useHydrated } from '~/core/hooks/use-hydrated';
 import { useInfiniteScrollSentinel } from '~/core/hooks/use-infinite-scroll-sentinel';
-import { useLastSettled } from '~/core/hooks/use-last-settled';
+import { useLastSettled, useLastSettledState } from '~/core/hooks/use-last-settled';
 import { useOpenClaimInSidePanel } from '~/core/hooks/use-open-claim-in-side-panel';
 import { spaceLabel, useSpaceLabels } from '~/core/hooks/use-space-labels';
 import { equals as idEquals, uuidToHex } from '~/core/id/normalize';
@@ -1753,11 +1753,24 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
   // Held through a failed graph read as well as a load: a host's new highlight re-keys the one batch
   // every highlight is read in, and its failure answers no entity for the claims already drawn. The
   // next highlight change asks again; with nothing held yet, the failure shows as the tab's error.
-  const lobbyClaimsListed = useLastSettled(
+  const lobbyClaimsHold = useLastSettledState(
     lobbyClaimsNow,
     lobbyClaimsSettling || lobbyEntitiesQuery.error !== null,
     sessionId
   );
+  const lobbyClaimsListed = lobbyClaimsHold.value;
+  /**
+   * The tab's one answer to "loading, failed, or showing what it holds". Before its first settle the
+   * reads say (`lobbyClaimsSettling`, `lobbyRowsError`); after it, every host change re-keys the reads
+   * behind the held list, and the strip, count, loading and error follow that list alone. Not
+   * `lobbyClaimsListed.length === 0`, which also reads a list settled to nothing usable as a first load.
+   * The landing is decided before anything is held and reads `lobbyClaimsSettling` itself.
+   */
+  const lobbyFirstLoad = !lobbyClaimsHold.settled;
+  const lobbyTabPending = lobbyFirstLoad && lobbyClaimsSettling;
+  // An error only once the first load has stopped: geo-chat's one-shot read can fail while the graph
+  // read is still out, and the rows it would refine may yet draw.
+  const lobbyTabError = lobbyFirstLoad && !lobbyClaimsSettling ? lobbyRowsError : null;
   const lobbyClaimsSplit = React.useMemo(
     () => splitByDebated(lobbyClaimsListed, isPairDebated),
     [lobbyClaimsListed, isPairDebated]
@@ -1769,7 +1782,7 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
    * guest view that failed, which reads as "no lobby" rather than as an error.
    */
   const lobbyOffered =
-    lobbyClaimsListed.length > 0 || (lobbyClaimIds.length > 0 && (lobbyClaimsSettling || lobbyRowsError !== null));
+    lobbyClaimsListed.length > 0 || (lobbyClaimIds.length > 0 && (lobbyTabPending || lobbyTabError !== null));
 
   /**
    * GEO-2870 phase 2. The "From this debate" list.
@@ -2838,9 +2851,9 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
   const tabIsLoading =
     sessionQuery.isLoading ||
     (tab === 'lobby'
-      ? // Only while nothing is held: a host's new highlight re-keys the rows while the list holds, and
+      ? // Only on the first load: a host's new highlight re-keys the rows while the list holds, and
         // counting that as loading would unmount "Already debated" and fold it back up.
-        lobbyClaimsSettling && lobbyClaimsListed.length === 0
+        lobbyTabPending
       : tab === 'todays'
         ? todaysSettling
         : tab === 'opponent' || tab === 'matches'
@@ -2876,11 +2889,9 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
     sessionQuery.error ??
     (tab === 'lobby'
       ? // As on Related: the guest view's own failure takes the tab away; this is the rows failing.
-        // Only while nothing is held: a host's new highlight re-keys the reads, and one failed read
-        // for it must not swap a list already drawn for an error.
-        lobbyClaimsListed.length === 0
-        ? lobbyRowsError
-        : null
+        // Only on the first load: a host's new highlight re-keys the reads, and one failed read for
+        // it must not swap a list already drawn for an error.
+        lobbyTabError
       : tab === 'todays'
         ? // The agendas are the list. geo-chat's rows and counts beside them only refine it.
           todaysFailed
@@ -3507,7 +3518,7 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
             label: 'From the lobby',
             count: {
               value: lobbyClaims.length,
-              pending: lobbyClaims.length === 0 && lobbyClaimsSettling,
+              pending: lobbyTabPending,
               pendingLabel: 'Counting claims from the lobby',
             },
           } satisfies PickerTabSpec,
