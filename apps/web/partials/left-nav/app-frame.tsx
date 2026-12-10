@@ -68,6 +68,13 @@ export const PAGE_OWNS_HEAD_NAVBAR_PENDING_CLASS = '[html[data-explore-redesign]
 export const APP_SHELL_GUTTER_PENDING_CLASS = '2xl:[html[data-explore-redesign]_&]:px-0';
 
 /**
+ * The redesigned claim page's frame, from its own `section[data-claim-page]` rather than the atom it
+ * sets after hydration, so its server HTML is framed. Keep in step with `APP_FRAME_COLUMN_CLASS`.
+ */
+export const CLAIM_PAGE_FRAME_COLUMN_CLASS =
+  '[&:has([data-claim-page])]:mt-4 [&:has([data-claim-page])]:mr-4 [&:has([data-claim-page])]:bg-white [&:has([data-claim-page])]:[--app-frame-top:16px] mobile:[&:has([data-claim-page])]:mx-1 mobile:[&:has([data-claim-page])]:mt-1 mobile:[&:has([data-claim-page])]:[--app-frame-top:4px]';
+
+/**
  * The redesigned claim page (GEO-3974) owns its head and sits in the same white panel, but the server
  * can't tell it from today's claim page, so its HTML is today's page under the navbar, and at hydration
  * the column moved into the panel (CLS 0.047 on a phone). Until then the route marks its server HTML
@@ -105,7 +112,8 @@ export function AppFrameMat({
         'pointer-events-none fixed inset-y-0 right-0 z-[62] overflow-hidden transition-[left] duration-300 ease-[cubic-bezier(.28,.75,.15,1)] motion-reduce:transition-none mobile:left-0!',
         // Before the flag is read: shown only under the head script's mark, like the column's frame.
         pending === true && 'hidden [html[data-explore-redesign]_&]:block',
-        pending === 'claim-page' && 'hidden [html[data-explore-redesign]:has([data-claim-page-pending])_&]:block'
+        pending === 'claim-page' &&
+          'hidden [html:has([data-claim-page])_&]:block [html[data-explore-redesign]:has([data-claim-page-pending])_&]:block'
       )}
       style={{ left: navWidth }}
     >

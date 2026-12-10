@@ -57,6 +57,7 @@ import {
   APP_FRAME_COLUMN_PENDING_CLASS,
   APP_SHELL_GUTTER_PENDING_CLASS,
   AppFrameMat,
+  CLAIM_PAGE_FRAME_COLUMN_CLASS,
   CLAIM_PAGE_PENDING_COLUMN_CLASS,
   LEFT_NAV_SLOT_PENDING_CLASS,
   PAGE_OWNS_HEAD_NAVBAR_PENDING_CLASS,
@@ -384,7 +385,8 @@ function AppChrome({
           'flex min-w-0 flex-1 flex-col [&:has([data-claim-page])_[data-app-navbar]]:hidden',
           framed ? APP_FRAME_COLUMN_CLASS : framedPath && !hydrated && APP_FRAME_COLUMN_PENDING_CLASS,
           pageOwnsHeadPending && PAGE_OWNS_HEAD_NAVBAR_PENDING_CLASS,
-          !hydrated && CLAIM_PAGE_PENDING_COLUMN_CLASS
+          !hydrated && CLAIM_PAGE_PENDING_COLUMN_CLASS,
+          redesign && CLAIM_PAGE_FRAME_COLUMN_CLASS
         )}
       >
         {!graphExplorerActive && !pageOwnsHead && (
