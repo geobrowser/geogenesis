@@ -107,11 +107,11 @@ vi.mock('~/core/debates/moments-player/moments-card-player', () => ({
       data-compact={String(Boolean(props.compact))}
       data-explore={String(props.exploreTools != null)}
     >
-      {props.onMomentChange ? (
-        <button type="button" onClick={() => props.onMomentChange?.('The second moment’s claim')}>
-          Next moment
-        </button>
-      ) : null}
+      {/* Moves on a moment. A host that asks to hear of it is told the new moment's claim, so a
+          heading that followed the moments would show up here. */}
+      <button type="button" onClick={() => props.onMomentChange?.('The second moment’s claim')}>
+        Next moment
+      </button>
       {/* The real reel draws the button; this stands in for its "Full debate" half. */}
       <button type="button" onClick={() => props.onShowFullDebate(22)}>
         Full debate
@@ -421,38 +421,40 @@ describe('DebateExploreFeedCard moments reel gate', () => {
   });
 });
 
-/** The heading's words as seen and read: the ones held in its own claim's room, else its text. */
-function shownHeading(heading: HTMLElement) {
-  return (heading.querySelector('[data-held-heading-shown]') ?? heading).textContent;
+/** Asserts the heading is the debate's own claim, whole: its own words, unclamped, read as such. */
+function expectDebateClaimHeading(heading: HTMLElement) {
+  expect(heading).toHaveTextContent(/^X$/);
+  expect(heading).toHaveAccessibleName('X');
+  expect(heading).not.toHaveTextContent(/moment’s claim/);
+  expect(heading).not.toHaveClass('line-clamp-2');
+  expect(heading.querySelector('.line-clamp-2')).toBeNull();
+  expect(heading.getAttribute('style')).toBeNull();
 }
 
-// GEO-3963 (Preston, round 5): the explore card is headed by the claim of the moment on screen.
+// GEO-3963, Preston's round 9 (reverses round 5): the explore card is always headed by the debate's
+// own claim, in full, so it matches the claim page it opens. Moment claims show only in full screen
+// and in captions.
 describe("DebateExploreFeedCard's explore look on the moments reel", () => {
-  // Preston's round 8: holding room for the longest moment claim left a blank band under the picture.
-  it('keeps the debate claim’s height while a moment’s claim heads it, and holds no room beyond it', () => {
+  it('keeps the debate claim, whole and unclamped, as the heading while the moments switch', () => {
     mocks.moments = READY;
     renderCard(true, { look: 'explore' });
     intersect(0.7);
+    expect(screen.getByTestId('reel')).toHaveAttribute('data-explore', 'true');
     const heading = () => screen.getByRole('heading', { level: 2 });
-    const debateClaim = shownHeading(heading());
-    // At rest the debate claim heads the card on its own: nothing laid out for the moments' claims.
-    expect(heading().querySelector('[data-held-heading]')).toBeNull();
-    expect(heading()).not.toHaveTextContent('The first moment’s claim');
+    expectDebateClaimHeading(heading());
 
     fireEvent.click(screen.getByRole('button', { name: 'Next moment' }));
-    // The moment's claim is drawn in the debate claim's room, which stays laid out (unseen, unread),
-    // so the heading is as tall as before.
-    const own = heading().querySelector('[data-held-heading-own]');
-    expect(own).toHaveTextContent(debateClaim!);
-    expect(own).toHaveAttribute('aria-hidden', 'true');
-    expect(shownHeading(heading())).toBe('The second moment’s claim');
-    expect(heading()).toHaveAccessibleName('The second moment’s claim');
+    expectDebateClaimHeading(heading());
+    fireEvent.click(screen.getByRole('button', { name: 'Next moment' }));
+    expectDebateClaimHeading(heading());
 
-    // Out of the media window (above the viewport): the debate claim again, the same height.
+    // The reel's own fallback to the full debate, and back out of the media window: still the claim.
+    fireEvent.click(screen.getByRole('button', { name: 'Full debate' }));
+    expect(screen.getByTestId('player')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Moments' })).toBeNull();
+    expectDebateClaimHeading(heading());
     intersect(0);
-    expect(screen.queryByTestId('reel')).toBeNull();
-    expect(heading().querySelector('[data-held-heading]')).toBeNull();
-    expect(shownHeading(heading())).toBe(debateClaim);
+    expectDebateClaimHeading(heading());
   });
 
   it('reads its moments two screens ahead, so its reel is known before the card is near', () => {
@@ -465,26 +467,6 @@ describe("DebateExploreFeedCard's explore look on the moments reel", () => {
     intersect(0.1, 2000, readAhead);
     expect(mocks.momentsEnabled).toContain(true);
     expect(screen.queryByTestId('reel')).toBeNull();
-  });
-
-  it('heads the card with the moment on screen, and goes back to the debate claim on the full debate', () => {
-    mocks.moments = READY;
-    renderCard(true, { look: 'explore' });
-    intersect(0.7);
-    const reel = screen.getByTestId('reel');
-    expect(reel).toHaveAttribute('data-explore', 'true');
-    const heading = () => screen.getByRole('heading', { level: 2 });
-    const debateClaim = shownHeading(heading());
-
-    fireEvent.click(screen.getByRole('button', { name: 'Next moment' }));
-    expect(shownHeading(heading())).toBe('The second moment’s claim');
-
-    // The reel's own fallback to the full debate (its "Watch full debate" when the clips fail): the
-    // explore card has no Moments / Full debate switch, which is full screen's (Preston, GEO-3967).
-    fireEvent.click(screen.getByRole('button', { name: 'Full debate' }));
-    expect(shownHeading(heading())).toBe(debateClaim);
-    expect(screen.getByTestId('player')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Moments' })).toBeNull();
   });
 
   it('plays one of two cards that are both active mid-scroll, the first until it gives up', () => {
@@ -512,22 +494,6 @@ describe("DebateExploreFeedCard's explore look on the moments reel", () => {
     expect(reels()).toEqual(['false', 'true']);
   });
 
-  it('heads a reel that comes back with the debate claim until it reports its moment', () => {
-    mocks.moments = READY;
-    renderCard(true, { look: 'explore' });
-    intersect(0.7);
-    const heading = () => screen.getByRole('heading', { level: 2 });
-    const debateClaim = shownHeading(heading());
-    fireEvent.click(screen.getByRole('button', { name: 'Next moment' }));
-    expect(shownHeading(heading())).toBe('The second moment’s claim');
-
-    intersect(0);
-    expect(screen.queryByTestId('reel')).toBeNull();
-    intersect(0.7);
-    expect(screen.getByTestId('reel')).toBeInTheDocument();
-    expect(shownHeading(heading())).toBe(debateClaim);
-  });
-
   // The claim page's card heads the page: its h1 is the page's own claim, in full, whatever plays.
   it('keeps the page heading (h1) the debate claim, whole, while the moments play', () => {
     mocks.moments = READY;
@@ -535,17 +501,9 @@ describe("DebateExploreFeedCard's explore look on the moments reel", () => {
     intersect(0.7);
     expect(screen.getByTestId('reel')).toBeInTheDocument();
     const heading = () => screen.getByRole('heading', { level: 1 });
-    const debateClaim = heading().textContent;
-    expect(debateClaim).toBeTruthy();
-
+    expectDebateClaimHeading(heading());
     fireEvent.click(screen.getByRole('button', { name: 'Next moment' }));
-    expect(heading()).toHaveTextContent(debateClaim!);
-    expect(heading()).not.toHaveTextContent('The second moment’s claim');
-    expect(heading()).toHaveAccessibleName(debateClaim!);
-    // Shown whole: not drawn over its own room, and no line clamp.
-    expect(heading().querySelector('[data-held-heading]')).toBeNull();
-    expect(heading()).not.toHaveClass('line-clamp-2');
-    expect(heading().querySelector('.line-clamp-2')).toBeNull();
+    expectDebateClaimHeading(heading());
   });
 
   it('keeps the default card headed by the debate claim', () => {
@@ -553,6 +511,6 @@ describe("DebateExploreFeedCard's explore look on the moments reel", () => {
     renderCard();
     intersect(0.7);
     expect(screen.getByTestId('reel')).toHaveAttribute('data-explore', 'false');
-    expect(screen.queryByRole('button', { name: 'Next moment' })).toBeNull();
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(/^X$/);
   });
 });

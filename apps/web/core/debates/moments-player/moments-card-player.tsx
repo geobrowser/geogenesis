@@ -101,8 +101,6 @@ export type MomentsCardPlayerProps = {
    * a "+" and a name. No Moments / Full debate button: that switch is full screen's.
    */
   exploreTools?: ExploreMediaTools;
-  /** Told the claim of each moment as it comes on screen, for a host whose heading follows it. */
-  onMomentChange?: (claimText: string | null) => void;
 };
 
 type SlotIndex = 0 | 1;
@@ -148,7 +146,6 @@ function MomentsCardReel({
   surface = 'explore',
   compact = false,
   exploreTools,
-  onMomentChange,
 }: MomentsCardPlayerProps) {
   const exploreLook = exploreTools != null;
   const queryClient = useQueryClient();
@@ -244,10 +241,6 @@ function MomentsCardReel({
   React.useEffect(() => {
     analytics.show(moments[index]!, index);
   }, [analytics, moments, index]);
-  const momentClaim = moment.claimText;
-  React.useEffect(() => {
-    onMomentChange?.(momentClaim);
-  }, [momentClaim, onMomentChange]);
   React.useEffect(() => {
     const update = () => analytics.setLive(live && inForeground());
     update();

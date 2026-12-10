@@ -369,9 +369,6 @@ export function DebateExploreFeedCard({
     [debateId, exploreLook, feedStills]
   );
 
-  // The claim of the moment on screen, which heads the explore card while its moments play (GEO-3963).
-  const [momentClaim, setMomentClaim] = React.useState<string | null>(null);
-
   // Same two-stage gate as the full-screen feed (GEO-2412): both recordings existing doesn't
   // prove the media job produced a playable final video.
   const mediaQuery = useDebateMedia(debateId, nearViewport && watchable);
@@ -416,9 +413,6 @@ export function DebateExploreFeedCard({
   const mediaMounted = readyDebate != null && nearViewport && !notWatchable;
 
   const showReel = mediaMounted && reelMoments !== null && media.mode === 'moments';
-  // A reel that comes back starts on its first moment: forget the claim the last one ended on, so the
-  // heading does not show it until the new reel reports its own.
-  if (!showReel && momentClaim !== null) setMomentClaim(null);
 
   // Feed cards only: a click on a card that is not playing yet scrolls it into view. A tap-to-play
   // card does the same from `tapToPlayNow`, which only the player's own play controls call.
@@ -609,7 +603,6 @@ export function DebateExploreFeedCard({
               turns={mediaQuery.data?.turn_segments}
               compact={compactChrome}
               exploreTools={exploreTools}
-              onMomentChange={exploreLook ? setMomentClaim : undefined}
             />
           ) : mediaMounted && !reelPending ? (
             // The recordings resolve while the card is still approaching. Crossing back out of
@@ -688,7 +681,9 @@ export function DebateExploreFeedCard({
           // height budget is calculated against — a third line is 23px the viewport was not
           // promised. The explore look shows the whole claim, as the prototype's `.moment-card>.claim`
           // does at every width; its media budget holds two lines, and a longer claim moves the vote
-          // row down a line, as the prototype's does.
+          // row down a line, as the prototype's does. It is always the debate's own claim, the one
+          // the claim page it opens is headed by, whatever moment plays: moment claims show only in
+          // full screen and in captions (GEO-3963, Preston's round 9, reversing round 5).
           title={
             <ExploreCardTitle
               item={item}
@@ -698,15 +693,6 @@ export function DebateExploreFeedCard({
               debateClaimTitle
               as={titleAs}
               linked={titleLinked}
-              // While its moments play, the explore card is headed by the claim of the one on screen,
-              // still linked to the debate's claim (GEO-3963, Preston's round 5).
-              // It keeps the debate claim's own height, the moment's claim clamped to those lines, so
-              // the card's height never changes as the moments play (CLS, scroll-diagnosis) and holds
-              // no room for a longer claim (Preston's round 8).
-              // Not where the card heads its page (the claim page's h1): the reel reports its first
-              // moment on mount, so the page heading, and what a screen reader announces as the page,
-              // would be some moment's claim cut to fit. The h1 is always the page's own claim, whole.
-              text={exploreLook && showReel && titleAs !== 'h1' ? (momentClaim ?? undefined) : undefined}
             />
           }
           actions={actions}
