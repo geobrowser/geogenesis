@@ -1,38 +1,47 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { defaultFeatureFlags, featureFlagsStorageKey, setFeatureFlagValue } from '~/core/state/feature-flags';
+import { featureFlagsStorageKey, normalizeFeatureFlags, setFeatureFlagValue } from '~/core/state/feature-flags';
 
-import { EXPLORE_REDESIGN_ATTRIBUTE, EXPLORE_REDESIGN_PREPAINT_SCRIPT } from './app-frame-prepaint';
+import { EXPLORE_REDESIGN_ATTRIBUTE, explorePrepaintScript } from './app-frame-prepaint';
 
-function runScript() {
-  new Function(EXPLORE_REDESIGN_PREPAINT_SCRIPT)();
-  return document.documentElement.hasAttribute(EXPLORE_REDESIGN_ATTRIBUTE);
+function runScript(enabledByDefault: boolean) {
+  new Function(explorePrepaintScript(enabledByDefault))();
+  const marked = document.documentElement.hasAttribute(EXPLORE_REDESIGN_ATTRIBUTE);
+  document.documentElement.removeAttribute(EXPLORE_REDESIGN_ATTRIBUTE);
+  return marked;
 }
 
-afterEach(() => {
-  window.localStorage.clear();
-  document.documentElement.removeAttribute(EXPLORE_REDESIGN_ATTRIBUTE);
-});
+afterEach(() => window.localStorage.clear());
 
-describe('EXPLORE_REDESIGN_PREPAINT_SCRIPT', () => {
-  it('marks <html> when the flags the app stores turn exploreRedesign on', () => {
-    window.localStorage.setItem(
-      featureFlagsStorageKey,
-      JSON.stringify(setFeatureFlagValue({}, 'exploreRedesign', true))
-    );
-    expect(runScript()).toBe(true);
-  });
+const STORED = [
+  JSON.stringify(setFeatureFlagValue({}, 'exploreRedesign', true)),
+  JSON.stringify({ exploreRedesign: true }),
+  JSON.stringify({ exploreRedesign: false }),
+  JSON.stringify({}),
+  'not json',
+  null,
+];
 
-  it('leaves <html> alone when the flag is off, unset, or the stored value is unreadable', () => {
-    for (const stored of [JSON.stringify({ exploreRedesign: false }), JSON.stringify({}), 'not json', null]) {
-      if (stored === null) window.localStorage.removeItem(featureFlagsStorageKey);
-      else window.localStorage.setItem(featureFlagsStorageKey, stored);
-      expect(runScript()).toBe(false);
+describe('explorePrepaintScript', () => {
+  it('marks <html> exactly when the app reads the flag as on, for either default', () => {
+    for (const enabledByDefault of [false, true]) {
+      for (const stored of STORED) {
+        if (stored === null) window.localStorage.removeItem(featureFlagsStorageKey);
+        else window.localStorage.setItem(featureFlagsStorageKey, stored);
+        let parsed: Record<string, boolean> | null = null;
+        try {
+          parsed = stored === null ? null : JSON.parse(stored);
+        } catch {
+          parsed = null;
+        }
+        const expected = parsed?.exploreRedesign ?? enabledByDefault;
+        expect(runScript(enabledByDefault), `${stored} with default ${enabledByDefault}`).toBe(expected);
+      }
     }
   });
 
-  it('assumes the flag is off by default, as the server render does', () => {
-    // When the default flips on, the server draws the frame itself and this script is not needed.
-    expect(defaultFeatureFlags.exploreRedesign).toBe(false);
+  it('reads the key the flags persist to', () => {
+    expect(featureFlagsStorageKey).toBe('geo:feature-flags');
+    expect(normalizeFeatureFlags({}).exploreRedesign).toBeTypeOf('boolean');
   });
 });
