@@ -21,6 +21,7 @@ const LOADED = {
   left: { kind: 'debate', item: { entityId: 'lead', spaceId: 's' } },
   isLeftMissing: false,
   debateRows: [],
+  leftDebateId: 'lead',
 };
 const pageData = vi.hoisted(() => ({ current: null as Record<string, unknown> | null }));
 vi.mock('./use-claim-debate-page-data', () => ({
@@ -51,9 +52,12 @@ vi.mock('~/partials/explore/explore-card/explore-arguments', () => ({
     <div data-testid="hide-arguments">{children}</div>
   ),
 }));
-const relatedDebates = vi.hoisted(() => ({ current: [] as unknown[], settled: false }));
+const relatedDebates = vi.hoisted(() => ({ current: [] as unknown[], settled: false, args: [] as unknown[] }));
 vi.mock('./use-related-debates', () => ({
-  useRelatedDebates: () => ({ debates: relatedDebates.current, settled: relatedDebates.settled }),
+  useRelatedDebates: (args: unknown) => {
+    relatedDebates.args.push(args);
+    return { debates: relatedDebates.current, settled: relatedDebates.settled };
+  },
 }));
 vi.mock('./claim-page-sections', () => ({
   ClaimPageSections: ({ className, aboveSettled }: { className?: string; aboveSettled?: boolean }) => (
@@ -67,6 +71,7 @@ afterEach(() => {
   routerPush.mockReset();
   window.sessionStorage.clear();
   relatedDebates.settled = false;
+  relatedDebates.args = [];
 });
 
 function relatedDebate(id: string) {
@@ -87,6 +92,12 @@ function relatedDebate(id: string) {
 }
 
 describe('ClaimDebatePage', () => {
+  // Parity C6: Related debates must never repeat the debate on the left.
+  it('tells Related debates which debate leads, so it leaves that one out', () => {
+    render(<ClaimDebatePage claimId="c" spaceId="s" />);
+    expect(relatedDebates.args.at(-1)).toMatchObject({ leadDebateId: 'lead', spaceId: 's' });
+  });
+
   // Preston, 9 Dec: full screen from the claim page is the prototype's viewer, as from Explore.
   it("opens the lead debate's full screen as the viewer, stepping on through Related debates and closing back here", () => {
     relatedDebates.current = [relatedDebate('d1'), relatedDebate('d2')];
