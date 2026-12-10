@@ -45,6 +45,25 @@ describe('useFeedSnap', () => {
     expect(document.body.style.scrollSnapAlign).toBe('');
   });
 
+  // Explore's redesign draws its own sticky head, taller than the navbar: cards rest under it.
+  it("rests the cards under the head the feed sits under, and follows it as the window resizes", () => {
+    const anchor = document.createElement('div');
+    document.body.appendChild(anchor);
+    anchor.style.setProperty('--app-head-height', 'calc(3.75rem + 4px)');
+    const ref = { current: anchor };
+    const root = document.documentElement;
+    const { unmount } = renderHook(() => useFeedSnap(true, ref));
+    expect(root.style.scrollPaddingTop).toMatch(/^calc\((3.75rem \+ 4px|4px \+ 3.75rem)\)$/);
+
+    anchor.style.setProperty('--app-head-height', '16px');
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(root.style.scrollPaddingTop).toBe('16px');
+    unmount();
+    anchor.remove();
+  });
+
   it('leaves the page alone until it is enabled', () => {
     const { rerender } = renderHook(({ enabled }) => useFeedSnap(enabled), { initialProps: { enabled: false } });
     expect(document.documentElement.style.scrollSnapType).toBe('');

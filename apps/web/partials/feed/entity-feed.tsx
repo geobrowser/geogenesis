@@ -831,7 +831,8 @@ export function EntityFeed({
   // Slots follow the unfiltered list, so leaving a replaced card out cannot move them.
   const interleaved = unfiltered ? interleave?.(items.length) : undefined;
   // Only once there are cards to rest on: with none, mandatory snapping has nowhere but the top.
-  useFeedSnap(snapCards && items.length > 0);
+  // The end sentinel is inside Explore's head scope, so it reads the head the cards rest under.
+  useFeedSnap(snapCards && items.length > 0, sentinelRef);
 
   // GEO-3964. Text cards between the debates, from their own query: the debate rows never wait for
   // them, and the debate query's refetches never touch them. Nothing is inserted into a feed narrowed

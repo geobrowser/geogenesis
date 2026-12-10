@@ -25,8 +25,12 @@ export const FEED_SNAP_POINTER_QUERY = '(pointer: coarse)';
  * than half of that and the page feels stuck. There the page scrolls freely, and the feed's player
  * (`elect()` in `feed-playing-card.ts`) still plays only the card nearest the middle. The cards'
  * `snap-*` classes do nothing on a page with no snap type.
+ *
+ * The top padding is the head the cards rest under: `--app-head-height` where the feed is (`anchor`),
+ * which Explore's redesign sets to its own sticky head (60px under the frame's gutter on phones), and
+ * which is the navbar's 44px everywhere else. Read again when the window resizes, as the head does.
  */
-export function useFeedSnap(enabled: boolean) {
+export function useFeedSnap(enabled: boolean, anchor?: React.RefObject<HTMLElement | null>) {
   const coarsePointer = useMediaQuery(FEED_SNAP_POINTER_QUERY);
   const snap = enabled && coarsePointer;
   React.useEffect(() => {
@@ -40,17 +44,23 @@ export function useFeedSnap(enabled: boolean) {
       bodyAlign: body.style.scrollSnapAlign,
     };
     root.style.scrollSnapType = 'y mandatory';
-    root.style.scrollPaddingTop = `${APP_NAVBAR_HEIGHT}px`;
+    const setPaddingTop = () => {
+      const head = anchor?.current ? getComputedStyle(anchor.current).getPropertyValue('--app-head-height').trim() : '';
+      root.style.scrollPaddingTop = head || `${APP_NAVBAR_HEIGHT}px`;
+    };
+    setPaddingTop();
+    window.addEventListener('resize', setPaddingTop);
     // Above the floating bars (the flow bar's pill, the upload banner); see `app-bottom-inset.ts`.
     root.style.scrollPaddingBottom = 'var(--app-bottom-inset, 0px)';
     body.style.scrollSnapAlign = 'start';
     return () => {
+      window.removeEventListener('resize', setPaddingTop);
       root.style.scrollSnapType = previous.type;
       root.style.scrollPaddingTop = previous.paddingTop;
       root.style.scrollPaddingBottom = previous.paddingBottom;
       body.style.scrollSnapAlign = previous.bodyAlign;
     };
-  }, [snap]);
+  }, [snap, anchor]);
 }
 
 /** On each card's slot: rest in the middle, and never be scrolled past in one gesture. */
