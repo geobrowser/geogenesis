@@ -9,6 +9,8 @@ import 'react-medium-image-zoom/dist/styles.css';
 import { SIGN_IN_PENDING_SCRIPT } from '~/core/auth/sign-in-pending';
 import { Providers } from '~/core/providers';
 
+import { EXPLORE_REDESIGN_PREPAINT_SCRIPT } from '~/partials/left-nav/app-frame-prepaint';
+
 import '../styles/chat.css';
 import '../styles/styles.css';
 import '../styles/tiptap.css';
@@ -117,6 +119,9 @@ export default function RootLayout({
   return (
     <html lang="en" className={cx(calibre.variable, geistMedium.variable, geistBold.variable)} suppressHydrationWarning>
       <head>
+        {/* GEO-3965: marks <html> from the stored exploreRedesign flag so Explore's frame is in the first
+            paint instead of arriving with hydration. In the head, so it runs before the body paints. */}
+        <script dangerouslySetInnerHTML={{ __html: EXPLORE_REDESIGN_PREPAINT_SCRIPT }} />
         {/*
           Async, so it never waits on the head stylesheets. It queues the GTM start event at once and
           requests gtm.js itself after the page has loaded and gone idle; see gtm-init.js.
