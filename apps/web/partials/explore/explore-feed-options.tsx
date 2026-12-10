@@ -228,7 +228,7 @@ function FeedOptionsMenu({
                 data-geo-analytics-label={`${analyticsLabel} ${option.label}`}
                 className={cx(
                   'flex min-h-12 w-full items-center justify-between gap-3 rounded-xl px-3.5 py-2 text-left text-[18px] tracking-[-0.35px] text-[#151515] focus-visible:bg-[#f4f4f4] focus-visible:outline-1 focus-visible:outline-offset-[-1px] focus-visible:outline-[#a6a6a6] active:bg-[#ebebeb] [@media(hover:hover)]:hover:bg-[#f4f4f4]',
-                  option.checked ? 'font-medium' : 'font-[450]'
+                  option.checked ? 'font-medium' : 'font-normal'
                 )}
               >
                 <span>{option.label}</span>

@@ -48,6 +48,17 @@ export function ExploreCategoryTabs({ tabs, selectedId, onSelect }: Props) {
     if (typeof rail.scrollTo === 'function') rail.scrollTo({ left, behavior: glide ? 'smooth' : 'instant' });
   }, []);
 
+  // Which edges have tabs scrolled out past them: those edges fade (the prototype's row never cuts a
+  // label hard against the sort button).
+  const [fade, setFade] = React.useState({ start: false, end: false });
+  const readFade = React.useCallback(() => {
+    const rail = railRef.current;
+    if (!rail) return;
+    const start = rail.scrollLeft > 1;
+    const end = rail.scrollLeft + rail.clientWidth < rail.scrollWidth - 1;
+    setFade(prev => (prev.start === start && prev.end === end ? prev : { start, end }));
+  }, []);
+
   const tabsKey = tabs.map(tab => `${tab.id}:${tab.label}`).join('|');
   // Roving tabindex: the selected tab, or the first while none is (a shared link's tab before the
   // featured spaces arrive, or for good when that lookup failed), so Tab always reaches the row.
@@ -63,11 +74,18 @@ export function ExploreCategoryTabs({ tabs, selectedId, onSelect }: Props) {
   React.useEffect(() => {
     const line = lineRef.current;
     if (!line || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => draw(false));
+    const observer = new ResizeObserver(() => {
+      draw(false);
+      readFade();
+    });
     observer.observe(line);
-    void document.fonts?.ready.then(() => draw(false));
+    if (railRef.current) observer.observe(railRef.current);
+    void document.fonts?.ready.then(() => {
+      draw(false);
+      readFade();
+    });
     return () => observer.disconnect();
-  }, [draw]);
+  }, [draw, readFade]);
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
     const last = tabs.length - 1;
@@ -90,6 +108,10 @@ export function ExploreCategoryTabs({ tabs, selectedId, onSelect }: Props) {
   return (
     <div
       ref={railRef}
+      onScroll={readFade}
+      data-fade-start={fade.start || undefined}
+      data-fade-end={fade.end || undefined}
+      style={fadeMask(fade)}
       className="pointer-events-auto relative z-1 max-w-[calc(100%-224px)] [scrollbar-width:none] overflow-x-auto overscroll-x-contain md:max-w-full md:min-w-0 lg:min-[768px]:max-w-[calc(100%-188px)] [&::-webkit-scrollbar]:hidden"
     >
       <div ref={lineRef} role="tablist" aria-label="Debate categories" className="relative flex w-max items-center">
@@ -124,4 +146,11 @@ export function ExploreCategoryTabs({ tabs, selectedId, onSelect }: Props) {
       </div>
     </div>
   );
+}
+
+/** A 28px fade on each edge that has tabs past it; none when the row fits. */
+export function fadeMask({ start, end }: { start: boolean; end: boolean }): React.CSSProperties | undefined {
+  if (!start && !end) return undefined;
+  const image = `linear-gradient(to right, ${start ? 'transparent, #000 28px' : '#000'}, ${end ? '#000 calc(100% - 28px), transparent' : '#000'})`;
+  return { maskImage: image, WebkitMaskImage: image };
 }
