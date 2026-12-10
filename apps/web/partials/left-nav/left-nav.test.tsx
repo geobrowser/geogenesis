@@ -154,31 +154,28 @@ describe('LeftNav', () => {
     expect(mocks.hub.toggle).not.toHaveBeenCalled();
   });
 
-  it('keeps the debates app, Root, Geo apps and Terms under More’s spaces; Governance only signed in', async () => {
-    const user = userEvent.setup();
-    renderNav();
-
-    await user.click(screen.getByRole('button', { name: 'More' }));
-    const debatesApp = await screen.findByRole('link', { name: /Debates app/ });
-    expect(debatesApp).toHaveAttribute('href', 'https://debates.geobrowser.io/');
-    expect(debatesApp).toHaveAttribute('target', '_blank');
-    expect(screen.getByRole('link', { name: 'Root' })).toHaveAttribute('href', '/root');
-    expect(screen.getByRole('link', { name: /Geo News/ })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Terms/ })).toHaveAttribute('href', 'https://www.geobrowser.io/terms');
-    expect(screen.queryByRole('link', { name: 'Governance' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Feature flags' })).not.toBeInTheDocument();
-  });
-
-  it('shows Feature flags in More once this browser has set a flag', async () => {
+  it('lists only spaces under More signed out: no Root, Geo apps, debates app, Feature flags or Terms', async () => {
     const user = userEvent.setup();
     const store = createStore();
     store.set(featureFlagsAtom, { exploreRedesign: true });
-    mocks.address = '0xabc';
     renderNav({}, store);
 
     await user.click(screen.getByRole('button', { name: 'More' }));
-    expect(await screen.findByRole('link', { name: 'Feature flags' })).toHaveAttribute('href', '/feature-flags');
-    expect(screen.getByRole('link', { name: 'Governance' })).toHaveAttribute('href', '/home');
+    expect(await screen.findByRole('group', { name: 'Spaces' })).toBeInTheDocument();
+    for (const name of [/^Root$/, /Geo News/, /Geo Curators/, /Debates app/, /Feature flags/, /Terms/, /Governance/]) {
+      expect(screen.queryByRole('link', { name })).not.toBeInTheDocument();
+    }
+    expect(screen.queryByRole('group', { name: 'Links' })).not.toBeInTheDocument();
+  });
+
+  it('keeps Governance under More when signed in', async () => {
+    const user = userEvent.setup();
+    mocks.address = '0xabc';
+    renderNav();
+
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    expect(await screen.findByRole('link', { name: 'Governance' })).toHaveAttribute('href', '/home');
+    expect(screen.queryByRole('link', { name: /Terms/ })).not.toBeInTheDocument();
   });
 
   it('collapses to the icon rail and back, through the stored sidebar choice', async () => {
@@ -261,9 +258,9 @@ describe('LeftNav', () => {
         .map(link => link.textContent)
     ).toEqual(['Crypto', 'Edited and featured', 'Edited', 'Server member', 'Pending']);
     expect(within(spaces).getByRole('link', { name: 'Crypto' })).toHaveAttribute('href', '/space/f1');
-    // The old destinations sit below, in their own group.
+    // Governance sits below, in its own group.
     expect(
-      within(screen.getByRole('group', { name: 'Links' })).getByRole('link', { name: 'Root' })
+      within(screen.getByRole('group', { name: 'Links' })).getByRole('link', { name: 'Governance' })
     ).toBeInTheDocument();
 
     await user.click(within(spaces).getByRole('link', { name: 'Crypto' }));
@@ -290,6 +287,7 @@ describe('LeftNav', () => {
 
   it('caps the More menu by the room on the side it opens, so Links stay reachable on short screens', async () => {
     const user = userEvent.setup();
+    mocks.address = '0xabc';
     renderNav();
 
     await user.click(screen.getByRole('button', { name: 'More' }));
@@ -309,6 +307,7 @@ describe('LeftNav', () => {
       personalSpaceId: null,
       memberOfRows: [],
     };
+    mocks.address = '0xabc';
     renderNav();
 
     await user.click(screen.getByRole('button', { name: 'More' }));
@@ -320,7 +319,7 @@ describe('LeftNav', () => {
     expect(list).toHaveClass('overflow-y-auto');
     expect(list?.className).toMatch(/max-h-\[/);
     expect(list).not.toContainElement(
-      within(screen.getByRole('group', { name: 'Links' })).getByRole('link', { name: 'Root' })
+      within(screen.getByRole('group', { name: 'Links' })).getByRole('link', { name: 'Governance' })
     );
   });
 

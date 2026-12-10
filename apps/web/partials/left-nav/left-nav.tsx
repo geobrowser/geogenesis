@@ -3,7 +3,7 @@
 import * as React from 'react';
 
 import cx from 'classnames';
-import { useAtom, useAtomValue } from 'jotai';
+import { useAtom } from 'jotai';
 import { usePathname } from 'next/navigation';
 
 import { useBountiesEnabled } from '~/core/bounties/config';
@@ -11,7 +11,6 @@ import { type BrowseSpaceRow, browseSidebarVisibleSpaces } from '~/core/browse/f
 import { DOCUMENTATION_SPACE_ENTITY_ID, DOCUMENTATION_SPACE_ID } from '~/core/constants';
 import { useDebatesHub } from '~/core/debates/matchmaking/use-debates-hub';
 import { browseSidebarShownAtom } from '~/core/state/browse-sidebar-state';
-import { featureFlagsAtom } from '~/core/state/feature-flags';
 import { NavUtils } from '~/core/utils/utils';
 import { useGeoConnectLogin } from '~/core/wallet';
 import { useAccountAddress } from '~/core/wallet/account-readiness';
@@ -96,16 +95,6 @@ function PanelGlyph() {
 }
 
 /**
- * Feature flags is for the people who already use them (decision A9 says admins). There is no
- * client-side admin role, and the page itself is public, so the item shows once a browser has set
- * any flag: the testers and the team, and nobody who has never been there.
- */
-function useShowsFeatureFlags() {
-  const stored = useAtomValue(featureFlagsAtom);
-  return Object.keys(stored ?? {}).length > 0;
-}
-
-/**
  * What "More" lists (Preston, 9 Dec, round 8 item 1, replacing decision A9): spaces. Featured first,
  * then the ones the reader edits, then the ones they belong to (pending requests included), each
  * once. Signed out, featured only. The `browseSidebarVisibleSpaces` order is the one Explore's space
@@ -138,8 +127,7 @@ const MORE_SPACES_LIST_CLASS = 'max-h-[min(300px,40vh)] space-y-0.5 overflow-y-a
 
 function MoreMenu({ rail, signedIn, spaces }: { rail: boolean; signedIn: boolean; spaces: BrowseSpaceRow[] | null }) {
   const [open, setOpen] = React.useState(false);
-  const showFeatureFlags = useShowsFeatureFlags();
-  const links = leftNavMoreLinks({ signedIn, showFeatureFlags });
+  const links = leftNavMoreLinks({ signedIn });
   const close = () => setOpen(false);
 
   return (
@@ -179,26 +167,28 @@ function MoreMenu({ rail, signedIn, spaces }: { rail: boolean; signedIn: boolean
           </div>
         )}
       </div>
-      {/* The old More items stay one tap away, under the spaces. */}
-      <div role="group" aria-label="Links" data-left-nav-more-links className="border-t border-grey-02 p-1.5">
-        {links.map(link => {
-          const props = {
-            className: moreItemClass,
-            'data-geo-analytics-label': `Left nav More ${link.label}`,
-            onClick: close,
-          };
-          return link.external ? (
-            <a key={link.href} href={link.href} target="_blank" rel="noopener noreferrer" {...props}>
-              <span className="flex-1">{link.label}</span>
-              <span aria-hidden>↗</span>
-            </a>
-          ) : (
-            <Link key={link.href} href={link.href} {...props}>
-              <span className="flex-1">{link.label}</span>
-            </Link>
-          );
-        })}
-      </div>
+      {/* Governance, for members, under the spaces. */}
+      {links.length > 0 && (
+        <div role="group" aria-label="Links" data-left-nav-more-links className="border-t border-grey-02 p-1.5">
+          {links.map(link => {
+            const props = {
+              className: moreItemClass,
+              'data-geo-analytics-label': `Left nav More ${link.label}`,
+              onClick: close,
+            };
+            return link.external ? (
+              <a key={link.href} href={link.href} target="_blank" rel="noopener noreferrer" {...props}>
+                <span className="flex-1">{link.label}</span>
+                <span aria-hidden>↗</span>
+              </a>
+            ) : (
+              <Link key={link.href} href={link.href} {...props}>
+                <span className="flex-1">{link.label}</span>
+              </Link>
+            );
+          })}
+        </div>
+      )}
     </Menu>
   );
 }
