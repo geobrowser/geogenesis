@@ -3,7 +3,7 @@
 import { useAtom, useAtomValue } from 'jotai';
 import { atomWithStorage } from 'jotai/utils';
 
-import { useHydrated } from '~/core/hooks/use-hydrated';
+import { useAppHydrated } from '~/core/hooks/use-app-hydrated';
 
 import { EXPLORE_REDESIGN_ENABLED_BY_DEFAULT } from './feature-flag-defaults';
 
@@ -222,23 +222,24 @@ export const featureFlagsAtom = atomWithStorage<StoredFeatureFlags>(featureFlags
  *
  * Gated here rather than at each call site. None of the four consumers guarded, the gate is easy
  * to forget precisely because the default state looks fine, and the cost of forgetting lands on
- * whoever turned the flag on. `useHydrated` is what the rest of the app uses for this — see
- * `use-access-control` and `use-user-is-editing`.
+ * whoever turned the flag on. The gate is app-wide (`useAppHydrated`), not per mount: a page a
+ * client navigation mounts reads the stored flag on its first render, instead of drawing the
+ * default for a frame and fetching for it (the claim page's old view, GEO-3999).
  *
- * The visible consequence is a flag's surface appearing one frame after mount rather than in the
- * server HTML. For a per-browser developer toggle that is the right trade; the alternative is a
+ * The visible consequence is a flag's surface appearing one frame after the app hydrates rather
+ * than in the server HTML. For a per-browser toggle that is the right trade; the alternative is a
  * mismatch.
  */
 export function useFeatureFlag(id: FeatureFlagId) {
   const flags = useAtomValue(featureFlagsAtom);
-  const hydrated = useHydrated();
+  const hydrated = useAppHydrated();
   return hydrated ? normalizeFeatureFlags(flags)[id] : defaultFeatureFlags[id];
 }
 
 /**
  * A flag read that does not wait for hydration — for instrumentation, not for rendering.
  *
- * {@link useFeatureFlag} deliberately reports the default until `useHydrated` flips, which costs a
+ * {@link useFeatureFlag} deliberately reports the default until the app has hydrated, which costs a
  * flag's surface one frame. That is the right trade for anything drawn on screen and the wrong one
  * for anything that has to be *installed* before the work it observes: a probe that arrives a frame
  * late reports nothing for the calls it missed, and "nothing" is indistinguishable from a real
