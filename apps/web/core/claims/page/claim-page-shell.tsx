@@ -134,12 +134,8 @@ export function ClaimPageLoading() {
 }
 
 /**
- * The panel's edge. The page scrolls the window, not a fixed panel as the prototype's `main` does,
- * so the edge is drawn by an overlay that sticks at the panel's top: a transparent box with the
- * panel's border and top corners whose spread shadow paints the gutters around it in the nav's
- * gray, clipped to the gutters so it never covers the nav. Content scrolls under the top gutter as
- * it would under the prototype's panel edge. It takes no pointer events. `AppFrameMat` (GEO-3965)
- * draws the same edge for the whole column; under it this one is hidden.
+ * The panel's edge, as a sticky overlay since the window scrolls: its spread shadow paints the gutters
+ * gray, clipped so it never covers the nav. Hidden under `AppFrameMat`, which draws the same edge.
  */
 function ClaimPageFrame() {
   return (
@@ -159,12 +155,8 @@ function ClaimPageFrame() {
 }
 
 /**
- * Holds the lead debate card's place until the page knows which debate leads. It is the card's own
- * box, as Explore's placeholder for a debate card is (`ExploreFeedCardPlaceholder`): the shell, the
- * media at the card's aspect and width, the claim in the card's claim type, the vote row. On phones
- * the Supporting / Opposing panel sits under this, so a skeleton of any other height moved the panel
- * when the card replaced it (67px on a 390x844 phone). The card's heading is the page's own claim, so
- * the skeleton sets it out the same way, and holds one line until the claim has loaded.
+ * The lead debate card's box until the page knows which debate leads, at the card's exact height so
+ * the phone's Supporting / Opposing panel below it doesn't move when the card arrives.
  */
 export function LeftSkeleton({ claimName }: { claimName: string }) {
   return (

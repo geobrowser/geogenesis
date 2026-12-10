@@ -3,9 +3,8 @@
 import { useEffect, useSyncExternalStore } from 'react';
 
 /**
- * Whether the app has hydrated, app-wide: false while hydrating (the server's value), true from then
- * on. Unlike `useHydrated`, which is false on every mount, a component mounted by a client navigation
- * reads true on its first render, so it draws its client-only state without a frame of the default.
+ * Whether the app has hydrated, app-wide. Unlike `useHydrated`, a component mounted by a client
+ * navigation reads true on its first render.
  */
 let appHydrated = false;
 const listeners = new Set<() => void>();

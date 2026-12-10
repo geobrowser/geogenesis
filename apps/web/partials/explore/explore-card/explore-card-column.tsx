@@ -2,11 +2,7 @@ import * as React from 'react';
 
 import type { ExploreCardLook } from './explore-card-shell';
 
-/**
- * The explore look's cards are framed boxes, so they stand in a column with the prototype's gap
- * between them (24px, 18px on phones). Today's cards are rows divided by their own rules and get no
- * wrapper at all, so nothing about their DOM changes.
- */
+/** The explore look's framed cards stand in a gapped column; other looks get no wrapper. */
 export function ExploreCardColumn({ look, children }: { look: ExploreCardLook; children: React.ReactNode }) {
   if (look !== 'explore') return <>{children}</>;
   return (

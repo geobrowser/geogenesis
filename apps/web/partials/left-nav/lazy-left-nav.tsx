@@ -8,9 +8,8 @@ import { browseSidebarShownAtom } from '~/core/state/browse-sidebar-state';
 import { LEFT_NAV_RAIL_WIDTH_PX, LEFT_NAV_WIDTH_PX } from './left-nav-widths';
 
 /*
- * The `exploreRedesign` chrome (GEO-3965): the left nav, its phone drawer and the account cluster,
- * loaded only with the flag on, so today's chrome leaves their code out. Started as the app loads
- * when the flag is on, before hydration reads it.
+ * The `exploreRedesign` chrome (GEO-3965), loaded only with the flag on; its fetch starts as the app
+ * loads, before hydration reads the flag.
  */
 const loadLeftNav = () => import('./left-nav');
 const loadDrawer = () => import('./left-nav-drawer');

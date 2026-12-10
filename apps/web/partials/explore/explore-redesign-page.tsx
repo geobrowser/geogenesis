@@ -28,10 +28,8 @@ const REDESIGN_SORT_OPTIONS: readonly ExplorePageSort[] = ['best', 'new', 'top']
 const REDESIGN_FOR_YOU_SORT_OPTIONS: readonly ExplorePageSort[] = ['for-you', ...REDESIGN_SORT_OPTIONS];
 
 /**
- * GEO-3966 (`exploreRedesign`). The top bar's Explore: a sticky head with the category tabs (Featured
- * and the featured spaces, decision A5), the sort menu (A6) and the format menu (A7), over one
- * centered 520px column. The view lives in the URL (`useExploreFeedView`), so a shared link or a
- * reload keeps the tab, and a switch costs no server round trip.
+ * The redesigned Explore (GEO-3966): a sticky head with category tabs, sort and format over one 520px
+ * column. The view lives in the URL, so a shared link or reload keeps the tab.
  */
 export function ExploreRedesignPage({
   sidePanel,
