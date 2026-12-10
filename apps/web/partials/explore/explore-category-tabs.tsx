@@ -11,8 +11,8 @@ export type ExploreCategoryTab = { id: string | null; label: string };
 const SPRING_EASING =
   'linear(0,.033,.121,.238,.367,.494,.611,.713,.799,.868,.922,.962,.991,1.009,1.02,1.024,1.024,1.021,1.017,1.013,1.009,1.005,1.003,1.001,1)';
 
-/** Room for the featured spaces' tabs while they load, about as wide as theirs. */
-const PENDING_TAB_WIDTHS = ['w-14', 'w-10', 'w-20', 'w-16'] as const;
+/** Room for the featured spaces' tabs while they load: about as many, and as wide, as Explore has. */
+const PENDING_TAB_WIDTHS = ['w-14', 'w-8', 'w-16', 'w-20', 'w-12', 'w-16', 'w-14'] as const;
 
 function prefersMotion(): boolean {
   return typeof window.matchMedia !== 'function' || !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -149,9 +149,9 @@ export function ExploreCategoryTabs({ tabs, pending = false, selectedId, onSelec
           );
         })}
         {pending
-          ? PENDING_TAB_WIDTHS.map(width => (
+          ? PENDING_TAB_WIDTHS.map((width, index) => (
               <span
-                key={width}
+                key={index}
                 aria-hidden="true"
                 data-explore-tab-pending=""
                 className="flex h-11 items-center px-6 md:px-3.5 lg:min-[768px]:px-4"

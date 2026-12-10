@@ -61,10 +61,19 @@ export function ExploreRedesignPage({
   // space), each starting empty. Featured is the same for everyone, so the tabs keep the last list
   // through those instead of dropping to Featured alone and refilling.
   const featured = useLastSettled(loadedFeatured, loadedFeatured === null, 'featured');
+  // A returning reader's tabs from their last visit until the list loads, so the row is drawn whole
+  // from the first frame. Only drawn: a `?tab=` is checked against the loaded list alone.
+  const [storedTabs] = React.useState(readStoredFeaturedTabs);
+  React.useEffect(() => {
+    if (featured) writeStoredFeaturedTabs(featured.map(row => ({ id: normId(row.id), label: row.name })));
+  }, [featured]);
   const featuredTabIds = React.useMemo(() => featured?.map(row => normId(row.id)) ?? null, [featured]);
   const tabs = React.useMemo<ExploreCategoryTab[]>(
-    () => [{ id: null, label: 'Featured' }, ...(featured ?? []).map(row => ({ id: normId(row.id), label: row.name }))],
-    [featured]
+    () => [
+      { id: null, label: 'Featured' },
+      ...(featured ? featured.map(row => ({ id: normId(row.id), label: row.name })) : (storedTabs ?? [])),
+    ],
+    [featured, storedTabs]
   );
 
   const [view, setView] = useExploreFeedView({ initialSearch: feedSearch, fallbackSort, sortOptions, featuredTabIds });
@@ -84,7 +93,7 @@ export function ExploreRedesignPage({
         tabs={
           <ExploreCategoryTabs
             tabs={tabs}
-            pending={featured === null}
+            pending={featured === null && storedTabs === null}
             selectedId={view.tab}
             onSelect={tab => changeView({ ...view, tab })}
           />
@@ -157,4 +166,28 @@ export function ExploreRedesignPage({
       </EntityPageSidebarLayout>
     </div>
   );
+}
+
+const FEATURED_TABS_KEY = 'geo:explore-featured-tabs';
+
+function readStoredFeaturedTabs(): ExploreCategoryTab[] | null {
+  try {
+    const raw = window.localStorage.getItem(FEATURED_TABS_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    if (!Array.isArray(parsed)) return null;
+    const tabs = parsed.filter(
+      (tab): tab is { id: string; label: string } => typeof tab?.id === 'string' && typeof tab?.label === 'string'
+    );
+    return tabs.length > 0 ? tabs : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredFeaturedTabs(tabs: { id: string; label: string }[]) {
+  try {
+    window.localStorage.setItem(FEATURED_TABS_KEY, JSON.stringify(tabs));
+  } catch {
+    /* Storage refused: the next visit waits for the list, as a first one does. */
+  }
 }

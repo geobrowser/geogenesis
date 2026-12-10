@@ -314,6 +314,14 @@ describe('ExplorePage top bar (exploreRedesign)', () => {
     expect(document.querySelector('[data-explore-tab-pending]')).toBeNull();
     cleanup();
 
+    // A returning reader: the last visit's tabs, whole, until the list loads.
+    renderExplore();
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Featured', 'Crypto', 'History']);
+    expect(document.querySelector('[data-explore-tab-pending]')).toBeNull();
+    cleanup();
+
+    // A first visit: Featured, and room held for the rest.
+    window.localStorage.removeItem('geo:explore-featured-tabs');
     renderExplore();
     expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Featured']);
     expect(document.querySelectorAll('[data-explore-tab-pending]').length).toBeGreaterThan(0);
