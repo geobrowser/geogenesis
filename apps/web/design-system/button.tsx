@@ -8,7 +8,7 @@ import { cva } from 'class-variance-authority';
 import { ZERO_WIDTH_SPACE } from '~/core/constants';
 
 export type ButtonVariant =
-  'primary' | 'secondary' | 'tertiary' | 'ghost' | 'transparent' | 'done' | 'success' | 'error';
+  'primary' | 'dark' | 'secondary' | 'tertiary' | 'ghost' | 'transparent' | 'done' | 'success' | 'error';
 
 type ButtonProps = React.ComponentPropsWithoutRef<'button'> & {
   variant?: ButtonVariant;
@@ -20,14 +20,11 @@ type ButtonProps = React.ComponentPropsWithoutRef<'button'> & {
 const PILL_BUTTON_SHAPE =
   'h-7 shrink-0 !gap-0 !rounded-full !px-2.5 !py-0 !text-[16px] !leading-[13px] font-normal tracking-[-0.35px] whitespace-nowrap !shadow-none';
 
-export const DARK_BUTTON_FOCUS_CLASS_NAME =
-  'focus-visible:!outline-2 focus-visible:!outline-offset-2 focus-visible:!outline-solid focus-visible:!outline-(--focus-ring-color,var(--color-text))';
-
 /**
  * The black pill: the navbar's Log in button.
- * Layered over the `primary` variant, whose colours it overrides.
+ * Layered over the `dark` variant, whose fill it deepens and holds on hover.
  */
-export const PILL_BUTTON_CLASS_NAME = `${PILL_BUTTON_SHAPE} !border-transparent !bg-[#151515] !text-white hover:!bg-[#151515] ${DARK_BUTTON_FOCUS_CLASS_NAME}`;
+export const PILL_BUTTON_CLASS_NAME = `${PILL_BUTTON_SHAPE} !bg-[#151515] hover:!bg-[#151515]`;
 
 /**
  * The same pill in the `secondary` variant's colours — white, a grey outline that
@@ -72,6 +69,7 @@ export const buttonClassNames = (className = '') =>
         variant: {
           primary:
             'border-transparent bg-ctaPrimary text-white hover:bg-ctaHover focus-visible:border-ctaHover focus-visible:shadow-inner-ctaHover',
+          dark: 'border-transparent bg-text text-white hover:bg-text/90 focus-visible:!outline-2 focus-visible:!outline-offset-2 focus-visible:!outline-(--focus-ring-color,var(--color-text)) focus-visible:!outline-solid',
           secondary:
             'border-grey-02 bg-white text-text shadow-button hover:border-text hover:bg-bg hover:text-text! focus-visible:border-text focus-visible:shadow-inner-text',
           tertiary: 'border-white bg-text text-white shadow-none',

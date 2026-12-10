@@ -7,7 +7,7 @@ import cx from 'classnames';
 import { isBestDebatesBlock } from '~/core/blocks/ranking/best-debates-views';
 import { isPlaceholderRankingEntry } from '~/core/blocks/ranking/ranking-pending-proposal-entries';
 
-import { Button, DARK_BUTTON_FOCUS_CLASS_NAME } from '~/design-system/button';
+import { Button } from '~/design-system/button';
 import { RankingChart } from '~/design-system/icons/ranking-chart';
 import { XIcon } from '~/design-system/icons/x';
 
@@ -82,11 +82,8 @@ export function buildMyRankingActionButton(state: RankingBlockState) {
     </Button>
   ) : (
     <Button
-      variant="primary"
-      className={cx(
-        'h-8 shrink-0 !rounded-full border-grey-02 bg-text !px-3 text-[16px] whitespace-nowrap text-white hover:bg-text/90',
-        DARK_BUTTON_FOCUS_CLASS_NAME
-      )}
+      variant="dark"
+      className="h-8 shrink-0 !rounded-full border-grey-02 !px-3 text-[16px] whitespace-nowrap"
       icon={<RankingChart color="white" />}
       disabled={isSaving}
       onClick={() => void openRankingCompose('edit')}
@@ -124,10 +121,9 @@ function buildMyRankingTabActions(state: RankingBlockState) {
       ) : null}
       {canSharePersonalRanking ? (
         <Button
-          variant="primary"
+          variant="dark"
           className={cx(
-            'h-8 shrink-0 !rounded-full border-grey-02 bg-text !px-3 text-[16px] whitespace-nowrap text-white hover:bg-text/90',
-            DARK_BUTTON_FOCUS_CLASS_NAME,
+            'h-8 shrink-0 !rounded-full border-grey-02 !px-3 text-[16px] whitespace-nowrap',
             !showEdit && 'ml-auto'
           )}
           onClick={sharePersonalRanking}
@@ -427,11 +423,8 @@ export function RankingBlockBody({ state, presentation = 'embedded' }: Props) {
         ) : null}
         {canShareViewerOwnRanking ? (
           <Button
-            variant="primary"
-            className={cx(
-              'h-8 shrink-0 !rounded-full border-grey-02 bg-text !px-3 text-[16px] whitespace-nowrap text-white hover:bg-text/90',
-              DARK_BUTTON_FOCUS_CLASS_NAME
-            )}
+            variant="dark"
+            className="h-8 shrink-0 !rounded-full border-grey-02 !px-3 text-[16px] whitespace-nowrap"
             onClick={shareViewerOwnRanking}
           >
             Share

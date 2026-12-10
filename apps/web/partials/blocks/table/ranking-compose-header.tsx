@@ -9,7 +9,7 @@ import type { RankingPeriodState } from '~/core/blocks/ranking/ranking-period';
 import { RANKING_POINTS_UI_ENABLED } from '~/core/blocks/ranking/ranking-points';
 import type { RankingSubmissionRecord } from '~/core/blocks/ranking/ranking-submission-types';
 
-import { Button, DARK_BUTTON_FOCUS_CLASS_NAME } from '~/design-system/button';
+import { Button } from '~/design-system/button';
 import { ArrowLeft } from '~/design-system/icons/arrow-left';
 import { Text } from '~/design-system/text';
 
@@ -18,7 +18,8 @@ import { RankingPeriodMetadata } from './ranking-period-metadata';
 export const COMPOSE_ICON_BUTTON_CLASS =
   'shrink-0 !gap-0 !rounded-sm !border-0 !p-0 !shadow-none min-w-0 hover:!shadow-none';
 
-export const RANKING_COMPOSE_PUBLISH_BUTTON_CLASS = `h-8 !rounded-full border-grey-02 bg-text px-3 text-[16px] whitespace-nowrap text-white hover:bg-text/90 ${DARK_BUTTON_FOCUS_CLASS_NAME} disabled:!cursor-not-allowed disabled:!bg-divider disabled:!text-grey-03 disabled:hover:!bg-divider`;
+export const RANKING_COMPOSE_PUBLISH_BUTTON_CLASS =
+  'h-8 !rounded-full border-grey-02 px-3 text-[16px] whitespace-nowrap disabled:!cursor-not-allowed disabled:!bg-divider disabled:!text-grey-03 disabled:hover:!bg-divider';
 
 type SharedHeaderProps = {
   isMobile: boolean;
@@ -53,7 +54,7 @@ export function RankingComposePinnedToolbar({
   const mobilePublishButton =
     isMobile && showPublishButton ? (
       <Button
-        variant="primary"
+        variant="dark"
         className={cx(RANKING_COMPOSE_PUBLISH_BUTTON_CLASS, 'shrink-0')}
         disabled={!canPublish}
         onClick={onPublish}

@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, DARK_BUTTON_FOCUS_CLASS_NAME } from '~/design-system/button';
+import { Button } from '~/design-system/button';
 
 import { RankingComposePublishSpacePicker } from './ranking-compose-publish-space-picker';
 
@@ -45,11 +45,11 @@ export function RankingComposeCreateEntityHeader({
           Cancel & delete
         </Button>
         <Button
-          variant="primary"
+          variant="dark"
           small
           disabled={finishDisabled || isFinishing}
           onClick={onFinish}
-          className={`!rounded-full border-grey-02 bg-text text-white hover:bg-text/90 ${DARK_BUTTON_FOCUS_CLASS_NAME}`}
+          className="!rounded-full border-grey-02"
         >
           {isFinishing ? 'Publishing…' : 'Finish'}
         </Button>
