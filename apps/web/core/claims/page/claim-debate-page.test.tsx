@@ -13,8 +13,10 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: () => {}, back: () => {} }),
   useSearchParams: () => new URLSearchParams(),
 }));
+const MISSING_LEFT = { title: 'A claim', left: null, isLeftMissing: true };
+const pageData = vi.hoisted(() => ({ current: null as Record<string, unknown> | null }));
 vi.mock('./use-claim-debate-page-data', () => ({
-  useClaimDebatePageData: () => ({ title: 'A claim', left: null, isLeftMissing: true }),
+  useClaimDebatePageData: () => pageData.current ?? MISSING_LEFT,
   arrivalStartAt: () => null,
 }));
 vi.mock('./claim-argument-panel', () => ({ ClaimArgumentPanel: () => null }));
@@ -132,5 +134,39 @@ describe('ClaimDebatePage', () => {
     render(<ClaimDebatePage claimId="c" spaceId="s" />);
     expect(screen.queryByRole('region', { name: 'Related debates' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Related debates' })).toBeNull();
+  });
+
+  // The skeleton is the lead card's box, so the panel under it on phones does not move when the card
+  // replaces it (it was a 4:5 block, 67px taller than the card on a 390px phone).
+  it("holds the lead card in the debate card's own box, headed by the claim, while the page data loads", () => {
+    pageData.current = { title: 'A claim', left: null, isLeftMissing: false };
+    try {
+      const { container } = render(<ClaimDebatePage claimId="c" spaceId="s" />);
+      const skeleton = container.querySelector('[data-claim-lead-skeleton]') as HTMLElement;
+      expect(skeleton).toHaveAttribute('aria-busy', 'true');
+      expect(skeleton).toHaveClass('p-5', 'md:p-4', '[--card-pad:20px]', 'md:[--card-pad:16px]');
+      expect(skeleton.style.getPropertyValue('--explore-media-width')).not.toBe('');
+      const media = skeleton.querySelector('[data-claim-lead-skeleton-media]') as HTMLElement;
+      expect(media).toHaveClass('aspect-[970/1044]');
+      // Full width in the column, as the card's media is here.
+      expect(skeleton.parentElement?.className).toContain('[data-claim-lead-skeleton-media]');
+      const heading = screen.getByRole('heading', { level: 1, name: 'A claim' });
+      expect(heading.parentElement).toHaveClass('mt-[var(--card-pad,20px)]');
+      expect(skeleton.lastElementChild).toHaveClass('mt-6', 'h-[50px]', 'md:mt-5', 'md:h-[44px]');
+    } finally {
+      pageData.current = null;
+    }
+  });
+
+  it('holds one line for the heading until the claim has loaded', () => {
+    pageData.current = { title: null, left: null, isLeftMissing: false };
+    try {
+      const { container } = render(<ClaimDebatePage claimId="c" spaceId="s" />);
+      const skeleton = container.querySelector('[data-claim-lead-skeleton]') as HTMLElement;
+      expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+      expect(skeleton.querySelector('h2')?.textContent).toBe('\u00a0');
+    } finally {
+      pageData.current = null;
+    }
   });
 });
