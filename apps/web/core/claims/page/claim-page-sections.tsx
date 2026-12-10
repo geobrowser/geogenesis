@@ -45,15 +45,22 @@ export const SECTIONS_SETTLE_DEADLINE_MS = 8_000;
  * is only ever appended and never pushes down one already drawn. Settled stays settled for the
  * claim: a refetch (adding a source changes the hydration read's key) never takes a drawn section
  * away, with its add-in-progress rows. A section still waiting after `SECTIONS_SETTLE_DEADLINE_MS`
- * stops waiting for the ones above it.
+ * stops waiting for the ones above it. The same holds for what the page draws above them all
+ * (`aboveSettled`: Related debates): nothing is drawn until it has settled, or the deadline passes.
+ *
+ * The root has no box of its own (no padding): while it is empty it is 0 tall, so a section that
+ * arrives above it moves nothing on screen.
  */
 export function ClaimPageSections({
   claimId,
   spaceId,
+  aboveSettled = true,
   className,
 }: {
   claimId: string;
   spaceId: string;
+  /** False while something above these sections may still appear (Related debates). */
+  aboveSettled?: boolean;
   className?: string;
 }) {
   const { ref, nearViewport } = useNearViewport({ rootMargin: '800px' });
@@ -66,10 +73,12 @@ export function ClaimPageSections({
   const moreClaimsSettled = useSettledLatch(data.moreClaimsSettled, claimId);
   const stopWaiting = useDeadlinePassed(nearViewport, SECTIONS_SETTLE_DEADLINE_MS, claimId);
 
-  const showTopics = topicsSettled && data.topics.length > 0;
-  const showSources = sourcesSettled && (topicsSettled || stopWaiting) && (data.sources.length > 0 || signedIn);
+  const aboveReady = useSettledLatch(aboveSettled, claimId) || stopWaiting;
+  const showTopics = aboveReady && topicsSettled && data.topics.length > 0;
+  const showSources =
+    aboveReady && sourcesSettled && (topicsSettled || stopWaiting) && (data.sources.length > 0 || signedIn);
   const showMoreClaims =
-    moreClaimsSettled && ((topicsSettled && sourcesSettled) || stopWaiting) && data.moreClaims.length > 0;
+    aboveReady && moreClaimsSettled && ((topicsSettled && sourcesSettled) || stopWaiting) && data.moreClaims.length > 0;
   const hasAny = showTopics || showSources || showMoreClaims;
 
   return (
@@ -89,7 +98,8 @@ export function ClaimPageSections({
 
 /** `settled`, held true for `key` once it has been true. */
 function useSettledLatch(settled: boolean, key: string): boolean {
-  const [latchedFor, setLatchedFor] = React.useState<string | null>(null);
+  // Latched from the first render when it starts settled, so that costs no second render.
+  const [latchedFor, setLatchedFor] = React.useState<string | null>(() => (settled ? key : null));
   if (settled && latchedFor !== key) setLatchedFor(key);
   return settled || latchedFor === key;
 }

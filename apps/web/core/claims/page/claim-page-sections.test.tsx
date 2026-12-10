@@ -231,6 +231,32 @@ describe('ClaimPageSections', () => {
     expect(screen.queryByRole('region', { name: 'Sources' })).toBeNull();
   });
 
+  // Related debates lands above the sections: drawn first, they were pushed down by it on screen.
+  it('draws nothing until what is above has settled, then keeps it drawn', () => {
+    mocks.data = settled({ topics: [topic(1)], moreClaims: [claimItem(1)] });
+    const { container, rerender } = render(<ClaimPageSections claimId="claim" spaceId="space" aboveSettled={false} />);
+    expect(screen.queryByRole('region', { name: 'Topics' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'More claims in this topic' })).toBeNull();
+    // Empty, the root is a bare box: no padding to be pushed down.
+    expect((container.firstElementChild as HTMLElement).className).toBe('');
+    expect(container.firstElementChild?.childElementCount).toBe(0);
+
+    rerender(<ClaimPageSections claimId="claim" spaceId="space" aboveSettled />);
+    expect(screen.getByRole('region', { name: 'Topics' })).toBeInTheDocument();
+    rerender(<ClaimPageSections claimId="claim" spaceId="space" aboveSettled={false} />);
+    expect(screen.getByRole('region', { name: 'More claims in this topic' })).toBeInTheDocument();
+  });
+
+  it('stops waiting for what is above at the deadline', () => {
+    vi.useFakeTimers();
+    mocks.data = settled({ topics: [topic(1)] });
+    render(<ClaimPageSections claimId="claim" spaceId="space" aboveSettled={false} />);
+    act(() => vi.advanceTimersByTime(SECTIONS_SETTLE_DEADLINE_MS - 1));
+    expect(screen.queryByRole('region', { name: 'Topics' })).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.getByRole('region', { name: 'Topics' })).toBeInTheDocument();
+  });
+
   it('starts the wait over for a new claim, and leaves no timer behind on unmount', () => {
     vi.useFakeTimers();
     mocks.data = settled({ moreClaims: [claimItem(1)], sourcesSettled: false });

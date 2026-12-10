@@ -103,7 +103,8 @@ export function toRelatedDebateModel(
  * The claim page's Related debates. Two requests at most beyond what the page already reads: one
  * page of the topics' newest debates (all topics in one query), and one batch of the chosen cards'
  * speakers. Nothing is returned until both lists have answered, so the cards never reorder under the
- * reader and the speakers are asked for once.
+ * reader and the speakers are asked for once. `settled` says they have: the debates are final, and
+ * none means the section is left out for good (what is drawn below it waits for that).
  */
 export function useRelatedDebates({
   spaceId,
@@ -122,7 +123,7 @@ export function useRelatedDebates({
   sameClaimRows: readonly ExploreFeedRow[];
   sameClaimSettled: boolean;
   leadDebateId: string | null;
-}): RelatedDebateModel[] {
+}): { debates: RelatedDebateModel[]; settled: boolean } {
   const topicKey = React.useMemo(() => [...new Set(topicIds.map(normId))].sort(), [topicIds]);
 
   const topicDebates = useQuery({
@@ -160,8 +161,9 @@ export function useRelatedDebates({
   const debateIds = React.useMemo(() => rows.map(row => row.entityId), [rows]);
   const participants = useDebateParticipantsBatch(debateIds).data;
 
-  return React.useMemo(
+  const debates = React.useMemo(
     () => rows.map(row => toRelatedDebateModel(row, participants?.[debateParticipantsKey(row.entityId)])),
     [participants, rows]
   );
+  return { debates, settled };
 }
