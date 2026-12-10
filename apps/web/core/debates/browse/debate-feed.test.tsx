@@ -1840,7 +1840,6 @@ describe('DebatesBrowseFeed — moments or the full debate', () => {
     expect(within(player).queryByRole('button', { name: 'Full debate' })).toBeNull();
     fireEvent.click(within(player).getByRole('button', { name: 'Moments' }));
     expect(screen.getByTestId('reel-debate-2')).toBeInTheDocument();
-    });
   });
 });
 
