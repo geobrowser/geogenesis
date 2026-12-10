@@ -2,8 +2,6 @@ import type * as React from 'react';
 
 import type { Metadata } from 'next';
 
-import type { Space } from '~/core/io/dto/spaces';
-
 import {
   GEODB_SPACE_MANIFEST,
   type GeoDbSpaceGate,
@@ -22,8 +20,6 @@ export { TRAVEL_ENTITY_SPACE_IDS, TRAVEL_SPACE_ID, isCustomGeoDbEntitySpace, isC
 export interface SpaceHomeRenderProps {
   spaceId: string;
   initialTab?: string;
-  /** The Gaia space for the social bar, fetched by the route; null when `social` is `'none'`. */
-  gaiaSpace: Promise<Space | null> | null;
 }
 
 export interface SpaceEntityRenderProps {

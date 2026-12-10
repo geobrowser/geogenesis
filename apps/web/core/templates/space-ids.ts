@@ -65,8 +65,6 @@ export interface GeoDbSpaceManifestEntry {
   readonly label: string;
   /** SEO description for the home page. */
   readonly description: string;
-  /** `'gaia'` shows Gaia editors and members; `'none'` for spaces that exist only in GeoDB. */
-  readonly social: 'gaia' | 'none';
 }
 
 export const GEODB_SPACE_MANIFEST: readonly GeoDbSpaceManifestEntry[] = [
@@ -77,8 +75,6 @@ export const GEODB_SPACE_MANIFEST: readonly GeoDbSpaceManifestEntry[] = [
     label: 'Travel',
     description:
       'Explore world travel destinations, iconic attractions, curated city dining & stays, and interactive 2D/3D maps.',
-    // Travel ids are not Gaia spaces: no members to show and no on-chain join to offer.
-    social: 'none',
   },
 ];
 

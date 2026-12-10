@@ -56,10 +56,6 @@ describe('space-registry', () => {
     }
   });
 
-  it('shows no Gaia social bar on Travel, which is GeoDB-only', () => {
-    expect(resolveSpaceTemplate(TRAVEL_SPACE_ID, ON)?.social).toBe('none');
-  });
-
   // One manifest: a city added to the ontology but not the manifest would split the layout from the page.
   it('covers every Travel ontology space with the manifest entity ids', async () => {
     const { FLAGSHIP_CITY_SPACES, TRAVEL_SPACES } = await import('./spaces/travel/ontology');

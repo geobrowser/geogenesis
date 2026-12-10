@@ -3,8 +3,7 @@
 import * as React from 'react';
 
 import cx from 'classnames';
-import Link from 'next/link';
-import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 
 import { useDebateGatewayScope, useSpaceChatRoomRevoked } from '~/core/debates/debate-gateway';
 import { useGeoChatAuth } from '~/core/debates/hooks';
@@ -21,8 +20,8 @@ import {
   unreadLabel,
 } from '~/core/space-chat/channels';
 import { useChatViewer, useSpaceChatRooms } from '~/core/space-chat/hooks';
+import { SpaceChatLink, useSpaceChatNavigation, useSpaceChatRouteChannel } from '~/core/space-chat/navigation';
 import { useSpaceChatParticipants } from '~/core/space-chat/people';
-import { spaceChannelPath, spaceChatMessagePath } from '~/core/space-chat/routes';
 import { sameMessageId } from '~/core/space-chat/state';
 
 import { Check } from '~/design-system/icons/check';
@@ -55,22 +54,12 @@ export const SPACE_CHANNELS_COPY = {
 
 const NOTICE_MS = 8_000;
 
-/**
- * The route's channel name; #general without one. Next has decoded it already, and channel names
- * have nothing to encode, so anything else just finds no channel.
- */
-function useRouteChannel() {
-  const params = useParams<{ channel?: string | string[] }>();
-  const raw = Array.isArray(params?.channel) ? params.channel[0] : params?.channel;
-  return raw ? raw.toLowerCase() : GENERAL_CHANNEL;
-}
-
 type DialogState = { kind: 'new' } | { kind: 'settings' } | { kind: 'people' } | null;
 
 /** The Chat tab with channels (GEO-3818): a channel list on desktop, a channel menu on phones. */
 export function SpaceChannels({ spaceId }: { spaceId: string }) {
-  const wanted = useRouteChannel();
-  const router = useRouter();
+  const wanted = useSpaceChatRouteChannel();
+  const nav = useSpaceChatNavigation();
   const openMessageId = useSearchParams()?.get('message') ?? null;
   const { authenticated } = useGeoChatAuth();
   const viewer = useChatViewer();
@@ -117,10 +106,8 @@ export function SpaceChannels({ spaceId }: { spaceId: string }) {
   React.useEffect(() => {
     if (!renamed) return;
     const name = channelName(renamed);
-    router.replace(
-      openMessageId ? spaceChatMessagePath(spaceId, name, openMessageId) : spaceChannelPath(spaceId, name)
-    );
-  }, [openMessageId, renamed, router, spaceId]);
+    nav.replace(openMessageId ? nav.message(spaceId, name, openMessageId) : nav.channel(spaceId, name));
+  }, [nav, openMessageId, renamed, spaceId]);
   const vanished = rooms.isSuccess && !rooms.isFetching && current === null && !renamed && shown?.name === wanted;
   const lost = wanted !== GENERAL_CHANNEL && vanished;
   React.useEffect(() => {
@@ -128,24 +115,24 @@ export function SpaceChannels({ spaceId }: { spaceId: string }) {
     setNotice(SPACE_CHANNELS_COPY.lostAccess(wanted));
     setShown(null);
     setDialog(null);
-    router.replace(spaceChannelPath(spaceId, GENERAL_CHANNEL));
-  }, [lost, router, spaceId, wanted]);
+    nav.replace(nav.channel(spaceId, GENERAL_CHANNEL));
+  }, [lost, nav, spaceId, wanted]);
 
   // Same page, and the messages are in the client: the history API spares the server round trip.
   const openThread = React.useCallback(
     (messageId: string | null) => {
-      const href = messageId ? spaceChatMessagePath(spaceId, wanted, messageId) : spaceChannelPath(spaceId, wanted);
-      if (href !== window.location.pathname + window.location.search) window.history.pushState(null, '', href);
+      const href = messageId ? nav.message(spaceId, wanted, messageId) : nav.channel(spaceId, wanted);
+      if (href !== window.location.pathname + window.location.search) nav.pushShallow(href);
     },
-    [spaceId, wanted]
+    [nav, spaceId, wanted]
   );
   // A link that names the wrong channel moves to the message's own.
   const followThreadRoom = React.useCallback(
     (roomId: string) => {
       const home = all?.find(room => sameMessageId(room.id, roomId));
-      if (home && openMessageId) router.replace(spaceChatMessagePath(spaceId, channelName(home), openMessageId));
+      if (home && openMessageId) nav.replace(nav.message(spaceId, channelName(home), openMessageId));
     },
-    [all, openMessageId, router, spaceId]
+    [all, nav, openMessageId, spaceId]
   );
 
   if (rooms.data?.supported === false) {
@@ -243,8 +230,8 @@ export function SpaceChannels({ spaceId }: { spaceId: string }) {
         candidates={participants}
         onSaved={room => {
           const saved = channelName(room);
-          if (!room.archived && saved !== wanted) router.push(spaceChannelPath(spaceId, saved));
-          if (room.archived) router.push(spaceChannelPath(spaceId, GENERAL_CHANNEL));
+          if (!room.archived && saved !== wanted) nav.push(nav.channel(spaceId, saved));
+          if (room.archived) nav.push(nav.channel(spaceId, GENERAL_CHANNEL));
         }}
         onManagePeople={() => setDialog({ kind: 'people' })}
       />
@@ -259,7 +246,7 @@ export function SpaceChannels({ spaceId }: { spaceId: string }) {
           onLeft={() => {
             setShown(null);
             setNotice(SPACE_CHANNELS_COPY.left(name));
-            router.replace(spaceChannelPath(spaceId, GENERAL_CHANNEL));
+            nav.replace(nav.channel(spaceId, GENERAL_CHANNEL));
           }}
         />
       ) : null}
@@ -315,6 +302,7 @@ function ChannelList({
   canManage: boolean;
   onNewChannel: () => void;
 }) {
+  const nav = useSpaceChatNavigation();
   return (
     <nav
       aria-label={SPACE_CHANNELS_COPY.channels}
@@ -338,9 +326,9 @@ function ChannelList({
         const selected = current !== null && current.id === room.id;
         const unread = selected ? null : unreadLabel(room.unread_count);
         return (
-          <Link
+          <SpaceChatLink
             key={room.id}
-            href={spaceChannelPath(spaceId, channelName(room))}
+            href={nav.channel(spaceId, channelName(room))}
             aria-current={selected ? 'page' : undefined}
             className={cx(
               'flex items-center justify-between gap-2 rounded px-2 py-1.5 text-metadata',
@@ -362,7 +350,7 @@ function ChannelList({
                 </span>
               ) : null}
             </span>
-          </Link>
+          </SpaceChatLink>
         );
       })}
     </nav>
@@ -385,6 +373,7 @@ function ChannelMenu({
   onNewChannel: () => void;
 }) {
   const [open, setOpen] = React.useState(false);
+  const nav = useSpaceChatNavigation();
   return (
     <Menu
       open={open}
@@ -406,12 +395,17 @@ function ChannelMenu({
       {channels.map(room => {
         const selected = current !== null && current.id === room.id;
         const unread = selected ? null : unreadLabel(room.unread_count);
+        const href = nav.channel(spaceId, channelName(room));
         return (
           <MenuItem
             key={room.id}
-            href={spaceChannelPath(spaceId, channelName(room))}
+            // Embedded: a button that stays on the host page, not a link that navigates.
+            href={nav.embedded ? undefined : href}
             active={selected}
-            onClick={() => setOpen(false)}
+            onClick={() => {
+              setOpen(false);
+              if (nav.embedded) nav.push(href);
+            }}
           >
             <span className="min-w-0 flex-1 truncate"># {channelName(room)}</span>
             {isPrivateChannel(room) ? <Lock color="grey-04" /> : null}
@@ -455,6 +449,7 @@ function ChannelStatus({
   missing: string | null;
   spaceId: string;
 }) {
+  const nav = useSpaceChatNavigation();
   return (
     <div className="flex min-h-24 flex-1 items-center justify-center px-4 text-center text-metadata text-grey-04">
       {loading ? (
@@ -469,9 +464,9 @@ function ChannelStatus({
       ) : missing ? (
         <p>
           {SPACE_CHANNELS_COPY.notFound(missing)}{' '}
-          <Link href={spaceChannelPath(spaceId, GENERAL_CHANNEL)} className="text-text underline">
+          <SpaceChatLink href={nav.channel(spaceId, GENERAL_CHANNEL)} className="text-text underline">
             {SPACE_CHANNELS_COPY.goToGeneral}
-          </Link>
+          </SpaceChatLink>
         </p>
       ) : null}
     </div>
