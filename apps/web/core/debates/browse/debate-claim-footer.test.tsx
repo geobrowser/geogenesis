@@ -216,7 +216,9 @@ describe('DebateClaimFooter', () => {
   it('sets the card in the debates app’s fonts', () => {
     const { container } = renderFooter({ className: 'px-4' });
     const root = container.firstElementChild!;
-    expect(root.className).toContain("[font-family:-apple-system,BlinkMacSystemFont,'Segoe_UI',Roboto,Helvetica,Arial,sans-serif]");
+    expect(root.className).toContain(
+      "[font-family:-apple-system,BlinkMacSystemFont,'Segoe_UI',Roboto,Helvetica,Arial,sans-serif]"
+    );
     expect(root.className).toContain('px-4');
     expect(screen.getByRole('heading', { name: claim.claim }).parentElement!.className).toContain(
       "[&_h2]:[font-family:'Helvetica_Neue',Arial,sans-serif]!"
@@ -229,6 +231,17 @@ describe('DebateClaimFooter', () => {
     expect(titleWrapper.className).toMatch(/(^| )mt-6( |$)/);
     expect(titleWrapper).toBe(container.firstElementChild!.firstElementChild);
     expect(screen.queryByText('Relationships')).not.toBeInTheDocument();
+  });
+
+  // GEO-3963, Preston's round 9: the explore card shows its claim whole. Nothing around the heading
+  // may cut a long claim, however many lines it runs to.
+  it('leaves the explore look’s claim unclamped, with no height cap around it', () => {
+    const { container } = renderFooter({ look: 'explore', claim: null });
+    let element: HTMLElement | null = screen.getByRole('heading', { name: claim.claim });
+    while (element && element !== container) {
+      expect(element.className).not.toMatch(/line-clamp|truncate|max-h-|(^|[\s:!])h-\[|overflow-hidden|text-ellipsis/);
+      element = element.parentElement;
+    }
   });
 
   it('keeps 20px above the claim under the meta row', () => {
