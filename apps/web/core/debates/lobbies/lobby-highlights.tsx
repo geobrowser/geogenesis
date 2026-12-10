@@ -103,6 +103,9 @@ export function LobbyRoomClaimsWithHighlights({ lobby, onExplore }: { lobby: Lob
   );
 }
 
+/** How long a refused drag's error stays above the Highlighted list (GEO-3995). */
+export const MOVE_ERROR_MS = 6_000;
+
 /**
  * A host's drags, sent one by one as anchored moves (GEO-3995). Each stays laid over the list until
  * geo-chat answers it: a success stores the answer first, so the list never shows the old order in
@@ -126,6 +129,13 @@ function useHighlightMoves(lobbyId: string) {
     },
     [send]
   );
+  // The refusal's refetch puts the list right within a moment, so the line says why for a few seconds
+  // and goes, rather than standing over a correct list until the next drag.
+  React.useEffect(() => {
+    if (error === null) return;
+    const timeout = setTimeout(() => setError(null), MOVE_ERROR_MS);
+    return () => clearTimeout(timeout);
+  }, [error]);
   return { moves, onMove, error };
 }
 

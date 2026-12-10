@@ -120,6 +120,8 @@ const mocks = vi.hoisted(() => ({
   votedByExtra: [] as string[],
   /** Holds the by-id lookup whose id list contains this claim in flight, leaving the others answering. */
   entityHydrationLoadingFor: null as string | null,
+  /** Fails the rematch-claims lookup whose id list contains this claim, leaving the others answering. */
+  rematchLookupErrorFor: null as string | null,
   /** The Debate tag's catalog, which is the All tab's corpus. */
   debateTagClaims: [] as Array<{
     claimEntityId: string;
@@ -441,6 +443,13 @@ function rematchClaimsLookup(claimIds: string[]) {
   // a caller waiting on it could not be tested honestly.
   if (claimIds.length === 0) {
     return { data: { claims: [], excluded_claim_ids: [] }, isLoading: false, error: null };
+  }
+  if (mocks.rematchLookupErrorFor && claimIds.includes(mocks.rematchLookupErrorFor)) {
+    return {
+      data: { claims: [], excluded_claim_ids: [] },
+      isLoading: false,
+      error: new Error('rematch lookup failed'),
+    };
   }
   const isCuratedLookup = mocks.curatedIds.length > 0 && claimIds.every(claimId => mocks.curatedIds.includes(claimId));
   if (mocks.browsedLookupLoading && !isCuratedLookup) {
@@ -1231,6 +1240,7 @@ beforeEach(() => {
   mocks.votedByMissing = [];
   mocks.votedByExtra = [];
   mocks.entityHydrationLoadingFor = null;
+  mocks.rematchLookupErrorFor = null;
   mocks.featuredClaims = [];
   mocks.featuredCatalogLoading = false;
   mocks.featuredCatalogError = null;
@@ -9183,6 +9193,21 @@ describe('From the lobby', () => {
       'true'
     );
     expect(screen.getByText('Highlighted second by the hosts')).toBeInTheDocument();
+  });
+
+  it('keeps the list it holds when the read for a host’s new highlight fails', async () => {
+    openLobby([L_TOP]);
+    const { rerender } = render(<DebateRematchPageClient sessionId="rematch-1" />);
+    await screen.findByRole('button', { name: /^From the lobby/, pressed: true });
+    expect(await screen.findByText('Highlighted first by the hosts')).toBeInTheDocument();
+
+    // Another host highlights a claim, and geo-chat's one-shot read for it fails.
+    mocks.rematchLookupErrorFor = L_NEXT;
+    openLobby([L_TOP, L_NEXT]);
+    rerender(<DebateRematchPageClient sessionId="rematch-1" />);
+    await settleTabSwap();
+    expect(screen.getByText('Highlighted first by the hosts')).toBeInTheDocument();
+    expect(screen.queryByText('Something went wrong.')).toBeNull();
   });
 
   it('leaves the strip when the lobby closes, and the other tabs go back to the agendas alone', async () => {

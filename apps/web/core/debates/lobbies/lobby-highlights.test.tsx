@@ -12,6 +12,7 @@ import {
   LobbyExploreHighlights,
   LobbyRoomClaimsWithHighlights,
   LobbyRoomVote,
+  MOVE_ERROR_MS,
   lobbyClaimEntry,
   lobbyHighlightAddErrorMessage,
   lobbyHighlightErrorMessage,
@@ -588,6 +589,25 @@ describe('reordering highlights', () => {
     await act(async () => mocks.sortable!.onMove({ claimId: 'c', after: null }));
     expect(shownOrder()).toEqual(['a', 'b', 'c']);
     expect(screen.getByText('That didn’t work. Try again.')).toBeTruthy();
+  });
+
+  it('lets a refused move’s error go after a few seconds instead of keeping it until the next drag', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      mocks.moveHighlight.mockRejectedValue(
+        new GeoChatRequestError('gone', 'lobby_highlight_anchor_not_found', 409, null)
+      );
+      mocks.state = ordered(['a', 'b', 'c']);
+      render(<LobbyRoomClaimsWithHighlights lobby={lobby(true)} />);
+      await sortableLoaded();
+
+      await act(async () => mocks.sortable!.onMove({ claimId: 'c', after: null }));
+      expect(screen.getByText('That didn’t work. Try again.')).toBeTruthy();
+      act(() => vi.advanceTimersByTime(MOVE_ERROR_MS));
+      expect(screen.queryByText('That didn’t work. Try again.')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('holds the rows still while a drag is on, whatever arrives', async () => {

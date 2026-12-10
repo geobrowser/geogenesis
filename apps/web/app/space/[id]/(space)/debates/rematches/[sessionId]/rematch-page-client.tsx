@@ -2869,7 +2869,11 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
     sessionQuery.error ??
     (tab === 'lobby'
       ? // As on Related: the guest view's own failure takes the tab away; this is the rows failing.
-        lobbyRowsError
+        // Only while nothing is held: a host's new highlight re-keys the reads, and one failed read
+        // for it must not swap a list already drawn for an error.
+        lobbyClaimsListed.length === 0
+        ? lobbyRowsError
+        : null
       : tab === 'todays'
         ? // The agendas are the list. geo-chat's rows and counts beside them only refine it.
           todaysFailed
