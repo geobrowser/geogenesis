@@ -53,8 +53,10 @@ export function embeddedChatDepth(): number {
   return typeof depth === 'number' ? depth : 0;
 }
 
-/** Pushes an embedded chat entry one deeper than the current one. */
+/** Pushes an embedded chat entry one deeper; the current URL adds none, as a Next link on the route. */
 export function pushEmbeddedChat(href: string) {
+  const next = new URL(href, window.location.href);
+  if (next.pathname + next.search === window.location.pathname + window.location.search) return;
   window.history.pushState({ [DEPTH_KEY]: embeddedChatDepth() + 1 }, '', href);
 }
 

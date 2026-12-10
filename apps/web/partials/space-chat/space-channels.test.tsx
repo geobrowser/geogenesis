@@ -343,6 +343,35 @@ describe('SpaceChannels embedded in a space app', () => {
     pushState.mockRestore();
   });
 
+  it('adds no history entry for the channel already open', () => {
+    mocks.search = 'tab=chat&channel=markets';
+    window.history.replaceState({ spaceChatDepth: 1 }, '', `${APP}?tab=chat&channel=markets`);
+    const pushState = vi.spyOn(window.history, 'pushState');
+    render(embedded(<SpaceChannels spaceId={SPACE} />));
+    within(list()).getAllByRole('link')[2]!.click();
+    expect(pushState).not.toHaveBeenCalled();
+    expect(window.history.state).toEqual({ spaceChatDepth: 1 });
+    within(list()).getAllByRole('link')[0]!.click();
+    expect(pushState).toHaveBeenCalledWith({ spaceChatDepth: 2 }, '', `${APP}?tab=chat`);
+    pushState.mockRestore();
+  });
+
+  it('adds no history entry for the channel already open from the phone menu', async () => {
+    mocks.search = 'tab=chat&channel=markets';
+    window.history.replaceState({ spaceChatDepth: 1 }, '', `${APP}?tab=chat&channel=markets`);
+    const user = userEvent.setup();
+    const pushState = vi.spyOn(window.history, 'pushState');
+    render(embedded(<SpaceChannels spaceId={SPACE} />));
+    const { title } = mocks.panel.mock.lastCall![0] as { title: React.ReactNode };
+    render(embedded(<div data-testid="title">{title}</div>));
+    await user.click(
+      within(screen.getByTestId('title')).getByRole('button', { name: `${SPACE_CHANNELS_COPY.channels}: # markets` })
+    );
+    await user.click(await screen.findByRole('menuitem', { name: /# markets/ }));
+    expect(pushState).not.toHaveBeenCalled();
+    pushState.mockRestore();
+  });
+
   it('moves between channels from the phone channel menu on the app page', async () => {
     const user = userEvent.setup();
     const pushState = vi.spyOn(window.history, 'pushState');
