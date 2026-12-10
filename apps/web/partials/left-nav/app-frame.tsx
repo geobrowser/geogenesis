@@ -72,11 +72,12 @@ export const APP_SHELL_GUTTER_PENDING_CLASS = '2xl:[html[data-explore-redesign]_
  * can't tell it from today's claim page, so its HTML is today's page under the navbar, and at hydration
  * the column moved into the panel (CLS 0.047 on a phone). Until then the route marks its server HTML
  * (`data-claim-page-pending`, entity-page-body.tsx); while that marker and the head script's mark are
- * both there, the column hides its navbar and today's page and takes the frame, as the redesigned page
- * will. Keep the frame in step with `APP_FRAME_COLUMN_CLASS`.
+ * both there, the column hides its navbar and today's page, drops the shell's gutter and `<Main>`'s
+ * centring and padding (as `isFullWidth` does), and takes the frame, as the redesigned page will. Keep
+ * the frame in step with `APP_FRAME_COLUMN_CLASS`.
  */
 export const CLAIM_PAGE_PENDING_COLUMN_CLASS =
-  '[html[data-explore-redesign]_&:has([data-claim-page-pending])_[data-app-navbar]]:hidden [html[data-explore-redesign]_&:has([data-claim-page-pending])_main>*]:invisible [html[data-explore-redesign]_&:has([data-claim-page-pending])]:mt-4 [html[data-explore-redesign]_&:has([data-claim-page-pending])]:mr-4 [html[data-explore-redesign]_&:has([data-claim-page-pending])]:bg-white [html[data-explore-redesign]_&:has([data-claim-page-pending])]:[--app-frame-top:16px] mobile:[html[data-explore-redesign]_&:has([data-claim-page-pending])]:mx-1 mobile:[html[data-explore-redesign]_&:has([data-claim-page-pending])]:mt-1 mobile:[html[data-explore-redesign]_&:has([data-claim-page-pending])]:[--app-frame-top:4px]';
+  '[html[data-explore-redesign]_&:has([data-claim-page-pending])_[data-app-navbar]]:hidden [html[data-explore-redesign]_&:has([data-claim-page-pending])_main>*]:invisible [html[data-explore-redesign]_&:has([data-claim-page-pending])_:has(>main)]:px-0 [html[data-explore-redesign]_&:has([data-claim-page-pending])_main]:mx-0 [html[data-explore-redesign]_&:has([data-claim-page-pending])_main]:max-w-none [html[data-explore-redesign]_&:has([data-claim-page-pending])_main]:py-0 [html[data-explore-redesign]_&:has([data-claim-page-pending])]:mt-4 [html[data-explore-redesign]_&:has([data-claim-page-pending])]:mr-4 [html[data-explore-redesign]_&:has([data-claim-page-pending])]:bg-white [html[data-explore-redesign]_&:has([data-claim-page-pending])]:[--app-frame-top:16px] mobile:[html[data-explore-redesign]_&:has([data-claim-page-pending])]:mx-1 mobile:[html[data-explore-redesign]_&:has([data-claim-page-pending])]:mt-1 mobile:[html[data-explore-redesign]_&:has([data-claim-page-pending])]:[--app-frame-top:4px]';
 
 /**
  * The prototype scrolls the feed inside its fixed panel. Here the window keeps scrolling (scroll

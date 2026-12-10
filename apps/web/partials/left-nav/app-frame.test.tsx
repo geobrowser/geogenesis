@@ -82,13 +82,17 @@ describe('before hydration', () => {
   describe('on a claim route (GEO-3974)', () => {
     const claimMark = `[html[${EXPLORE_REDESIGN_ATTRIBUTE}]_&:has([data-claim-page-pending])]:`;
 
-    it('hides the navbar and today’s page and draws the same frame, under both marks only', () => {
+    it('hides the navbar and today’s page, unpads the page and draws the same frame, under both marks only', () => {
       const frame = APP_FRAME_COLUMN_CLASS.split(' ').map(token =>
         token.startsWith('mobile:') ? `mobile:${claimMark}${token.slice('mobile:'.length)}` : `${claimMark}${token}`
       );
       expect(CLAIM_PAGE_PENDING_COLUMN_CLASS.split(' ')).toEqual([
         `[html[${EXPLORE_REDESIGN_ATTRIBUTE}]_&:has([data-claim-page-pending])_[data-app-navbar]]:hidden`,
         `[html[${EXPLORE_REDESIGN_ATTRIBUTE}]_&:has([data-claim-page-pending])_main>*]:invisible`,
+        `[html[${EXPLORE_REDESIGN_ATTRIBUTE}]_&:has([data-claim-page-pending])_:has(>main)]:px-0`,
+        `[html[${EXPLORE_REDESIGN_ATTRIBUTE}]_&:has([data-claim-page-pending])_main]:mx-0`,
+        `[html[${EXPLORE_REDESIGN_ATTRIBUTE}]_&:has([data-claim-page-pending])_main]:max-w-none`,
+        `[html[${EXPLORE_REDESIGN_ATTRIBUTE}]_&:has([data-claim-page-pending])_main]:py-0`,
         ...frame,
       ]);
     });
