@@ -160,9 +160,8 @@ type DebateExploreFeedCardProps = {
 export const MOMENTS_READ_AHEAD_MARGIN = '0px 0px 200% 0px';
 
 /**
- * Whether the page's first card media has painted. Until then a card below the screen holds its
- * moments read, which would otherwise share the connection with the lead's stills. A fallback timer
- * releases it where no still ever loads.
+ * Whether the page's first card media has painted; until then a card below the screen holds its
+ * moments read off the lead's stills' connection. A fallback timer releases it.
  */
 let firstMediaPainted = false;
 const firstMediaListeners = new Set<() => void>();
