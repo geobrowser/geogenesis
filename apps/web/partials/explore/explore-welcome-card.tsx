@@ -5,6 +5,8 @@ import * as React from 'react';
 import { EXPLORE_WELCOME_NOTICE_ID } from '~/core/explore/explore-welcome';
 import { useDismissedNotice } from '~/core/hooks/use-dismissed-notice';
 
+import { GeoLogoLarge } from '~/design-system/icons/geo-logo-large';
+
 /** The card fades out (prototype: 170ms ease-out, 10px up) while the feed below rises into its place (310ms). */
 const FADE_OUT = { duration: 170, easing: 'ease-out' } as const;
 const COLLAPSE = { duration: 310, easing: 'cubic-bezier(.25,.75,.25,1)' } as const;
@@ -124,14 +126,12 @@ export function ExploreWelcomeCard() {
       art={<WelcomeOrbits />}
     >
       <div className="pointer-events-none relative z-1 grid justify-items-center px-5 pt-8 pb-[29px] text-center @max-[420px]:px-[38px] @max-[420px]:py-6">
-        <img
-          src="/explore-welcome/globe.webp"
-          width={162}
-          height={185}
-          alt=""
-          loading="lazy"
-          className="mx-auto mb-[17px] block h-auto w-[54px] @max-[420px]:mb-[13px] @max-[420px]:w-[46px]"
-        />
+        <span
+          aria-hidden
+          className="mx-auto mb-[17px] block w-[54px] @max-[420px]:mb-[13px] @max-[420px]:w-[46px] [&>svg]:h-auto [&>svg]:w-full"
+        >
+          <GeoLogoLarge />
+        </span>
         <h2
           id="explore-welcome-title"
           className="text-[22px] leading-[27px] font-semibold tracking-[-0.8px] text-text @max-[420px]:text-[20px] @max-[420px]:leading-[25px]"
