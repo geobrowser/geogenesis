@@ -4,6 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 
 import * as React from 'react';
 
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CLAIM_TYPE_ID } from '~/core/claims/ontology';
@@ -494,7 +495,7 @@ describe('EntityPageBody claim page under exploreRedesign', () => {
     expect(screen.queryByTestId('slot')).not.toBeInTheDocument();
   });
 
-  it.each(['claims', 'debates', 'sources', 'topics'])('keeps today\'s view on the /%s record tab route', tab => {
+  it.each(['claims', 'debates', 'sources', 'topics'])("keeps today's view on the /%s record tab route", tab => {
     mocks.pathname = `/space/space-1/entity-1/${tab}`;
     render(<EntityPageBody variant="route" {...SHARED} serverRelations={[]} />);
 
@@ -537,6 +538,23 @@ describe('EntityPageBody claim page under exploreRedesign', () => {
 
     expect(screen.queryByTestId('claim-debate-page')).not.toBeInTheDocument();
     expect(screen.getByTestId('live-claim-template')).toBeInTheDocument();
+  });
+
+  // The server can't read the flag, so it renders today's page; the marker lets the app shell lay out
+  // the redesigned page's first paint under the head script's mark (GEO-3974).
+  it('marks the server HTML of the claim route until hydration, and nowhere else', () => {
+    mocks.exploreRedesign = false;
+    const route = <EntityPageBody variant="route" {...SHARED} serverRelations={[]} />;
+
+    expect(renderToString(route)).toContain('data-claim-page-pending');
+    expect(renderToString(<EntityPageBody variant="sidePanel" {...SHARED} />)).not.toContain('data-claim-page-pending');
+    mocks.pathname = '/space/space-1/entity-1/debates';
+    expect(renderToString(route)).not.toContain('data-claim-page-pending');
+
+    mocks.pathname = '/space/space-1/entity-1';
+    const { container } = render(route);
+    expect(screen.getByTestId('live-claim-template')).toBeInTheDocument();
+    expect(container.querySelector('[data-claim-page-pending]')).toBeNull();
   });
 });
 
