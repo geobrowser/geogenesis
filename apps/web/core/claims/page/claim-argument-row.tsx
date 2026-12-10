@@ -17,19 +17,15 @@ import { ExploreDecisionRow } from '~/partials/explore/explore-card/explore-deci
 export const PANEL_INSET_CLASS = 'px-[clamp(12px,calc(5cqw-32px),20px)] @max-[840px]/claimpage:px-4';
 
 /**
- * A row's box: the panel inset on the left, and on the right room for the "+" button that floats
- * over the list's bottom-right corner (44px + its 19px inset, and a 4px gap), so the button never
- * covers a row's text as the list scrolls under it.
+ * A row's box: the panel inset on both sides, so the text takes the prototype's full measure (479px
+ * in its 520px panel). The "+" floats over the list as there, and the list's 63px foot lets the last
+ * row scroll clear of it.
  */
-export const ROW_CLASS = cx(
-  'py-6 @max-[840px]/claimpage:py-5',
-  PANEL_INSET_CLASS,
-  'pr-[67px] @max-[840px]/claimpage:pr-[67px]'
-);
+export const ROW_CLASS = cx('py-6 @max-[840px]/claimpage:py-5', PANEL_INSET_CLASS);
 
 /** A row's text block, as the prototype's `.argument p`. */
 const ROW_TEXT_CLASS =
-  'm-0 text-[16px] leading-[1.33] font-normal tracking-[-0.22px] [overflow-wrap:anywhere] whitespace-pre-line';
+  'm-0 text-[16px] leading-[1.33] font-normal tracking-[-0.22px] text-[#151515] [overflow-wrap:anywhere] whitespace-pre-line';
 
 /**
  * One claim in the Supporting / Opposing panel (GEO-3974): its text and, under it, Agree / Disagree.

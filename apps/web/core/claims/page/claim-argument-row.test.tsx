@@ -101,12 +101,15 @@ describe('ArgumentVoteControl', () => {
   });
 });
 
-// "+" floats over the list's bottom-right corner (44px at a 19px inset); rows leave it that room so
-// it never covers their text as the list scrolls (parity pass 2).
-describe('row clearance for "+"', () => {
-  it("keeps every row's text clear of the button on the right, at every width", () => {
+// The prototype's measure (parity C2/C11): the panel inset on both sides, no room kept for "+", and
+// the text in #151515.
+describe('row measure', () => {
+  it("gives the row's text the panel's full width, in the prototype's ink", () => {
     render(<PendingArgumentRow title="A long claim" status="Publishing" />);
-    const row = screen.getByText('A long claim').closest('article') as HTMLElement;
-    expect(row).toHaveClass('pr-[67px]', '@max-[840px]/claimpage:pr-[67px]');
+    const text = screen.getByText('A long claim');
+    const row = text.closest('article') as HTMLElement;
+    expect(row.className).not.toContain('pr-[67px]');
+    expect(row).toHaveClass('px-[clamp(12px,calc(5cqw-32px),20px)]', '@max-[840px]/claimpage:px-4');
+    expect(text).toHaveClass('text-[#151515]');
   });
 });
