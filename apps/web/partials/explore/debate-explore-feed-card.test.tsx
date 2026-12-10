@@ -46,6 +46,7 @@ vi.mock('~/core/state/pending-personal-space', () => ({
 const mocks = vi.hoisted(() => ({
   debateQuery: { data: undefined as Debate | undefined, isError: false },
   debateReadEnabled: false,
+  preload: vi.fn(),
   mediaQuery: { data: undefined as { artifacts: { kind: string }[] } | undefined, isError: false },
   playerToggle: vi.fn(),
   /** Draw a stand-in end card inside the player: its controls, and a popover portalled out of it. */
@@ -77,6 +78,10 @@ vi.mock('~/core/state/feature-flags', () => ({}));
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/root/explore', useRouter: () => ({ push: vi.fn() }) }));
 
+vi.mock('react-dom', async importOriginal => ({
+  ...(await importOriginal<typeof import('react-dom')>()),
+  preload: (...args: unknown[]) => mocks.preload(...args),
+}));
 vi.mock('~/core/debates/hooks', () => ({
   useDebate: (id: string, enabled: boolean) => {
     mocks.debateReadEnabled = enabled;
@@ -1891,17 +1896,44 @@ describe("DebateExploreFeedCard's explore look (GEO-3967)", () => {
     for (const img of stills) expect(img).toHaveAttribute('loading', 'lazy');
   });
 
-  // The claim page's lead: its stills are the page's largest paint, so they do not wait for the
-  // debate's slot order or the viewport, and its debate is read at once.
-  it("paints a lead's stills at once and first, and reads its debate without waiting for the viewport", () => {
-    const { container } = renderCard({ look: 'explore', lead: true, item: { ...item, debatePosters: undefined } });
+  // The claim page's lead: its stills are the page's largest paint, so they are fetched at once,
+  // beside its debate's read, and drawn once that read says which half is on top, so never swapped.
+  it("fetches a lead's stills and debate at once, and draws the stills once their order is known", () => {
+    const { container, rerenderCard } = renderCard({
+      look: 'explore',
+      lead: true,
+      item: { ...item, debatePosters: undefined },
+    });
+    expect(mocks.debateReadEnabled).toBe(true);
+    // React dedupes a preload per URL, so a render repeating it is free.
+    expect(mocks.preload).toHaveBeenCalledWith(expect.stringMatching(/speaker_still_slot_1/), {
+      as: 'image',
+      fetchPriority: 'high',
+    });
+    expect(mocks.preload).toHaveBeenCalledWith(expect.stringMatching(/speaker_still_slot_2/), {
+      as: 'image',
+      fetchPriority: 'high',
+    });
+    expect(media(container).querySelector('[data-debate-poster-slot] img')).toBeNull();
+
+    mocks.debateQuery = {
+      data: {
+        ...watchableDebate(),
+        participants: [
+          { participant_slot: 1, position_label: 'Disagree' },
+          { participant_slot: 2, position_label: 'Agree' },
+        ] as unknown as Debate['participants'],
+      },
+      isError: false,
+    };
+    rerenderCard();
+    expect(media(container).querySelector('[data-debate-poster-slot="2"]')).toHaveClass('order-1');
     const stills = Array.from(media(container).querySelectorAll('[data-debate-poster-slot] img'));
     expect(stills).toHaveLength(2);
     for (const img of stills) {
       expect(img).toHaveAttribute('loading', 'eager');
       expect(img).toHaveAttribute('fetchpriority', 'high');
     }
-    expect(mocks.debateReadEnabled).toBe(true);
   });
 
   it('holds durable-route stills until the debate says which speaker goes on top', () => {

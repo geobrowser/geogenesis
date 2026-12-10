@@ -3,9 +3,11 @@
 import * as React from 'react';
 
 import { useSearchParams } from 'next/navigation';
+import { preload } from 'react-dom';
 
 import { DEBATE_FEED_PARAM } from '~/core/debates/browse/debate-feed-url';
 import { useDebate } from '~/core/debates/hooks';
+import { speakerStillContentUrl } from '~/core/debates/speaker-still';
 import { useAppHydrated } from '~/core/hooks/use-app-hydrated';
 
 import { ClaimPageLoading } from './claim-page-shell';
@@ -24,8 +26,13 @@ const LazyClaimDebatePage = React.lazy(() =>
 export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId: string }) {
   const searchParams = useSearchParams();
   const requestedDebateId = searchParams?.get(DEBATE_FEED_PARAM) || null;
-  // The lead card's stills wait on the linked debate for their order.
+  // The lead card's stills wait on the linked debate for their order; both are fetched from here.
   useDebate(requestedDebateId ?? '', requestedDebateId !== null);
+  if (requestedDebateId) {
+    for (const slot of [1, 2] as const) {
+      preload(speakerStillContentUrl(requestedDebateId, slot), { as: 'image', fetchPriority: 'high' });
+    }
+  }
   const data = useClaimDebatePageData({ claimId, spaceId, requestedDebateId });
   const hydrated = useAppHydrated();
 

@@ -4,6 +4,7 @@ import * as React from 'react';
 
 import cx from 'classnames';
 import { useSetAtom } from 'jotai';
+import { preload } from 'react-dom';
 
 import { ActionSurfaceArticle, useActionScope } from '~/core/action-context-provider';
 import type { Debate } from '~/core/debates/api';
@@ -149,8 +150,8 @@ type DebateExploreFeedCardProps = {
    */
   playOnMount?: boolean;
   /**
-   * The page's lead (the claim page's debate): its stills are the page's largest paint, so they load
-   * at once and first, from the debate id, and its debate is read without waiting for the viewport.
+   * The page's lead (the claim page's debate): its stills are the page's largest paint, so they and
+   * its debate are read at once, without waiting for the viewport.
    */
   lead?: boolean;
 };
@@ -372,7 +373,9 @@ export function DebateExploreFeedCard({
     if (!onScreen || coveredBySheet || (wasActive && !active)) releaseTap();
   }, [active, coveredBySheet, isTapped, onScreen, releaseTap, tapToPlay]);
 
-  const debateQuery = useDebate(debateId, nearViewport || lead);
+  // The lead's stills (Explore's come signed; the claim page's is `lead`) are the page's largest paint.
+  const leadStills = item.debatePosters != null || lead;
+  const debateQuery = useDebate(debateId, nearViewport || leadStills);
   const debate = debateQuery.data;
   const watchable = debate != null && isWatchableDebate(debate);
   // The stills stand in the order the player will draw, so the speakers do not swap as it takes over.
@@ -390,7 +393,6 @@ export function DebateExploreFeedCard({
    * still route for any slot the feed left out; it redirects to the signed still.
    */
   const feedStills = item.debatePosters;
-  const leadStills = feedStills != null || lead;
   const stills = React.useMemo(
     () =>
       exploreLook
@@ -401,6 +403,10 @@ export function DebateExploreFeedCard({
         : feedStills,
     [debateId, exploreLook, feedStills]
   );
+  // Fetched now, beside the debate read, and drawn once it knows which half is on top.
+  if (leadStills && stills) {
+    for (const src of [stills.slot1, stills.slot2]) if (src) preload(src, { as: 'image', fetchPriority: 'high' });
+  }
 
   // Same two-stage gate as the full-screen feed (GEO-2412): both recordings existing doesn't
   // prove the media job produced a playable final video.
@@ -698,11 +704,10 @@ export function DebateExploreFeedCard({
           ) : stills ? (
             <DebatePosterSkeleton
               debateId={debateId}
-              // Which half is on top is only known once the debate is read. A card whose stills wait
-              // for the viewport anyway waits for that too, so it never draws slot 1 on top and then
-              // swaps halves when the Agree speaker turns out to be slot 2. The lead's, the page's
-              // largest paint, does not wait (Explore's comes signed; the claim page's is `lead`).
-              posters={leadStills || slotOrderKnown ? stills : NO_STILLS}
+              // Which half is on top is only known once the debate is read, so the stills wait for it
+              // and never swap halves when the Agree speaker turns out to be slot 2. Explore's signed
+              // lead is drawn from the server HTML, its largest paint, before the order is known.
+              posters={feedStills != null || slotOrderKnown ? stills : NO_STILLS}
               // The lead's stills are the page's largest paint; the ones filled in from the durable
               // route are every other card's, and wait for the viewport.
               lazy={!leadStills}

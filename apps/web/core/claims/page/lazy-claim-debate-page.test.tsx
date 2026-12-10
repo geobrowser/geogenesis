@@ -22,6 +22,11 @@ vi.mock('~/core/debates/hooks', () => ({
     return { data: undefined };
   },
 }));
+const preloads = vi.hoisted(() => [] as unknown[][]);
+vi.mock('react-dom', async importOriginal => ({
+  ...(await importOriginal<typeof import('react-dom')>()),
+  preload: (...args: unknown[]) => preloads.push(args),
+}));
 const pageReads = vi.hoisted(() => [] as unknown[]);
 vi.mock('./use-claim-debate-page-data', () => ({
   useClaimDebatePageData: (args: unknown) => {
@@ -39,6 +44,7 @@ afterEach(() => {
   search.current = '';
   debateReads.length = 0;
   pageReads.length = 0;
+  preloads.length = 0;
 });
 
 describe('lazy ClaimDebatePage', () => {
@@ -66,10 +72,19 @@ describe('lazy ClaimDebatePage', () => {
     render(<ClaimDebatePage claimId="c" spaceId="s" />);
     expect(pageReads[0]).toEqual({ claimId: 'c', spaceId: 's', requestedDebateId: 'lead' });
     expect(debateReads).toContainEqual(['lead', true]);
+    expect(preloads).toContainEqual([
+      expect.stringMatching(/lead.*speaker_still_slot_1/),
+      { as: 'image', fetchPriority: 'high' },
+    ]);
+    expect(preloads).toContainEqual([
+      expect.stringMatching(/lead.*speaker_still_slot_2/),
+      { as: 'image', fetchPriority: 'high' },
+    ]);
   });
 
   it('reads no debate up front when the link names none', () => {
     render(<ClaimDebatePage claimId="c" spaceId="s" />);
     expect(debateReads.every(([, enabled]) => !enabled)).toBe(true);
+    expect(preloads).toEqual([]);
   });
 });
