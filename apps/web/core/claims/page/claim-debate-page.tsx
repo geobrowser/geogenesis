@@ -16,6 +16,10 @@ import { Skeleton } from '~/design-system/skeleton';
 
 import { HideExploreArguments } from '~/partials/explore/explore-card/explore-arguments';
 import { ExploreFeedCard } from '~/partials/explore/explore-feed-card';
+import {
+  ExploreFullscreenQueueProvider,
+  type ExploreFullscreenQueueSnapshot,
+} from '~/partials/explore/explore-fullscreen-queue';
 
 import { ClaimArgumentPanel } from './claim-argument-panel';
 import { RETURN_NONCE_PARAM, goBackToExplorer, tagReturnEntry } from './claim-page-return';
@@ -89,6 +93,22 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
     leadDebateId: data.leftDebateId,
   });
   const showRelated = relatedDebates.length > 0;
+
+  // Full screen on the lead debate is the viewer Explore opens (GEO-3973), as the prototype's debate
+  // page opens its own: it steps on through Related debates and closes back to this page. Read at the
+  // click, so it has whatever Related debates have loaded by then.
+  const leadItem = data.left?.kind === 'debate' ? data.left.item : null;
+  const fullscreenSnapshot = React.useCallback(
+    (): ExploreFullscreenQueueSnapshot => ({
+      entries: [
+        ...(leadItem ? [{ debateId: leadItem.entityId, spaceId: leadItem.spaceId }] : []),
+        ...relatedDebates.map(debate => ({ debateId: debate.id, spaceId: debate.spaceId })),
+      ],
+      feed: null,
+      returnHref: `${window.location.pathname}${window.location.search}`,
+    }),
+    [leadItem, relatedDebates]
+  );
   const startAtSec = arrivalStartAt(data.left, requestedDebateId, arrival.startAtSec);
 
   // The panel lists every argument, so the cards here leave out "See more" (GEO-3975).
@@ -158,17 +178,19 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
               would pillarbox it in a short window, where this page scrolls instead. */}
           <div className="min-w-0 [&_[data-debate-card-media]]:w-full">
             {data.left ? (
-              <ExploreFeedCard
-                item={data.left.item}
-                listId="claim_page"
-                itemPosition={1}
-                look="explore"
-                titleAs="h1"
-                titleLinked={false}
-                hideJoinButton
-                debateStartAtSec={startAtSec}
-                debatePlayOnMount={startAtSec !== null}
-              />
+              <ExploreFullscreenQueueProvider enabled source="claim" snapshot={fullscreenSnapshot}>
+                <ExploreFeedCard
+                  item={data.left.item}
+                  listId="claim_page"
+                  itemPosition={1}
+                  look="explore"
+                  titleAs="h1"
+                  titleLinked={false}
+                  hideJoinButton
+                  debateStartAtSec={startAtSec}
+                  debatePlayOnMount={startAtSec !== null}
+                />
+              </ExploreFullscreenQueueProvider>
             ) : data.isLeftMissing ? (
               <h1 className="m-0 text-[22px] leading-[1.25] font-semibold tracking-[-0.5px] text-[#151515]">
                 {claimName}

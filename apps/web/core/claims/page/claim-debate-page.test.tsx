@@ -1,24 +1,49 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 import * as React from 'react';
 
 import { Provider, createStore } from 'jotai';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { FULLSCREEN_QUEUE_PARAM, readFullscreenQueue } from '~/core/debates/browse/fullscreen-queue';
+
 import { ClaimDebatePage } from './claim-debate-page';
 import { claimPageOwnsHeadAtom } from '~/atoms';
 
+const routerPush = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: () => {}, back: () => {} }),
+  useRouter: () => ({ push: routerPush, back: () => {} }),
   useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock('./use-claim-debate-page-data', () => ({
-  useClaimDebatePageData: () => ({ title: 'A claim', left: { item: {} }, isLeftMissing: false, debateRows: [] }),
+  useClaimDebatePageData: () => ({
+    title: 'A claim',
+    left: { kind: 'debate', item: { entityId: 'lead', spaceId: 's' } },
+    isLeftMissing: false,
+    debateRows: [],
+  }),
   arrivalStartAt: () => null,
 }));
 vi.mock('./claim-argument-panel', () => ({ ClaimArgumentPanel: () => <div data-testid="argument-panel" /> }));
-vi.mock('~/partials/explore/explore-feed-card', () => ({ ExploreFeedCard: () => <div data-testid="left-card" /> }));
+// The lead card's full-screen link, as the debate card wires it.
+vi.mock('~/partials/explore/explore-feed-card', async () => {
+  const { useExploreFullscreenOpen } = await vi.importActual<
+    typeof import('~/partials/explore/explore-fullscreen-queue')
+  >('~/partials/explore/explore-fullscreen-queue');
+  function ExploreFeedCard({ item }: { item: { entityId: string; spaceId: string } }) {
+    const href = `/space/${item.spaceId}/${item.entityId}`;
+    const onClick = useExploreFullscreenOpen(href, item.entityId, item.spaceId);
+    return (
+      <div data-testid="left-card">
+        <a href={href} onClick={onClick}>
+          Full screen
+        </a>
+      </div>
+    );
+  }
+  return { ExploreFeedCard };
+});
 vi.mock('~/partials/explore/explore-card/explore-arguments', () => ({
   HideExploreArguments: ({ children }: { children: React.ReactNode }) => (
     <div data-testid="hide-arguments">{children}</div>
@@ -35,6 +60,8 @@ vi.mock('./claim-page-sections', () => ({
 afterEach(() => {
   cleanup();
   relatedDebates.current = [];
+  routerPush.mockReset();
+  window.sessionStorage.clear();
 });
 
 function relatedDebate(id: string) {
@@ -50,10 +77,33 @@ function relatedDebate(id: string) {
       { name: 'Bob', position: 'Disagree', communityColor: '#000', avatarUrl: null },
     ],
     href: `/space/s/claim-${id}?debate=${id}`,
+    spaceId: `space-${id}`,
   };
 }
 
 describe('ClaimDebatePage', () => {
+  // Preston, 9 Dec: full screen from the claim page is the prototype's viewer, as from Explore.
+  it("opens the lead debate's full screen as the viewer, stepping on through Related debates and closing back here", () => {
+    relatedDebates.current = [relatedDebate('d1'), relatedDebate('d2')];
+    window.history.replaceState(null, '', '/space/s/c?debate=lead');
+    render(<ClaimDebatePage claimId="c" spaceId="s" />);
+
+    expect(fireEvent.click(screen.getByText('Full screen'))).toBe(false);
+    const pushed = new URL(routerPush.mock.calls[0]?.[0] as string, 'https://geo.test');
+    expect(pushed.pathname).toBe('/space/s/lead');
+    expect(readFullscreenQueue(pushed.searchParams.get(FULLSCREEN_QUEUE_PARAM))).toMatchObject({
+      source: 'claim',
+      feed: null,
+      returnHref: '/space/s/c?debate=lead',
+      entries: [
+        { debateId: 'lead', spaceId: 's' },
+        { debateId: 'd1', spaceId: 'space-d1' },
+        { debateId: 'd2', spaceId: 'space-d2' },
+      ],
+    });
+    window.history.replaceState(null, '', '/');
+  });
+
   it('sticks the "← Explore" header at the panel top, under the app head this page sets to 0', () => {
     render(<ClaimDebatePage claimId="c" spaceId="s" />);
     const header = screen.getByRole('button', { name: 'Back to Explore' }).closest('header') as HTMLElement;
