@@ -12,8 +12,8 @@ import { ExploreEmailCapturePopup } from './email-capture-popup';
 import type { ExploreCardLook } from './explore-card/explore-card-shell';
 import { ExploreLiveLobbiesBanner } from './explore-live-lobbies-banner';
 import { EXPLORE_FEED_PROPS, ExploreForYouFeed } from './explore-page-feed';
+import { ExploreRedesignPage } from './explore-redesign-page';
 import { ExploreWelcomeBanner } from './explore-welcome-banner';
-import { ExploreRedesignPage } from './lazy-explore-redesign-page';
 import { ExploreSaveToGeoPrompt } from './save-to-geo-prompt';
 
 /**

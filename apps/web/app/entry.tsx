@@ -51,6 +51,7 @@ import { createSpaceDialogOpenAtom } from '~/partials/create-space/create-space-
 import { EntityStickyHeaderHost } from '~/partials/entity-page/entity-sticky-header-host';
 import { PersonalProfileCreatePostSidePanelSync } from '~/partials/entity-page/personal-profile-create-post-side-panel-sync';
 import { GovernanceReopenEditLoadingBar } from '~/partials/governance/governance-reopen-edit-loading-bar';
+import { AccountCluster } from '~/partials/left-nav/account-cluster';
 import {
   APP_FRAME_COLUMN_CLASS,
   APP_FRAME_COLUMN_PENDING_CLASS,
@@ -62,7 +63,8 @@ import {
   appShellGutterClass,
   isFramedPath,
 } from '~/partials/left-nav/app-frame';
-import { AccountCluster, LeftNav, LeftNavDrawer } from '~/partials/left-nav/lazy-left-nav';
+import { LeftNav } from '~/partials/left-nav/left-nav';
+import { LeftNavDrawer } from '~/partials/left-nav/left-nav-drawer';
 import { LeftNavDrawerContext, type LeftNavDrawerControl } from '~/partials/left-nav/left-nav-drawer-context';
 import { LEFT_NAV_RAIL_WIDTH_PX, LEFT_NAV_WIDTH_PX } from '~/partials/left-nav/left-nav-widths';
 import { Main } from '~/partials/main';
