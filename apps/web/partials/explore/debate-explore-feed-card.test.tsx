@@ -45,6 +45,7 @@ vi.mock('~/core/state/pending-personal-space', () => ({
 
 const mocks = vi.hoisted(() => ({
   debateQuery: { data: undefined as Debate | undefined, isError: false },
+  debateReadEnabled: false,
   mediaQuery: { data: undefined as { artifacts: { kind: string }[] } | undefined, isError: false },
   playerToggle: vi.fn(),
   /** Draw a stand-in end card inside the player: its controls, and a popover portalled out of it. */
@@ -77,7 +78,10 @@ vi.mock('~/core/state/feature-flags', () => ({}));
 vi.mock('next/navigation', () => ({ usePathname: () => '/root/explore', useRouter: () => ({ push: vi.fn() }) }));
 
 vi.mock('~/core/debates/hooks', () => ({
-  useDebate: () => mocks.debateQuery,
+  useDebate: (id: string, enabled: boolean) => {
+    mocks.debateReadEnabled = enabled;
+    return mocks.debateQuery;
+  },
   useDebateMedia: () => mocks.mediaQuery,
 }));
 
@@ -1885,6 +1889,19 @@ describe("DebateExploreFeedCard's explore look (GEO-3967)", () => {
     ]);
     // Every other card's: they wait for the viewport.
     for (const img of stills) expect(img).toHaveAttribute('loading', 'lazy');
+  });
+
+  // The claim page's lead: its stills are the page's largest paint, so they do not wait for the
+  // debate's slot order or the viewport, and its debate is read at once.
+  it("paints a lead's stills at once and first, and reads its debate without waiting for the viewport", () => {
+    const { container } = renderCard({ look: 'explore', lead: true, item: { ...item, debatePosters: undefined } });
+    const stills = Array.from(media(container).querySelectorAll('[data-debate-poster-slot] img'));
+    expect(stills).toHaveLength(2);
+    for (const img of stills) {
+      expect(img).toHaveAttribute('loading', 'eager');
+      expect(img).toHaveAttribute('fetchpriority', 'high');
+    }
+    expect(mocks.debateReadEnabled).toBe(true);
   });
 
   it('holds durable-route stills until the debate says which speaker goes on top', () => {

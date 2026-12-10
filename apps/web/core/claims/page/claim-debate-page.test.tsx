@@ -12,9 +12,18 @@ import { ClaimDebatePage } from './claim-debate-page';
 import { claimPageOwnsHeadAtom } from '~/atoms';
 
 const routerPush = vi.hoisted(() => vi.fn());
+const search = vi.hoisted(() => ({ current: '' }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: routerPush, back: () => {} }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(search.current),
+}));
+const debateReads = vi.hoisted(() => [] as Array<[string, boolean]>);
+vi.mock('~/core/debates/hooks', async importOriginal => ({
+  ...(await importOriginal<typeof import('~/core/debates/hooks')>()),
+  useDebate: (id: string, enabled: boolean) => {
+    debateReads.push([id, enabled]);
+    return { data: undefined, isError: false };
+  },
 }));
 const LOADED = {
   title: 'A claim',
@@ -72,6 +81,8 @@ afterEach(() => {
   window.sessionStorage.clear();
   relatedDebates.settled = false;
   relatedDebates.args = [];
+  search.current = '';
+  debateReads.length = 0;
 });
 
 function relatedDebate(id: string) {
@@ -96,6 +107,21 @@ describe('ClaimDebatePage', () => {
   it('tells Related debates which debate leads, so it leaves that one out', () => {
     render(<ClaimDebatePage claimId="c" spaceId="s" />);
     expect(relatedDebates.args.at(-1)).toMatchObject({ leadDebateId: 'lead', spaceId: 's' });
+  });
+
+  // A link naming its debate (the lead's stills wait on that debate for their order) reads it at once,
+  // beside the claim, not after the rows name it and the card mounts.
+  it('starts the linked debate\'s read with the page', () => {
+    search.current = 'debate=lead';
+    pageData.current = { ...LOADED, left: null };
+    render(<ClaimDebatePage claimId="c" spaceId="s" />);
+    expect(debateReads).toContainEqual(['lead', true]);
+    pageData.current = null;
+  });
+
+  it('reads no debate up front when the link names none', () => {
+    render(<ClaimDebatePage claimId="c" spaceId="s" />);
+    expect(debateReads.every(([, enabled]) => !enabled)).toBe(true);
   });
 
   // Preston, 9 Dec: full screen from the claim page is the prototype's viewer, as from Explore.

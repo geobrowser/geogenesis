@@ -148,6 +148,11 @@ type DebateExploreFeedCardProps = {
    * browser refuses sound without a gesture the player starts muted with its unmute control.
    */
   playOnMount?: boolean;
+  /**
+   * The page's lead (the claim page's debate): its stills are the page's largest paint, so they load
+   * at once and first, from the debate id, and its debate is read without waiting for the viewport.
+   */
+  lead?: boolean;
 };
 
 /** How far below the screen the explore card starts its moments read: two screens. */
@@ -205,6 +210,7 @@ export function DebateExploreFeedCard({
   titleLinked,
   startAtSec = null,
   playOnMount = false,
+  lead = false,
 }: DebateExploreFeedCardProps) {
   const exploreLook = look === 'explore';
   // A Debate entity's id is its geo-chat debate id (see useDebateVotes), modulo hyphenation.
@@ -366,7 +372,7 @@ export function DebateExploreFeedCard({
     if (!onScreen || coveredBySheet || (wasActive && !active)) releaseTap();
   }, [active, coveredBySheet, isTapped, onScreen, releaseTap, tapToPlay]);
 
-  const debateQuery = useDebate(debateId, nearViewport);
+  const debateQuery = useDebate(debateId, nearViewport || lead);
   const debate = debateQuery.data;
   const watchable = debate != null && isWatchableDebate(debate);
   // The stills stand in the order the player will draw, so the speakers do not swap as it takes over.
@@ -384,6 +390,7 @@ export function DebateExploreFeedCard({
    * still route for any slot the feed left out; it redirects to the signed still.
    */
   const feedStills = item.debatePosters;
+  const leadStills = feedStills != null || lead;
   const stills = React.useMemo(
     () =>
       exploreLook
@@ -694,11 +701,11 @@ export function DebateExploreFeedCard({
               // Which half is on top is only known once the debate is read. A card whose stills wait
               // for the viewport anyway waits for that too, so it never draws slot 1 on top and then
               // swaps halves when the Agree speaker turns out to be slot 2. The lead's, the page's
-              // largest paint, does not wait.
-              posters={item.debatePosters || slotOrderKnown ? stills : NO_STILLS}
+              // largest paint, does not wait (Explore's comes signed; the claim page's is `lead`).
+              posters={leadStills || slotOrderKnown ? stills : NO_STILLS}
               // The lead's stills are the page's largest paint; the ones filled in from the durable
               // route are every other card's, and wait for the viewport.
-              lazy={!item.debatePosters}
+              lazy={!leadStills}
               topSlot={topSlot}
               fill={exploreLook}
             />
