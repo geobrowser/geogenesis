@@ -1750,7 +1750,14 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
       rowFromEntity,
     ]
   );
-  const lobbyClaimsListed = useLastSettled(lobbyClaimsNow, lobbyClaimsSettling, sessionId);
+  // Held through a failed graph read as well as a load: a host's new highlight re-keys the one batch
+  // every highlight is read in, and its failure answers no entity for the claims already drawn. The
+  // next highlight change asks again; with nothing held yet, the failure shows as the tab's error.
+  const lobbyClaimsListed = useLastSettled(
+    lobbyClaimsNow,
+    lobbyClaimsSettling || lobbyEntitiesQuery.error !== null,
+    sessionId
+  );
   const lobbyClaimsSplit = React.useMemo(
     () => splitByDebated(lobbyClaimsListed, isPairDebated),
     [lobbyClaimsListed, isPairDebated]

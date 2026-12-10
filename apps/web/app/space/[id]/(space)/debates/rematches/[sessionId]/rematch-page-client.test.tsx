@@ -9210,6 +9210,22 @@ describe('From the lobby', () => {
     expect(screen.queryByText('Something went wrong.')).toBeNull();
   });
 
+  it('keeps the list it holds when the graph read for a host’s new highlight fails', async () => {
+    openLobby([L_TOP]);
+    const { rerender } = render(<DebateRematchPageClient sessionId="rematch-1" />);
+    await screen.findByRole('button', { name: /^From the lobby/, pressed: true });
+    expect(await screen.findByText('Highlighted first by the hosts')).toBeInTheDocument();
+
+    // Another host highlights a claim. The graph batch is keyed on every id, so the failed read
+    // answers nothing for the claims already drawn either.
+    mocks.entityHydrationErrorFor = L_NEXT;
+    openLobby([L_TOP, L_NEXT]);
+    rerender(<DebateRematchPageClient sessionId="rematch-1" />);
+    await settleTabSwap();
+    expect(screen.getByText('Highlighted first by the hosts')).toBeInTheDocument();
+    expect(screen.queryByText('Something went wrong.')).toBeNull();
+  });
+
   it('leaves the strip when the lobby closes, and the other tabs go back to the agendas alone', async () => {
     openLobby([L_TOP]);
     const { rerender } = render(<DebateRematchPageClient sessionId="rematch-1" />);
