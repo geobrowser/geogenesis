@@ -6,6 +6,8 @@ import * as React from 'react';
 import fs from 'fs';
 import { Provider, createStore } from 'jotai';
 import path from 'path';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EXPLORE_FEED_COLUMN_CLASS } from '~/core/explore/explore-layout';
@@ -325,6 +327,39 @@ describe('ExplorePage top bar (exploreRedesign)', () => {
     renderExplore();
     expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Featured']);
     expect(document.querySelectorAll('[data-explore-tab-pending]').length).toBeGreaterThan(0);
+  });
+
+  // The server can't see storage, so a returning reader's cold load hydrates the placeholders first.
+  it('hydrates a returning reader without a mismatch, then draws their stored tabs', async () => {
+    window.localStorage.setItem(
+      'geo:explore-featured-tabs',
+      JSON.stringify([
+        { id: CRYPTO, label: 'Crypto' },
+        { id: HISTORY, label: 'History' },
+      ])
+    );
+    mocks.browse = null;
+    const page = <ExplorePage sidePanel={<aside data-testid="explore-side-panel" />} />;
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(page);
+    expect(container.querySelectorAll('[data-explore-tab-pending]').length).toBeGreaterThan(0);
+    document.body.appendChild(container);
+    const recoverable = vi.fn();
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    await act(async () => {
+      root = hydrateRoot(container, page, { onRecoverableError: recoverable });
+    });
+    expect(recoverable).not.toHaveBeenCalled();
+    expect(consoleError.mock.calls.filter(call => String(call[0]).includes('hydrat'))).toEqual([]);
+    expect([...container.querySelectorAll('[role=tab]')].map(tab => tab.textContent)).toEqual([
+      'Featured',
+      'Crypto',
+      'History',
+    ]);
+    consoleError.mockRestore();
+    act(() => root?.unmount());
+    container.remove();
   });
 
   it('switches the feed and the URL on a tab, without a navigation', () => {

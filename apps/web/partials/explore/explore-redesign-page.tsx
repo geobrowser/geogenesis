@@ -6,6 +6,7 @@ import { useCachedBrowseSidebarData } from '~/core/browse/use-browse-sidebar-cac
 import type { ExplorePageSort } from '~/core/explore/explore-feed-params';
 import { EXPLORE_FEED_COLUMN_CLASS } from '~/core/explore/explore-layout';
 import { type ExploreFeedView, defaultExploreFeedView, useExploreFeedView } from '~/core/explore/use-explore-feed-view';
+import { useAppHydrated } from '~/core/hooks/use-app-hydrated';
 import { useLastSettled } from '~/core/hooks/use-last-settled';
 import { normId } from '~/core/utils/norm-id';
 
@@ -59,9 +60,10 @@ export function ExploreRedesignPage({
   // space), each starting empty. Featured is the same for everyone, so the tabs keep the last list
   // through those instead of dropping to Featured alone and refilling.
   const featured = useLastSettled(loadedFeatured, loadedFeatured === null, 'featured');
-  // A returning reader's tabs from their last visit until the list loads, so the row is drawn whole
-  // from the first frame. Only drawn: a `?tab=` is checked against the loaded list alone.
-  const [storedTabs] = React.useState(readStoredFeaturedTabs);
+  // A returning reader's tabs from their last visit until the list loads. Only drawn: a `?tab=` is
+  // checked against the loaded list alone. Read after hydration, since the server can't see storage.
+  const appHydrated = useAppHydrated();
+  const storedTabs = React.useMemo(() => (appHydrated ? readStoredFeaturedTabs() : null), [appHydrated]);
   React.useEffect(() => {
     if (featured) writeStoredFeaturedTabs(featured.map(row => ({ id: normId(row.id), label: row.name })));
   }, [featured]);
