@@ -120,12 +120,12 @@ export const CLAIM_PAGE_COLUMNS_CLASS = cx(
 );
 
 /** What the page draws while its code loads (`next/dynamic`): the shell and the lead card's skeleton. */
-export function ClaimPageLoading() {
+export function ClaimPageLoading({ claimName = '' }: { claimName?: string }) {
   return (
     <ClaimPageShell label="Claim">
       <div className={CLAIM_PAGE_COLUMNS_CLASS}>
         <div className="min-w-0 [&_[data-claim-lead-skeleton-media]]:w-full">
-          <LeftSkeleton claimName="" />
+          <LeftSkeleton claimName={claimName} />
         </div>
         <div aria-busy="true" />
       </div>

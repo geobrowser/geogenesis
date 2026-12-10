@@ -8,7 +8,6 @@ import { useSearchParams } from 'next/navigation';
 import { TOPICS_PROPERTY_ID } from '~/core/claims/ontology';
 import { DEBATE_FEED_PARAM } from '~/core/debates/browse/debate-feed-url';
 import { DEBATE_TIME_PARAM, parseDebateTimeParam } from '~/core/debates/debate-timecode';
-import { useDebate } from '~/core/debates/hooks';
 import { ID } from '~/core/id';
 import { RecentDebatesGallery } from '~/core/templates/primitives/recent-debates-gallery';
 
@@ -63,9 +62,6 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
     tagReturnEntry(arrival.nonce, strippedArrivalHref(window.location.href));
   }, [arrival.nonce]);
 
-  // A link naming its debate starts that debate's read now, beside the claim's, rather than after the
-  // rows name the lead and its card mounts: the card's stills wait on it for their order.
-  useDebate(requestedDebateId ?? '', requestedDebateId !== null);
   const data = useClaimDebatePageData({ claimId, spaceId, requestedDebateId });
   const claimName = data.title ?? '';
   const topicIds = React.useMemo(
