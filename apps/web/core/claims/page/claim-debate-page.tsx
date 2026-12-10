@@ -85,7 +85,7 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
     [data.entity?.relations]
   );
   // Only once the left side is settled, so the debate it leads with is never a card too.
-  const relatedDebates = useRelatedDebates({
+  const { debates: relatedDebates, settled: relatedSettled } = useRelatedDebates({
     spaceId,
     topicIds,
     topicsReady: !data.isEntityLoading,
@@ -184,24 +184,32 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
         <ClaimArgumentPanel claimId={claimId} claimName={claimName} spaceId={spaceId} />
       </div>
 
-      {showRelated ? (
-        // The Topic page's Recent debates carousel (GEO-3974), in the columns' width.
-        <RecentDebatesGallery
-          debates={relatedDebates}
-          title="Related debates"
-          id="related-debates"
-          cardAnalyticsLabel="Claim page related debate"
-          className={cx(BELOW_DEBATE_COLUMN_CLASS, 'pt-8 @max-[840px]/claimpage:pt-6')}
-        />
-      ) : null}
+      {/* The page's bottom padding is on this box, which starts right under the columns and only
+          grows: Related debates and the sections arrive inside it, and none of them carries the
+          padding, so nothing on screen is pushed down when a later one lands (an empty sections
+          box with the padding was, at 1440x900). */}
+      <div className="pb-[clamp(48px,7cqw,100px)] @max-[840px]/claimpage:pb-10">
+        {showRelated ? (
+          // The Topic page's Recent debates carousel (GEO-3974), in the columns' width.
+          <RecentDebatesGallery
+            debates={relatedDebates}
+            title="Related debates"
+            id="related-debates"
+            cardAnalyticsLabel="Claim page related debate"
+            className={cx(BELOW_DEBATE_COLUMN_CLASS, 'pt-8 @max-[840px]/claimpage:pt-6')}
+          />
+        ) : null}
 
-      {/* Topics, Sources, More claims in this topic (GEO-3993), loaded as the reader scrolls near.
-          The page's bottom padding is theirs, so it follows whatever is drawn last. */}
-      <ClaimPageSections
-        claimId={claimId}
-        spaceId={spaceId}
-        className={cx(BELOW_DEBATE_COLUMN_CLASS, 'pb-[clamp(48px,7cqw,100px)] @max-[840px]/claimpage:pb-10')}
-      />
+        {/* Topics, Sources, More claims in this topic (GEO-3993), loaded as the reader scrolls near.
+            Drawn once Related debates has settled (or the page has no lead debate, so it has none),
+            so they are never pushed down by it. */}
+        <ClaimPageSections
+          claimId={claimId}
+          spaceId={spaceId}
+          aboveSettled={relatedSettled || data.isLeftMissing}
+          className={BELOW_DEBATE_COLUMN_CLASS}
+        />
+      </div>
     </section>
   );
 }

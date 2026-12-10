@@ -20,18 +20,21 @@ vi.mock('./use-claim-debate-page-data', () => ({
   arrivalStartAt: () => null,
 }));
 vi.mock('./claim-argument-panel', () => ({ ClaimArgumentPanel: () => null }));
-const relatedDebates = vi.hoisted(() => ({ current: [] as unknown[] }));
-vi.mock('./use-related-debates', () => ({ useRelatedDebates: () => relatedDebates.current }));
+const relatedDebates = vi.hoisted(() => ({ current: [] as unknown[], settled: false }));
+vi.mock('./use-related-debates', () => ({
+  useRelatedDebates: () => ({ debates: relatedDebates.current, settled: relatedDebates.settled }),
+}));
 vi.mock('~/partials/explore/explore-feed-card', () => ({ ExploreFeedCard: () => null }));
 vi.mock('./claim-page-sections', () => ({
-  ClaimPageSections: ({ className }: { className?: string }) => (
-    <div data-testid="claim-page-sections" className={className} />
+  ClaimPageSections: ({ className, aboveSettled }: { className?: string; aboveSettled?: boolean }) => (
+    <div data-testid="claim-page-sections" data-above-settled={String(aboveSettled)} className={className} />
   ),
 }));
 
 afterEach(() => {
   cleanup();
   relatedDebates.current = [];
+  relatedDebates.settled = false;
 });
 
 function relatedDebate(id: string) {
@@ -135,27 +138,55 @@ describe('ClaimDebatePage', () => {
     expect(section.querySelectorAll('[data-debate-gallery-card]')).toHaveLength(2);
   });
 
-  // GEO-3993: Topics, Sources and More claims follow Related debates, in the same column, and the
-  // page's bottom padding is theirs.
-  it('puts the lower sections after Related debates, in its column, with the bottom padding', () => {
+  // GEO-3993: Topics, Sources and More claims follow Related debates, in the same column. The page's
+  // bottom padding is on the box around both, which starts under the columns and only grows: on the
+  // sections, an empty sections box was pushed off screen when Related debates landed (CLS 0.023).
+  it('puts the lower sections after Related debates, in its column, both inside the bottom padding', () => {
     relatedDebates.current = [relatedDebate('d1')];
     render(<ClaimDebatePage claimId="c" spaceId="s" />);
     const related = screen.getByRole('region', { name: 'Related debates' });
     const sections = screen.getByTestId('claim-page-sections');
     expect(related.nextElementSibling).toBe(sections);
-    expect(sections).toHaveClass(
-      'max-w-[1124px]',
-      'pb-[clamp(48px,7cqw,100px)]',
-      '@max-[840px]/claimpage:max-w-[520px]'
-    );
+    expect(sections).toHaveClass('max-w-[1124px]', '@max-[840px]/claimpage:max-w-[520px]');
+    expect(sections).not.toHaveClass('pb-[clamp(48px,7cqw,100px)]');
     expect(related).not.toHaveClass('pb-[clamp(48px,7cqw,100px)]');
+    const padded = related.parentElement as HTMLElement;
+    expect(padded).toBe(sections.parentElement);
+    expect(padded).toHaveClass('pb-[clamp(48px,7cqw,100px)]', '@max-[840px]/claimpage:pb-10');
+    expect(padded.previousElementSibling).toHaveClass('grid', 'grid-cols-2');
   });
 
   it('puts the lower sections right after the columns when there are no Related debates', () => {
     render(<ClaimDebatePage claimId="c" spaceId="s" />);
     const sections = screen.getByTestId('claim-page-sections');
-    expect(sections.previousElementSibling).toHaveClass('grid', 'grid-cols-2');
-    expect(sections.previousElementSibling).not.toHaveClass('mb-12');
+    expect(sections.previousElementSibling).toBeNull();
+    expect(sections.parentElement?.previousElementSibling).toHaveClass('grid', 'grid-cols-2');
+    expect(sections.parentElement?.previousElementSibling).not.toHaveClass('mb-12');
+  });
+
+  // Drawn before Related debates, the sections were pushed down by it.
+  it('holds the lower sections until Related debates has settled', () => {
+    pageData.current = { title: 'A claim', left: null, isLeftMissing: false };
+    try {
+      const { rerender } = render(<ClaimDebatePage claimId="c" spaceId="s" />);
+      expect(screen.getByTestId('claim-page-sections')).toHaveAttribute('data-above-settled', 'false');
+      relatedDebates.settled = true;
+      rerender(<ClaimDebatePage claimId="c" spaceId="s" />);
+      expect(screen.getByTestId('claim-page-sections')).toHaveAttribute('data-above-settled', 'true');
+    } finally {
+      pageData.current = null;
+    }
+  });
+
+  // With no lead debate the page has no Related debates to wait for.
+  it('does not hold the lower sections when the claim has no debate to lead with', () => {
+    pageData.current = { title: 'A claim', left: null, isLeftMissing: true };
+    try {
+      render(<ClaimDebatePage claimId="c" spaceId="s" />);
+      expect(screen.getByTestId('claim-page-sections')).toHaveAttribute('data-above-settled', 'true');
+    } finally {
+      pageData.current = null;
+    }
   });
 
   it('draws no Related debates section when there are none', () => {
