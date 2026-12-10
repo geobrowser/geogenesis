@@ -10,6 +10,8 @@ import { SIGN_IN_PENDING_SCRIPT } from '~/core/auth/sign-in-pending';
 import { EXPLORE_WELCOME_DISMISSED_SCRIPT } from '~/core/explore/explore-welcome';
 import { Providers } from '~/core/providers';
 
+import { EXPLORE_REDESIGN_PREPAINT_SCRIPT } from '~/partials/left-nav/app-frame-prepaint';
+
 import '../styles/chat.css';
 import '../styles/styles.css';
 import '../styles/tiptap.css';
@@ -121,6 +123,9 @@ export default function RootLayout({
         {/* GEO-3971: hides the Explore welcome card from first paint once it has been dismissed. In
             the head, so it has run before any of the body paints. */}
         <script dangerouslySetInnerHTML={{ __html: EXPLORE_WELCOME_DISMISSED_SCRIPT }} />
+        {/* GEO-3965: marks <html> from the stored exploreRedesign flag so Explore's frame is in the first
+            paint instead of arriving with hydration. In the head, so it runs before the body paints. */}
+        <script dangerouslySetInnerHTML={{ __html: EXPLORE_REDESIGN_PREPAINT_SCRIPT }} />
         {/*
           Async, so it never waits on the head stylesheets. It queues the GTM start event at once and
           requests gtm.js itself after the page has loaded and gone idle; see gtm-init.js.

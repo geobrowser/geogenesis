@@ -3,7 +3,16 @@ import { cleanup, render } from '@testing-library/react';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { APP_FRAME_COLUMN_CLASS, AppFrameMat, appShellGutterClass, isFramedPath } from './app-frame';
+import {
+  APP_FRAME_COLUMN_CLASS,
+  APP_FRAME_COLUMN_PENDING_CLASS,
+  AppFrameMat,
+  LEFT_NAV_SLOT_PENDING_CLASS,
+  appShellGutterClass,
+  isFramedPath,
+} from './app-frame';
+import { EXPLORE_REDESIGN_ATTRIBUTE } from './app-frame-prepaint';
+import { LEFT_NAV_WIDTH_PX } from './left-nav';
 
 afterEach(cleanup);
 
@@ -29,6 +38,35 @@ describe('appShellGutterClass', () => {
     expect(appShellGutterClass({ graphExplorerActive: false, pageOwnsHead: false })).toBe('2xl:px-[2ch]');
     expect(appShellGutterClass({ graphExplorerActive: false, pageOwnsHead: true })).toBeUndefined();
     expect(appShellGutterClass({ graphExplorerActive: true, pageOwnsHead: false })).toBeUndefined();
+  });
+});
+
+describe('before hydration', () => {
+  const mark = `[html[${EXPLORE_REDESIGN_ATTRIBUTE}]_&]:`;
+
+  it('draws the same frame as APP_FRAME_COLUMN_CLASS, under the head script’s mark only', () => {
+    const expected = APP_FRAME_COLUMN_CLASS.split(' ').map(token =>
+      token.startsWith('mobile:') ? `mobile:${mark}${token.slice('mobile:'.length)}` : `${mark}${token}`
+    );
+    expect(APP_FRAME_COLUMN_PENDING_CLASS.split(' ')).toEqual(expected);
+  });
+
+  it('holds the open nav’s width in the nav slot and hides the old sidebar', () => {
+    expect(LEFT_NAV_SLOT_PENDING_CLASS.split(' ')).toEqual([
+      `${mark}w-[${LEFT_NAV_WIDTH_PX}px]`,
+      `${mark}shrink-0`,
+      `${mark}bg-[#f9f9f9]`,
+      `[html[${EXPLORE_REDESIGN_ATTRIBUTE}]_&>*]:hidden`,
+    ]);
+  });
+
+  it('shows a pending mat only under the mark', () => {
+    const { container, rerender } = render(<AppFrameMat navWidth={220} pending />);
+    const mat = container.querySelector<HTMLElement>('[data-app-frame]')!;
+    expect(mat).toHaveClass('hidden', `${mark}block`);
+
+    rerender(<AppFrameMat navWidth={220} />);
+    expect(mat).not.toHaveClass('hidden');
   });
 });
 
