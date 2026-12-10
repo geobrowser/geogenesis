@@ -87,6 +87,7 @@ describe('toRelatedDebateModel', () => {
   it("opens the debate on its claim's page, leading with it", () => {
     const model = toRelatedDebateModel(row('d1', 'Claim | Alice vs. Bob', 'claim-b'), undefined);
     expect(model.href).toBe('/space/space-1/claim-b?debate=d1');
+    expect(model.spaceId).toBe('space-1');
     expect(model.claimTitle).toBe('Claim');
     expect(model.participants.map(p => p.name)).toEqual(['Alice', 'Bob']);
   });
@@ -94,5 +95,6 @@ describe('toRelatedDebateModel', () => {
   it('opens a debate with no claim on its own page, as the Topic card does', () => {
     const model = toRelatedDebateModel(row('d1', 'Claim | Alice vs. Bob', null), undefined);
     expect(model.href).toBe('/space/space-1/d1');
+    expect(model.spaceId).toBe('space-1');
   });
 });
