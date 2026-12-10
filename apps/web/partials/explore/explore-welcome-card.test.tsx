@@ -63,8 +63,17 @@ describe('ExploreWelcomeCard', () => {
     renderCard();
 
     const images = document.querySelectorAll('[data-explore-announcement] img');
-    expect(images).toHaveLength(3);
+    expect(images).toHaveLength(2);
     images.forEach(image => expect(image).toHaveAttribute('loading', 'lazy'));
+  });
+
+  it('shows the plain Geo mark above the title, with no globe behind it', () => {
+    renderCard();
+
+    const card = document.querySelector('[data-explore-announcement]')!;
+    expect(card.querySelector('img[src*="globe"]')).toBeNull();
+    const title = screen.getByRole('heading', { name: 'Welcome to geo!' });
+    expect(title.previousElementSibling?.querySelector('svg')).not.toBeNull();
   });
 
   it('dismisses under the id the old banner already stored', async () => {
