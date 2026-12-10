@@ -128,7 +128,7 @@ export function ClaimArgumentPanel({
         }),
         add({ kind: 'claim', draft: { ...draft, stance } })
       );
-      listRef.current?.scrollTo({ top: 0 });
+      revealListTop();
     },
   });
 
@@ -145,11 +145,43 @@ export function ClaimArgumentPanel({
     [list.groups, pinnedIds]
   );
 
+  // Phones: the list is part of the page's scroll, not a box of its own (prototype parity). Read
+  // from the list's own style, so it follows the container query that sets it.
+  const [inFlow, setInFlow] = React.useState(false);
+  React.useLayoutEffect(() => {
+    const listEl = listRef.current;
+    const panel = panelRef.current;
+    if (!listEl || !panel) return;
+    const read = () => setInFlow(window.getComputedStyle(listEl).overflowY === 'visible');
+    read();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(read);
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, []);
+
+  // Back to the list's top: its own scroll on desktop; on phones, the page, when the panel's top has
+  // gone under the sticky back row.
+  const revealListTop = () => {
+    const panel = panelRef.current;
+    if (!inFlow) {
+      listRef.current?.scrollTo({ top: 0 });
+      return;
+    }
+    if (!panel) return;
+    const header = panel.closest('[data-claim-page]')?.querySelector('[data-claim-back-header]');
+    const headerBottom = header?.getBoundingClientRect().bottom ?? 0;
+    const top = panel.getBoundingClientRect().top;
+    if (top < headerBottom) pageScroller(panel).scrollBy({ top: top - headerBottom, behavior: 'instant' });
+  };
+
   const sentinelRef = React.useRef<HTMLDivElement>(null);
   const { hasNextPage, isFetchingNextPage, fetchNextPage, isFetchNextPageError } = list;
   React.useEffect(() => {
     const sentinel = sentinelRef.current;
-    if (!sentinel || !hasNextPage || isFetchNextPageError) return;
+    // In the page's scroll, more claims come from "Show more claims": paging on scroll would keep
+    // what is under the panel (Related debates, the sections) out of reach on a claim with hundreds.
+    if (!sentinel || !hasNextPage || isFetchNextPageError || inFlow) return;
     const observer = new IntersectionObserver(
       entries => {
         if (entries.some(entry => entry.isIntersecting)) fetchNextPage();
@@ -160,7 +192,7 @@ export function ClaimArgumentPanel({
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [fetchNextPage, hasNextPage, isFetchNextPageError, isFetchingNextPage]);
+  }, [fetchNextPage, hasNextPage, inFlow, isFetchNextPageError, isFetchingNextPage]);
 
   // Bring the panel into view when the composer opens ("+", or a draft restored after sign-in), so
   // the form shows. Runs before the composer's own effect focuses the claim field.
@@ -169,8 +201,11 @@ export function ClaimArgumentPanel({
     if (!composer.open || !panel) return;
     const header = panel.closest('[data-claim-page]')?.querySelector('[data-claim-back-header]');
     const headerBottom = header?.getBoundingClientRect().bottom ?? 0;
+    const dialog = panel.querySelector('[role="dialog"]');
+    // On phones the composer is fixed over the screen, already in view.
+    if (dialog && window.getComputedStyle(dialog).position === 'fixed') return;
     // The form and its close button: the composer dialog's children.
-    const parts = [...(panel.querySelector('[role="dialog"]')?.children ?? [])].map(el => el.getBoundingClientRect());
+    const parts = [...(dialog?.children ?? [])].map(el => el.getBoundingClientRect());
     const form =
       parts.length > 0
         ? { top: Math.min(...parts.map(r => r.top)), bottom: Math.max(...parts.map(r => r.bottom)) }
@@ -206,7 +241,7 @@ export function ClaimArgumentPanel({
 
   const selectSide = (next: ClaimStanceSide) => {
     setSide(next);
-    listRef.current?.scrollTo({ top: 0 });
+    revealListTop();
   };
 
   const isEmpty = list.status === 'success' && list.rows.length === 0 && addedOnSide.length === 0;
@@ -218,18 +253,17 @@ export function ClaimArgumentPanel({
       className={cx(
         // Desktop: the card's height, and never shorter than the composer needs.
         'relative min-h-[445px] min-w-0 rounded-[24px] shadow-[0_2px_7px_rgb(0_0_0/2%)]',
-        // Phones: a capped height with the list scrolling inside, as on desktop. The prototype lets
-        // the list grow with the page, but a real claim has hundreds of rows, which pushed everything
-        // under the panel (the related debates) out of reach. The cap leaves a strip of page above
-        // or below the panel to scroll the page by, and keeps the composer's room.
-        '@max-[840px]/claimpage:h-[max(min(445px,calc(100dvh-62px)),min(600px,calc(100dvh-var(--app-head-height,44px)-var(--claim-back-height,46px)-48px)))] @max-[840px]/claimpage:min-h-0',
+        // Phones: the list grows with the page, as in the prototype, the tabs sticking under the back
+        // row. More claims come from a button, so what is under the panel stays reachable.
+        '@max-[840px]/claimpage:min-h-0',
         "after:pointer-events-none after:absolute after:inset-0 after:z-[4] after:rounded-[inherit] after:border after:border-[#ececec] after:content-['']"
       )}
     >
       <div
         data-claim-panel=""
         className={cx(
-          'absolute inset-0 flex flex-col overflow-clip rounded-[inherit] border border-transparent bg-white'
+          'absolute inset-0 flex flex-col overflow-clip rounded-[inherit] border border-transparent bg-white',
+          '@max-[840px]/claimpage:relative @max-[840px]/claimpage:inset-auto'
         )}
       >
         <div
@@ -237,6 +271,8 @@ export function ClaimArgumentPanel({
           inert={composer.open}
           className={cx(
             'relative z-[2] shrink-0 border-b border-[#ececec] bg-white/80 pt-[clamp(12px,calc(5cqw-32px),20px)] pb-2.5 backdrop-blur-[10px]',
+            // Phones: stuck under the back row while the list scrolls with the page.
+            '@max-[840px]/claimpage:sticky @max-[840px]/claimpage:top-[calc(var(--app-head-height,44px)+var(--claim-frame-top,0px)+var(--claim-back-height,46px))]',
             PANEL_INSET_CLASS
           )}
         >
@@ -252,8 +288,8 @@ export function ClaimArgumentPanel({
             aria-labelledby={`claim-tab-${side}`}
             className={cx(
               'min-h-0 flex-1 [scrollbar-width:thin] [scrollbar-color:transparent_transparent] overflow-y-auto overscroll-contain pb-[63px] hover:[scrollbar-color:#d6d6d6_transparent]',
-              // A phone swipe that reaches the end of the list goes on to scroll the page.
-              '@max-[840px]/claimpage:overscroll-auto',
+              // Phones: no scroll of its own; the page scrolls it.
+              '@max-[840px]/claimpage:flex-none @max-[840px]/claimpage:overflow-visible',
               '[&_[data-claim-argument]+[data-claim-argument]]:border-t [&_[data-claim-argument]+[data-claim-argument]]:border-[#ececec]'
             )}
           >
@@ -299,6 +335,19 @@ export function ClaimArgumentPanel({
 
             {isFetchingNextPage ? <RowsSkeleton rows={1} /> : null}
             {isFetchNextPageError ? <InlineRetry onRetry={fetchNextPage} label="Couldn't load more claims." /> : null}
+            {inFlow && hasNextPage && !isFetchingNextPage && !isFetchNextPageError ? (
+              <div className={cx('py-4', PANEL_INSET_CLASS)}>
+                <button
+                  type="button"
+                  onClick={() => fetchNextPage()}
+                  data-geo-analytics-label="Show more claims"
+                  data-geo-analytics-intent="show_more_claims"
+                  className="h-11 rounded-full border border-[#dedede] bg-white px-5 text-[15px] font-medium text-[#151515] hover:bg-[#f5f5f5]"
+                >
+                  Show more claims
+                </button>
+              </div>
+            ) : null}
             <div ref={sentinelRef} aria-hidden="true" className="h-px" />
           </div>
 
@@ -330,7 +379,11 @@ export function ClaimArgumentPanel({
           <>
             <div
               aria-hidden="true"
-              className="absolute inset-0 z-[3] rounded-[inherit] bg-black/[.27] backdrop-blur-[14px]"
+              className={cx(
+                'absolute inset-0 z-[3] rounded-[inherit] bg-black/[.27] backdrop-blur-[14px]',
+                // Phones: over the screen, as the list may run far past it.
+                '@max-[840px]/claimpage:fixed @max-[840px]/claimpage:z-[40] @max-[840px]/claimpage:rounded-none'
+              )}
             />
             <ClaimComposer composer={composer} onClose={closeComposer} />
           </>

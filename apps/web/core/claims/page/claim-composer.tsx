@@ -75,7 +75,11 @@ export function ClaimComposer({
       // makes what is under the backdrop inert instead.
       role="dialog"
       aria-labelledby={titleId}
-      className="absolute inset-0 z-[3] grid items-end px-5 pt-2.5 pb-[74px]"
+      className={cx(
+        'absolute inset-0 z-[3] grid items-end px-5 pt-2.5 pb-[74px]',
+        // Phones: the panel runs with the page, so the form sits over the screen's foot, clear of "+".
+        '@max-[840px]/claimpage:fixed @max-[840px]/claimpage:z-[41] @max-[840px]/claimpage:px-4 @max-[840px]/claimpage:pb-[calc(max(1rem+var(--app-bottom-inset,0px),env(safe-area-inset-bottom))+108px)]'
+      )}
       onKeyDown={event => {
         if (event.key === 'Escape') {
           event.stopPropagation();
@@ -171,7 +175,12 @@ export function ClaimComposer({
         onClick={onClose}
         aria-label="Close claim form"
         title="Close"
-        className={cx(ROUND_BUTTON_CLASS, 'absolute right-5 bottom-5')}
+        className={cx(
+          ROUND_BUTTON_CLASS,
+          'absolute right-5 bottom-5',
+          // Phones: where "+" was, clear of the assistant's launcher (see PLUS_CLEARS_LAUNCHER_CLASS).
+          '@max-[840px]/claimpage:right-4 @max-[840px]/claimpage:bottom-[calc(max(1rem+var(--app-bottom-inset,0px),env(safe-area-inset-bottom))+52px)]'
+        )}
       >
         <PlusMark className="rotate-45" />
       </button>
