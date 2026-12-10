@@ -25,10 +25,9 @@ import { MobileNavbarBrand } from '~/partials/navbar/mobile-navbar-brand';
 
 import { isFramedPath } from './app-frame';
 import { LEFT_NAV_ICON, leftNavMoreLinks } from './left-nav-links';
+import { LEFT_NAV_RAIL_WIDTH_PX, LEFT_NAV_WIDTH_PX } from './left-nav-widths';
 
-/** guest.css `--side`: 220px open, 64px as an icon rail. */
-export const LEFT_NAV_WIDTH_PX = 220;
-export const LEFT_NAV_RAIL_WIDTH_PX = 64;
+export { LEFT_NAV_RAIL_WIDTH_PX, LEFT_NAV_WIDTH_PX };
 
 /** The bottom bar's height, published by `AccountCluster` so the scroll area can clear it. */
 export const ACCOUNT_CLUSTER_HEIGHT_VAR = '--account-cluster-height';

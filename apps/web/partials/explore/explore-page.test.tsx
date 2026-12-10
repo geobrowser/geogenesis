@@ -28,6 +28,10 @@ const mocks = vi.hoisted(() => ({
   topicsFeedProps: [] as Record<string, unknown>[],
 }));
 
+// The redesign page loads with next/dynamic in the app; here it is the module, on the first render.
+vi.mock('./lazy-explore-redesign-page', async () => ({
+  ExploreRedesignPage: (await import('./explore-redesign-page')).ExploreRedesignPage,
+}));
 vi.mock('~/core/browse/use-browse-sidebar-cache', () => ({
   useCachedBrowseSidebarData: () => mocks.browse,
 }));
