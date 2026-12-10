@@ -7,13 +7,19 @@ import { useSetAtom } from 'jotai';
 import { useRouter, useSearchParams } from 'next/navigation';
 
 import { TOPICS_PROPERTY_ID } from '~/core/claims/ontology';
+import { EXPLORE_TITLE_CLASS_NAME as EXPLORE_DEBATE_CLAIM_CLASS_NAME } from '~/core/debates/browse/debate-claim-footer';
 import { DEBATE_FEED_PARAM } from '~/core/debates/browse/debate-feed-url';
 import { DEBATE_TIME_PARAM, parseDebateTimeParam } from '~/core/debates/debate-timecode';
 import { ID } from '~/core/id';
 import { RecentDebatesGallery } from '~/core/templates/primitives/recent-debates-gallery';
 
-import { Skeleton } from '~/design-system/skeleton';
-
+import { EXPLORE_CARD_TITLE_CLASS_NAME } from '~/partials/explore/explore-card-title';
+import { EXPLORE_CARD_SHELL_CLASS } from '~/partials/explore/explore-card/explore-card-shell';
+import {
+  EXPLORE_DEBATE_BELOW_CLAIM_CLASS,
+  EXPLORE_DEBATE_CARD_STYLE,
+  EXPLORE_DEBATE_MEDIA_BOX_CLASS,
+} from '~/partials/explore/explore-card/explore-debate-card-size';
 import { ExploreFeedCard } from '~/partials/explore/explore-feed-card';
 
 import { ClaimArgumentPanel } from './claim-argument-panel';
@@ -152,8 +158,9 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
         )}
       >
         {/* The debate's media fills the card, as the prototype's stage does: the feed's height cap
-            would pillarbox it in a short window, where this page scrolls instead. */}
-        <div className="min-w-0 [&_[data-debate-card-media]]:w-full">
+            would pillarbox it in a short window, where this page scrolls instead. The skeleton's
+            media box fills it the same way. */}
+        <div className="min-w-0 [&_:is([data-debate-card-media],[data-claim-lead-skeleton-media])]:w-full">
           {data.left ? (
             <ExploreFeedCard
               item={data.left.item}
@@ -171,7 +178,7 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
               {claimName}
             </h1>
           ) : (
-            <LeftSkeleton />
+            <LeftSkeleton claimName={claimName} />
           )}
         </div>
         <ClaimArgumentPanel claimId={claimId} claimName={claimName} spaceId={spaceId} />
@@ -224,12 +231,37 @@ function ClaimPageFrame() {
   );
 }
 
-function LeftSkeleton() {
+/**
+ * Holds the lead debate card's place until the page knows which debate leads. It is the card's own
+ * box, as Explore's placeholder for a debate card is (`ExploreFeedCardPlaceholder`): the shell, the
+ * media at the card's aspect and width, the claim in the card's claim type, the vote row. On phones
+ * the Supporting / Opposing panel sits under this, so a skeleton of any other height moved the panel
+ * when the card replaced it (67px on a 390x844 phone). The card's heading is the page's own claim, so
+ * the skeleton sets it out the same way, and holds one line until the claim has loaded.
+ */
+export function LeftSkeleton({ claimName }: { claimName: string }) {
   return (
-    <div aria-busy="true" className="flex flex-col gap-4">
-      <Skeleton className="aspect-[4/5] w-full rounded-[20px]" />
-      <Skeleton className="h-6 w-3/4 rounded" />
-      <Skeleton className="h-[50px] w-full rounded-[32px]" />
+    <div
+      aria-busy="true"
+      data-claim-lead-skeleton=""
+      className={cx(EXPLORE_CARD_SHELL_CLASS, 'max-w-full')}
+      style={EXPLORE_DEBATE_CARD_STYLE}
+    >
+      <div
+        data-claim-lead-skeleton-media=""
+        className={cx(EXPLORE_DEBATE_MEDIA_BOX_CLASS, 'animate-pulse rounded-[20px] bg-grey-02')}
+      />
+      <div className={cx('mt-[var(--card-pad,20px)]', EXPLORE_DEBATE_CLAIM_CLASS_NAME)}>
+        {claimName ? (
+          <h1 className={EXPLORE_CARD_TITLE_CLASS_NAME}>{claimName}</h1>
+        ) : (
+          <h2 aria-hidden className={cx(EXPLORE_CARD_TITLE_CLASS_NAME, 'relative')}>
+            <span className="invisible">{'\u00a0'}</span>
+            <span className="absolute inset-y-0.5 left-0 w-3/4 animate-pulse rounded bg-grey-02" />
+          </h2>
+        )}
+      </div>
+      <div className={cx(EXPLORE_DEBATE_BELOW_CLAIM_CLASS, 'animate-pulse rounded-[32px] bg-grey-02')} />
     </div>
   );
 }
