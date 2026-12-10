@@ -1558,7 +1558,7 @@ function PairedDebateFeedPlayer({
         // same component is a feed card, an explore card and a fullscreen player, and a breakpoint
         // would get two of the three wrong.
         className={cx(
-          'group @container relative flex flex-col overflow-hidden',
+          'group @container relative flex flex-col overflow-hidden focus-ring-on-dark',
           framed ? null : reducedOverlays ? 'rounded-lg' : 'rounded-xl',
           stamped && endCardShown && '[&_[data-debate-end-card]>section]:animate-[fadeIn_250ms_ease-out_both]'
         )}
@@ -2247,7 +2247,7 @@ function DebaterVideo({
       // tile" is otherwise only checkable by counting DOM order.
       data-debate-slot={participant?.participant_slot}
       inert={inert}
-      className={cx('relative aspect-480/289 w-full overflow-hidden bg-grey-01 focus-ring-on-dark', className)}
+      className={cx('relative aspect-480/289 w-full overflow-hidden bg-grey-01', className)}
     >
       {/* Clicking anywhere on the video toggles pause/play. */}
       <button
@@ -2362,7 +2362,10 @@ function DebaterVideo({
               event.stopPropagation();
               retry();
             }}
-            className={cx(PLAYBACK_CONTROL_CIRCLE_CLASS, 'pointer-events-auto grid [&>svg]:scale-[1.5]')}
+            className={cx(
+              PLAYBACK_CONTROL_CIRCLE_CLASS,
+              'pointer-events-auto grid [--focus-ring-color:var(--color-text)] [&>svg]:scale-[1.5]'
+            )}
           >
             <RetrySmall />
           </button>

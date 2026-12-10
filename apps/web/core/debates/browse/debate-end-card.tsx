@@ -66,7 +66,7 @@ export function DebateEndCard({
           in the card's header, so nothing sits over the dimmed frame. */}
       <section
         aria-label="Debate results"
-        className="absolute inset-x-4 top-4 flex max-h-[calc(100%-2rem)] flex-col overflow-y-auto overscroll-contain rounded-xl bg-white p-5 text-text shadow-card @max-md:inset-x-2 @max-md:top-2 @max-md:max-h-[calc(100%-1rem)] @max-md:rounded-lg @max-md:p-3.5"
+        className="absolute inset-x-4 top-4 flex max-h-[calc(100%-2rem)] flex-col overflow-y-auto overscroll-contain rounded-xl bg-white p-5 text-text shadow-card [--focus-ring-color:var(--color-text)] @max-md:inset-x-2 @max-md:top-2 @max-md:max-h-[calc(100%-1rem)] @max-md:rounded-lg @max-md:p-3.5"
       >
         <div className="flex flex-col gap-3 @max-md:gap-2">
           <div className="flex flex-col gap-1">
