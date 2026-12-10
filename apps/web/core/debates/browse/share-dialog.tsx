@@ -55,6 +55,15 @@ const SHARE_TAGLINE = 'Watch the debate on Geo!';
 const REDDIT_TITLE_MAX = 300;
 const LINKEDIN_TEXT_MAX = 700;
 
+function sliceWholeCharacters(text: string, maxLength: number): string {
+  let end = 0;
+  for (const { index, segment } of new Intl.Segmenter().segment(text)) {
+    if (index + segment.length > maxLength) break;
+    end = index + segment.length;
+  }
+  return text.slice(0, end);
+}
+
 /**
  * The Share sheet for a debate: one-tap social hand-offs (Reddit, X, LinkedIn), a copy-link button,
  * and the prepared debate video, with or without captions (GEO-3442), plus the moments reel files
@@ -100,7 +109,8 @@ export function DebateShareDialog({ open, onOpenChange, debate, spaceId, openerR
     if (maxLength < suffix.length) return SHARE_TAGLINE.slice(0, maxLength);
     const claim = debate.claim.claim.trim();
     const claimRoom = maxLength - suffix.length;
-    const trimmedClaim = claim.length > claimRoom ? `${claim.slice(0, Math.max(0, claimRoom - 1)).trimEnd()}…` : claim;
+    const trimmedClaim =
+      claim.length > claimRoom ? `${sliceWholeCharacters(claim, Math.max(0, claimRoom - 1)).trimEnd()}…` : claim;
     return `${trimmedClaim}${suffix}`;
   };
 

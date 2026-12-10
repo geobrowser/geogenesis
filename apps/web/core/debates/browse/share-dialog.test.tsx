@@ -778,6 +778,28 @@ it.each([
   expect(handoffs()[0][1].share_id).toBe(parseShareLink(destination)!.share_id);
 });
 
+it.each([
+  ['Reddit', 'a lone surrogate', 'Share on Reddit', 300, `${'a'.repeat(272)}😀${'b'.repeat(40)}`, '😀'],
+  ['LinkedIn', 'a lone surrogate', 'Share on LinkedIn', 700, `${'a'.repeat(672)}😀${'b'.repeat(40)}`, '😀'],
+  ['Reddit', 'a joined emoji', 'Share on Reddit', 300, `${'a'.repeat(270)}👨‍👩‍👧${'b'.repeat(40)}`, '👨'],
+])('opens the %s composer when the cut falls inside %s, dropping it whole', (site, _case, label, max, claim, emoji) => {
+  const open = vi.spyOn(window, 'open').mockReturnValue(null);
+  mount({ ...realDebate, claim: { ...realDebate.claim, claim } }, '33333333-3333-4333-8333-333333333333');
+  fireEvent.click(screen.getByRole('button', { name: label }));
+
+  expect(open).toHaveBeenCalledTimes(1);
+  const composer = new URL(open.mock.calls[0][0] as string);
+  const text =
+    site === 'Reddit' ? composer.searchParams.get('title')! : composer.searchParams.get('text')!.split('\n')[0];
+  expect(text).toMatch(/…\. Watch the debate on Geo!$/);
+  expect(text.length).toBeLessThanOrEqual(max);
+  expect(text).not.toContain(emoji);
+  const prefix = text.slice(0, -'…. Watch the debate on Geo!'.length);
+  expect(claim.startsWith(prefix)).toBe(true);
+  const boundaries = [...new Intl.Segmenter().segment(claim)].map(({ index, segment }) => index + segment.length);
+  expect(boundaries).toContain(prefix.length);
+});
+
 it.each(cases.slice(0, 3))('correlates the tagged %s destination with its synchronous handoff', (label, method) => {
   let recordsAtOpen = -1;
   const open = vi.spyOn(window, 'open').mockImplementation(() => {
