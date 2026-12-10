@@ -53,10 +53,16 @@ export function embeddedChatDepth(): number {
   return typeof depth === 'number' ? depth : 0;
 }
 
+/** Path plus decoded query entries in key order, so param order and %20/+ don't matter. */
+function urlKey(url: URL | Location) {
+  const params = new URLSearchParams(url.search);
+  params.sort();
+  return `${url.pathname}?${params.toString()}`;
+}
+
 /** Pushes an embedded chat entry one deeper; the current URL adds none, as a Next link on the route. */
 export function pushEmbeddedChat(href: string) {
-  const next = new URL(href, window.location.href);
-  if (next.pathname + next.search === window.location.pathname + window.location.search) return;
+  if (urlKey(new URL(href, window.location.href)) === urlKey(window.location)) return;
   window.history.pushState({ [DEPTH_KEY]: embeddedChatDepth() + 1 }, '', href);
 }
 

@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { SpaceChatRoom } from '~/core/space-chat/api';
-import { SpaceChatNavigationProvider, embeddedSpaceChatPaths } from '~/core/space-chat/navigation';
+import { SpaceChatNavigationProvider, embeddedSpaceChatPaths, pushEmbeddedChat } from '~/core/space-chat/navigation';
 
 import { SPACE_CHANNELS_COPY, SpaceChannels } from './space-channels';
 
@@ -353,6 +353,18 @@ describe('SpaceChannels embedded in a space app', () => {
     expect(window.history.state).toEqual({ spaceChatDepth: 1 });
     within(list()).getAllByRole('link')[0]!.click();
     expect(pushState).toHaveBeenCalledWith({ spaceChatDepth: 2 }, '', `${APP}?tab=chat`);
+    pushState.mockRestore();
+  });
+
+  it('treats a reordered or differently encoded current URL as the channel already open', () => {
+    const pushState = vi.spyOn(window.history, 'pushState');
+    window.history.replaceState({ spaceChatDepth: 1 }, '', `${APP}?channel=markets&tab=chat`);
+    pushEmbeddedChat(`${APP}?tab=chat&channel=markets`);
+    window.history.replaceState({ spaceChatDepth: 1 }, '', `${APP}?tab=chat&campaign=a+b`);
+    pushEmbeddedChat(`${APP}?campaign=a%20b&tab=chat`);
+    expect(pushState).not.toHaveBeenCalled();
+    pushEmbeddedChat(`${APP}?tab=chat&campaign=a%20c`);
+    expect(pushState).toHaveBeenCalledTimes(1);
     pushState.mockRestore();
   });
 
