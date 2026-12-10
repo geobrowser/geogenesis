@@ -4,6 +4,7 @@ import * as React from 'react';
 
 import cx from 'classnames';
 import { useSetAtom } from 'jotai';
+import dynamic from 'next/dynamic';
 
 import { ActionSurfaceArticle, useActionScope } from '~/core/action-context-provider';
 import type { Debate } from '~/core/debates/api';
@@ -19,6 +20,7 @@ import { clickAsksToPlay, useDebateCardPlayback } from '~/core/debates/debate-pl
 import { useDebate, useDebateMedia } from '~/core/debates/hooks';
 import { hasProcessedVideo, isWatchableDebate } from '~/core/debates/playback-utils';
 import { fallBackToDurableStill, speakerStillContentUrl } from '~/core/debates/speaker-still';
+import { useExploreFormat } from '~/core/explore/explore-format-context';
 import type { ExploreFeedItem } from '~/core/explore/fetch-explore-feed';
 import { useCommentCount } from '~/core/hooks/use-comment-count';
 import { useEntityCommentsPanel } from '~/core/hooks/use-entity-comments-panel';
@@ -33,6 +35,14 @@ import { FullscreenLink } from '~/design-system/fullscreen-link';
 import { DebateExploreMetaRow } from './debate-explore-meta-row';
 import { ExploreCardTitle } from './explore-card-title';
 import { openExploreDebateClaimsPanelAtom } from '~/atoms';
+
+// Clips (GEO-3966) load the moments player on first use, so every other debate card on every page
+// (Explore under other formats, profiles, topic feeds) doesn't carry it. It mounts only once the
+// card's media resolves, which is client-only already.
+const ExploreClipPlayer = dynamic(() => import('./explore-clip-player').then(module => module.ExploreClipPlayer), {
+  ssr: false,
+  loading: () => <DebateVideoSkeleton />,
+});
 
 /** Visibility thresholds, relative to the viewport height when the card is taller than it.
  * Strictly between them the card keeps whatever state it had. */
@@ -315,6 +325,9 @@ export function DebateExploreFeedCard({
    * and keeps the reads it has started, which are cheap and cached.
    */
   const mediaMounted = readyDebate != null && nearViewport && !notWatchable;
+  // Explore's Clips format (GEO-3966, decision A7) shows the debate's moments in place of the
+  // feed's player. Never in a gallery, which only Explore's own feed sets a format for anyway.
+  const clips = useExploreFormat() === 'clips' && !compactChrome;
 
   // Feed cards only: a click on a card that is not playing yet scrolls it into view. A tap-to-play
   // card does the same from `tapToPlayNow`, which only the player's own play controls call.
@@ -418,9 +431,17 @@ export function DebateExploreFeedCard({
               ? undefined
               : 'mx-auto w-[var(--debate-card-media-width)] max-w-full overflow-hidden rounded-[20px] bg-[#151515]'
           }
-          onClickCapture={mediaMounted && !tapToPlay ? requestPlayback : undefined}
+          onClickCapture={mediaMounted && !tapToPlay && !clips ? requestPlayback : undefined}
         >
-          {mediaMounted ? (
+          {mediaMounted && clips ? (
+            <ExploreClipPlayer
+              debateId={debateId}
+              entityId={item.entityId}
+              spaceId={item.spaceId}
+              label={item.title}
+              onScreen={onScreen && !coveredBySheet}
+            />
+          ) : mediaMounted ? (
             // The recordings resolve while the card is still approaching. Crossing back out of
             // that same window unmounts this subtree instead of retaining two paused videos forever.
             <DebateCardVideos
