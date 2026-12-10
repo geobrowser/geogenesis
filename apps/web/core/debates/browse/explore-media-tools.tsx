@@ -299,6 +299,12 @@ export function ExploreTransport({
  * shows only while the picture is hovered or the button has keyboard focus. By visibility, which an
  * inline opacity on them does not override.
  */
+/**
+ * A caption on a phone's Explore card: two lines at that width, so centred on the seam it covered the
+ * top speaker's name (parity F9). It hangs 6px below the seam instead, over the top of the lower tile.
+ */
+export const EXPLORE_CAPTION_UNDER_SEAM_CLASS = 'md:translate-y-1.5';
+
 export const EXPLORE_UNDER_TRANSPORT_CLASS = cx(
   'group-has-[[data-explore-transport-shown]]/stage:invisible',
   'group-has-[[data-explore-centered-play]]/stage:invisible',

@@ -25,6 +25,7 @@ import type { Debate, DebateMediaTurnSegment, DebateParticipant } from '../api';
 import { useBlockedPageTap } from '../browse/blocked-page-tap';
 import { DebateMediaModeToggle } from '../browse/debate-media-mode';
 import {
+  EXPLORE_CAPTION_UNDER_SEAM_CLASS,
   EXPLORE_UNDER_TRANSPORT_CLASS,
   type ExploreMediaTools,
   ExplorePlayGlyph,
@@ -903,7 +904,9 @@ function MomentsCardReel({
           <p
             className={cx(
               'pointer-events-none absolute inset-x-4 top-1/2 z-[6] m-0 flex -translate-y-1/2 justify-center',
-              exploreLook && EXPLORE_UNDER_TRANSPORT_CLASS
+              exploreLook && EXPLORE_UNDER_TRANSPORT_CLASS,
+              // Phones: it wraps there, so it hangs from the seam instead of covering the top speaker's name.
+              exploreLook && EXPLORE_CAPTION_UNDER_SEAM_CLASS
             )}
           >
             <span

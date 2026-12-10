@@ -65,6 +65,7 @@ import { ClaimScrubberMarkers, DebateClaimTickerStack, useDebateClaimTicker } fr
 import { DebateEndCard } from './debate-end-card';
 import { DebateRoundBadge, DebateRoundBanner, DebateRoundCard } from './debate-round-cues';
 import {
+  EXPLORE_CAPTION_UNDER_SEAM_CLASS,
   EXPLORE_UNDER_TRANSPORT_CLASS,
   type ExploreMediaTools,
   ExploreReservedTool,
@@ -1826,7 +1827,8 @@ function PairedDebateFeedPlayer({
               className={cx(
                 'pointer-events-none absolute top-1/2 left-1/2 z-20 w-max max-w-[70%] -translate-x-1/2 -translate-y-1/2 rounded-sm bg-black/78 px-1.5 py-1.5 text-center text-[1rem] leading-tight text-white',
                 !stamped && '[text-box:trim-both_cap_alphabetic] md:max-w-[90%]',
-                exploreLook && EXPLORE_UNDER_TRANSPORT_CLASS
+                exploreLook && EXPLORE_UNDER_TRANSPORT_CLASS,
+                exploreLook && EXPLORE_CAPTION_UNDER_SEAM_CLASS
               )}
             >
               {subtitle}
