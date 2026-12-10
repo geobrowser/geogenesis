@@ -225,6 +225,584 @@
    }
   },
   {
+   "name": "another space wrote 100 values onto the flag",
+   "entity": {
+    "id": "11111111111111111111111111111111",
+    "values": [
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 0"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 1"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 2"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 3"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 4"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 5"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 6"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 7"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 8"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 9"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 10"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 11"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 12"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 13"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 14"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 15"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 16"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 17"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 18"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 19"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 20"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 21"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 22"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 23"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 24"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 25"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 26"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 27"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 28"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 29"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 30"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 31"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 32"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 33"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 34"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 35"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 36"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 37"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 38"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 39"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 40"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 41"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 42"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 43"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 44"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 45"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 46"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 47"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 48"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 49"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 50"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 51"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 52"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 53"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 54"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 55"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 56"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 57"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 58"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 59"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 60"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 61"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 62"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 63"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 64"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 65"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 66"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 67"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 68"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 69"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 70"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 71"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 72"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 73"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 74"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 75"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 76"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 77"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 78"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 79"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 80"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 81"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 82"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 83"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 84"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 85"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 86"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 87"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 88"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 89"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 90"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 91"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 92"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 93"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 94"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 95"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 96"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 97"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "noise 98"
+     },
+     {
+      "spaceId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "noise 99"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "412ff593e9154012a43d4c27ec5c68b6",
+      "text": "https://news.example.com/story"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "the economy grew 10 percent"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "3669534051b646809e1e86285c381da3",
+      "text": "Officials said "
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "06f3d5472ac34973a7770b012c9c2b13",
+      "text": " last year."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "029bafc41e3b4f1897c92ca6bd93b815",
+      "text": "{\"v\":1,\"quote\":{\"raised\":[]},\"prefix\":{\"raised\":[]},\"suffix\":{\"raised\":[]}}"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "It grew 2 percent."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "1dc9c63c093f441ebcac87e700a0705b",
+      "text": "The story"
+     }
+    ],
+    "relations": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "8f151ba4de204e3c9cb499ddf96f48f1",
+      "toEntityId": "82f6123a03234c6ca811701c5bc026e9",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "4df0eb40720a4d4dbb50f49730949777",
+      "toEntityId": "c3a1f0d27e8b4c6a9d5e2f7b1a0c4e38",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "310d4a240e5b451cb2151bfce40d0fe6",
+      "toEntityId": "cccccccccccccccccccccccccccccccc",
+      "toSpaceId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     }
+    ]
+   },
+   "extension": [
+    {
+     "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "stance": "Dispute",
+     "quote": "the economy grew 10 percent",
+     "note": "It grew 2 percent."
+    }
+   ],
+   "geoWeb": {
+    "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "stance": "Dispute",
+    "quote": "the economy grew 10 percent",
+    "note": "It grew 2 percent."
+   },
+   "why": "Neither side may let other spaces push a slice out of a window: each slice is read in its own space alone."
+  },
+  {
    "name": "the note only from another space",
    "entity": {
     "id": "11111111111111111111111111111111",
@@ -835,6 +1413,77 @@
       "typeId": "310d4a240e5b451cb2151bfce40d0fe6",
       "toEntityId": "cccccccccccccccccccccccccccccccc",
       "toSpaceId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     }
+    ]
+   },
+   "extension": [],
+   "geoWeb": null
+  },
+  {
+   "name": "a Comment type and another type in its own space",
+   "entity": {
+    "id": "11111111111111111111111111111111",
+    "values": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "412ff593e9154012a43d4c27ec5c68b6",
+      "text": "https://news.example.com/story"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "00d6f2f1a26c49dd92e72428bfeaffde",
+      "text": "the economy grew 10 percent"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "3669534051b646809e1e86285c381da3",
+      "text": "Officials said "
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "06f3d5472ac34973a7770b012c9c2b13",
+      "text": " last year."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "029bafc41e3b4f1897c92ca6bd93b815",
+      "text": "{\"v\":1,\"quote\":{\"raised\":[]},\"prefix\":{\"raised\":[]},\"suffix\":{\"raised\":[]}}"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "e3e363d1dd294ccb8e6ff3b76d99bc33",
+      "text": "It grew 2 percent."
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "propertyId": "1dc9c63c093f441ebcac87e700a0705b",
+      "text": "The story"
+     }
+    ],
+    "relations": [
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "8f151ba4de204e3c9cb499ddf96f48f1",
+      "toEntityId": "82f6123a03234c6ca811701c5bc026e9",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "4df0eb40720a4d4dbb50f49730949777",
+      "toEntityId": "c3a1f0d27e8b4c6a9d5e2f7b1a0c4e38",
+      "toSpaceId": null
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "310d4a240e5b451cb2151bfce40d0fe6",
+      "toEntityId": "cccccccccccccccccccccccccccccccc",
+      "toSpaceId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     },
+     {
+      "spaceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "typeId": "8f151ba4de204e3c9cb499ddf96f48f1",
+      "toEntityId": "77777777777777777777777777777777",
+      "toSpaceId": null
      }
     ]
    },

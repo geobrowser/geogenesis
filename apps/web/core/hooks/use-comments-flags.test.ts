@@ -2,6 +2,7 @@ import { Effect } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fetchCommentEntitiesForTarget } from '~/core/hooks/use-comments';
+import { EntityDecoder } from '~/core/io/decoders/entity';
 import { getCommentEntitiesViaReplyRelations } from '~/core/io/queries';
 import { fetchPersonalSpaceIds } from '~/core/io/subgraph/fetch-personal-space-ids';
 import { fetchProfilesBySpaceIds } from '~/core/io/subgraph/fetch-profile';
@@ -124,5 +125,82 @@ describe('fetchCommentEntitiesForTarget, flags', () => {
     const [flag] = await fetchCommentEntitiesForTarget(CLAIM);
     expect(flag!.flag).toBeUndefined();
     expect(flag!.markdownContent).toBe('Note');
+  });
+
+  describe('as decoded from the API', () => {
+    const rawValue = (spaceId: string, propertyId: string, text: string) => ({
+      spaceId,
+      property: {
+        id: propertyId,
+        name: null,
+        dataTypeId: null,
+        dataTypeName: 'Text',
+        renderableTypeId: null,
+        renderableTypeName: null,
+        format: null,
+        isType: null,
+      },
+      text,
+      integer: null,
+      float: null,
+      point: null,
+      boolean: null,
+      time: null,
+      language: null,
+      unit: null,
+      datetime: null,
+      date: null,
+      decimal: null,
+      schedule: null,
+    });
+    const rawRelation = (n: number, typeId: string, toId: string) => ({
+      id: n.toString(16).padStart(32, '0'),
+      spaceId: AUTHOR,
+      position: null,
+      verified: null,
+      entityId: (n + 100).toString(16).padStart(32, '0'),
+      fromEntity: { id: FLAG_ID, name: null },
+      toEntity: { id: toId, name: null, types: [], valuesList: [] },
+      toSpaceId: null,
+      type: { id: typeId, name: null },
+    });
+    /** A flag as the comment query returns it, with `flood` values another space wrote onto it. */
+    const rawFlag = (flood: number) => ({
+      id: FLAG_ID,
+      name: null,
+      description: null,
+      types: [],
+      spaceIds: [AUTHOR, PLAIN_AUTHOR],
+      createdAt: '1745600000',
+      valuesList: [
+        rawValue(AUTHOR, MARKDOWN_CONTENT_PROPERTY_ID, 'Note'),
+        rawValue(AUTHOR, WEB_URL_PROPERTY_ID, URL),
+        rawValue(AUTHOR, QUOTE_PROPERTY_ID, 'wages rose 10%'),
+        ...Array.from({ length: flood }, (_, i) => rawValue(PLAIN_AUTHOR, MARKDOWN_CONTENT_PROPERTY_ID, `spam ${i}`)),
+      ],
+      relationsList: [
+        rawRelation(1, TYPES_PROPERTY_ID, COMMENT_TYPE_ID),
+        rawRelation(2, REPLY_TO_PROPERTY_ID, CLAIM),
+        rawRelation(3, STANCE_PROPERTY_ID, STANCE_ENTITY_IDS.Dispute),
+      ],
+    });
+    const load = async (flood: number) => {
+      const entity = EntityDecoder.decode(rawFlag(flood));
+      expect(entity).not.toBeNull();
+      vi.mocked(getCommentEntitiesViaReplyRelations).mockReturnValue(Effect.succeed([entity!]));
+      vi.mocked(fetchPersonalSpaceIds).mockResolvedValue(new Set([AUTHOR, PLAIN_AUTHOR]));
+      const [comment] = await fetchCommentEntitiesForTarget(CLAIM);
+      return comment!;
+    };
+
+    it('still reads a flag another space wrote 100 values onto', async () => {
+      const comment = await load(100);
+      expect(comment.flag?.stance).toBe('Dispute');
+      expect(comment.markdownContent).toBe('Note');
+    });
+
+    it('shows a plain comment once a flood fills the 1,000-value list', async () => {
+      expect((await load(1_000 - 3)).flag).toBeUndefined();
+    });
   });
 });

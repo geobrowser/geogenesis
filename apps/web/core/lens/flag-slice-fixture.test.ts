@@ -1,4 +1,4 @@
-// Golden cases from the extension: geo-lens tests/fixtures/flag-slices.json (commit 3f50b81), copied verbatim.
+// Golden cases from the extension: geo-lens tests/fixtures/flag-slices.json (commit ea7b0f5), copied verbatim.
 import { describe, expect, it } from 'vitest';
 
 import type { Entity, Relation, Value } from '~/core/types';
