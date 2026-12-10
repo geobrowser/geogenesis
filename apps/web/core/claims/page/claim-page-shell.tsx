@@ -8,6 +8,8 @@ import { useRouter } from 'next/navigation';
 
 import { EXPLORE_TITLE_CLASS_NAME as EXPLORE_DEBATE_CLAIM_CLASS_NAME } from '~/core/debates/browse/debate-claim-footer';
 
+import { NavigationMenu } from '~/design-system/icons/navigation-menu';
+
 import { EXPLORE_CARD_TITLE_CLASS_NAME } from '~/partials/explore/explore-card-title';
 import { EXPLORE_CARD_SHELL_CLASS } from '~/partials/explore/explore-card/explore-card-shell';
 import {
@@ -15,6 +17,7 @@ import {
   EXPLORE_DEBATE_CARD_STYLE,
   EXPLORE_DEBATE_MEDIA_BOX_CLASS,
 } from '~/partials/explore/explore-card/explore-debate-card-size';
+import { useLeftNavDrawer } from '~/partials/left-nav/left-nav-drawer-context';
 
 import { goBackToExplorer } from './claim-page-return';
 import { claimPageOwnsHeadAtom } from '~/atoms';
@@ -25,6 +28,7 @@ import { claimPageOwnsHeadAtom } from '~/atoms';
  */
 export function ClaimPageShell({ label, children }: { label: string; children: React.ReactNode }) {
   const router = useRouter();
+  const drawer = useLeftNavDrawer();
 
   // The page's "← Explore" head replaces the app's navbar, as the prototype's detail view has one
   // head and no space breadcrumb. A layout effect, so the navbar is never painted above it.
@@ -61,6 +65,22 @@ export function ClaimPageShell({ label, children }: { label: string; children: R
         // Sticks at the panel's top edge, under the app's head: none on this page (the var is 0).
         className="sticky top-[calc(var(--app-head-height,44px)+var(--claim-frame-top,0px))] z-[5] flex h-[var(--claim-back-height)] items-center border-b border-[#ececec] bg-white px-6 @max-[840px]/claimpage:px-4 @max-[840px]/claimpage:[--claim-back-height:46px]"
       >
+        {/* Phones: the navbar is not drawn on this page, so its ☰ opens the drawer here, as Explore's
+            head does: the way to search, the spaces and Log in. */}
+        {drawer ? (
+          <button
+            ref={drawer.triggerRef}
+            type="button"
+            aria-label="Open browse menu"
+            aria-haspopup="dialog"
+            aria-expanded={drawer.open}
+            aria-controls="mobile-browse-drawer"
+            onClick={() => drawer.setOpen(true)}
+            className="mr-1 -ml-1.5 hidden size-11 items-center justify-center rounded-lg text-grey-04 transition-colors hover:bg-grey-01 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text active:bg-divider mobile:flex"
+          >
+            <NavigationMenu />
+          </button>
+        ) : null}
         <button
           type="button"
           onClick={() => goBackToExplorer(router)}
