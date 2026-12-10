@@ -55,8 +55,10 @@ import { AccountCluster } from '~/partials/left-nav/account-cluster';
 import {
   APP_FRAME_COLUMN_CLASS,
   APP_FRAME_COLUMN_PENDING_CLASS,
+  APP_SHELL_GUTTER_PENDING_CLASS,
   AppFrameMat,
   LEFT_NAV_SLOT_PENDING_CLASS,
+  PAGE_OWNS_HEAD_NAVBAR_PENDING_CLASS,
   appShellGutterClass,
   isFramedPath,
 } from '~/partials/left-nav/app-frame';
@@ -355,6 +357,9 @@ function AppChrome({
   // The flag is only read after hydration; until then the head script's mark on <html> draws the
   // frame, so the column doesn't move down when it arrives (see app-frame-prepaint.ts).
   const hydrated = useHydrated();
+  // Explore's own head under the redesign, until the flag is read: the mark hides the navbar and the
+  // gutter from the first paint, so the column doesn't jump up 44px at hydration.
+  const pageOwnsHeadPending = !hydrated && pathname === '/explore';
 
   React.useEffect(() => {
     if (fullscreenActive) setMobileBrowseOpen(false);
@@ -374,7 +379,8 @@ function AppChrome({
       <div
         className={cx(
           'flex min-w-0 flex-1 flex-col [&:has([data-claim-page])_[data-app-navbar]]:hidden',
-          framed ? APP_FRAME_COLUMN_CLASS : framedPath && !hydrated && APP_FRAME_COLUMN_PENDING_CLASS
+          framed ? APP_FRAME_COLUMN_CLASS : framedPath && !hydrated && APP_FRAME_COLUMN_PENDING_CLASS,
+          pageOwnsHeadPending && PAGE_OWNS_HEAD_NAVBAR_PENDING_CLASS
         )}
       >
         {!graphExplorerActive && !pageOwnsHead && (
@@ -424,7 +430,8 @@ function AppChrome({
           className={cx(
             'min-w-0 flex-1',
             appShellGutterClass({ graphExplorerActive, pageOwnsHead }),
-            !graphExplorerActive && 'has-[[data-claim-page]]:px-0'
+            !graphExplorerActive && 'has-[[data-claim-page]]:px-0',
+            pageOwnsHeadPending && !graphExplorerActive && APP_SHELL_GUTTER_PENDING_CLASS
           )}
         >
           <Main>
