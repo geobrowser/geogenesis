@@ -64,6 +64,7 @@ import { type RecentAgendaClaim, useRecentAgendaClaims } from './recent-agenda-c
 import { topicCoverageIngestionLink } from './source-ingestion-links';
 import { buildTopicClaimSeeds, claimVoteTotalFor, orderTopicClaims, tagCheckedDebates } from './topic-claim-order';
 import { aggregateClaimVotes, baselineVoteFor } from './topic-claim-votes';
+import type { TopicClaimsShadowInputs } from './topic-claims-compare';
 import {
   TIMELINE_FIRST_PAGE,
   type TimelineEntry,
@@ -269,7 +270,7 @@ export function useLiveTopicTemplate({
    * flight asks nothing that the seed is about to hand over.
    */
   awaitingSeed?: boolean;
-}): TemplateDataSource<TopicTemplateModel> {
+}): TemplateDataSource<TopicTemplateModel> & { shadowInputs: TopicClaimsShadowInputs } {
   const { entity, isLoading: isEntityLoading } = useQueryEntity({ id: entityId, spaceId });
   const { personalSpaceId } = usePersonalSpaceId();
   const spaceIds = React.useMemo(() => [normId(spaceId)], [spaceId]);
@@ -665,7 +666,11 @@ export function useLiveTopicTemplate({
 
   // Best order, agenda claims first (GEO-3868, GEO-3873): see `buildTopicClaimSeeds`. The vote order
   // is the second step, below, once the counts for these seeds are in.
-  const { seeds: orderedClaimSeeds, agendaLeadCount } = React.useMemo(
+  const {
+    seeds: orderedClaimSeeds,
+    agendaLeadCount,
+    sourceByHex,
+  } = React.useMemo(
     () =>
       buildTopicClaimSeeds({
         spaceId,
@@ -1098,11 +1103,30 @@ export function useLiveTopicTemplate({
     }
   }
 
+  // What the shadow compare against gaia reads (GEO-3940): values this hook already has, in a plain
+  // object, so the hook gains no state, memo or effect for it. Only a browser with the flag on reads it.
+  const shadowInputs: TopicClaimsShadowInputs = {
+    displayedClaimSeeds,
+    orderedClaimSeeds,
+    agendaLeadCount,
+    sourceByHex,
+    frozenClaimOrder,
+    currentClaimOrderKey,
+    votesByClaim,
+    // Read through the client, not `votesQuery.dataUpdatedAt`: React Query re-renders a component on
+    // a change to any result field it has read, so reading it here would re-render the whole page on
+    // every vote refetch, even one that brings back the same counts, with the flag off.
+    votesUpdatedAt: () => queryClient.getQueryState(topicClaimVotesQueryKey(allVoteClaimIds))?.dataUpdatedAt ?? 0,
+    signedIn: Boolean(personalSpaceId),
+    entity,
+  };
+
   return {
     data: model,
     isLoading: isEntityLoading && !entity,
     isSectionsLoading,
     source: 'live',
     actionCallbacks,
+    shadowInputs,
   };
 }
