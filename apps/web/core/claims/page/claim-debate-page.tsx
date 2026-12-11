@@ -4,10 +4,13 @@ import * as React from 'react';
 
 import cx from 'classnames';
 import { useSearchParams } from 'next/navigation';
+import { preload } from 'react-dom';
 
 import { TOPICS_PROPERTY_ID } from '~/core/claims/ontology';
 import { DEBATE_FEED_PARAM } from '~/core/debates/browse/debate-feed-url';
 import { DEBATE_TIME_PARAM, parseDebateTimeParam } from '~/core/debates/debate-timecode';
+import { useDebate } from '~/core/debates/hooks';
+import { speakerStillContentUrl } from '~/core/debates/speaker-still';
 import { ID } from '~/core/id';
 import { RecentDebatesGallery } from '~/core/templates/primitives/recent-debates-gallery';
 
@@ -62,6 +65,13 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
     tagReturnEntry(arrival.nonce, strippedArrivalHref(window.location.href));
   }, [arrival.nonce]);
 
+  // A linked debate's read and stills start with the page; the lead's stills wait on it for their order.
+  useDebate(requestedDebateId ?? '', requestedDebateId !== null);
+  if (requestedDebateId) {
+    for (const slot of [1, 2] as const) {
+      preload(speakerStillContentUrl(requestedDebateId, slot), { as: 'image', fetchPriority: 'high' });
+    }
+  }
   const data = useClaimDebatePageData({ claimId, spaceId, requestedDebateId });
   const claimName = data.title ?? '';
   const topicIds = React.useMemo(

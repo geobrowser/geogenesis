@@ -10,7 +10,7 @@ import {
   ClaimPageView,
   resolveClaimTab,
 } from '~/core/claims/browse/claim-page-view';
-import { ClaimDebatePage } from '~/core/claims/page/lazy-claim-debate-page';
+import { ClaimDebatePage } from '~/core/claims/page/claim-debate-page';
 import { FollowButton } from '~/core/follows/follow-button';
 import { useHydrated } from '~/core/hooks/use-hydrated';
 import { useSpace } from '~/core/hooks/use-space';
