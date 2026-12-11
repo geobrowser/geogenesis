@@ -1,9 +1,11 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 import * as React from 'react';
 
 import { Provider, createStore } from 'jotai';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { FULLSCREEN_QUEUE_PARAM, readFullscreenQueue } from '~/core/debates/browse/fullscreen-queue';
@@ -113,6 +115,28 @@ describe('ClaimDebatePage', () => {
   it('tells Related debates which debate leads, so it leaves that one out', () => {
     render(<ClaimDebatePage claimId="c" spaceId="s" />);
     expect(relatedDebates.args.at(-1)).toMatchObject({ leadDebateId: 'lead', spaceId: 's' });
+  });
+
+  // A static import: at launch the server sends the page itself, which hydrates as it is.
+  it('server-renders and hydrates with no recoverable errors', async () => {
+    const page = () => (
+      <Provider store={createStore()}>
+        <ClaimDebatePage claimId="c" spaceId="s" />
+      </Provider>
+    );
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(page());
+    expect(container.querySelector('[data-claim-page]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="left-card"]')).not.toBeNull();
+    document.body.appendChild(container);
+    const recoverable = vi.fn();
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    await act(async () => {
+      root = hydrateRoot(container, page(), { onRecoverableError: recoverable });
+    });
+    expect(recoverable).not.toHaveBeenCalled();
+    act(() => root?.unmount());
+    container.remove();
   });
 
   // The lead's stills wait on a linked debate for their order: its read and stills start with the page.
