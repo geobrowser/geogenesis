@@ -44,6 +44,7 @@ const mocks = vi.hoisted(() => ({
   inlineUnavailable: false,
   moments: { status: 'loading', moments: [], slotNames: {} } as DebateMomentsState,
   momentsEnabled: [] as boolean[],
+  momentsPriority: [] as (RequestPriority | undefined)[],
   isMobileLayout: false,
 }));
 
@@ -52,8 +53,9 @@ vi.mock('~/core/debates/browse/inline-playback', async importOriginal => ({
   useInlinePlaybackUnavailable: () => mocks.inlineUnavailable,
 }));
 vi.mock('~/core/debates/moments-player/use-debate-moments', () => ({
-  useDebateMoments: (_id: string, { enabled }: { enabled?: boolean } = {}) => {
+  useDebateMoments: (_id: string, { enabled, priority }: { enabled?: boolean; priority?: RequestPriority } = {}) => {
     mocks.momentsEnabled.push(Boolean(enabled));
+    if (enabled) mocks.momentsPriority.push(priority);
     // As the query cache does: a read once made stays readable while the query is disabled.
     return enabled || mocks.momentsEnabled.includes(true)
       ? mocks.moments
@@ -201,6 +203,7 @@ beforeEach(() => {
   mocks.inlineUnavailable = false;
   mocks.moments = { status: 'loading', moments: [], slotNames: {} };
   mocks.momentsEnabled = [];
+  mocks.momentsPriority = [];
   mocks.isMobileLayout = false;
   observers = [];
   vi.stubGlobal(
@@ -484,15 +487,19 @@ describe("DebateExploreFeedCard's explore look on the moments reel", () => {
     expect(screen.queryByTestId('reel')).toBeNull();
   });
 
-  it("holds a card's moments, even on screen, until the first card media paints", () => {
+  it("reads an on-screen card's moments at once, at low priority until the first card media paints", () => {
     setFirstMediaPaintedForTests(false);
     mocks.moments = READY;
-    const { container } = renderCard(true, { look: 'explore' });
-    intersect(0.7);
+    renderCard(true, { look: 'explore' });
     expect(mocks.momentsEnabled.every(enabled => !enabled)).toBe(true);
-    expect(screen.queryByTestId('reel')).toBeNull();
-    fireEvent.load(container.querySelector('img[data-debate-poster]')!);
+    intersect(0.7);
     expect(screen.getByTestId('reel')).toBeInTheDocument();
+    expect(mocks.momentsPriority.length).toBeGreaterThan(0);
+    expect(mocks.momentsPriority.every(priority => priority === 'low')).toBe(true);
+    mocks.momentsPriority = [];
+    act(() => setFirstMediaPaintedForTests(true));
+    expect(mocks.momentsPriority.length).toBeGreaterThan(0);
+    expect(mocks.momentsPriority.every(priority => priority === undefined)).toBe(true);
   });
 
   it("holds a card's stills below the screen until the first card media paints, not on screen", () => {

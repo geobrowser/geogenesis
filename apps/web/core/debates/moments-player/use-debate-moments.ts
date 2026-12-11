@@ -38,14 +38,18 @@ const NO_NAMES: SlotNames = {};
  * polled: the ranking compare view shows finished debates, whose reel does not change under the
  * viewer (a re-cut gives new clip URLs, picked up on the next visit). Not retried: a failed read
  * falls back to the full debate, which is a fine way to compare. A read still open at
- * {@link DEBATE_MOMENTS_READ_DEADLINE_MS} is aborted and fails the same way.
+ * {@link DEBATE_MOMENTS_READ_DEADLINE_MS} is aborted and fails the same way. `priority` is the
+ * fetch's hint, taken by whichever caller starts the read.
  */
-export function useDebateMoments(debateId: string, { enabled = true }: { enabled?: boolean } = {}): DebateMomentsState {
+export function useDebateMoments(
+  debateId: string,
+  { enabled = true, priority }: { enabled?: boolean; priority?: RequestPriority } = {}
+): DebateMomentsState {
   const query = useQuery({
     queryKey: debateMomentsQueryKey(debateId),
     queryFn: async ({ signal }) => {
       const payload = await withDeadline(signal, DEBATE_MOMENTS_READ_DEADLINE_MS, deadline =>
-        getDebateExtractedClaims(debateId, undefined, null, deadline)
+        getDebateExtractedClaims(debateId, undefined, null, deadline, priority)
       );
       return {
         moments: decodeDebateMoments(payload as DebateMomentsPayload, getGeoChatApiBaseUrl()),

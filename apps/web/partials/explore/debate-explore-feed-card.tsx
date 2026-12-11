@@ -438,8 +438,11 @@ export function DebateExploreFeedCard({
   // uses: a card the viewer reaches would have read it anyway, so the only extra reads are the cards
   // inside this lead where the viewer stops.
   const momentsReadAhead = useReadAhead(container, exploreLook && !inlineUnavailable && !debateCardMomentsOff());
-  const momentsReadable = !exploreLook || firstMediaPainted;
-  useDebateMoments(debateId, { enabled: momentsReadAhead && momentsReadable });
+  // Below the screen the read waits for the first card media; on screen it starts at once, but at
+  // low priority until that media paints so it doesn't slow the stills.
+  const momentsReadable = !exploreLook || firstMediaPainted || onScreen;
+  const momentsPriority = exploreLook && !firstMediaPainted ? 'low' : undefined;
+  useDebateMoments(debateId, { enabled: momentsReadAhead && momentsReadable, priority: momentsPriority });
 
   /*
    * Moments or the full debate (GEO-3833). A card with moments starts on them, and the button at the
@@ -449,7 +452,10 @@ export function DebateExploreFeedCard({
    * Nothing that loads the recordings mounts until the moments read settles, so a card does not
    * sign two recordings and then swap them for clips.
    */
-  const media = useDebateMediaMode(debateId, { enabled: nearViewport && momentsReadable });
+  const media = useDebateMediaMode(debateId, {
+    enabled: nearViewport && momentsReadable,
+    priority: momentsPriority,
+  });
   const reelMoments = media.reel;
   const reelPending = media.pending;
 

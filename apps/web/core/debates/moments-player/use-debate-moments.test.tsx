@@ -7,10 +7,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DEBATE_MOMENTS_READ_DEADLINE_MS, useDebateMoments } from './use-debate-moments';
 
-const reads = vi.hoisted(() => ({ signals: [] as AbortSignal[], answer: null as null | (() => unknown) }));
+const reads = vi.hoisted(() => ({
+  signals: [] as AbortSignal[],
+  priorities: [] as (RequestPriority | undefined)[],
+  answer: null as null | (() => unknown),
+}));
 vi.mock('../api', () => ({
-  getDebateExtractedClaims: (_id: string, _token: unknown, _account: unknown, signal: AbortSignal) => {
+  getDebateExtractedClaims: (
+    _id: string,
+    _token: unknown,
+    _account: unknown,
+    signal: AbortSignal,
+    priority?: RequestPriority
+  ) => {
     reads.signals.push(signal);
+    reads.priorities.push(priority);
     // Never answers unless a test says so: a hung endpoint.
     return new Promise((resolve, reject) => {
       signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
@@ -28,6 +39,7 @@ function wrapper({ children }: { children: React.ReactNode }) {
 beforeEach(() => {
   vi.useFakeTimers();
   reads.signals = [];
+  reads.priorities = [];
   reads.answer = null;
 });
 
@@ -65,5 +77,14 @@ describe('useDebateMoments', () => {
       await vi.advanceTimersByTimeAsync(DEBATE_MOMENTS_READ_DEADLINE_MS);
     });
     expect(result.current.status).toBe('ready');
+  });
+
+  it('passes its priority hint to the read', async () => {
+    reads.answer = () => ({ claims: [] });
+    renderHook(() => useDebateMoments('d1', { priority: 'low' }), { wrapper });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(reads.priorities).toEqual(['low']);
   });
 });

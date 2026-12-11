@@ -231,7 +231,7 @@ describe('DebateMomentsPlayer', () => {
     expect(screen.queryByText(/No moments/)).not.toBeInTheDocument();
     expect(screen.queryByTestId('moment-segments')).not.toBeInTheDocument();
     // Read unsigned: the reel is public.
-    expect(mocks.getDebateExtractedClaims).toHaveBeenCalledWith(DEBATE, undefined, null, expect.anything());
+    expect(mocks.getDebateExtractedClaims).toHaveBeenCalledWith(DEBATE, undefined, null, expect.anything(), undefined);
   });
 
   it('falls back to the full debate when the moments read fails', async () => {
