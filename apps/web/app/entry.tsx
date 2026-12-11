@@ -59,6 +59,7 @@ import {
   AppFrameMat,
   CLAIM_PAGE_FRAME_COLUMN_CLASS,
   CLAIM_PAGE_PENDING_COLUMN_CLASS,
+  EXPLORE_REDESIGN_SWAP_PENDING_CLASS,
   LEFT_NAV_SLOT_PENDING_CLASS,
   PAGE_OWNS_HEAD_NAVBAR_PENDING_CLASS,
   appShellGutterClass,
@@ -373,7 +374,13 @@ function AppChrome({
 
   return (
     <>
-      <div className={cx('mobile:hidden', !redesign && !hydrated && LEFT_NAV_SLOT_PENDING_CLASS)}>
+      <div
+        className={cx(
+          'mobile:hidden',
+          !redesign && !hydrated && LEFT_NAV_SLOT_PENDING_CLASS,
+          !hydrated && EXPLORE_REDESIGN_SWAP_PENDING_CLASS
+        )}
+      >
         {!fullscreenActive && (redesign ? <LeftNav onSearch={openSearch} framed={framed} /> : <BrowseSidebar />)}
       </div>
       {/* The claim page's head takes the navbar's place (see `claimPageOwnsHeadAtom`). The atom is set
@@ -386,6 +393,7 @@ function AppChrome({
           framed ? APP_FRAME_COLUMN_CLASS : framedPath && !hydrated && APP_FRAME_COLUMN_PENDING_CLASS,
           pageOwnsHeadPending && PAGE_OWNS_HEAD_NAVBAR_PENDING_CLASS,
           !hydrated && CLAIM_PAGE_PENDING_COLUMN_CLASS,
+          !hydrated && EXPLORE_REDESIGN_SWAP_PENDING_CLASS,
           redesign && CLAIM_PAGE_FRAME_COLUMN_CLASS
         )}
       >

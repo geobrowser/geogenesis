@@ -68,6 +68,13 @@ export const PAGE_OWNS_HEAD_NAVBAR_PENDING_CLASS = '[html[data-explore-redesign]
 export const APP_SHELL_GUTTER_PENDING_CLASS = '2xl:[html[data-explore-redesign]_&]:px-0';
 
 /**
+ * A stored `exploreRedesign` that differs from the default (testers): the server drew the other
+ * version, nav and page, which hydration swaps out. Until then the nav slot and the page column are
+ * hidden, so the wrong one never shows. The head script sets the mark (app-frame-prepaint.ts).
+ */
+export const EXPLORE_REDESIGN_SWAP_PENDING_CLASS = '[html[data-explore-redesign-swap]_&]:invisible';
+
+/**
  * The redesigned claim page's frame, from its own `section[data-claim-page]` rather than the atom it
  * sets after hydration, so its server HTML is framed. Keep in step with `APP_FRAME_COLUMN_CLASS`.
  */

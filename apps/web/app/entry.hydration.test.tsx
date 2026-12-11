@@ -15,6 +15,8 @@ import { DiffProvider } from '~/core/state/diff-store';
 import { featureFlagsStorageKey } from '~/core/state/feature-flags';
 import { SyncEngineProvider } from '~/core/sync/use-sync-engine';
 
+import { EXPLORE_REDESIGN_SWAP_PENDING_CLASS } from '~/partials/left-nav/app-frame';
+
 import { App } from './entry';
 
 // The launch build: NEXT_PUBLIC_EXPLORE_REDESIGN_DEFAULT=true.
@@ -122,7 +124,16 @@ describe('App with the redesign as the default', () => {
     const app = await hydrateApp(<ExploreStandIn />);
     expect(app.recoverable).not.toHaveBeenCalled();
     expect(app.hydrationErrors).toEqual([]);
+    // The server's redesign is hidden until hydration swaps it (the head script's swap mark).
+    const marked = (root: Element) =>
+      Array.from(root.querySelectorAll('*')).filter(element =>
+        element.classList.contains(EXPLORE_REDESIGN_SWAP_PENDING_CLASS)
+      );
+    const server = document.createElement('div');
+    server.innerHTML = app.serverHtml;
+    expect(marked(server)).toHaveLength(2);
     await vi.waitFor(() => expect(app.container.querySelector('[data-left-nav]')).toBeNull());
+    expect(marked(app.container)).toHaveLength(0);
     // Today's chrome keeps today's face.
     expect(app.container.querySelector('.font-redesign')).toBeNull();
     app.unmount();

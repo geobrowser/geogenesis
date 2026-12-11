@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { featureFlagsStorageKey, normalizeFeatureFlags, setFeatureFlagValue } from '~/core/state/feature-flags';
 
-import { EXPLORE_REDESIGN_ATTRIBUTE, explorePrepaintScript } from './app-frame-prepaint';
+import {
+  EXPLORE_REDESIGN_ATTRIBUTE,
+  EXPLORE_REDESIGN_SWAP_ATTRIBUTE,
+  explorePrepaintScript,
+} from './app-frame-prepaint';
 
 function runScript(enabledByDefault: boolean) {
   new Function(explorePrepaintScript(enabledByDefault))();
@@ -36,6 +40,27 @@ describe('explorePrepaintScript', () => {
         }
         const expected = parsed?.exploreRedesign ?? enabledByDefault;
         expect(runScript(enabledByDefault), `${stored} with default ${enabledByDefault}`).toBe(expected);
+      }
+    }
+  });
+
+  it('marks a swap exactly when the stored value differs from the default', () => {
+    for (const enabledByDefault of [false, true]) {
+      for (const stored of STORED) {
+        if (stored === null) window.localStorage.removeItem(featureFlagsStorageKey);
+        else window.localStorage.setItem(featureFlagsStorageKey, stored);
+        let parsed: Record<string, boolean> | null = null;
+        try {
+          parsed = stored === null ? null : JSON.parse(stored);
+        } catch {
+          parsed = null;
+        }
+        new Function(explorePrepaintScript(enabledByDefault))();
+        const swapped = document.documentElement.hasAttribute(EXPLORE_REDESIGN_SWAP_ATTRIBUTE);
+        document.documentElement.removeAttribute(EXPLORE_REDESIGN_SWAP_ATTRIBUTE);
+        document.documentElement.removeAttribute(EXPLORE_REDESIGN_ATTRIBUTE);
+        const expected = (parsed?.exploreRedesign ?? enabledByDefault) !== enabledByDefault;
+        expect(swapped, `${stored} with default ${enabledByDefault}`).toBe(expected);
       }
     }
   });
