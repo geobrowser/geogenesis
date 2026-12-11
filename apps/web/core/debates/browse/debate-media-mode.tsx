@@ -19,6 +19,14 @@ type ModeChoice = { mode: DebateMediaMode; startSeconds: number | null };
 
 const ON_MOMENTS: ModeChoice = { mode: 'moments', startSeconds: null };
 
+/**
+ * `NEXT_PUBLIC_DEBATE_CARD_MOMENTS_OFF=1` turns the cards' moments off everywhere: no read, no reel and
+ * no switch, so every card plays the full debate as before GEO-3833.
+ */
+export function debateCardMomentsOff(): boolean {
+  return process.env.NEXT_PUBLIC_DEBATE_CARD_MOMENTS_OFF === '1';
+}
+
 export type DebateMediaModeState = {
   /** The moments to play, or null when the card has only the full debate. */
   reel: DebateMoment[] | null;
@@ -46,7 +54,7 @@ export type DebateMediaModeState = {
  * viewing of one card, not to the feed.
  *
  * Nothing is read where the browser cannot play inline (TikTok): the full player hands over to its
- * combined player there, and there is no reel or button.
+ * combined player there, and there is no reel or button. Nor with {@link debateCardMomentsOff}.
  *
  * A reel stays once it has been shown, even if its own Retry re-read fails, so it can say the refresh
  * failed instead of turning into the full player. A first read that fails leaves the full debate.
@@ -56,12 +64,18 @@ export function useDebateMediaMode(
   { enabled, initialMode = 'moments' }: { enabled: boolean; initialMode?: DebateMediaMode }
 ): DebateMediaModeState {
   const inlineUnavailable = useInlinePlaybackUnavailable();
-  const read = useDebateMoments(debateId, { enabled: enabled && !inlineUnavailable });
-  const readyReel = !inlineUnavailable && read.status === 'ready' && read.moments.length > 0 ? read.moments : null;
-  const [shownReel, setShownReel] = React.useState(readyReel);
+  const noReel = inlineUnavailable || debateCardMomentsOff();
+  const read = useDebateMoments(debateId, { enabled: enabled && !noReel });
+  const [shownReel, setShownReel] = React.useState<DebateMoment[] | null>(null);
+  // A card whose first read failed (or timed out) plays the full debate for the rest of this viewing:
+  // a later read that succeeds never swaps a playing card into the reel.
+  const [fullOnly, setFullOnly] = React.useState(false);
+  if (enabled && !noReel && !fullOnly && shownReel === null && read.status === 'error') setFullOnly(true);
+  if (!enabled && fullOnly) setFullOnly(false);
+  const readyReel = !noReel && !fullOnly && read.status === 'ready' && read.moments.length > 0 ? read.moments : null;
   if (readyReel && readyReel !== shownReel) setShownReel(readyReel);
-  const reel = readyReel ?? (!inlineUnavailable && read.status === 'error' ? shownReel : null);
-  const pending = !inlineUnavailable && read.status === 'loading';
+  const reel = readyReel ?? (!noReel && !fullOnly && read.status === 'error' ? shownReel : null);
+  const pending = !noReel && !fullOnly && read.status === 'loading';
 
   // The viewer's choice on this viewing of the card; null until they press the button.
   const [choice, setChoice] = React.useState<ModeChoice | null>(null);
