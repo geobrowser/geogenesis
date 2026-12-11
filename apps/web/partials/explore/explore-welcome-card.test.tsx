@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EXPLORE_WELCOME_DISMISSED_ATTRIBUTE, EXPLORE_WELCOME_DISMISSED_SCRIPT } from '~/core/explore/explore-welcome';
 
 import { ExploreWelcomeCard } from './explore-welcome-card';
+import { setFirstMediaPaintedForTests } from './first-media-painted';
 import { dismissedNoticesAtom } from '~/atoms';
 
 // The literal, not the exported const: it is already in real users' localStorage from the old
@@ -30,7 +31,10 @@ function renderCard(store = createStore()) {
 const heading = () => screen.queryByRole('heading', { name: 'Welcome to geo!' });
 const closeButton = () => screen.getByRole('button', { name: 'Dismiss welcome card' });
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  setFirstMediaPaintedForTests(false);
+});
 
 afterEach(() => {
   cleanup();
@@ -61,6 +65,9 @@ describe('ExploreWelcomeCard', () => {
   // still downloads under `display: none`, a lazy one does not.
   it('loads its images lazily, so a hidden card fetches nothing', () => {
     renderCard();
+    // The ring art waits for the lead card's stills.
+    expect(document.querySelectorAll('[data-explore-announcement] img')).toHaveLength(0);
+    act(() => setFirstMediaPaintedForTests(true));
 
     const images = document.querySelectorAll('[data-explore-announcement] img');
     expect(images).toHaveLength(2);

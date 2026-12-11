@@ -7,6 +7,8 @@ import { useDismissedNotice } from '~/core/hooks/use-dismissed-notice';
 
 import { GeoLogoLarge } from '~/design-system/icons/geo-logo-large';
 
+import { useFirstMediaPainted } from './first-media-painted';
+
 /** The card fades out (prototype: 170ms ease-out, 10px up) while the feed below rises into its place (310ms). */
 const FADE_OUT = { duration: 170, easing: 'ease-out' } as const;
 const COLLAPSE = { duration: 310, easing: 'cubic-bezier(.25,.75,.25,1)' } as const;
@@ -152,6 +154,8 @@ export function ExploreWelcomeCard() {
 
 function WelcomeOrbits() {
   const ref = React.useRef<HTMLDivElement>(null);
+  // Decorative, so they wait for the lead card's stills rather than share their connection.
+  const showRings = useFirstMediaPainted();
 
   // Turn only while the card is on screen. The motion itself is a CSS animation, off under
   // `prefers-reduced-motion` (styles.css).
@@ -168,10 +172,10 @@ function WelcomeOrbits() {
   return (
     <div ref={ref} aria-hidden className="explore-welcome-orbits">
       <div className="explore-welcome-ring" data-ring="inner">
-        <img src="/explore-welcome/ring-inner.webp" alt="" loading="lazy" decoding="async" />
+        {showRings ? <img src="/explore-welcome/ring-inner.webp" alt="" loading="lazy" decoding="async" /> : null}
       </div>
       <div className="explore-welcome-ring" data-ring="outer">
-        <img src="/explore-welcome/ring-outer.webp" alt="" loading="lazy" decoding="async" />
+        {showRings ? <img src="/explore-welcome/ring-outer.webp" alt="" loading="lazy" decoding="async" /> : null}
       </div>
     </div>
   );

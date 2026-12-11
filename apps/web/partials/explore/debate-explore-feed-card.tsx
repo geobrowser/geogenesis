@@ -44,6 +44,7 @@ import { EXPLORE_CARD_SHELL_CLASS, type ExploreCardLook } from './explore-card/e
 import { EXPLORE_DEBATE_CARD_STYLE, EXPLORE_DEBATE_MEDIA_BOX_CLASS } from './explore-card/explore-debate-card-size';
 import { type ExploreClaimPageTarget, claimPageStartSecond } from './explore-claim-page-link';
 import { useExploreFullscreenOpen } from './explore-fullscreen-queue';
+import { markFirstMediaPainted, useFirstMediaPainted } from './first-media-painted';
 import { openExploreDebateClaimsPanelAtom } from '~/atoms';
 
 /** Visibility thresholds, relative to the viewport height when the card is taller than it.
@@ -157,44 +158,9 @@ type DebateExploreFeedCardProps = {
 };
 
 /** How far below the screen the explore card starts its moments read: two screens. */
+export { setFirstMediaPaintedForTests } from './first-media-painted';
+
 export const MOMENTS_READ_AHEAD_MARGIN = '0px 0px 200% 0px';
-
-/**
- * Whether the page's first card media has painted; until then the explore look's cards hold their
- * moments reads off the lead stills' connection. A fallback timer releases them.
- */
-let firstMediaPainted = false;
-const firstMediaListeners = new Set<() => void>();
-const FIRST_MEDIA_FALLBACK_MS = 3_000;
-let firstMediaTimer: ReturnType<typeof setTimeout> | null = null;
-
-function markFirstMediaPainted() {
-  if (firstMediaPainted) return;
-  firstMediaPainted = true;
-  if (firstMediaTimer) clearTimeout(firstMediaTimer);
-  for (const listener of firstMediaListeners) listener();
-}
-
-function subscribeFirstMedia(listener: () => void) {
-  firstMediaListeners.add(listener);
-  firstMediaTimer ??= setTimeout(markFirstMediaPainted, FIRST_MEDIA_FALLBACK_MS);
-  return () => firstMediaListeners.delete(listener);
-}
-
-function useFirstMediaPainted() {
-  return React.useSyncExternalStore(
-    subscribeFirstMedia,
-    () => firstMediaPainted,
-    () => false
-  );
-}
-
-export function setFirstMediaPaintedForTests(painted: boolean) {
-  firstMediaPainted = painted;
-  if (firstMediaTimer) clearTimeout(firstMediaTimer);
-  firstMediaTimer = null;
-  for (const listener of firstMediaListeners) listener();
-}
 
 /**
  * Whether the element has come within `MOMENTS_READ_AHEAD_MARGIN` below the screen (or onto it). Sticky,
