@@ -1229,7 +1229,6 @@ function useSecondsUntil(until: number | null) {
   return seconds;
 }
 
-/** Why the viewer can't post yet, with the control that changes it. */
 /** The navbar's black Log in pill; disabled keeps the pill's shape in the disabled colours. */
 function PromptButton({
   disabled = false,
@@ -1249,6 +1248,7 @@ function PromptButton({
   );
 }
 
+/** Why the viewer can't post yet, with the control that changes it. */
 function ChatPrompt({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-3 border-t border-grey-02 bg-grey-01 px-3 py-2.5">

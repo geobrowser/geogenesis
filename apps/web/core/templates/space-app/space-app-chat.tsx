@@ -16,7 +16,8 @@ import {
 } from '~/core/space-chat/navigation';
 import { useFeatureFlag } from '~/core/state/feature-flags';
 
-const loadSpaceChatTab = () => import('~/partials/space-chat/space-chat-tab');
+import { loadSpaceChatTab } from './load-space-chat-tab';
+
 const SpaceChatTab = dynamic(() => loadSpaceChatTab().then(m => m.SpaceChatTab));
 
 /** The `?tab=` value of a space app's Chat tab. */

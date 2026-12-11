@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => ({
   roomsEnabled: [] as boolean[],
   /** While set, the lazy chat suspends on it. */
   chatPending: null as Promise<void> | null,
-  chatTabImported: false,
+  loadChatTab: vi.fn(() => Promise.resolve({ SpaceChatTab: () => null })),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -35,10 +35,7 @@ vi.mock('next/dynamic', async () => {
       },
   };
 });
-vi.mock('~/partials/space-chat/space-chat-tab', () => {
-  mocks.chatTabImported = true;
-  return { SpaceChatTab: () => null };
-});
+vi.mock('./load-space-chat-tab', () => ({ loadSpaceChatTab: mocks.loadChatTab }));
 vi.mock('~/core/state/feature-flags', () => ({ useFeatureFlag: () => mocks.flag }));
 vi.mock('~/core/space-chat/hooks', () => ({
   useSpaceChatRooms: (_: string, enabled: boolean) => {
@@ -89,6 +86,7 @@ beforeEach(() => {
   mocks.supported = true;
   mocks.search = '';
   mocks.roomsEnabled = [];
+  mocks.loadChatTab.mockClear();
   window.history.replaceState(null, '', `${APP}?tab=map`);
 });
 afterEach(cleanup);
@@ -195,9 +193,16 @@ describe('space app chat loading', () => {
     expect(await screen.findByTestId('space-chat')).toBeInTheDocument();
   });
 
+  it('fetches no chat code with the flag off', async () => {
+    mocks.flag = false;
+    renderHeader();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(mocks.loadChatTab).not.toHaveBeenCalled();
+  });
+
   it('fetches the chat code once the Chat tab shows', async () => {
     renderHeader();
-    await waitFor(() => expect(mocks.chatTabImported).toBe(true));
+    await waitFor(() => expect(mocks.loadChatTab).toHaveBeenCalledTimes(1));
   });
 });
 
