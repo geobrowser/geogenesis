@@ -18,9 +18,8 @@ import { useMediaQuery } from '~/core/hooks/use-media-query';
 
 import { ClaimPositions } from './debate-claim-footer';
 import { DebateFeedPlayer, type DebateFeedPlayerHandle } from './debate-feed-player';
-import { useInlinePlaybackUnavailable } from './inline-playback';
 import { DebateInteractionBar } from './debate-interaction-bar';
-import { type DebateMediaMode, useDebateMediaMode } from './debate-media-mode';
+import { type DebateMediaMode, type MomentPosition, useDebateMediaMode } from './debate-media-mode';
 import {
   type MomentSpan,
   type OverlayClock,
@@ -31,10 +30,11 @@ import {
   viewerTimecode,
   viewerTitleId,
 } from './immersive-viewer-model';
-
-export { viewerTitleId };
+import { useInlinePlaybackUnavailable } from './inline-playback';
 import { DebateShareDialog } from './lazy-share-dialog';
 import { useDebateShareAction } from './use-debate-share-action';
+
+export { viewerTitleId };
 
 /**
  * The full-screen viewer opened from Explore (GEO-3973): the prototype's dark `#immersive` viewer,
@@ -449,8 +449,8 @@ export function ImmersiveViewerItem({
     onModeChange('moments');
   };
   const showFull = React.useCallback(
-    (startSeconds: number | null) => {
-      media.showFull(startSeconds);
+    (start: MomentPosition | null) => {
+      media.showFull(start);
       onModeChange('full');
     },
     [media, onModeChange]
@@ -594,7 +594,6 @@ export function ImmersiveViewerItem({
               tapToPlay={false}
               onPlaybackRequest={onPlaybackRequest}
               onShowFullDebate={showFull}
-              turns={turns}
               framed
               surface="debate_feed"
               viewer={{
@@ -611,8 +610,9 @@ export function ImmersiveViewerItem({
               ref={playerRef}
               debate={debate}
               chrome="viewer"
-              // While the moments read is out the player shows its stills and loads nothing.
-              active={active && !media.pending}
+              // While the moments read is out the player shows its stills and loads nothing; chosen at
+              // a moment, it waits for the turns that place it.
+              active={active && !media.pending && !media.fullStartPending}
               preload={preload && !media.pending}
               buffer={buffer && !media.pending}
               holdFullPlayback={false}
@@ -631,7 +631,6 @@ export function ImmersiveViewerItem({
     </section>
   );
 }
-
 
 /** Each moment's spoken range on the recordings' clock, which the full player's playhead reads. */
 function momentSpans(

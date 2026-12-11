@@ -68,7 +68,7 @@ import {
   debateActionAnalyticsAttributes,
 } from './hub-analytics';
 import { CardEndSlot, otherSideHeld } from './hub-claim-end-slot';
-import { hubCardMotion } from './hub-motion';
+import { HubCardLayoutContext, hubCardMotion } from './hub-motion';
 import { useHubScrollSelector } from './hub-scroll';
 
 type Props = {
@@ -260,6 +260,7 @@ export function MatchmakingClaimCard({
   const responseBatch = useClaimResponseBatchState();
   const readResponses = nearViewport || responseBatch.managed;
 
+  const layoutAnimated = React.useContext(HubCardLayoutContext);
   // The host's ref and the observer's, on the one element. The Matches tab hangs its infinite
   // scroll sentinel off the former and popLayout measures the exiting row through it, so it cannot
   // simply be replaced.
@@ -275,7 +276,12 @@ export function MatchmakingClaimCard({
   return (
     // `w-full` matters: popLayout absolutely positions an exiting card, which would otherwise
     // collapse to its content width as it fades.
-    <motion.article ref={setCardRef} {...hubCardMotion} className="w-full claim-card-panel-surface">
+    <motion.article
+      ref={setCardRef}
+      {...hubCardMotion}
+      layout={layoutAnimated ? hubCardMotion.layout : false}
+      className="w-full claim-card-panel-surface"
+    >
       {header}
       {isOnGraph ? (
         <RespondableControls

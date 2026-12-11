@@ -39,6 +39,12 @@ const SCHEDULED_POLL_MS = 60_000;
 /** Whether an async result still belongs to the account that started it. */
 type AnalyticsRevision = ReturnType<typeof snapshotAnalyticsRevision>;
 
+/**
+ * How long a scheduled debate runs: a half-hour, or an hour (GEO-3544 for admins, GEO-4008 for
+ * debaters inviting each other).
+ */
+export type ScheduledDebateMinutes = 30 | 60;
+
 /** A slot as geo-chat takes it: an instant and a length become a start and an end. */
 export function slotPayload(startsAt: Date, minutes: number) {
   return {
@@ -141,9 +147,9 @@ export function useCreateScheduledDebate() {
     // request is in flight, and a caller's own callbacks die with it. Outliving the caller also means
     // outliving the account that sent it, hence the revision taken at the start.
     onMutate: snapshotAnalyticsRevision,
-    onSuccess: (request, { startsAt, analytics }, isCurrent) => {
+    onSuccess: (request, { startsAt, minutes, analytics }, isCurrent) => {
       if (isCurrent()) {
-        debateScheduledRequestSent({ mode: 'request', requestId: request.request_id, startsAt, analytics });
+        debateScheduledRequestSent({ mode: 'request', requestId: request.request_id, startsAt, minutes, analytics });
       }
       void queryClient.invalidateQueries({ queryKey: debateQueryKeys.scheduledDebates(accountKey) });
       // A pending invite holds its time for both people (GEO-3532), so it leaves every availability read.
@@ -161,7 +167,8 @@ export function useCreateScheduledDebate() {
     ({ opponentUserId }) => getContext({ target_type: 'debate_user', target_id: opponentUserId }),
     undefined,
     // GEO-3495: the scheduled request, which the warehouse joins to its room and so to the debate.
-    request => ({ request_id: request.request_id })
+    // GEO-4008: and the length asked for, as sent rather than read back.
+    (request, { minutes }) => ({ request_id: request.request_id, duration_minutes: minutes })
   );
 }
 
@@ -201,9 +208,9 @@ export function useRescheduleScheduledDebate() {
         accountKey
       ),
     onMutate: snapshotAnalyticsRevision,
-    onSuccess: (request, { startsAt, analytics }, isCurrent) => {
+    onSuccess: (request, { startsAt, minutes, analytics }, isCurrent) => {
       if (isCurrent()) {
-        debateScheduledRequestSent({ mode: 'reschedule', requestId: request.request_id, startsAt, analytics });
+        debateScheduledRequestSent({ mode: 'reschedule', requestId: request.request_id, startsAt, minutes, analytics });
       }
     },
     onError: (error, { analytics }, isCurrent) => {

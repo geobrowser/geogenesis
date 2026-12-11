@@ -72,6 +72,8 @@ export class ClipPlaybackAnalytics {
   private watchReported = false;
   /** A Play pressed before the viewing it starts was open (a tap-to-play card): recorded when it opens. */
   private pendingControl: { control: ClipControl; trigger: ClipTrigger } | null = null;
+  /** Playback asked for before its viewing was open (a tap-to-play card): timed from when it opens. */
+  private pendingRequestedAt: number | null = null;
   trigger: ClipTrigger = 'autoplay';
 
   constructor(
@@ -122,6 +124,7 @@ export class ClipPlaybackAnalytics {
     this.live = live;
     if (!live) {
       this.end('left');
+      this.pendingRequestedAt = null;
       this.visibleSince = null;
       this.lastWatchedTick = null;
     } else if (!this.ended) this.open();
@@ -150,9 +153,10 @@ export class ClipPlaybackAnalytics {
         if (viewing) this.emit('debate_playback_interval', viewing, properties);
       }),
       intervals: 0,
-      requestedAt: null,
+      requestedAt: this.pendingRequestedAt,
       firstFrameSeen: false,
     };
+    this.pendingRequestedAt = null;
     const pending = this.pendingControl;
     this.pendingControl = null;
     if (pending) this.control(pending.control, pending.trigger);
@@ -237,7 +241,8 @@ export class ClipPlaybackAnalytics {
   /** Playback was asked for on the open viewing; times its first frame. */
   wantPlay(now: number) {
     const viewing = this.viewing;
-    if (viewing && !viewing.firstFrameSeen && viewing.requestedAt === null) viewing.requestedAt = now;
+    if (!viewing) this.pendingRequestedAt ??= now;
+    else if (!viewing.firstFrameSeen && viewing.requestedAt === null) viewing.requestedAt = now;
   }
 
   /** A break in the media clock (pause, wait, seek): the open interval closes. */
@@ -269,6 +274,7 @@ export class ClipPlaybackAnalytics {
 
   dispose() {
     this.end('left');
+    this.pendingRequestedAt = null;
     this.live = false;
   }
 }

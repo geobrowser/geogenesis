@@ -184,6 +184,48 @@ describe('ClipPlaybackAnalytics', () => {
     ]);
   });
 
+  it('times the first frame of a tap-to-play card, whose Play starts the video before its viewing opens', () => {
+    const a = analytics();
+    a.show(moment('m1'), 0);
+    // The tap: Play is recorded for the viewing to come, and the video is started inside the gesture.
+    a.controlOnOpen('play', 'manual');
+    a.wantPlay(100);
+    // The card becomes active a render later.
+    a.setLive(true);
+    a.sample({ now: 400, mediaMs: 0, durationMs: 10_000, eligible: true, muted: false, inView: true });
+    a.sample({ now: 650, mediaMs: 200, durationMs: 10_000, eligible: true, muted: false, inView: true });
+    expect(events('debate_playback_quality')).toEqual([
+      expect.objectContaining({ quality_kind: 'first_frame', time_to_first_frame_ms: 550, moment_id: 'm1' }),
+    ]);
+  });
+
+  it('drops a play request whose viewing never opened before the card left', () => {
+    const a = analytics();
+    a.show(moment('m1'), 0);
+    a.setLive(true);
+    a.completed();
+    // Wanted on the finished reel, then the card left before it replayed.
+    a.wantPlay(100);
+    a.setLive(false);
+    a.setLive(true);
+    a.replay();
+    a.sample({ now: 60_000, mediaMs: 200, durationMs: 10_000, eligible: true, muted: false, inView: true });
+    expect(events('debate_playback_quality')).toEqual([]);
+  });
+
+  it('times only the first viewing from a request made before it opened', () => {
+    const a = analytics();
+    a.show(moment('m1'), 0);
+    a.wantPlay(100);
+    a.setLive(true);
+    a.sample({ now: 300, mediaMs: 100, durationMs: 10_000, eligible: true, muted: false, inView: true });
+    a.show(moment('m2'), 1);
+    a.sample({ now: 60_000, mediaMs: 100, durationMs: 10_000, eligible: true, muted: false, inView: true });
+    expect(events('debate_playback_quality').map(event => [event.moment_id, event.time_to_first_frame_ms])).toEqual([
+      ['m1', 200],
+    ]);
+  });
+
   it('records controls on the viewing, and a Play pressed before the viewing opened once it does', () => {
     const a = analytics();
     a.show(moment('m1'), 0);

@@ -46,12 +46,32 @@ export function guestViewPollMs(view: DebateLobbyGuestView | undefined, hidden: 
 export const guestViewQueryKey = (lobbyId: string) => ['debates', 'lobby-guest-view', dashlessId(lobbyId)] as const;
 
 /**
+ * GEO-3995. The next poll for a reader that only cares while the lobby is open (the picker's "From
+ * the lobby"): none once the view says the lobby is no longer open (`highlights: null`) or that it
+ * is gone (404). A closed lobby never reopens, so polling it would be a request every 5 s for nothing.
+ */
+export function guestViewWhileOpenPollMs(
+  view: DebateLobbyGuestView | undefined,
+  error: unknown,
+  hidden: boolean
+): number | false {
+  if (error instanceof GeoChatRequestError && error.status === 404) return false;
+  if (view && view.highlights === null) return false;
+  return guestViewPollMs(view, hidden);
+}
+
+/**
  * The guest view (GEO-3129), one read for lobby, claims and highlights. Only the page's own call
  * polls (`poll`); the claims and highlights read the same entry, so a page has one poller.
+ * `poll: 'while-open'` polls the same way and stops once the lobby has closed.
  */
 export function useDebateLobbyGuestView<T = DebateLobbyGuestView>(
   lobbyId: string,
-  { enabled, poll = false, select }: { enabled: boolean; poll?: boolean; select?: (view: DebateLobbyGuestView) => T }
+  {
+    enabled,
+    poll = false,
+    select,
+  }: { enabled: boolean; poll?: boolean | 'while-open'; select?: (view: DebateLobbyGuestView) => T }
 ) {
   return useQuery({
     ...debateQueryNetworkOptions,
@@ -61,10 +81,18 @@ export function useDebateLobbyGuestView<T = DebateLobbyGuestView>(
     select,
     ...(poll
       ? {
-          refetchInterval: ({ state }: { state: { data?: DebateLobbyGuestView } }) =>
-            guestViewPollMs(state.data, typeof document !== 'undefined' && document.visibilityState === 'hidden'),
+          refetchInterval: ({ state }: { state: { data?: DebateLobbyGuestView; error?: unknown } }) => {
+            const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+            return poll === 'while-open'
+              ? guestViewWhileOpenPollMs(state.data, state.error, hidden)
+              : guestViewPollMs(state.data, hidden);
+          },
           refetchIntervalInBackground: true,
-          refetchOnWindowFocus: 'always' as const,
+          refetchOnWindowFocus:
+            poll === 'while-open'
+              ? ({ state }: { state: { data?: DebateLobbyGuestView; error?: unknown } }) =>
+                  guestViewWhileOpenPollMs(state.data, state.error, false) === false ? false : ('always' as const)
+              : ('always' as const),
         }
       : {}),
   });

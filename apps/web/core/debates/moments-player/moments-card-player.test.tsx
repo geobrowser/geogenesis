@@ -11,6 +11,7 @@ import { isGestureVideoUnlocked, resetGestureVideoPoolForTests } from '~/core/ut
 
 import type { Debate } from '../api';
 import type { DebateMoment } from './debate-moments';
+import { momentExpandSeconds } from './moment-expand-time';
 import { MomentsCardPlayer, type MomentsCardPlayerHandle, type MomentsCardPlayerProps } from './moments-card-player';
 
 const mocks = vi.hoisted(() => ({
@@ -346,8 +347,10 @@ describe('MomentsCardPlayer', () => {
     expect(full).toHaveAttribute('data-geo-analytics-intent', 'debate_media_mode');
     expect(onShowFullDebate).not.toHaveBeenCalled();
     fireEvent.click(full);
-    // 19.75 s + 3 s into the clip, no source times: 22 s on the recordings' clock.
-    expect(onShowFullDebate).toHaveBeenCalledWith(22);
+    // The moment and 3 s into its clip; the host places it on the recordings' clock (22 s here, with
+    // no source times) once it has the turns.
+    expect(onShowFullDebate).toHaveBeenCalledWith({ moment: MOMENTS[0], clipMs: 3_000 });
+    expect(momentExpandSeconds(MOMENTS[0]!, 3_000, [])).toBe(22);
     expect(events('debate_moment_ended').at(-1)).toMatchObject({ end_reason: 'switched_to_full' });
     expect(events('debate_navigation')).toHaveLength(0);
   });

@@ -4,19 +4,18 @@ import * as React from 'react';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { DebateLobbyClaim, DebateLobbyClaims, DebateLobbyHighlights } from '../api';
+import type { DebateLobbyClaim, DebateLobbyClaims } from '../api';
 import { AgendaClaimFilterContext, INACTIVE_AGENDA_FILTER } from '../todays-claims/agenda-claim-filter';
 import { agendaFilterFixture } from '../todays-claims/debate-agenda-fixtures';
 import {
-  agendaHighlightsState,
   agendaLobbyClaims,
-  hostAgendaFilter,
-  useLobbyHostAgendaFilter,
+  claimListAgendaFilter,
+  useLobbyClaimListAgendaFilter,
   useLobbyRoomClaims,
 } from './lobby-agenda-claims';
 
 const mocks = vi.hoisted(() => ({
-  hostLists: true,
+  claimLists: true,
   readArgs: [] as unknown[],
   query: {
     data: undefined as DebateLobbyClaims | undefined,
@@ -29,8 +28,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../todays-claims/agenda-only-picker', () => ({
   AGENDA_ONLY_LOBBY: true,
-  get AGENDA_ONLY_LOBBY_HOST_LISTS() {
-    return mocks.hostLists;
+  get AGENDA_ONLY_LOBBY_CLAIM_LISTS() {
+    return mocks.claimLists;
   },
 }));
 
@@ -42,7 +41,7 @@ vi.mock('./lobby-room-claims-hooks', () => ({
 }));
 
 afterEach(() => {
-  mocks.hostLists = true;
+  mocks.claimLists = true;
   mocks.query = { data: undefined, isLoading: false, error: null, failureReason: null, refetch: vi.fn() };
 });
 
@@ -106,44 +105,15 @@ describe('agendaLobbyClaims', () => {
   });
 });
 
-describe('agendaHighlightsState', () => {
-  const state = (): Pick<DebateLobbyHighlights, 'highlights' | 'room_vote'> => ({
-    highlights: [
-      { claim: row('a', null, []).claim } as DebateLobbyHighlights['highlights'][number],
-      { claim: row('b', null, []).claim } as DebateLobbyHighlights['highlights'][number],
-    ],
-    room_vote: { vote_id: 'v1', claim: row('b', null, []).claim } as NonNullable<DebateLobbyHighlights['room_vote']>,
-  });
-
-  it('passes everything when the lobby is not agenda-only', () => {
-    const highlights = state();
-    expect(agendaHighlightsState(highlights, INACTIVE_AGENDA_FILTER)).toBe(highlights);
-  });
-
-  it('keeps the agenda claims, and the vote only when its claim is one', () => {
-    const onA = agendaHighlightsState(state(), agendaFilterFixture({ ids: ['entity-a'] }));
-    expect(onA?.highlights.map(highlight => highlight.claim.id)).toEqual(['a']);
-    expect(onA?.room_vote).toBeNull();
-
-    const onB = agendaHighlightsState(state(), agendaFilterFixture({ ids: ['entity-b'] }));
-    expect(onB?.room_vote?.vote_id).toBe('v1');
-  });
-
-  it('has nothing to say until the agendas answer, or when they fail', () => {
-    expect(agendaHighlightsState(state(), agendaFilterFixture({ ids: ['entity-a'], pending: true }))).toBeUndefined();
-    expect(agendaHighlightsState(state(), agendaFilterFixture({ error: new Error('down') }))).toBeUndefined();
-  });
-});
-
-describe('hostAgendaFilter', () => {
-  it('narrows a host’s picks under the host switch, and not with it off', () => {
+describe('claimListAgendaFilter', () => {
+  it('narrows a host’s "+" lists under the lists switch, and not with it off', () => {
     const filter = agendaFilterFixture({ ids: ['entity-a'] });
-    expect(hostAgendaFilter(filter)).toBe(filter);
+    expect(claimListAgendaFilter(filter)).toBe(filter);
 
-    mocks.hostLists = false;
-    expect(hostAgendaFilter(filter)).toBe(INACTIVE_AGENDA_FILTER);
+    mocks.claimLists = false;
+    expect(claimListAgendaFilter(filter)).toBe(INACTIVE_AGENDA_FILTER);
 
-    const { result } = renderHook(() => useLobbyHostAgendaFilter(), {
+    const { result } = renderHook(() => useLobbyClaimListAgendaFilter(), {
       wrapper: ({ children }: { children: React.ReactNode }) => (
         <AgendaClaimFilterContext.Provider value={filter}>{children}</AgendaClaimFilterContext.Provider>
       ),

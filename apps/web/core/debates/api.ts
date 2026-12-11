@@ -601,6 +601,12 @@ export type DebateRematchSession = {
   request: DebateRematchRequest | null;
   converted_debate_id: string | null;
   recently_rejected_claim_ids: string[];
+  /**
+   * GEO-3995: the lobby this pair came from (a lobby challenge, or the lobby of the debate a
+   * debate-again session follows), the same for both people. `null` for profile challenges,
+   * scheduled debates and debates not from a lobby; absent from geo-chat before #408.
+   */
+  lobby_id?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -2141,6 +2147,29 @@ export async function rejectDebateRematchRequest(
 }
 
 /**
+ * Takes back a claim's "Recently rejected" in a rematch session (GEO-4007), so either person can
+ * request it again. Either participant may, while the session is browsing. `claimId` is sent as the
+ * session's `recently_rejected_claim_ids` spells it; geo-chat matches it normalized besides, and
+ * answers 200 with the session even when nothing was rejected.
+ */
+export async function restoreRematchClaim(
+  sessionId: string,
+  claimId: string,
+  getPrivyIdentityToken: GetPrivyIdentityToken,
+  accountKey: string | null
+) {
+  return geoChatRequest<DebateRematchSession>(
+    `/debate-rematches/${sessionId}/claim-rejections/${encodeURIComponent(claimId)}`,
+    {
+      method: 'DELETE',
+      auth: true,
+      getPrivyIdentityToken,
+      accountKey,
+    }
+  );
+}
+
+/**
  * geo-chat accounts by profile space, in request order; spaces with no account are left out. At
  * most {@link DEBATE_PROFILE_LOOKUP_MAX} ids.
  */
@@ -2985,6 +3014,11 @@ export type DebateLobbyView = {
     newcomer?: boolean;
     /** Edits the call's space, so may start, stop and publish its recording (GEO-3421). */
     can_manage_recording?: boolean;
+    /**
+     * A host of a lobby not yet open, who may go in before it opens (GEO-4010). `access` still says
+     * `not_yet_open` while they're inside. Absent from a geo-chat that predates it.
+     */
+    can_enter_early?: boolean;
   };
 };
 
@@ -3247,6 +3281,11 @@ export type DebateLobbyHighlight = {
   /** `null` once that account is deleted. */
   highlighted_by: DebateLobbyPerson | null;
   highlighted_at: string;
+  /**
+   * GEO-3995: the hosts' order, 0 at the top, always the array index. Missing from geo-chat before
+   * #408; informational either way, as the array is already in order.
+   */
+  position?: number;
 };
 
 export type DebateLobbyRoomVote = {
@@ -3263,7 +3302,10 @@ export type DebateLobbyHighlights = {
   lobby_id: string;
   /** Orders the GET and events. `null` until the lobby's first highlight. */
   as_of: string | null;
-  /** Newest first, at most 10. The voted claim is always among them. */
+  /**
+   * In the hosts' order, top first (GEO-3995; geo-chat before #408 sends newest first). Any claim, on
+   * an agenda or not, up to a hidden safety cap. The voted claim is always among them.
+   */
   highlights: DebateLobbyHighlight[];
   room_vote: DebateLobbyRoomVote | null;
 };
@@ -3289,21 +3331,56 @@ export async function getDebateLobbyHighlights(
 }
 
 /**
- * Host only, inside the room. Highlighting is idempotent: `409 lobby_highlight_limit` past 10.
- * Removing a highlight also ends a vote on that claim.
+ * Where a highlight goes (GEO-3995): `after: null` at the top, `after: <debate_claim_id>` right after
+ * that highlight. Moves an existing highlight; a new one goes there too. Without it a new highlight
+ * goes in at the top and an existing one stays put.
+ */
+export type DebateLobbyHighlightPlacement = { after: string | null };
+
+/**
+ * Host only, inside the room. Highlighting is idempotent, and `409 lobby_highlight_limit` past the
+ * safety cap (`details.limit`). With `placement` it also moves the highlight (`409
+ * lobby_highlight_anchor_not_found` when the anchor was removed meanwhile). Without it the PUT goes
+ * bodyless, which every geo-chat accepts. Removing a highlight also ends a vote on that claim.
  */
 export async function setDebateLobbyHighlight(
   lobbyId: string,
   debateClaimId: string,
   highlighted: boolean,
   getPrivyIdentityToken: GetPrivyIdentityToken,
-  accountKey: string | null
+  accountKey: string | null,
+  placement?: DebateLobbyHighlightPlacement
 ) {
   return geoChatRequest<DebateLobbyHighlights>(`/debate-lobbies/${lobbyId}/highlights/${debateClaimId}`, {
     method: highlighted ? 'PUT' : 'DELETE',
     auth: true,
     getPrivyIdentityToken,
     accountKey,
+    ...(highlighted && placement ? { body: placement } : {}),
+  });
+}
+
+/** `addDebateLobbyHighlight`'s answer: the state, plus the claim row it highlighted. */
+export type DebateLobbyHighlightAdded = DebateLobbyHighlights & { debate_claim_id: string };
+
+/**
+ * GEO-3995. Highlight a claim by its graph ids, for a card geo-chat has no claim row for yet: geo-chat
+ * finds or makes the row, then highlights it like the PUT. Host only. `debate_claim_id` names the row
+ * for every later move, removal or vote. Graph refusals pass through (`claim_not_found`,
+ * `claim_not_in_space`, `claim_not_supported`); `503 claim_lookup_failed` is the retryable one.
+ */
+export async function addDebateLobbyHighlight(
+  lobbyId: string,
+  body: { space_id: string; claim_entity_id: string; after?: string | null },
+  getPrivyIdentityToken: GetPrivyIdentityToken,
+  accountKey: string | null
+) {
+  return geoChatRequest<DebateLobbyHighlightAdded>(`/debate-lobbies/${lobbyId}/highlights`, {
+    method: 'POST',
+    auth: true,
+    getPrivyIdentityToken,
+    accountKey,
+    body,
   });
 }
 

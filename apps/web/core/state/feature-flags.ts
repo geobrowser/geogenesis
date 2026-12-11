@@ -80,9 +80,8 @@ export const featureFlagDefinitions = [
     label: 'Explore redesign',
     description:
       'The redesigned Explore and claim page: left nav, category tabs, a feed that mixes debates, clips, claims and topics, the new cards, and the claim page with Supporting and Opposing tabs (GEO-3963).',
-    // Off on preview and prod while the GEO-3963 PRs land; launch flips this default (in
-    // feature-flag-defaults.ts, which the Explore document's preload reads too). Every surface of the
-    // redesign reads this one flag, so the old Explore stays exactly as it is until then.
+    // Off unless NEXT_PUBLIC_EXPLORE_REDESIGN_DEFAULT is set (feature-flag-defaults.ts, which the
+    // Explore document's preload reads too). Every surface of the redesign reads this one flag.
     enabledByDefault: EXPLORE_REDESIGN_ENABLED_BY_DEFAULT,
   },
   {

@@ -11,7 +11,7 @@ import { compositeTopSlot } from '~/core/debates/composite-top-slot';
 import type { DebatePageFeedState, DebatePagePlayerState } from '~/core/debates/debate-page-outcome';
 import { clickAsksToPlay, useFeedPlaybackYield } from '~/core/debates/debate-playback-gate';
 import { isRemovedDebateAnswer } from '~/core/debates/debate-removal';
-import { useDebate, useDebateMedia, useProcessedVideoDebateIds, useSpaceDebates } from '~/core/debates/hooks';
+import { useDebate, useProcessedVideoDebateIds, useSpaceDebates } from '~/core/debates/hooks';
 import { MomentsCardPlayer } from '~/core/debates/moments-player/moments-card-player';
 import { isWatchableDebate } from '~/core/debates/playback-utils';
 import { type DebatePageOutcome, useDebatePageOutcome } from '~/core/debates/use-debate-page-outcome';
@@ -868,9 +868,8 @@ function DebateFeedItem({
   const showReel = media.reel !== null && media.mode === 'moments';
   // The linked debate starts on the full debate whatever the read says, so it never waits on it.
   const waitingForMoments = media.pending && !releaseMedia && !linked;
-  // The turns put the moment on screen on the recordings' clock for the switch. Cached with the
-  // full player's own read.
-  const turns = useDebateMedia(debate.id, !releaseMedia && media.reel !== null).data?.turn_segments;
+  // Chosen at a moment, the full debate waits for the turns that place it (`useDebateMediaMode`).
+  const waitingForStart = media.fullStartPending && !releaseMedia;
 
   React.useEffect(() => {
     const element = itemRef.current;
@@ -942,7 +941,6 @@ function DebateFeedItem({
                 tapToPlay={false}
                 onPlaybackRequest={onPlaybackRequest}
                 onShowFullDebate={media.showFull}
-                turns={turns}
                 barOverClip
                 framed
                 surface="debate_feed"
@@ -952,7 +950,7 @@ function DebateFeedItem({
                 debate={debate}
                 // While the moments read is out, the player shows its stills and loads nothing, so
                 // the card does not sign two recordings and then swap them for clips.
-                active={active && !yielding && !waitingForMoments}
+                active={active && !yielding && !waitingForMoments && !waitingForStart}
                 preload={preload && !waitingForMoments}
                 buffer={buffer && !waitingForMoments}
                 // Chosen with the button, the full debate plays at once and from the moment the

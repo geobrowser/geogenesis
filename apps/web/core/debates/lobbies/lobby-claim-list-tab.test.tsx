@@ -234,7 +234,7 @@ describe('LobbyClaimListTab', () => {
 });
 
 /**
- * GEO-3775. A host's list in an agenda-only lobby (`AGENDA_ONLY_LOBBY_HOST_LISTS`, on: Preston, 17 Nov):
+ * GEO-3775. A host's list in an agenda-only lobby (`AGENDA_ONLY_LOBBY_CLAIM_LISTS`, on: Preston, 17 Nov):
  * its agenda claims only, themes and counts of what is left.
  */
 describe('LobbyClaimListTab agenda-only', () => {
