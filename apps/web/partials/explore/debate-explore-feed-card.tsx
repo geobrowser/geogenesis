@@ -11,7 +11,11 @@ import type { Debate } from '~/core/debates/api';
 import { DebateClaimFooter } from '~/core/debates/browse/debate-claim-footer';
 import { DebateFeedPlayer, type DebateFeedPlayerHandle } from '~/core/debates/browse/debate-feed-player';
 import { DebateInteractionBar } from '~/core/debates/browse/debate-interaction-bar';
-import { DebateMediaModeToggle, useDebateMediaMode } from '~/core/debates/browse/debate-media-mode';
+import {
+  DebateMediaModeToggle,
+  debateCardMomentsOff,
+  useDebateMediaMode,
+} from '~/core/debates/browse/debate-media-mode';
 import { type ExploreMediaTools } from '~/core/debates/browse/explore-media-tools';
 import { DEBATE_FEED_HOLDS_FULL_PLAYBACK } from '~/core/debates/browse/feed-full-playback';
 import { FULLSCREEN_OPEN_LABEL } from '~/core/debates/browse/fullscreen-queue';
@@ -433,7 +437,7 @@ export function DebateExploreFeedCard({
   // read (`useDebateMediaMode` holds the media until it settles). It is the same cached read the reel
   // uses: a card the viewer reaches would have read it anyway, so the only extra reads are the cards
   // inside this lead where the viewer stops.
-  const momentsReadAhead = useReadAhead(container, exploreLook && !inlineUnavailable);
+  const momentsReadAhead = useReadAhead(container, exploreLook && !inlineUnavailable && !debateCardMomentsOff());
   const momentsReadable = !exploreLook || firstMediaPainted;
   useDebateMoments(debateId, { enabled: momentsReadAhead && momentsReadable });
 

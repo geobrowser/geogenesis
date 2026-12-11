@@ -523,6 +523,19 @@ describe("DebateExploreFeedCard's explore look on the moments reel", () => {
     expect(posters(onScreen.container)).toBe(2);
   });
 
+  it('reads no moments and shows no reel with NEXT_PUBLIC_DEBATE_CARD_MOMENTS_OFF=1', () => {
+    vi.stubEnv('NEXT_PUBLIC_DEBATE_CARD_MOMENTS_OFF', '1');
+    try {
+      mocks.moments = READY;
+      renderCard(true, { look: 'explore' });
+      intersect(0.7);
+      expect(mocks.momentsEnabled.every(enabled => !enabled)).toBe(true);
+      expect(screen.queryByTestId('reel')).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('reads ahead anyway once the fallback passes with no still loaded', () => {
     vi.useFakeTimers();
     setFirstMediaPaintedForTests(false);
