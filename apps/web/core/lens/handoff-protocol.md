@@ -114,9 +114,9 @@ While checking, the reader may open the same draft again: same `draftKey`, new n
 }
 ```
 
-Links are at most 2,000 characters, as Sources "+" takes them, and each must normalise as Sources "+" does it: tracking parameters and anchors dropped, and a host with a dot. A link that doesn't normalise makes the draft malformed. Source links that are the same after normalising are one source.
+Links are at most 2,000 characters, as Sources "+" takes them, and each must normalise with `lensPageAddress` (`page-address.ts`): Sources "+" cleaning (tracking parameters and anchors dropped, a host with a dot) plus an X post's username lowercased. A link that doesn't normalise makes the draft malformed. Source links that are the same after normalising are one source.
 
-The page address is shown and published as the flag's Web URL exactly as sent, so it must already be in its canonical form (GEO-3902). The page's Article has the normalised link.
+The window shows the page address as sent. The flag's Web URL and the page's Article both hold the normalised address, which is what the extension looks flags up by.
 
 The window reads the claim from the graph by id and shows the graph's name. It refuses a claim the graph doesn't have, one that isn't in the space the draft names, or one it couldn't check.
 

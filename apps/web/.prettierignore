@@ -8,3 +8,6 @@ core/gql
 public
 # A byte-identical copy of geo-chat's file; formatting it would break the copy.
 core/community-calls/fixtures/call_series_vectors.json
+
+# Copied verbatim from geo-lens; kept byte-identical for the drift test.
+core/lens/fixtures/flag-slices.json
