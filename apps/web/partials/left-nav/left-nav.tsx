@@ -34,11 +34,10 @@ export const ACCOUNT_CLUSTER_HEIGHT_VAR = '--account-cluster-height';
 /** Its width, which the phone head's breadcrumb stops short of. */
 export const ACCOUNT_CLUSTER_WIDTH_VAR = '--account-cluster-width';
 
-// guest.css `.nlink`: 36px tall, 12px in (13px on the rail), 13px gap, 8px radius, #444 at weight 500.
-// The type is the app's Calibre, not the prototype's Geist. Calibre sets smaller, so it runs at 18px:
-// that matches Geist 15px in x-height (8px) and label width; 16px (`text-browseMenu`) reads ~11% small.
+// guest.css `.nlink`: 36px tall, 12px in (13px on the rail), 13px gap, 8px radius, #444 at Geist
+// 500 15px (the nav's `font-redesign`).
 const itemBase =
-  'group/nav-item flex h-9 min-h-9 w-full shrink-0 items-center gap-[13px] overflow-hidden rounded-[8px] text-left text-[18px] leading-none font-medium tracking-[-0.35px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text';
+  'group/nav-item flex h-9 min-h-9 w-full shrink-0 items-center gap-[13px] overflow-hidden rounded-[8px] text-left text-[15px] leading-none font-medium tracking-[-0.42px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text';
 const itemIdle = 'text-[#444] hover:bg-[#efefef]';
 const itemActive = 'bg-[#efefef] text-text';
 // The old More destinations, as a quieter footer under the spaces: smaller, gray, plain links (the
@@ -215,7 +214,7 @@ export function LeftNavLoginPill({
       data-geo-analytics-label="Left nav sign in"
       data-geo-analytics-intent="sign_in"
       className={cx(
-        'relative grid shrink-0 place-items-center overflow-hidden rounded-[32px] bg-[#151515] text-button whitespace-nowrap text-white transition-[width,height,background-color] duration-300 ease-[cubic-bezier(.28,.75,.15,1)] hover:bg-[#333] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text motion-reduce:transition-none',
+        'relative grid shrink-0 place-items-center overflow-hidden rounded-[32px] bg-[#151515] text-[15px] font-medium tracking-[-0.35px] whitespace-nowrap text-white transition-[width,height,background-color] duration-300 ease-[cubic-bezier(.28,.75,.15,1)] hover:bg-[#333] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text motion-reduce:transition-none',
         rail ? 'h-11 w-[calc(100%-4px)] self-center' : 'h-[49px] w-full',
         className
       )}
@@ -307,7 +306,7 @@ export function LeftNav({
       data-left-nav={mobile ? 'mobile' : 'desktop'}
       aria-label="Workspace"
       className={cx(
-        'flex shrink-0 flex-col bg-[#f9f9f9]',
+        'flex shrink-0 flex-col bg-[#f9f9f9] font-redesign',
         mobile
           ? 'h-full w-full overflow-hidden px-4 pt-[env(safe-area-inset-top)] pb-[max(16px,env(safe-area-inset-bottom))]'
           : cx(

@@ -64,6 +64,17 @@ const geistBold = localFont({
   preload: false,
 });
 
+// The Explore redesign's face (GEO-3999), as the prototype: one latin variable file covers the
+// 350 to 600 weights it sets. Applied only by the redesigned surfaces (`font-redesign`).
+const geist = localFont({
+  src: './fonts/Geist-Variable-latin.woff2',
+  weight: '100 900',
+  style: 'normal',
+  variable: '--font-geist',
+  display: 'swap',
+  preload: false,
+});
+
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.ENV_URL ?? 'https://geobrowser.io'),
   title: 'Geo Genesis',
@@ -118,7 +129,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={cx(calibre.variable, geistMedium.variable, geistBold.variable)} suppressHydrationWarning>
+    <html
+      lang="en"
+      className={cx(calibre.variable, geistMedium.variable, geistBold.variable, geist.variable)}
+      suppressHydrationWarning
+    >
       <head>
         {/* GEO-3971: hides the Explore welcome card from first paint once it has been dismissed. In
             the head, so it has run before any of the body paints. */}

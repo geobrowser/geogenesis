@@ -95,7 +95,7 @@ export function AccountCluster({
       ref={ref}
       data-account-cluster
       className={cx(
-        'fixed bottom-0 left-0 z-[51] flex flex-col border-r bg-[#f9f9f9] pt-3 pb-4 transition-[width,padding] duration-300 motion-reduce:transition-none',
+        'fixed bottom-0 left-0 z-[51] flex flex-col border-r bg-[#f9f9f9] pt-3 pb-4 font-redesign transition-[width,padding] duration-300 motion-reduce:transition-none',
         rail ? 'px-2' : 'px-4',
         framed ? 'border-transparent' : 'border-divider',
         // Phones: the head's top right, over the navbar's empty right side, level with the navbar,

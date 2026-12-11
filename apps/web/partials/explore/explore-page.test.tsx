@@ -219,8 +219,10 @@ describe('ExplorePage For you sort', () => {
 
 describe('ExplorePage card look (GEO-3963)', () => {
   it("keeps today's cards with exploreRedesign off, on either feed", () => {
-    const { unmount } = renderExplore();
+    const { container, unmount } = renderExplore();
     expect(mocks.feedProps.at(-1)?.cardLook).toBe('default');
+    // And today's face: Geist is the redesign's only (GEO-3999).
+    expect(container.querySelector('.font-redesign')).toBeNull();
     unmount();
 
     mocks.flags = { forYouFeed: true };
@@ -389,7 +391,7 @@ describe('ExplorePage top bar (exploreRedesign)', () => {
     const main = container.querySelector('main')!;
     const scope = main.closest('.contents')!;
     // One wrapper with no box of its own holds both, so the cards read the head they sit under ...
-    expect(scope.className).toBe(EXPLORE_HEAD_SCOPE_CLASS);
+    expect(scope.className).toBe(`${EXPLORE_HEAD_SCOPE_CLASS} font-redesign`);
     expect(scope).toContainElement(container.querySelector('header'));
     // ... and nothing writes a page-wide value: portaled surfaces keep :root's 44px.
     expect(document.documentElement.style.getPropertyValue('--app-head-height')).toBe('');

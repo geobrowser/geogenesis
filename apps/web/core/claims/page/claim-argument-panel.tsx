@@ -460,7 +460,7 @@ function StanceTabs({
       role="tablist"
       aria-label="Claim position"
       onKeyDown={onKeyDown}
-      className="relative isolate flex rounded-[40px] border border-[#ececec] bg-white/80 p-[5px] text-[15px] font-[450] @max-[380px]/claimpage:text-[14px] @max-[350px]/claimpage:p-1"
+      className="relative isolate flex rounded-[40px] border border-[#ececec] bg-white/80 p-[5px] text-[15px] font-[450] @max-[384px]/claimpage:text-[14px] @max-[350px]/claimpage:p-1"
     >
       <span
         aria-hidden="true"

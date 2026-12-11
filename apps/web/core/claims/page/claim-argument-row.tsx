@@ -125,7 +125,7 @@ export function ArgumentVoteControl({ title, vote }: { title: string; vote: Temp
       ) : (
         <div
           // The prototype's `.argument-control` labels: 15px at weight 450, kept on a narrow pill too.
-          className="w-[260px] max-w-full [&_button]:text-[15px] [&_button]:font-[450]"
+          className="w-[260px] max-w-full [&_button]:text-[15px] [&_button]:font-[450] [&_button]:tracking-normal"
           aria-label={`Vote on ${title}`}
           role="group"
         >

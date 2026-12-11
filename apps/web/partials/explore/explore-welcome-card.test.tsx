@@ -54,11 +54,12 @@ describe('ExploreWelcomeCard', () => {
   });
 
   // Round 8: the phone subtitle read smaller than the prototype's and sat on one line.
-  it('sets the subtitle at 16px on a phone-width card, at the prototype’s 21px leading', () => {
+  it('sets the subtitle at the prototype’s Geist 14px / 21px on every width', () => {
     renderCard();
 
     const subtitle = screen.getByText('Welcome to geo!').nextElementSibling;
-    expect(subtitle).toHaveClass('text-[14px]', 'leading-[21px]', '@max-[420px]:text-[16px]');
+    expect(subtitle).toHaveClass('text-[14px]', 'leading-[21px]');
+    expect(subtitle).not.toHaveClass('@max-[420px]:text-[16px]');
   });
 
   // A reader who closed the card is hidden by CSS until the dismissed list is read; an eager <img>

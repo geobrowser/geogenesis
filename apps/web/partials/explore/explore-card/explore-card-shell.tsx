@@ -4,8 +4,6 @@ import * as React from 'react';
 
 import cx from 'classnames';
 
-import { APP_FONT_CLASS_NAME } from '~/core/debates/browse/app-font';
-
 /**
  * Which rendition of an Explore card to draw. `'default'` is today's card, unchanged; `'explore'` is
  * the redesign (GEO-3963), drawn only where `exploreRedesign` is on.
@@ -29,7 +27,8 @@ export const EXPLORE_CARD_SHELL_CLASS = cx(
   'shadow-[0_2px_5px_rgba(0,0,0,0.022),0_6px_18px_rgba(0,0,0,0.034)]',
   "after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-[#ececec] after:content-['']",
   'md:rounded-[20px] md:p-4 md:[--card-pad:16px]',
-  APP_FONT_CLASS_NAME
+  // The prototype's Geist, as the page around it; the card is drawn only with the redesign on.
+  'font-redesign'
 );
 
 export function ExploreCardShell({

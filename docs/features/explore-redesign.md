@@ -53,6 +53,9 @@ The preview branch contains merge fixes that exist **only there**, where two PRs
   - Close after stepping lands on the last watched debate.
 - **Welcome card:** "Welcome to geo!", the plain Geo mark (no globe), and portraits without Preston, Deeney or CptMoh. It keeps the old dismissal key.
 - **Video grain:** left for now (GEO-3994).
+- **Typeface (10 Dec):** Geist, as the prototype, on the redesigned surfaces only: Explore, the claim page, the left nav and account cluster, the explore-look cards and the full-screen viewer (`font-redesign`). Flag-off pages keep Calibre. It is one self-hosted 28 KB latin variable file (`app/fonts/Geist-Variable-latin.woff2`, weights 100 to 900) loaded with next/font, `display: swap` with next/font's size-adjusted fallback, and not preloaded, so flag-off pages never fetch it. Sizes follow release 20 (nav, tabs and topic chips 15px, welcome subtitle 14px); the larger Calibre sizes that stood in for Geist's x-height are gone. Measured on a throttled phone (5 alternating rounds, medians), before / after: /explore CLS 0.051 / 0.051 (the GEO-3998 stills swap, unchanged), first image 4311 / 4073 ms; claim page CLS 0 / 0, first image 5941 / 5918 ms. Redesign pages now load one font file instead of Calibre's three.
+- **"For you" sort:** unchanged, still behind its `forYou` flag.
+- **Assistant button:** hidden on Explore and the claim page with the redesign on, including at first paint (a CSS rule keyed on the pages' data attributes). Flag-off pages keep it.
 
 ## Environment variables
 

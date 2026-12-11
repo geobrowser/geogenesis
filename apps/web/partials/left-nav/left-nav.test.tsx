@@ -117,20 +117,19 @@ describe('LeftNav', () => {
     expect(within(nav).getByRole('link', { name: 'Docs' })).not.toHaveAttribute('aria-current');
   });
 
-  it('sets the items and the pill in the app’s Calibre, not the prototype’s Geist', () => {
+  it('sets the items and the pill in the prototype’s Geist at its 15px (GEO-3999)', () => {
     renderNav();
 
     const nav = screen.getByRole('navigation', { name: 'Main navigation' });
+    expect(nav.closest('[data-left-nav]')).toHaveClass('font-redesign');
     for (const item of Array.from(nav.querySelectorAll<HTMLElement>('a, button'))) {
-      expect(item.className).not.toMatch(/font-geist|family-name/);
-      // 18px Calibre matches the prototype's 15px Geist; the old sidebar's 16px reads a size small.
-      expect(item).toHaveClass('text-[18px]');
+      expect(item).toHaveClass('text-[15px]');
       expect(item).not.toHaveClass('text-browseMenu');
     }
     render(<LeftNavLoginPill />);
     const pill = screen.getByRole('button', { name: 'Login or Sign up' });
-    expect(pill.className).not.toMatch(/font-geist|family-name/);
-    expect(pill).toHaveClass('text-button');
+    expect(pill).toHaveClass('text-[15px]');
+    expect(pill).not.toHaveClass('text-button');
   });
 
   it('lists Personal space with the reader’s spaces', () => {

@@ -98,6 +98,8 @@ describe('App with the redesign as the default', () => {
     expect(app.container.querySelector('[data-left-nav]')).not.toBeNull();
     expect(app.container.querySelector('[data-app-navbar]')).toBeNull();
     expect(app.container.querySelector('[data-testid="explore-page"]')).not.toBeNull();
+    // The redesign's face on its nav, from the server's HTML on (GEO-3999).
+    expect(app.container.querySelector('[data-left-nav]')).toHaveClass('font-redesign');
     app.unmount();
   });
 
@@ -110,6 +112,7 @@ describe('App with the redesign as the default', () => {
     expect(app.hydrationErrors).toEqual([]);
     expect(app.container.querySelector('[data-claim-page]')).not.toBeNull();
     expect(app.container.querySelector('[data-app-navbar]')).toBeNull();
+    expect(app.container.querySelector('[data-claim-page]')).toHaveClass('font-redesign');
     app.unmount();
   });
 
@@ -120,6 +123,8 @@ describe('App with the redesign as the default', () => {
     expect(app.recoverable).not.toHaveBeenCalled();
     expect(app.hydrationErrors).toEqual([]);
     await vi.waitFor(() => expect(app.container.querySelector('[data-left-nav]')).toBeNull());
+    // Today's chrome keeps today's face.
+    expect(app.container.querySelector('.font-redesign')).toBeNull();
     app.unmount();
   });
 });

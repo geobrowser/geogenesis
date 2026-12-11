@@ -138,9 +138,9 @@ export function ExploreCategoryTabs({ tabs, pending = false, selectedId, onSelec
               onKeyDown={event => onKeyDown(event, index)}
               data-geo-analytics-label={`Explore tab ${tab.label}`}
               data-geo-analytics-intent="switch_explore_tab"
-              // Calibre 18px matches the prototype's Geist 15px, as the left nav does (left-nav.tsx).
+              // guest.css `.filter-tab`: Geist 500 15px.
               className={cx(
-                'relative z-1 h-11 rounded-[30px] px-6 text-[18px] font-medium tracking-[-0.35px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-text md:px-3.5 lg:min-[768px]:px-4',
+                'relative z-1 h-11 rounded-[30px] px-6 text-[15px] font-medium tracking-[-0.43px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-text md:px-3.5 lg:min-[768px]:px-4',
                 selected ? 'text-[#151515]' : 'text-[#555] hover:text-[#151515]'
               )}
             >

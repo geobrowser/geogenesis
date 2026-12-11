@@ -88,7 +88,7 @@ export function ExploreRedesignPage({
   const feedView = { sort: view.sort, time: view.time, spaceId: view.tab, format: view.format };
 
   return (
-    <div className={EXPLORE_HEAD_SCOPE_CLASS}>
+    <div data-explore-redesign-page="" className={`${EXPLORE_HEAD_SCOPE_CLASS} font-redesign`}>
       <ExploreFeedHead
         tabs={
           <ExploreCategoryTabs

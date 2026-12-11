@@ -1,6 +1,9 @@
 @import 'tailwindcss';
 
 @theme {
+  /* The Explore redesign's face, on its surfaces only (layout.tsx `geist`). */
+  --font-redesign: var(--font-geist), var(--font-calibre), sans-serif;
+
   /* Colors */
   --color-*: initial;
   --color-current: currentColor;

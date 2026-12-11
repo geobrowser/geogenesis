@@ -520,8 +520,7 @@ export function ImmersiveViewerItem({
         // so Tab can reach Agree / Disagree after the overlay has faded.
         onFocusCapture={bumpReveal}
         className={cx(
-          'relative flex h-[var(--viewer-h)] w-[var(--viewer-w)] flex-col rounded-[24px] bg-[#1b1b1b] text-[#f8f8f8] shadow-[0_15px_36px_#0005]',
-          "[font-family:-apple-system,BlinkMacSystemFont,'Segoe_UI',Roboto,Helvetica,Arial,sans-serif]"
+          'relative flex h-[var(--viewer-h)] w-[var(--viewer-w)] flex-col rounded-[24px] bg-[#1b1b1b] font-redesign text-[#f8f8f8] shadow-[0_15px_36px_#0005]'
         )}
       >
         <header
