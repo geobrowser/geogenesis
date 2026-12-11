@@ -9,6 +9,7 @@ import type { EntityResponseIndexingState } from '~/core/hooks/use-entity-vote';
 
 import { type DebateLobbyHighlights, type DebateLobbyRoomVote, GeoChatRequestError } from '../api';
 import {
+  useAddLobbyHighlight,
   useEndLobbyRoomVote,
   useLobbyHighlights,
   useRoomVoteHint,
@@ -21,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   hint: vi.fn(async (..._args: unknown[]) => undefined),
   getHighlights: vi.fn(),
   setHighlight: vi.fn(),
+  addHighlight: vi.fn(),
   startVote: vi.fn(),
   endVote: vi.fn(),
   accountKey: 'user-a',
@@ -38,6 +40,7 @@ vi.mock('../api', async importOriginal => ({
   setDebateLobbyRoomVoteHint: mocks.hint,
   getDebateLobbyHighlights: mocks.getHighlights,
   setDebateLobbyHighlight: mocks.setHighlight,
+  addDebateLobbyHighlight: mocks.addHighlight,
   startDebateLobbyRoomVote: mocks.startVote,
   endDebateLobbyRoomVote: mocks.endVote,
 }));
@@ -249,6 +252,38 @@ describe('host actions', () => {
 
     await waitFor(() => expect(result.current.read.data?.highlights.map(row => row.claim.id)).toEqual(['c']));
     expect(result.current.read.data?.viewer).toEqual({ room_vote_position: null, vote_id: null });
+  });
+});
+
+// GEO-3995: a card geo-chat has no claim row for is added by its graph ids.
+describe('adding by graph id', () => {
+  it('sends the ids dashless and stores the state it answers', async () => {
+    mocks.getHighlights.mockRejectedValueOnce(new GeoChatRequestError('bad', 'bad_request', 400));
+    const added: DebateLobbyHighlights = {
+      lobby_id: 'lobby1',
+      as_of: '2026-10-07T12:00:02Z',
+      highlights: [{ claim: vote.claim, highlighted_by: null, highlighted_at: '2026-10-07T12:00:02Z', position: 0 }],
+      room_vote: null,
+    };
+    mocks.addHighlight.mockResolvedValueOnce({ ...added, debate_claim_id: 'c' });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { result } = renderHook(() => ({ read: useLobbyHighlights('lobby1'), add: useAddLobbyHighlight('lobby1') }), {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    await waitFor(() => expect(result.current.read.isError).toBe(true));
+
+    const answer = await act(() =>
+      result.current.add.mutateAsync({
+        spaceId: 'AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA',
+        claimEntityId: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+      })
+    );
+    expect(answer.debate_claim_id).toBe('c');
+    expect(mocks.addHighlight.mock.calls[0]![1]).toEqual({
+      space_id: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      claim_entity_id: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+    });
+    await waitFor(() => expect(result.current.read.data?.highlights.map(row => row.claim.id)).toEqual(['c']));
   });
 });
 

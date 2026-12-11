@@ -6,6 +6,7 @@ import {
   GeoChatRequestError,
   GeoChatSessionError,
   accountRefusalReason,
+  addDebateLobbyHighlight,
   blockDebateUser,
   clearClaimNotInterested,
   completeLocalRecordingUpload,
@@ -36,6 +37,7 @@ import {
   resetGeoChatSession,
   retryDebatePhaseBoundaryRequest,
   saveOpenRoundPick,
+  setDebateLobbyHighlight,
   unhideDebate,
   updateDebateAvailability,
   updateDebateLobby,
@@ -650,6 +652,50 @@ describe('editing a lobby', () => {
     expect(fetch).toHaveBeenCalledWith(
       'http://localhost:8080/debate-lobbies/lobby-1',
       expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ starts_at: '2026-11-01T19:00:00.000Z' }) })
+    );
+  });
+});
+
+// GEO-3995: placing a highlight, and adding one by graph id.
+describe('lobby highlights', () => {
+  const answer = () =>
+    vi.fn().mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ lobby_id: 'lobby-1', as_of: null, highlights: [], room_vote: null }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+    );
+
+  it('keeps a plain highlight bodyless, so a geo-chat from before #408 still takes it', async () => {
+    const fetch = answer();
+    vi.stubGlobal('fetch', fetch);
+    await setDebateLobbyHighlight('lobby-1', 'row-1', true, vi.fn(), 'user-a');
+    const [, init] = fetch.mock.calls[0]!;
+    expect(init).toMatchObject({ method: 'PUT', body: undefined });
+    expect(init.headers['Content-Type']).toBeUndefined();
+  });
+
+  it('sends a move as an anchor, and never a body on a removal', async () => {
+    const fetch = answer();
+    vi.stubGlobal('fetch', fetch);
+    await setDebateLobbyHighlight('lobby-1', 'row-1', true, vi.fn(), 'user-a', { after: 'row-2' });
+    expect(fetch.mock.calls[0]![1]).toMatchObject({ method: 'PUT', body: JSON.stringify({ after: 'row-2' }) });
+
+    await setDebateLobbyHighlight('lobby-1', 'row-1', true, vi.fn(), 'user-a', { after: null });
+    expect(fetch.mock.calls[1]![1]).toMatchObject({ body: JSON.stringify({ after: null }) });
+
+    await setDebateLobbyHighlight('lobby-1', 'row-1', false, vi.fn(), 'user-a', { after: null });
+    expect(fetch.mock.calls[2]![1]).toMatchObject({ method: 'DELETE', body: undefined });
+  });
+
+  it('adds by graph id with a POST to the highlights', async () => {
+    const fetch = answer();
+    vi.stubGlobal('fetch', fetch);
+    await addDebateLobbyHighlight('lobby-1', { space_id: 'space', claim_entity_id: 'claim' }, vi.fn(), 'user-a');
+    expect(fetch).toHaveBeenCalledWith(
+      'http://localhost:8080/debate-lobbies/lobby-1/highlights',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ space_id: 'space', claim_entity_id: 'claim' }) })
     );
   });
 });

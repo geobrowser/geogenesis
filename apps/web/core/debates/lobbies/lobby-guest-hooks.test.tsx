@@ -20,8 +20,13 @@ vi.mock('../api', async importOriginal => ({
 }));
 
 const { GeoChatRequestError } = await import('../api');
-const { GUEST_VIEW_HIDDEN_POLL_MS, GUEST_VIEW_POLL_MS, guestViewPollMs, useLobbyGuestSession } =
-  await import('./lobby-guest-hooks');
+const {
+  GUEST_VIEW_HIDDEN_POLL_MS,
+  GUEST_VIEW_POLL_MS,
+  guestViewPollMs,
+  guestViewWhileOpenPollMs,
+  useLobbyGuestSession,
+} = await import('./lobby-guest-hooks');
 const { isMemberView, lobbyViewForGuest, lobbyViewForMember } = await import('./lobby-view');
 const { readGuestSecret, storeGuestSecret } = await import('./lobby-guest-secret');
 
@@ -391,6 +396,32 @@ describe('guestViewPollMs', () => {
     expect(guestViewPollMs(undefined, false)).toBe(GUEST_VIEW_POLL_MS);
     expect(guestViewPollMs(view(true), false)).toBe(3 * 60_000);
     expect(guestViewPollMs(view(true), true)).toBe(3 * 60_000);
+  });
+});
+
+describe('guestViewWhileOpenPollMs (GEO-3995)', () => {
+  const open = {
+    lobby: { call: null },
+    claims: null,
+    highlights: { highlights: [] },
+  } as unknown as DebateLobbyGuestView;
+  const closed = { lobby: { call: null }, claims: null, highlights: null } as unknown as DebateLobbyGuestView;
+
+  it('polls while the lobby is open or not yet read, as the guest page does', () => {
+    expect(guestViewWhileOpenPollMs(undefined, null, false)).toBe(GUEST_VIEW_POLL_MS);
+    expect(guestViewWhileOpenPollMs(open, null, false)).toBe(GUEST_VIEW_POLL_MS);
+    expect(guestViewWhileOpenPollMs(open, null, true)).toBe(GUEST_VIEW_HIDDEN_POLL_MS);
+    // A passing failure is not an answer: keep asking.
+    expect(guestViewWhileOpenPollMs(open, new GeoChatRequestError('busy', 'rate_limited', 429), false)).toBe(
+      GUEST_VIEW_POLL_MS
+    );
+  });
+
+  it('stops once the lobby has closed or is gone', () => {
+    expect(guestViewWhileOpenPollMs(closed, null, false)).toBe(false);
+    expect(guestViewWhileOpenPollMs(undefined, new GeoChatRequestError('gone', 'lobby_not_found', 404), false)).toBe(
+      false
+    );
   });
 });
 

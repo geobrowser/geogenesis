@@ -38,12 +38,7 @@ import {
   useEndDebateLobby,
   useLobbyPresence,
 } from './hooks';
-import {
-  agendaHighlightsState,
-  hostAgendaFilter,
-  useLobbyAgendaFilter,
-  useLobbyRoomClaims,
-} from './lobby-agenda-claims';
+import { useLobbyAgendaFilter, useLobbyRoomClaims } from './lobby-agenda-claims';
 import { markLobbyEntry } from './lobby-analytics';
 import { LobbyClaimsArea } from './lobby-claims-area';
 import { useClaimsTabMark } from './lobby-claims-mark';
@@ -611,11 +606,7 @@ function LobbyRoom({
   const highlights = useLobbyHighlights(lobby.lobby_id, phone && showClaims).data;
   // The desktop panel always shows the claims, so what arrives there is seen; only a phone on
   // People builds up a mark.
-  const claimsMark = useClaimsTabMark(
-    agendaHighlightsState(highlights, hostAgendaFilter(agendaFilter)),
-    !phone || tab === 'aside',
-    lobby.claim_lists
-  );
+  const claimsMark = useClaimsTabMark(highlights, !phone || tab === 'aside', lobby.claim_lists);
   const availability = guest ? null : <HubHeaderControls analyticsSurface="lobby" />;
 
   return (

@@ -2952,6 +2952,18 @@ describe('in the side panel', () => {
     expect(await screen.findByText('Over nothing')).toBeInTheDocument();
   });
 
+  // GEO-3995: the lobby's highlights stand over Explore's list only while nothing narrows it.
+  it('tells a notice whether a search narrows the list', async () => {
+    mocks.taggedClaims[DEBATE_TAG] = [featuredClaim(FEATURED_A, 'A tagged claim')];
+    const notice = (_listHasRows: boolean, narrowed: boolean) => <p>{narrowed ? 'Narrowed' : 'Everything'}</p>;
+    render(<ClaimsTab variant="lobbyExplore" notice={notice} />);
+    await showAllClaims();
+    expect(await screen.findByText('Everything')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search claims' }), { target: { value: 'tagged' } });
+    expect(screen.getByText('Narrowed')).toBeInTheDocument();
+  });
+
   // The tab's own narrowing emptied the list: blaming "Hide my positions" would offer a switch that
   // does nothing for these rows, so the tab says what happened and offers its own way out.
   it('says what the tab’s own narrowing did when it leaves nothing', async () => {

@@ -43,7 +43,8 @@ export type LobbyRoomClaim = {
   positions: LobbyRoomSide[];
   activeDebate?: Debate | boolean | null;
   /**
-   * Explore only, where `positions` are counted across Geo: the room's sides (others only), drawn as a
+   * Explore and the list tabs only, which draw graph-sourced claims (their `positions` are the room's
+   * too since GEO-4009, the viewer counted in): the room's sides (others only), drawn as a
    * line under the card with the offer, or null when nobody in the room holds a side.
    */
   roomSides?: LobbyRoomSide[] | null;
@@ -69,6 +70,8 @@ export function LobbyRoomClaimsList({
   renderHeader,
   renderMenu,
   listId,
+  container,
+  wrapRow,
 }: {
   claims: LobbyRoomClaim[];
   /** GEO-3495. The list the cards' impressions and requests name. */
@@ -79,29 +82,36 @@ export function LobbyRoomClaimsList({
   renderHeader?: (entry: LobbyRoomClaim) => React.ReactNode;
   /** Host controls, beside the offer. */
   renderMenu?: (entry: LobbyRoomClaim) => React.ReactNode;
+  /**
+   * In place of the hub's animated list, e.g. a sortable one (GEO-3995). Its rows then carry no
+   * layout animation, which would fight a drag over the same node.
+   */
+  container?: (rows: React.ReactNode) => React.ReactNode;
+  /** Wraps each row, keyed by the claim's id, e.g. to make it sortable. */
+  wrapRow?: (entry: LobbyRoomClaim, row: React.ReactNode) => React.ReactNode;
 }) {
   // GEO-3775: agenda-only, each card is credited to the agenda that lists it.
   const agenda = useAgendaClaimFilterContext();
-  return (
-    <HubCardList>
-      {claims.map((entry, index) => (
-        <DebateClaimCardSurface
-          key={entry.claim.id}
-          claimId={entry.claim.claim_entity_id}
-          listId={listId}
-          position={index + 1}
-          scope={agenda.scopeFor(entry.claim.claim_entity_id)}
-        >
-          <LobbyRoomClaimCard
-            entry={entry}
-            renderOffer={renderOffer}
-            renderHeader={renderHeader}
-            renderMenu={renderMenu}
-          />
-        </DebateClaimCardSurface>
-      ))}
-    </HubCardList>
-  );
+  const rows = claims.map((entry, index) => {
+    const row = (
+      <DebateClaimCardSurface
+        key={entry.claim.id}
+        claimId={entry.claim.claim_entity_id}
+        listId={listId}
+        position={index + 1}
+        scope={agenda.scopeFor(entry.claim.claim_entity_id)}
+      >
+        <LobbyRoomClaimCard
+          entry={entry}
+          renderOffer={renderOffer}
+          renderHeader={renderHeader}
+          renderMenu={renderMenu}
+        />
+      </DebateClaimCardSurface>
+    );
+    return wrapRow ? <React.Fragment key={entry.claim.id}>{wrapRow(entry, row)}</React.Fragment> : row;
+  });
+  return container ? container(rows) : <HubCardList>{rows}</HubCardList>;
 }
 
 export function LobbyRoomClaimCard({
