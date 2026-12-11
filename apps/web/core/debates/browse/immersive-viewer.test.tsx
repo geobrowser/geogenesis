@@ -36,7 +36,9 @@ const mocks = vi.hoisted(() => ({
   inlineUnavailable: false,
 }));
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ back: mocks.back, push: mocks.push, replace: mocks.replace }) }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ back: mocks.back, push: mocks.push, replace: mocks.replace }),
+}));
 vi.mock('~/core/debates/hooks', () => ({ useDebateMedia: () => ({ data: { turn_segments: [] } }) }));
 vi.mock('./inline-playback', () => ({ useInlinePlaybackUnavailable: () => mocks.inlineUnavailable }));
 vi.mock('~/core/hooks/use-comments', () => ({ useComments: () => ({ totalCount: 3 }) }));
