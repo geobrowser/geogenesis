@@ -24,6 +24,9 @@ export type DebateMomentsState =
   /** The read failed. Treated like no reel: the full debate still plays. */
   | { status: 'error'; moments: []; slotNames: SlotNames };
 
+/** How long a card waits for its moments; past it the read fails and the card plays the full debate. */
+export const DEBATE_MOMENTS_READ_DEADLINE_MS = 3_000;
+
 const NONE: [] = [];
 const NO_NAMES: SlotNames = {};
 
@@ -34,13 +37,16 @@ const NO_NAMES: SlotNames = {};
  * Public and read unsigned, so every viewer shares one cache entry per debate. Read once and not
  * polled: the ranking compare view shows finished debates, whose reel does not change under the
  * viewer (a re-cut gives new clip URLs, picked up on the next visit). Not retried: a failed read
- * falls back to the full debate, which is a fine way to compare.
+ * falls back to the full debate, which is a fine way to compare. A read still open at
+ * {@link DEBATE_MOMENTS_READ_DEADLINE_MS} is aborted and fails the same way.
  */
 export function useDebateMoments(debateId: string, { enabled = true }: { enabled?: boolean } = {}): DebateMomentsState {
   const query = useQuery({
     queryKey: debateMomentsQueryKey(debateId),
     queryFn: async ({ signal }) => {
-      const payload = await getDebateExtractedClaims(debateId, undefined, null, signal);
+      const payload = await withDeadline(signal, DEBATE_MOMENTS_READ_DEADLINE_MS, deadline =>
+        getDebateExtractedClaims(debateId, undefined, null, deadline)
+      );
       return {
         moments: decodeDebateMoments(payload as DebateMomentsPayload, getGeoChatApiBaseUrl()),
         slotNames: decodeSlotNames(payload as DebateMomentsPayload),
@@ -56,4 +62,24 @@ export function useDebateMoments(debateId: string, { enabled = true }: { enabled
   if (query.isError) return { status: 'error', moments: NONE, slotNames: NO_NAMES };
   if (query.data) return { status: 'ready', moments: query.data.moments, slotNames: query.data.slotNames };
   return { status: 'loading', moments: NONE, slotNames: NO_NAMES };
+}
+
+/** Runs `read` with a signal that aborts with `signal` or after `ms`, and rejects at `ms` either way. */
+async function withDeadline<T>(signal: AbortSignal, ms: number, read: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal.addEventListener('abort', abort);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new Error('Moments read timed out'));
+    }, ms);
+  });
+  try {
+    return await Promise.race([read(controller.signal), deadline]);
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', abort);
+  }
 }
