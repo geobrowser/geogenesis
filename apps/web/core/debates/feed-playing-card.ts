@@ -16,8 +16,14 @@ import { APP_NAVBAR_HEIGHT } from '~/partials/entity-page/entity-sticky-header-h
  *
  * The current card keeps playing until another is clearly nearer the middle ({@link HANDOVER_PX}),
  * so two cards straddling it do not trade playback on every scroll frame.
+ *
+ * A candidate's video must also be showing under the navbar: 60% to start, 40% to keep playing (the
+ * card's own thresholds, on its video rather than the whole card). So a debate whose video has
+ * scrolled away while a claim card holds the middle stops, though its footer is still in view.
  */
 const HANDOVER_PX = 24;
+const PLAY_RATIO = 0.6;
+const KEEP_RATIO = 0.4;
 
 const candidates = new Map<string, HTMLElement>();
 const listeners = new Set<() => void>();
@@ -31,18 +37,29 @@ function distanceFromMiddle(element: HTMLElement) {
   return Math.abs(rect.top + rect.height / 2 - middle);
 }
 
+/** How much of the card's video shows under the navbar, of as much as could. 1 where unmeasured. */
+function videoShowing(element: HTMLElement) {
+  const box = element.querySelector<HTMLElement>('[data-debate-card-media]') ?? element;
+  const rect = box.getBoundingClientRect();
+  if (rect.height <= 0) return 1;
+  const shown = Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, APP_NAVBAR_HEIGHT);
+  return Math.max(0, shown) / Math.min(rect.height, window.innerHeight - APP_NAVBAR_HEIGHT);
+}
+
 function elect() {
   frame = 0;
   let next: string | null = null;
   let nearest = Infinity;
+  let current: HTMLElement | undefined;
   for (const [owner, element] of candidates) {
+    if (videoShowing(element) < (owner === playing ? KEEP_RATIO : PLAY_RATIO)) continue;
+    if (owner === playing) current = element;
     const distance = distanceFromMiddle(element);
     if (distance < nearest) {
       next = owner;
       nearest = distance;
     }
   }
-  const current = playing !== null ? candidates.get(playing) : undefined;
   if (current && next !== playing && distanceFromMiddle(current) - nearest <= HANDOVER_PX) next = playing;
   if (next === playing) return;
   playing = next;
@@ -50,7 +67,7 @@ function elect() {
 }
 
 function onViewportChange() {
-  if (frame || candidates.size < 2) return;
+  if (frame || candidates.size === 0) return;
   frame = window.requestAnimationFrame(elect);
 }
 
