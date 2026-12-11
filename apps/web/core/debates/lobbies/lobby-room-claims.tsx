@@ -18,6 +18,7 @@ import { RequestDebateControl } from '../request-debate-control';
 import { debateRequestGate } from '../request-gate';
 import { type AgendaClaimFilter, useAgendaClaimFilterContext } from '../todays-claims/agenda-claim-filter';
 import { useLobbyRoomClaims } from './lobby-agenda-claims';
+import { useLobbyBeforeOpen } from './lobby-before-open';
 import {
   lobbyClaimRequestErrorMessage,
   readinessDisabledMessage,
@@ -138,18 +139,22 @@ function roomPositions(sides: DebateLobbyClaim['positions'], viewerSide: boolean
  * Request debate, offered only to people in this lobby on the other side, or only to
  * `recipientUserId` when given.
  */
-export function LobbyClaimRequest({
-  lobbyId,
-  offer,
-  recipientUserId,
-  unavailableReason,
-}: {
+export function LobbyClaimRequest(props: LobbyClaimRequestProps) {
+  // A host in before it opens (GEO-4010): geo-chat refuses lobby-scoped requests until then.
+  const beforeOpen = useLobbyBeforeOpen() !== null;
+  if (beforeOpen) return null;
+  return <OpenLobbyClaimRequest {...props} />;
+}
+
+type LobbyClaimRequestProps = {
   lobbyId: string;
   offer: LobbyRoomOffer;
   recipientUserId?: string;
   /** Holds the offer disabled rather than unmounting it, so a refusal it just showed stays readable. */
   unavailableReason?: string | null;
-}) {
+};
+
+function OpenLobbyClaimRequest({ lobbyId, offer, recipientUserId, unavailableReason }: LobbyClaimRequestProps) {
   const { claim, readiness } = offer.entry;
   const { data: activity } = useDebateActivity(true);
   const { data: requests } = useDebateRequests(true);

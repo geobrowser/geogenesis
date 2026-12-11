@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type DebateClaimSummary, GeoChatRequestError } from '../api';
 import { AgendaClaimFilterContext } from '../todays-claims/agenda-claim-filter';
 import { agendaFilterFixture } from '../todays-claims/debate-agenda-fixtures';
+import { LobbyBeforeOpenContext } from './lobby-before-open';
 import {
   LobbyClaimHostActions,
   LobbyExploreHighlights,
@@ -445,6 +446,23 @@ describe('LobbyClaimHostActions on a claim with no row', () => {
     state.room_vote!.claim = added.claim;
     render(<LobbyClaimHostActions lobbyId="lobby" claim={unrowed} state={state} />);
     expect(screen.queryByRole('button', { name: 'Ask the room to vote' })).toBeNull();
+  });
+});
+
+/** GEO-4010. A host in before it opens sets up highlights; geo-chat refuses a room vote until then. */
+describe('LobbyClaimHostActions before the lobby opens', () => {
+  it('offers highlighting but no room vote, and the vote once it opens', () => {
+    const actions = (beforeOpen: string | null) => (
+      <LobbyBeforeOpenContext.Provider value={beforeOpen}>
+        <LobbyClaimHostActions lobbyId="lobby" claim={roomClaim('c1')} state={stateWith({ vote: false })} />
+      </LobbyBeforeOpenContext.Provider>
+    );
+    const { rerender } = render(actions('2026-10-07T13:00:00Z'));
+    expect(screen.getByRole('button', { name: 'Highlight at the top for everyone' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Ask the room to vote' })).toBeNull();
+
+    rerender(actions(null));
+    expect(screen.getByRole('button', { name: 'Ask the room to vote' })).toBeTruthy();
   });
 });
 
