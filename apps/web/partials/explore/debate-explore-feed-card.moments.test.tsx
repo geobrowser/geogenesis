@@ -15,7 +15,7 @@ import type { ExploreFeedItem } from '~/core/explore/fetch-explore-feed';
 import {
   DebateExploreFeedCard,
   MOMENTS_READ_AHEAD_MARGIN,
-  resetFirstMediaPaintedForTests,
+  setFirstMediaPaintedForTests,
 } from './debate-explore-feed-card';
 
 /**
@@ -197,7 +197,7 @@ type Record = { callback: IntersectionObserverCallback; elements: Set<Element>; 
 let observers: Record[] = [];
 
 beforeEach(() => {
-  resetFirstMediaPaintedForTests();
+  setFirstMediaPaintedForTests(false);
   mocks.inlineUnavailable = false;
   mocks.moments = { status: 'loading', moments: [], slotNames: {} };
   mocks.momentsEnabled = [];
@@ -402,9 +402,7 @@ describe('DebateExploreFeedCard moments reel gate', () => {
 
   it('holds clip elements only on screen or up next in a feed', () => {
     mocks.moments = READY;
-    const { container } = renderCard();
-    // The page's first card media has painted, so a card below the screen reads its moments.
-    fireEvent.load(container.querySelector('img[data-debate-poster]')!);
+    renderCard();
     // In the near-viewport window but not on screen, and not up next: stills only.
     intersect(
       0.7,
@@ -445,6 +443,9 @@ function expectDebateClaimHeading(heading: HTMLElement) {
 // own claim, in full, so it matches the claim page it opens. Moment claims show only in full screen
 // and in captions.
 describe("DebateExploreFeedCard's explore look on the moments reel", () => {
+  // The page's first card media has painted; the tests of the hold before it unset this.
+  beforeEach(() => setFirstMediaPaintedForTests(true));
+
   it('keeps the debate claim, whole and unclamped, as the heading while the moments switch', () => {
     mocks.moments = READY;
     renderCard(true, { look: 'explore' });
@@ -470,6 +471,7 @@ describe("DebateExploreFeedCard's explore look on the moments reel", () => {
   // Below the screen, it waits for the page's first card media, whose stills it would share the
   // connection with on a slow phone.
   it('reads its moments two screens ahead once the first card media has painted', () => {
+    setFirstMediaPaintedForTests(false);
     mocks.moments = READY;
     const { container } = renderCard(true, { look: 'explore' });
     const readAhead = (record: Record) => record.options?.rootMargin === MOMENTS_READ_AHEAD_MARGIN;
@@ -482,14 +484,11 @@ describe("DebateExploreFeedCard's explore look on the moments reel", () => {
     expect(screen.queryByTestId('reel')).toBeNull();
   });
 
-  it("holds an off-screen card's media until the first card media paints", () => {
+  it("holds a card's moments, even on screen, until the first card media paints", () => {
+    setFirstMediaPaintedForTests(false);
     mocks.moments = READY;
-    const { container } = renderCard();
-    intersect(
-      0.7,
-      0,
-      record => record.options?.rootMargin !== undefined && record.options.rootMargin !== '0px 0px 100% 0px'
-    );
+    const { container } = renderCard(true, { look: 'explore' });
+    intersect(0.7);
     expect(mocks.momentsEnabled.every(enabled => !enabled)).toBe(true);
     expect(screen.queryByTestId('reel')).toBeNull();
     fireEvent.load(container.querySelector('img[data-debate-poster]')!);
@@ -498,6 +497,7 @@ describe("DebateExploreFeedCard's explore look on the moments reel", () => {
 
   it('reads ahead anyway once the fallback passes with no still loaded', () => {
     vi.useFakeTimers();
+    setFirstMediaPaintedForTests(false);
     try {
       mocks.moments = READY;
       renderCard(true, { look: 'explore' });

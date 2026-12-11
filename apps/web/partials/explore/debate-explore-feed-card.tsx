@@ -160,8 +160,8 @@ type DebateExploreFeedCardProps = {
 export const MOMENTS_READ_AHEAD_MARGIN = '0px 0px 200% 0px';
 
 /**
- * Whether the page's first card media has painted; until then a card below the screen holds its
- * moments read off the lead's stills' connection. A fallback timer releases it.
+ * Whether the page's first card media has painted; until then the explore look's cards hold their
+ * moments reads off the lead stills' connection. A fallback timer releases them.
  */
 let firstMediaPainted = false;
 const firstMediaListeners = new Set<() => void>();
@@ -189,8 +189,8 @@ function useFirstMediaPainted() {
   );
 }
 
-export function resetFirstMediaPaintedForTests() {
-  firstMediaPainted = false;
+export function setFirstMediaPaintedForTests(painted: boolean) {
+  firstMediaPainted = painted;
   if (firstMediaTimer) clearTimeout(firstMediaTimer);
   firstMediaTimer = null;
 }
@@ -463,9 +463,9 @@ export function DebateExploreFeedCard({
   // uses: a card the viewer reaches would have read it anyway, so the only extra reads are the cards
   // inside this lead where the viewer stops.
   const momentsReadAhead = useReadAhead(container, exploreLook && !inlineUnavailable);
-  // Below the screen, the moments reads wait for the page's first card media.
+  // The explore look's moments reads wait for the page's first card media.
   const firstMediaPainted = useFirstMediaPainted();
-  const momentsReadable = onScreen || firstMediaPainted;
+  const momentsReadable = !exploreLook || firstMediaPainted;
   useDebateMoments(debateId, { enabled: momentsReadAhead && momentsReadable });
 
   /*
