@@ -267,6 +267,42 @@ describe('MomentsCardPlayer', () => {
     expect(screen.queryByTestId('moments-poster')).toBeNull();
   });
 
+  it('brings the stills back over a released card’s fresh elements, held until it plays again', () => {
+    const { update } = renderPlayer({ active: true, tapToPlay: true, mountMedia: true });
+    act(() => {
+      Object.defineProperty(videoIn(0), 'readyState', { configurable: true, value: 4 });
+      Object.defineProperty(videoIn(0), 'paused', { configurable: true, value: false });
+      playing(videoIn(0));
+    });
+    expect(screen.queryByTestId('moments-poster')).toBeNull();
+    update({ active: false, mountMedia: false });
+    update({ active: false, mountMedia: true });
+    const video = videoIn(0);
+    act(() => {
+      Object.defineProperty(video, 'readyState', { configurable: true, value: 4 });
+      Object.defineProperty(video, 'paused', { configurable: true, value: true });
+      fireEvent.loadedData(video);
+    });
+    expect(screen.getByTestId('moments-poster')).toBeInTheDocument();
+  });
+
+  it('drops an autoplay card’s stills on the first frame after its elements come back', () => {
+    const { update } = renderPlayer({ active: true });
+    act(() => {
+      Object.defineProperty(videoIn(0), 'readyState', { configurable: true, value: 4 });
+      fireEvent.loadedData(videoIn(0));
+    });
+    expect(screen.queryByTestId('moments-poster')).toBeNull();
+    update({ active: false, mountMedia: false });
+    update({ active: true, mountMedia: true });
+    expect(screen.getByTestId('moments-poster')).toBeInTheDocument();
+    act(() => {
+      Object.defineProperty(videoIn(0), 'readyState', { configurable: true, value: 4 });
+      fireEvent.loadedData(videoIn(0));
+    });
+    expect(screen.queryByTestId('moments-poster')).toBeNull();
+  });
+
   it('loads the up-next card’s first moment ahead without playing it', () => {
     renderPlayer({ active: false, upNext: true });
     expect(videoIn(0).preload).toBe('auto');

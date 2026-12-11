@@ -387,6 +387,8 @@ function MomentsCardReel({
     setSlots([index, null]);
     setCurrentSlot(0);
     setVisibleSlot(0);
+    // The fresh elements have no frame yet: the stills cover them until one does.
+    setPainted(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only on the release itself
   }, [mountMedia]);
 
