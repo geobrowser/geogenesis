@@ -174,12 +174,15 @@ function sameBatches(a: string[][], b: string[][]) {
  * row, which host actions need.
  */
 export function exploreRoomClaim(entry: MatchmakingClaim, roomRow: DebateLobbyClaim | undefined): LobbyRoomClaim {
-  // The card treats a side matching the viewer's known response as already counting them, so count
-  // them back on it. The room row can know the side before the Explore entry does.
-  const viewerSide = entry.viewer_response?.position ?? roomRow?.viewer_response?.position ?? null;
+  // The card takes a side matching `readiness.viewer_response` as already counting the viewer, so
+  // the viewer is counted back on that side, and the card is handed the same answer: the room row's
+  // where the Explore entry doesn't know the side yet.
+  const readiness =
+    entry.viewer_response || !roomRow?.viewer_response ? entry : { ...entry, viewer_response: roomRow.viewer_response };
+  const viewerSide = readiness.viewer_response?.position ?? null;
   return {
     claim: roomRow ? { ...entry.claim, id: roomRow.claim.id } : entry.claim,
-    readiness: entry,
+    readiness,
     activeDebate: entry.active_debate,
     positions: roomRow ? roomPositions(roomRow.positions, viewerSide) : emptyRoomPositions(entry, viewerSide),
     roomSides: roomRow ? roomRow.positions.map(roomSide) : null,

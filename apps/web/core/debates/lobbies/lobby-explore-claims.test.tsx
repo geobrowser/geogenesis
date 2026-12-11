@@ -204,6 +204,8 @@ describe('exploreRoomClaim', () => {
     row.viewer_response = { position: false, position_label: 'Disagree' };
     const claim = exploreRoomClaim({ ...exploreEntry(ENTITY, ENTITY), viewer_response: null }, row);
     expect(claim.positions.map(side => side.total_count)).toEqual([2, 3]);
+    // The card is told the same side, so it doesn't add the viewer again.
+    expect(claim.readiness.viewer_response?.position).toBe(false);
   });
 
   it('draws the room’s people, not Geo-wide ones', () => {
