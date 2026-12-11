@@ -1888,6 +1888,9 @@ describe('DebatesBrowseFeed — moments or the full debate', () => {
     const player = () => screen.getByTestId('player-debate-1');
     expect(player()).toHaveAttribute('data-active', 'false');
     expect(player()).toHaveAttribute('data-seek', 'null');
+    // It loads nothing meanwhile, so no saved place is resumed before the moment's is known.
+    expect(player()).toHaveAttribute('data-release-media', 'true');
+    expect(player()).toHaveAttribute('data-preload', 'false');
     mocks.media = { data: { turn_segments: [] }, isError: false };
     rerender(<DebatesBrowseFeed spaceId="space-1" />);
     expect(player()).toHaveAttribute('data-active', 'true');

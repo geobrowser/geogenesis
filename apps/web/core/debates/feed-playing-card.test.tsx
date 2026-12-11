@@ -405,4 +405,47 @@ describe('useFeedPlayingCard', () => {
       expect(playing('lower')).toBe('true');
     });
   });
+
+  // A swipe snaps a claim card into the middle: the debate above shows its footer but not its video.
+  it('stops a lone debate once its video is mostly under the navbar, and starts it again when it shows', () => {
+    const { rerender } = render(<Card id="debate" offset={0} candidate />);
+    expect(playing('debate')).toBe('true');
+    // Its bottom at 444 - 480 + 100 = 64: 20 of its 200px show under the 44px navbar (10%).
+    scrollTo(<Card id="debate" offset={-480} candidate />, rerender);
+    expect(playing('debate')).toBe('false');
+    // 90px showing (45%): not enough to start again.
+    scrollTo(<Card id="debate" offset={-410} candidate />, rerender);
+    expect(playing('debate')).toBe('false');
+    // 130px (65%): plays.
+    scrollTo(<Card id="debate" offset={-370} candidate />, rerender);
+    expect(playing('debate')).toBe('true');
+    // 90px again: kept, between the two thresholds.
+    scrollTo(<Card id="debate" offset={-410} candidate />, rerender);
+    expect(playing('debate')).toBe('true');
+  });
+
+  it("measures the card's video, not its footer", () => {
+    function CardWithVideo({ offset }: { offset: number }) {
+      const [element, setElement] = React.useState<HTMLDivElement | null>(null);
+      if (element) {
+        const media = element.firstElementChild as HTMLElement;
+        // A 400px card whose top 200px is the video.
+        element.getBoundingClientRect = () =>
+          ({ top: MIDDLE + offset - 200, height: 400, bottom: MIDDLE + offset + 200 }) as DOMRect;
+        media.getBoundingClientRect = () =>
+          ({ top: MIDDLE + offset - 200, height: 200, bottom: MIDDLE + offset }) as DOMRect;
+      }
+      const isPlaying = useFeedPlayingCard('card', element, true);
+      return (
+        <div ref={setElement} data-testid="card" data-playing={String(isPlaying)}>
+          <div data-debate-card-media="" />
+        </div>
+      );
+    }
+    const { rerender } = render(<CardWithVideo offset={0} />);
+    expect(playing('card')).toBe('true');
+    // The card is 55% on screen under the navbar, but its video shows 10%.
+    scrollTo(<CardWithVideo offset={-380} />, rerender);
+    expect(playing('card')).toBe('false');
+  });
 });

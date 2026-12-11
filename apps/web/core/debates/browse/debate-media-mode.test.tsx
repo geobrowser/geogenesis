@@ -97,6 +97,18 @@ describe('useDebateMediaMode', () => {
     expect(result.current).toMatchObject({ fullStartPending: false, fullStartSeconds: 104 });
   });
 
+  it('keeps the start it placed when the turns are read again', () => {
+    mocks.read = READY;
+    mocks.media = { data: { turn_segments: TURNS }, isError: false };
+    const { result, rerender } = renderHook(() => useDebateMediaMode('d1', { enabled: true }));
+    act(() => result.current.showFull(AT_74S));
+    expect(result.current.fullStartSeconds).toBe(104);
+    // A background refetch with different turns does not move a debate already playing.
+    mocks.media = { data: { turn_segments: [] }, isError: false };
+    rerender();
+    expect(result.current.fullStartSeconds).toBe(104);
+  });
+
   it('starts a debate without turns at the rendered time once the media read settles', () => {
     mocks.read = READY;
     const { result, rerender } = renderHook(() => useDebateMediaMode('d1', { enabled: true }));

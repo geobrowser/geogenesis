@@ -213,6 +213,25 @@ describe('ClipPlaybackAnalytics', () => {
     expect(events('debate_playback_quality')).toEqual([]);
   });
 
+  it('times from the latest request made before the viewing opened, and drops one for another moment', () => {
+    const a = analytics();
+    a.show(moment('m1'), 0);
+    // A refused start, then the tap that played.
+    a.wantPlay(100);
+    a.wantPlay(5_000);
+    a.setLive(true);
+    a.sample({ now: 5_300, mediaMs: 100, durationMs: 10_000, eligible: true, muted: false, inView: true });
+    a.setLive(false);
+    // Wanted on m1, but the reel moved to m2 before a viewing opened: m2 is not timed from it.
+    a.wantPlay(6_000);
+    a.show(moment('m2'), 1);
+    a.setLive(true);
+    a.sample({ now: 60_000, mediaMs: 100, durationMs: 10_000, eligible: true, muted: false, inView: true });
+    expect(events('debate_playback_quality').map(event => [event.moment_id, event.time_to_first_frame_ms])).toEqual([
+      ['m1', 300],
+    ]);
+  });
+
   it('times only the first viewing from a request made before it opened', () => {
     const a = analytics();
     a.show(moment('m1'), 0);

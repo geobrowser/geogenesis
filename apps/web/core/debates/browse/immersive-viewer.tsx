@@ -610,13 +610,13 @@ export function ImmersiveViewerItem({
               ref={playerRef}
               debate={debate}
               chrome="viewer"
-              // While the moments read is out the player shows its stills and loads nothing; chosen at
-              // a moment, it waits for the turns that place it.
+              // While the moments read, or the turns placing a chosen moment, are out, the player
+              // shows its stills and loads nothing, so no saved place resumes first.
               active={active && !media.pending && !media.fullStartPending}
-              preload={preload && !media.pending}
-              buffer={buffer && !media.pending}
+              preload={preload && !media.pending && !media.fullStartPending}
+              buffer={buffer && !media.pending && !media.fullStartPending}
               holdFullPlayback={false}
-              releaseMedia={releaseMedia || media.pending}
+              releaseMedia={releaseMedia || media.pending || media.fullStartPending}
               initialSeekSeconds={media.fullChosen ? media.fullStartSeconds : initialSeekSeconds}
               framed
               onPlaybackRequest={onPlaybackRequest}

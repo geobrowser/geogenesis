@@ -24,8 +24,14 @@ import { feedHeadHeightPx } from '~/partials/feed/feed-head-height';
  * by hand (the press's own scroll into view does not count). The whole rule is in {@link elect}:
  * the requested card if it is a candidate; else the current card if it is within the handover
  * margin of the nearest; else the nearest; equal distances go to the card first in the page.
+ *
+ * A candidate's video must also be showing under the feed's head: 60% to start, 40% to keep playing (the
+ * card's own thresholds, on its video rather than the whole card). So a debate whose video has
+ * scrolled away while a claim card holds the middle stops, though its footer is still in view.
  */
 const HANDOVER_PX = 24;
+const PLAY_RATIO = 0.6;
+const KEEP_RATIO = 0.4;
 
 const candidates = new Map<string, HTMLElement>();
 const listeners = new Set<() => void>();
@@ -42,12 +48,25 @@ function distanceFromMiddle(element: HTMLElement) {
   return Math.abs(rect.top + rect.height / 2 - middle);
 }
 
+/** How much of the card's video shows under the feed's head, of as much as could. 1 where unmeasured. */
+function videoShowing(element: HTMLElement) {
+  const box = element.querySelector<HTMLElement>('[data-debate-card-media]') ?? element;
+  const rect = box.getBoundingClientRect();
+  if (rect.height <= 0) return 1;
+  const head = feedHeadHeightPx(element);
+  const shown = Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, head);
+  return Math.max(0, shown) / Math.min(rect.height, window.innerHeight - head);
+}
+
 function elect() {
   frame = 0;
   let next: string | null = null;
   let nearest = Infinity;
   let nearestElement: HTMLElement | null = null;
+  let current: HTMLElement | undefined;
   for (const [owner, element] of candidates) {
+    if (videoShowing(element) < (owner === playing ? KEEP_RATIO : PLAY_RATIO)) continue;
+    if (owner === playing) current = element;
     const distance = distanceFromMiddle(element);
     const tieGoesHere =
       distance === nearest &&
@@ -59,7 +78,6 @@ function elect() {
       nearestElement = element;
     }
   }
-  const current = playing !== null ? candidates.get(playing) : undefined;
   if (current && next !== playing && distanceFromMiddle(current) - nearest <= HANDOVER_PX) next = playing;
   if (requested !== null && candidates.has(requested)) next = requested;
   if (next === playing) return;
@@ -72,7 +90,7 @@ function onViewportChange(event?: Event) {
     scrollingByHand = false;
     clearRequest(requested);
   }
-  if (frame || candidates.size < 2) return;
+  if (frame || candidates.size === 0) return;
   frame = window.requestAnimationFrame(elect);
 }
 
