@@ -360,13 +360,14 @@ describe('DebateLobbyPage when Enter now does not get in (GEO-4010)', () => {
     expect(screen.queryByText('Debate lobby · scheduled')).toBeNull();
   });
 
-  it('sends a host the cached view still has inside back to the card on a refused rejoin, until Enter now', () => {
-    mocks.presenceStatus = 'joined';
+  it('sends a host the cached view still has inside back to the card when this page’s join is refused, until Enter now', () => {
+    // As after a reload: the view says inside, and this page's join hasn't answered yet.
+    mocks.presenceStatus = 'joining';
     mocks.lobby = inside();
     const { rerender } = render(<DebateLobbyPage lobbyId="lobby1" />);
-    expect(screen.getByTestId('member-room')).toBeInTheDocument();
+    expect(mocks.onRefused).toBeDefined();
 
-    // A rejoin fails; presence hands it back idle while the cached view still says connected.
+    // The join fails; presence hands it back idle while the cached view still says connected.
     mocks.presenceStatus = 'idle';
     act(() => mocks.onRefused!('Could not join this lobby. Try again.'));
     rerender(<DebateLobbyPage lobbyId="lobby1" />);
@@ -380,6 +381,28 @@ describe('DebateLobbyPage when Enter now does not get in (GEO-4010)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Enter now' }));
     expect(mocks.presenceAdmitted.at(-1)).toBe(true);
     expect(screen.queryByText('Debate lobby · scheduled')).toBeNull();
+  });
+
+  it('keeps a host who got in early in the room when a later rejoin fails, as any member', () => {
+    const { rerender } = render(<DebateLobbyPage lobbyId="lobby1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Enter now' }));
+    expect(mocks.onRefused).toBeDefined();
+    mocks.presenceStatus = 'joined';
+    mocks.lobby = inside(mocks.lobby);
+    rerender(<DebateLobbyPage lobbyId="lobby1" />);
+    // In: presence keeps its own failures from here, before open too.
+    expect(mocks.onRefused).toBeUndefined();
+
+    // The heartbeat's lease lapsed and its rejoin threw.
+    mocks.presenceStatus = 'failed';
+    rerender(<DebateLobbyPage lobbyId="lobby1" />);
+
+    // The room's failed join with Try again, as after the opening; not the waiting card.
+    expect(screen.getByText('Could not join this lobby. Try again.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.queryByText('Debate lobby · scheduled')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Enter now' })).toBeNull();
+    expect(mocks.presenceAdmitted.at(-1)).toBe(true);
   });
 
   it('keeps a refusal’s message on the card when the view no longer offers Enter now', () => {
@@ -400,7 +423,6 @@ describe('DebateLobbyPage when Enter now does not get in (GEO-4010)', () => {
     mocks.presenceStatus = 'joined';
     mocks.lobby = inside(mocks.lobby);
     rerender(<DebateLobbyPage lobbyId="lobby1" />);
-    expect(mocks.onRefused).toBeDefined();
 
     mocks.lobby = { ...mocks.lobby, access: { status: 'admitted' } };
     rerender(<DebateLobbyPage lobbyId="lobby1" />);
@@ -439,8 +461,10 @@ describe('DebateLobbyPage at the opening, before the refetch lands (GEO-4010)', 
     await act(() => vi.advanceTimersByTimeAsync(65_000));
     rerender(<DebateLobbyPage lobbyId="lobby1" />);
 
-    // No "in 0 min" …
-    expect(within(header).queryByTestId('lobby-before-open-note')).toBeNull();
+    // No "in 0 min", and no blank header: just the only-hosts part …
+    expect(within(header).getByTestId('lobby-before-open-note')).toHaveTextContent(
+      /^Only hosts can get in until it opens$/
+    );
     // … but nothing else opens: no Live pill, the before-open empty room, cancel not end.
     expect(within(header).queryByText(/^Live ·/)).toBeNull();
     expect(screen.getByTestId('lobby-empty-room')).toHaveTextContent(/Others can join when it opens/);
@@ -451,6 +475,7 @@ describe('DebateLobbyPage at the opening, before the refetch lands (GEO-4010)', 
     mocks.lobby = { ...mocks.lobby!, access: { status: 'admitted' } };
     rerender(<DebateLobbyPage lobbyId="lobby1" />);
     expect(within(header).getByText(/^Live ·/)).toBeInTheDocument();
+    expect(within(header).queryByTestId('lobby-before-open-note')).toBeNull();
     expect(screen.getByText('Nobody’s here right now.')).toBeInTheDocument();
     expect(within(header).getByRole('button', { name: 'End lobby' })).toBeInTheDocument();
   });

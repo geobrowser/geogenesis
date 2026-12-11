@@ -27,24 +27,22 @@ export function useLobbyBeforeOpen() {
 }
 
 /**
- * "Only hosts can get in until it opens · Opens at 6:50 PM · in 25 min", or `null` from `opens_at`
- * on: the view flips to open just after, and the line never counts down past it.
+ * "Only hosts can get in until it opens · Opens at 6:50 PM · in 25 min". From `opens_at` on, just
+ * the only-hosts part: the view flips to open just after, and the line never counts down past it,
+ * nor leaves the header blank while the Live pill waits for that view.
  */
-export function beforeOpenNote(opensAt: string, now: number): string | null {
+export function beforeOpenNote(opensAt: string, now: number): string {
   const at = Date.parse(opensAt);
-  if (Number.isNaN(at)) return LOBBY_BEFORE_OPEN_COPY.onlyHosts;
-  if (at <= now) return null;
+  if (Number.isNaN(at) || at <= now) return LOBBY_BEFORE_OPEN_COPY.onlyHosts;
   return `${LOBBY_BEFORE_OPEN_COPY.onlyHosts} · ${notYetOpenLabel({ opens_at: opensAt }, now)}`;
 }
 
 /** The room header's line for a host in before it opens. */
 export function LobbyBeforeOpenNote({ opensAt }: { opensAt: string }) {
   const now = useMinuteNow();
-  const note = beforeOpenNote(opensAt, now);
-  if (!note) return null;
   return (
     <Text as="p" variant="footnote" color="grey-04" data-testid="lobby-before-open-note">
-      {note}
+      {beforeOpenNote(opensAt, now)}
     </Text>
   );
 }

@@ -12,9 +12,9 @@ describe('beforeOpenNote', () => {
     expect(beforeOpenNote(opensAt, at(25))).toBe(`Only hosts can get in until it opens · Opens at ${time} · in 25 min`);
   });
 
-  it('never counts down to "in 0 min": nothing from opens_at on', () => {
+  it('never counts down to "in 0 min": only hosts, without when, from opens_at on', () => {
     expect(beforeOpenNote(opensAt, at(0.5))).toMatch(/in 1 min$/);
-    expect(beforeOpenNote(opensAt, at(0))).toBeNull();
-    expect(beforeOpenNote(opensAt, at(-2))).toBeNull();
+    expect(beforeOpenNote(opensAt, at(0))).toBe('Only hosts can get in until it opens');
+    expect(beforeOpenNote(opensAt, at(-2))).toBe('Only hosts can get in until it opens');
   });
 });

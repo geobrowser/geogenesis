@@ -160,6 +160,10 @@ export function DebateLobbyPage({ lobbyId }: { lobbyId: string }) {
     () => (members && currentUserId ? { members, viewerId: currentUserId } : undefined),
     [members, currentUserId]
   );
+  // Set once this early entry's join got in, and cleared by Enter now. Only the join that gets a
+  // host in hands a refusal back to the card: a later one, such as the heartbeat's rejoin after a
+  // lapsed lease, fails in the room with Try again, as any member's does, rather than throw them out.
+  const [earlyJoined, setEarlyJoined] = React.useState(false);
   const presence = useLobbyPresence(
     lobbyId,
     // At `opens_at` the view flips to admitted as `early` goes false: still true, so no rejoin.
@@ -169,8 +173,12 @@ export function DebateLobbyPage({ lobbyId }: { lobbyId: string }) {
     memberViewer?.removed ?? false,
     roster,
     // Only before open: from the opening, a failed join is a failed join, as for any member.
-    lobby?.access.status === 'not_yet_open' ? earlyRefused : undefined
+    lobby?.access.status === 'not_yet_open' && !earlyJoined ? earlyRefused : undefined
   );
+  const presenceJoined = presence.state.status === 'joined';
+  React.useEffect(() => {
+    if (early && presenceJoined) setEarlyJoined(true);
+  }, [early, presenceJoined]);
   const guestSession = useLobbyGuestSession(lobbyId, {
     listen: signedOut && admitted,
     signedIn: authenticated,
@@ -216,6 +224,7 @@ export function DebateLobbyPage({ lobbyId }: { lobbyId: string }) {
               ? () => {
                   setEarlyError(null);
                   setRefusedEarly(false);
+                  setEarlyJoined(false);
                   setEnteringEarly(true);
                   // After a failed try, presence waits on a retry rather than joining by itself.
                   const status = presence.state.status;
@@ -281,8 +290,7 @@ function LobbyAccess({
   roomLobby: LobbyPageView | null;
   /** A host in, or going in, before it opens (GEO-4010). */
   early: boolean;
-  /** A host's Enter now on the waiting card. */
-  /** Absent where nobody goes in early: a call. */
+  /** A host's Enter now on the waiting card; absent where nobody goes in early: a call. */
   onEnterEarly: (() => void) | undefined;
   /** Why the last Enter now didn't get in, if it said. */
   earlyError: string | null;
