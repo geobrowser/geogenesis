@@ -100,7 +100,8 @@ export function ClaimDebatePage({ claimId, spaceId }: { claimId: string; spaceId
     (): ExploreFullscreenQueueSnapshot => ({
       entries: [
         ...(leadItem ? [{ debateId: leadItem.entityId, spaceId: leadItem.spaceId }] : []),
-        ...relatedDebates.map(debate => ({ debateId: debate.id, spaceId: debate.spaceId })),
+        // Close on a Related debate lands on its page: this claim's leading it, or its own claim's.
+        ...relatedDebates.map(debate => ({ debateId: debate.id, spaceId: debate.spaceId, closeHref: debate.href })),
       ],
       feed: null,
       returnHref: `${window.location.pathname}${window.location.search}`,

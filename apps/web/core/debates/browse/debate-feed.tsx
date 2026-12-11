@@ -765,6 +765,9 @@ export function DebatesBrowseFeed({
         onStep={step}
         returnHref={queue.returnHref}
         backToSource={queue.backToSource}
+        closeHref={
+          activeDebate ? queue.entries.find(entry => ID.equals(entry.debateId, activeDebate.id))?.closeHref : undefined
+        }
       >
         {feed}
       </ImmersiveViewerShell>

@@ -175,10 +175,14 @@ describe('ClaimDebatePage', () => {
       returnHref: '/space/s/c?debate=lead',
       entries: [
         { debateId: 'lead', spaceId: 's' },
-        { debateId: 'd1', spaceId: 'space-d1' },
-        { debateId: 'd2', spaceId: 'space-d2' },
+        { debateId: 'd1', spaceId: 'space-d1', closeHref: '/space/s/claim-d1?debate=d1' },
+        { debateId: 'd2', spaceId: 'space-d2', closeHref: '/space/s/claim-d2?debate=d2' },
       ],
     });
+    // Close on the lead goes Back here; on a Related debate, to that debate's page.
+    expect(readFullscreenQueue(pushed.searchParams.get(FULLSCREEN_QUEUE_PARAM))?.entries[0]).not.toHaveProperty(
+      'closeHref'
+    );
     window.history.replaceState(null, '', '/');
   });
 

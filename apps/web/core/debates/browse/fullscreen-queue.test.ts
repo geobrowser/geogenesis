@@ -75,6 +75,12 @@ describe('fullscreen queue records', () => {
     });
   });
 
+  it("keeps a claim page's Related debates' own pages, where Close lands on them", () => {
+    const related = [entries[0]!, { ...entries[1]!, closeHref: '/space/s2/claim2?debate=bbbb2222' }];
+    const nonce = writeFullscreenQueue(record({ source: 'claim', entries: related }));
+    expect(readFullscreenQueue(nonce)?.entries).toEqual(related);
+  });
+
   it('reads nothing from a corrupt or foreign value', () => {
     window.sessionStorage.setItem('geo:fs-queue', '{not json');
     expect(readFullscreenQueue('x')).toBeNull();

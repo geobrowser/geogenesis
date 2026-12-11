@@ -19,7 +19,12 @@ const STORAGE_KEY = 'geo:fs-queue';
 /** A few recent opens, so Back and Forward between them still find theirs. */
 export const FULLSCREEN_QUEUE_LIMIT = 3;
 
-export type FullscreenQueueEntry = { debateId: string; spaceId: string };
+export type FullscreenQueueEntry = {
+  debateId: string;
+  spaceId: string;
+  /** Where Close lands with this debate on screen, when not back where full screen opened. */
+  closeHref?: string;
+};
 
 /** How full screen asks for more once the recorded debates run out. */
 export type FullscreenQueueFeed = {
@@ -64,7 +69,11 @@ function storage(): Storage | null {
 
 function isEntry(value: unknown): value is FullscreenQueueEntry {
   const entry = value as FullscreenQueueEntry | null;
-  return typeof entry?.debateId === 'string' && typeof entry.spaceId === 'string';
+  return (
+    typeof entry?.debateId === 'string' &&
+    typeof entry.spaceId === 'string' &&
+    (entry.closeHref === undefined || typeof entry.closeHref === 'string')
+  );
 }
 
 function isRecord(value: unknown): value is FullscreenQueueRecord {

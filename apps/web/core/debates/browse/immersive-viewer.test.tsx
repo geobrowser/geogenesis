@@ -14,6 +14,7 @@ import { OVERLAY_VISIBLE_MS } from './immersive-viewer-model';
 const mocks = vi.hoisted(() => ({
   back: vi.fn(),
   push: vi.fn(),
+  replace: vi.fn(),
   reel: null as DebateMoment[] | null,
   mode: 'full' as 'full' | 'moments',
   showFull: vi.fn(),
@@ -35,7 +36,7 @@ const mocks = vi.hoisted(() => ({
   inlineUnavailable: false,
 }));
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ back: mocks.back, push: mocks.push }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ back: mocks.back, push: mocks.push, replace: mocks.replace }) }));
 vi.mock('~/core/debates/hooks', () => ({ useDebateMedia: () => ({ data: { turn_segments: [] } }) }));
 vi.mock('./inline-playback', () => ({ useInlinePlaybackUnavailable: () => mocks.inlineUnavailable }));
 vi.mock('~/core/hooks/use-comments', () => ({ useComments: () => ({ totalCount: 3 }) }));
@@ -222,6 +223,13 @@ describe('ImmersiveViewerShell (GEO-3973)', () => {
     renderShell({ backToSource: false });
     fireEvent.click(screen.getByRole('button', { name: 'Close full view' }));
     expect(mocks.push).toHaveBeenCalledWith('/explore');
+  });
+
+  it('closes on to the page of the debate on screen when it has its own (a claim page’s Related debate)', () => {
+    renderShell({ closeHref: '/space/s2/claim2?debate=bbbb2222' });
+    fireEvent.click(screen.getByRole('button', { name: 'Close full view' }));
+    expect(mocks.replace).toHaveBeenCalledWith('/space/s2/claim2?debate=bbbb2222');
+    expect(mocks.back).not.toHaveBeenCalled();
   });
 
   it('leaves Escape to a text field inside it (a comment being written)', () => {

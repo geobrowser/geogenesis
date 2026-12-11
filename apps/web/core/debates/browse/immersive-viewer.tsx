@@ -79,6 +79,7 @@ export function ImmersiveViewerShell({
   onStep,
   returnHref,
   backToSource,
+  closeHref,
 }: {
   /** The feed's scroller, one debate per snap item. */
   children: React.ReactNode;
@@ -91,8 +92,10 @@ export function ImmersiveViewerShell({
   returnHref: string;
   /** Latched when the page opened, not read from `history.state` now: see `FullscreenQueue`. */
   backToSource: boolean;
+  /** The debate on screen's own page, where Close lands instead (a claim page's Related debate). */
+  closeHref?: string;
 }) {
-  const close = useViewerClose(returnHref, backToSource);
+  const close = useViewerClose(returnHref, backToSource, closeHref);
   const shellRef = React.useRef<HTMLDivElement | null>(null);
   const latest = React.useRef({ close, onStep, hasPrevious, hasNext });
   latest.current = { close, onStep, hasPrevious, hasNext };
@@ -174,14 +177,16 @@ export function ImmersiveViewerShell({
 
 /**
  * Close: Back to where full screen was opened (Explore, or a claim page) when this tab came from it,
- * else the page the queue came from.
+ * else the page the queue came from. A debate with its own page to close to replaces the viewer's
+ * entry with it, so Back from there still reaches where full screen was opened.
  */
-function useViewerClose(returnHref: string, backToSource: boolean) {
+function useViewerClose(returnHref: string, backToSource: boolean, closeHref: string | undefined) {
   const router = useRouter();
   return React.useCallback(() => {
-    if (backToSource) router.back();
+    if (closeHref) router.replace(closeHref);
+    else if (backToSource) router.back();
     else router.push(returnHref);
-  }, [backToSource, returnHref, router]);
+  }, [backToSource, closeHref, returnHref, router]);
 }
 
 /**
