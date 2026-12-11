@@ -4,8 +4,9 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { GeoChatRequestError } from '~/core/debates/api';
-import { PILL_BUTTON_CLASS_NAME } from '~/design-system/button';
 import { spaceChatErrorMessage } from '~/core/space-chat/errors';
+
+import { PILL_BUTTON_CLASS_NAME } from '~/design-system/button';
 
 import { QUICK_REACTIONS, SPACE_CHAT_VIEW_COPY, SpaceChatView, replyTimeLabel } from './space-chat-view';
 import type { ChatViewMessage, ChatViewPerson } from './types';
