@@ -9,8 +9,9 @@ import { AssistantSparkle } from '~/design-system/icons/assistant-sparkle';
 
 import { useHideAssistant, useHideAssistantLauncher } from './assistant-visibility';
 
-// The redesigned Explore and claim page hide it from the first paint, before the hook can read them.
-const FAB_CLASS = `fixed right-4 ${BOTTOM_INSET_OFFSET_CLASS} ${Z_LAYER_CLASS.assistantLauncher} flex size-10 items-center justify-center rounded-full border border-grey-02 bg-white text-text shadow-lg transition-colors hover:border-text [body:has(:is([data-explore-redesign-page],[data-claim-page]))_&]:hidden`;
+// The redesigned Explore and claim page hide it from the first paint, before the hook can read them;
+// a claim page also while its server HTML waits to become the redesign (`data-claim-page-pending`).
+const FAB_CLASS = `fixed right-4 ${BOTTOM_INSET_OFFSET_CLASS} ${Z_LAYER_CLASS.assistantLauncher} flex size-10 items-center justify-center rounded-full border border-grey-02 bg-white text-text shadow-lg transition-colors hover:border-text [body:has(:is([data-explore-redesign-page],[data-claim-page]))_&]:hidden [html[data-explore-redesign]:has([data-claim-page-pending])_&]:hidden`;
 
 /**
  * The assistant's floating button, drawn by `ChatLauncher` until the widget loads and by `ChatWidget`
