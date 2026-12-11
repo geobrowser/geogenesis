@@ -293,9 +293,9 @@ function captureLandingTab(properties: {
     capture('feature_exposed', {
       feature_id: 'debate-rematch-landing-tab',
       // Bumped with GEO-3733, when the tabs became agenda-only and Explore left the strip, and with
-      // GEO-3995 for a pair from a lobby, whose strip can lead with "From the lobby".
-      feature_version:
-        properties.fromTheLobby !== null ? 'geo-3995-v1' : AGENDA_ONLY_PICKER ? 'geo-3733-v1' : 'geo-3148-v1',
+      // GEO-3995, when a pair from a lobby can land on "From the lobby". Every session gets the new
+      // version so the cohorts split by release; `from_the_lobby_count` marks the lobby pairs.
+      feature_version: AGENDA_ONLY_PICKER ? 'geo-3995-v1' : 'geo-3148-v1',
       build_id: ANALYTICS_BUILD_ID,
       exposure_id: instance,
       presentation_instance_id: instance,

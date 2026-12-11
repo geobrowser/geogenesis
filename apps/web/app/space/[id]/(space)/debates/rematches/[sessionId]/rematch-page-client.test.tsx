@@ -8811,7 +8811,7 @@ describe('agenda-only picker', () => {
     expect(mocks.recommendedAskedFor.every(ids => ids.length === 0)).toBe(true);
   });
 
-  it('reports the landing under the agenda-only version', async () => {
+  it('reports the landing under the GEO-3995 version', async () => {
     render(<DebateRematchPageClient sessionId="rematch-1" />);
     await screen.findByRole('button', { name: /^Today’s claims/, pressed: true });
 
@@ -8819,7 +8819,7 @@ describe('agenda-only picker', () => {
       'feature_exposed',
       expect.objectContaining({
         feature_id: 'debate-rematch-landing-tab',
-        feature_version: 'geo-3733-v1',
+        feature_version: 'geo-3995-v1',
         landing_tab: 'todays_claims',
       })
     );
@@ -9439,7 +9439,7 @@ describe('From the lobby', () => {
       expect(screen.queryByRole('button', { name: /^From the lobby/ })).toBeNull();
       expect(lobbyGuest.asked.every(asked => !asked.enabled)).toBe(true);
       await waitFor(() => expect(landingReport()).toBeDefined());
-      expect(landingReport()).toEqual(expect.objectContaining({ feature_version: 'geo-3733-v1' }));
+      expect(landingReport()).toEqual(expect.objectContaining({ feature_version: 'geo-3995-v1' }));
       expect(landingReport()).not.toHaveProperty('from_the_lobby_count');
       cleanup();
     }
