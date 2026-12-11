@@ -237,11 +237,18 @@ function EndLobbyControl({ lobby }: { lobby: LobbyPageView }) {
   const end = useEndDebateLobby(lobby.lobby_id);
   // Before it opens, ending cancels it and emails everyone going: said as the waiting card says it.
   const cancels = useLobbyBeforeOpen() !== null;
-  // The mode the confirm was opened in: one opened as a cancel closes as the lobby opens, rather
-  // than its pending button turning into "End for everyone".
+  // The mode the confirm was opened in: one opened as a cancel closes as the lobby opens (once its
+  // request, if any, is done), rather than its button turning into "End for everyone".
+  const mode = cancels ? 'cancel' : 'end';
   const [confirmingAs, setConfirmingAs] = React.useState<'cancel' | 'end' | null>(null);
-  const confirming = confirmingAs === (cancels ? 'cancel' : 'end');
-  const setConfirming = (on: boolean) => setConfirmingAs(on ? (cancels ? 'cancel' : 'end') : null);
+  // Kept open while its request is in flight, so a press just before the opening isn't hidden.
+  const confirming = confirmingAs !== null && (confirmingAs === mode || end.isPending);
+  const setConfirming = (on: boolean) => setConfirmingAs(on ? mode : null);
+  // The confirm's own mode, which its labels follow.
+  const confirmCancels = confirmingAs === 'cancel';
+  // The mode the request was sent as, which its error follows.
+  const [sentAs, setSentAs] = React.useState<'cancel' | 'end' | null>(null);
+  const errorCancels = (sentAs ?? mode) === 'cancel';
   const room = useRoomCapabilities().noun;
   // A call editor's choice to publish its recording (GEO-3421); sent only while it can be made.
   const [publishRecording, setPublishRecording] = React.useState(false);
@@ -261,18 +268,21 @@ function EndLobbyControl({ lobby }: { lobby: LobbyPageView }) {
           ) : null}
           <HubPillButton
             variant="primary"
-            analyticsLabel={cancels ? 'Lobby room cancel confirm' : 'Lobby end confirm'}
+            analyticsLabel={confirmCancels ? 'Lobby room cancel confirm' : 'Lobby end confirm'}
             pending={end.isPending}
-            pendingLabel={cancels ? 'Canceling…' : 'Ending…'}
-            onClick={() => end.mutate({ publishRecording: publishes })}
+            pendingLabel={confirmCancels ? 'Canceling…' : 'Ending…'}
+            onClick={() => {
+              setSentAs(confirmingAs);
+              end.mutate({ publishRecording: publishes });
+            }}
           >
-            {cancels ? LOBBY_HEADER_COPY.cancelForEveryone : LOBBY_HEADER_COPY.endForEveryone}
+            {confirmCancels ? LOBBY_HEADER_COPY.cancelForEveryone : LOBBY_HEADER_COPY.endForEveryone}
           </HubPillButton>
           <HubPillButton
-            analyticsLabel={cancels ? 'Lobby room cancel back' : 'Lobby end cancel'}
+            analyticsLabel={confirmCancels ? 'Lobby room cancel back' : 'Lobby end cancel'}
             onClick={() => setConfirming(false)}
           >
-            {cancels ? LOBBY_HEADER_COPY.keepIt : 'Cancel'}
+            {confirmCancels ? LOBBY_HEADER_COPY.keepIt : 'Cancel'}
           </HubPillButton>
         </>
       ) : (
@@ -292,7 +302,7 @@ function EndLobbyControl({ lobby }: { lobby: LobbyPageView }) {
         <Text as="p" variant="footnote" color="red-01" className="basis-full">
           {lobbyErrorMessage(
             end.error,
-            cancels ? 'Could not cancel the lobby. Try again.' : `Could not end the ${room}. Try again.`
+            errorCancels ? 'Could not cancel the lobby. Try again.' : `Could not end the ${room}. Try again.`
           )}
         </Text>
       ) : null}

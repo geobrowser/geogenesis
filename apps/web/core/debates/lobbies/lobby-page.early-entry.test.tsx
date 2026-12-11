@@ -21,6 +21,8 @@ const mocks = vi.hoisted(() => ({
   voiceMounts: 0,
   voiceUnmounts: 0,
   endMutate: vi.fn(),
+  endPending: false,
+  endError: null as Error | null,
   replace: vi.fn(),
 }));
 
@@ -75,7 +77,12 @@ vi.mock('./hooks', () => ({
   useLobbyReminderSaving: () => false,
   useRefetchAtOpening: vi.fn(),
   useDebateLobbies: () => ({ data: undefined }),
-  useEndDebateLobby: () => ({ mutate: mocks.endMutate, isPending: false, isError: false }),
+  useEndDebateLobby: () => ({
+    mutate: mocks.endMutate,
+    isPending: mocks.endPending,
+    isError: mocks.endError !== null,
+    error: mocks.endError,
+  }),
   useUpdateDebateLobby: () => ({ mutate: vi.fn(), error: null, isPending: false }),
 }));
 vi.mock('./lobby-guest-hooks', async importOriginal => ({
@@ -197,6 +204,8 @@ beforeEach(() => {
   mocks.voiceMounts = 0;
   mocks.voiceUnmounts = 0;
   mocks.endMutate.mockReset();
+  mocks.endPending = false;
+  mocks.endError = null;
   mocks.onRefused = undefined;
   mocks.join.mockReset();
 });
@@ -329,7 +338,6 @@ describe('DebateLobbyPage when Enter now does not get in (GEO-4010)', () => {
     expect(screen.getByRole('button', { name: 'Enter now' })).toBeInTheDocument();
     // Not admitted, so presence has no join to fire again.
     expect(mocks.presenceAdmitted.at(-1)).toBe(false);
-    expect(mocks.onRefused).toBeUndefined();
     // geo-chat said nothing more, so the card says it.
     expect(screen.getByText('Couldn’t get you in. Try again.')).toBeInTheDocument();
   });
@@ -350,6 +358,63 @@ describe('DebateLobbyPage when Enter now does not get in (GEO-4010)', () => {
     expect(mocks.presenceAdmitted.at(-1)).toBe(true);
     expect(screen.queryByText('Could not join this lobby. Try again.')).toBeNull();
     expect(screen.queryByText('Debate lobby · scheduled')).toBeNull();
+  });
+
+  it('sends a host the cached view still has inside back to the card on a refused rejoin, until Enter now', () => {
+    mocks.presenceStatus = 'joined';
+    mocks.lobby = inside();
+    const { rerender } = render(<DebateLobbyPage lobbyId="lobby1" />);
+    expect(screen.getByTestId('member-room')).toBeInTheDocument();
+
+    // A rejoin fails; presence hands it back idle while the cached view still says connected.
+    mocks.presenceStatus = 'idle';
+    act(() => mocks.onRefused!('Could not join this lobby. Try again.'));
+    rerender(<DebateLobbyPage lobbyId="lobby1" />);
+
+    expect(screen.queryByTestId('member-room')).toBeNull();
+    expect(screen.getByText('Debate lobby · scheduled')).toBeInTheDocument();
+    expect(screen.getByText('Could not join this lobby. Try again.')).toBeInTheDocument();
+    expect(mocks.presenceAdmitted.at(-1)).toBe(false);
+    expect(mocks.join).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enter now' }));
+    expect(mocks.presenceAdmitted.at(-1)).toBe(true);
+    expect(screen.queryByText('Debate lobby · scheduled')).toBeNull();
+  });
+
+  it('keeps a refusal’s message on the card when the view no longer offers Enter now', () => {
+    const { rerender } = render(<DebateLobbyPage lobbyId="lobby1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Enter now' }));
+    act(() => mocks.onRefused!('Only hosts can get in before it opens.'));
+
+    mocks.lobby = view({ can_enter_early: false });
+    rerender(<DebateLobbyPage lobbyId="lobby1" />);
+
+    expect(screen.queryByRole('button', { name: 'Enter now' })).toBeNull();
+    expect(screen.getByText('Only hosts can get in before it opens.')).toBeInTheDocument();
+  });
+
+  it('treats a failed join after the opening as any member’s: failed, shown, no early fallback', () => {
+    const { rerender } = render(<DebateLobbyPage lobbyId="lobby1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Enter now' }));
+    mocks.presenceStatus = 'joined';
+    mocks.lobby = inside(mocks.lobby);
+    rerender(<DebateLobbyPage lobbyId="lobby1" />);
+    expect(mocks.onRefused).toBeDefined();
+
+    mocks.lobby = { ...mocks.lobby, access: { status: 'admitted' } };
+    rerender(<DebateLobbyPage lobbyId="lobby1" />);
+    // Open: presence keeps its failures.
+    expect(mocks.onRefused).toBeUndefined();
+
+    // A later rejoin fails.
+    mocks.presenceStatus = 'failed';
+    rerender(<DebateLobbyPage lobbyId="lobby1" />);
+    expect(screen.getByText('Could not join this lobby. Try again.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.queryByText('Debate lobby · scheduled')).toBeNull();
+    expect(mocks.presenceAdmitted.at(-1)).toBe(true);
+    expect(mocks.join).not.toHaveBeenCalled();
   });
 });
 
@@ -408,6 +473,29 @@ describe('DebateLobbyPage at the opening, before the refetch lands (GEO-4010)', 
     expect(within(header).queryByRole('button', { name: 'End for everyone' })).toBeNull();
     expect(within(header).getByRole('button', { name: 'End lobby' })).toBeInTheDocument();
     expect(mocks.endMutate).not.toHaveBeenCalled();
+  });
+
+  it('keeps a cancel in flight across the opening, and says its error as a cancel', async () => {
+    insideOpeningIn(5_000);
+    const { rerender } = render(<DebateLobbyPage lobbyId="lobby1" />);
+    const header = screen.getByRole('banner');
+    fireEvent.click(within(header).getByRole('button', { name: 'Cancel lobby' }));
+    fireEvent.click(within(header).getByRole('button', { name: 'Cancel for everyone' }));
+    expect(mocks.endMutate).toHaveBeenCalledOnce();
+
+    // Pending as the view opens: the confirm stays, still a cancel.
+    mocks.endPending = true;
+    mocks.lobby = { ...mocks.lobby!, access: { status: 'admitted' } };
+    rerender(<DebateLobbyPage lobbyId="lobby1" />);
+    expect(within(header).getByRole('button', { name: 'Canceling…' })).toBeInTheDocument();
+    expect(within(header).queryByRole('button', { name: 'Ending…' })).toBeNull();
+
+    mocks.endPending = false;
+    mocks.endError = new Error('boom');
+    rerender(<DebateLobbyPage lobbyId="lobby1" />);
+    expect(within(header).getByText('Could not cancel the lobby. Try again.')).toBeInTheDocument();
+    expect(within(header).queryByText('Could not end the lobby. Try again.')).toBeNull();
+    expect(within(header).getByRole('button', { name: 'End lobby' })).toBeInTheDocument();
   });
 });
 

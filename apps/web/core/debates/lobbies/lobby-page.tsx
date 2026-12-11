@@ -134,8 +134,12 @@ export function DebateLobbyPage({ lobbyId }: { lobbyId: string }) {
   // A join under early entry that didn't get in: back to the waiting card, with what went wrong.
   // Otherwise `admitted` would hold and presence join again, or leave the host on a failed room.
   const [earlyError, setEarlyError] = React.useState<string | null>(null);
+  // Set by a refusal before open and cleared only by Enter now: it keeps the host out even when the
+  // cached view still says `connected` or `stepped_out`, which would otherwise put them back in.
+  const [refusedEarly, setRefusedEarly] = React.useState(false);
   const earlyRefused = React.useCallback((message: string | null) => {
     setEnteringEarly(false);
+    setRefusedEarly(true);
     setEarlyError(message ?? LOBBY_BEFORE_OPEN_COPY.enterRefused);
   }, []);
   // A scheduled call shows its pre-call page until it opens, so nobody is in it early.
@@ -143,7 +147,7 @@ export function DebateLobbyPage({ lobbyId }: { lobbyId: string }) {
   const spaceCalls = useFeatureFlag('spaceCalls');
   const preCallPage = space !== null && spaceCalls;
   const earlyEntryAllowed = !preCallPage && lobby?.purpose !== 'call';
-  const early = lobby !== null && earlyEntryAllowed && enteredEarly(lobby, enteringEarly);
+  const early = lobby !== null && earlyEntryAllowed && !refusedEarly && enteredEarly(lobby, enteringEarly);
   // Memoized, so the room's effects keyed on the view don't run on every render.
   const roomLobby = React.useMemo(() => (lobby && early ? asOpenForHost(lobby) : lobby), [lobby, early]);
   // From the server's view only: the room reads as open when the view does (refetched at
@@ -164,7 +168,8 @@ export function DebateLobbyPage({ lobbyId }: { lobbyId: string }) {
     memberViewer?.connected ?? false,
     memberViewer?.removed ?? false,
     roster,
-    enteringEarly ? earlyRefused : undefined
+    // Only before open: from the opening, a failed join is a failed join, as for any member.
+    lobby?.access.status === 'not_yet_open' ? earlyRefused : undefined
   );
   const guestSession = useLobbyGuestSession(lobbyId, {
     listen: signedOut && admitted,
@@ -210,6 +215,7 @@ export function DebateLobbyPage({ lobbyId }: { lobbyId: string }) {
             earlyEntryAllowed
               ? () => {
                   setEarlyError(null);
+                  setRefusedEarly(false);
                   setEnteringEarly(true);
                   // After a failed try, presence waits on a retry rather than joining by itself.
                   const status = presence.state.status;
@@ -489,7 +495,7 @@ function NotYetOpen({
           )
         ) : null}
       </div>
-      {canEnterEarly && enterError ? (
+      {enterError ? (
         <Text as="p" variant="footnote" color="red-01">
           {enterError}
         </Text>

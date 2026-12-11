@@ -199,6 +199,25 @@ describe('useLobbyPresence', () => {
       expect(joins()).toHaveLength(2);
       expect(refused).toHaveBeenCalledOnce();
     });
+
+    it('fails a rejoin after the opening as for any member, once the page stops handing over refusals', async () => {
+      const refused = vi.fn();
+      const { result, rerender } = renderHook(
+        ({ beforeOpen }: { beforeOpen: boolean }) =>
+          useLobbyPresence('lobby1', true, false, false, false, undefined, beforeOpen ? refused : undefined),
+        { wrapper, initialProps: { beforeOpen: true } }
+      );
+      await waitFor(() => expect(result.current.state.status).toBe('joined'));
+
+      rerender({ beforeOpen: false });
+      api.setDebateLobbyPresence.mockRejectedValueOnce(new GeoChatRequestError('boom', 'internal', 500));
+      await act(() => result.current.join());
+
+      expect(result.current.state).toEqual({ status: 'failed', message: 'Could not join this lobby. Try again.' });
+      await act(() => new Promise(resolve => setTimeout(resolve, 20)));
+      expect(joins()).toHaveLength(2);
+      expect(refused).not.toHaveBeenCalled();
+    });
   });
 
   it('joins once admitted and leaves on unmount', async () => {
