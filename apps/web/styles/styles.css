@@ -311,12 +311,12 @@
    `--breakpoint-*: initial` above also means the built-in `max-*` modifier has no breakpoint left
    to resolve against, so `max-md:pt-2` and friends silently compile to nothing. Use the variants
    below instead; there is no working `max-md:`. */
-@custom-variant mobile (@media (max-width: 639px));
-@custom-variant md (@media (max-width: 767px));
-@custom-variant lg (@media (max-width: 1023px));
-@custom-variant xl (@media (max-width: 1279px));
-@custom-variant 2xl (@media (max-width: 1535px));
 @custom-variant 3xl (@media (max-width: 1920px));
+@custom-variant 2xl (@media (max-width: 1535px));
+@custom-variant xl (@media (max-width: 1279px));
+@custom-variant lg (@media (max-width: 1023px));
+@custom-variant md (@media (max-width: 767px));
+@custom-variant mobile (@media (max-width: 639px));
 
 /* The graph explorer's phone layout (GEO-3849): the same query as GRAPH_PHONE_QUERY in
    core/graph-explorer/phone-breakpoint.ts, which the map reads in JS. `graph-wide:` is its exact
