@@ -13,6 +13,7 @@ import type { SelectedNode } from '~/core/graph-explorer/select-graph';
 import { SKELETON_SELECTION, isSkeletonNode } from '~/core/graph-explorer/skeleton-graph';
 
 import {
+  CENTRE_BOTTOM_VAR,
   ConnectionsCanvas,
   centreCrossDim,
   coveredLabels,
@@ -490,6 +491,33 @@ describe('ConnectionsCanvas', () => {
       expect(faintestNearer).toBeLessThan(0.6);
     } finally {
       sizes.forEach(restore => restore());
+    }
+  });
+
+  it('publishes where the centre’s card ends, below its anchor, for the empty-map message', () => {
+    const old = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => 200 });
+    try {
+      render(
+        <ConnectionsCanvas
+          selection={{ nodes: [selection.nodes[0]], links: [] }}
+          phone={false}
+          onSelect={vi.fn()}
+          renderNode={entry => entry.node.name}
+          labelFor={() => 'label'}
+        />
+      );
+      const stage = screen.getByTestId('connections-stage');
+      expect(stage.style.getPropertyValue(CENTRE_BOTTOM_VAR)).toBe('');
+      runFrames(2600);
+      const [, y] = /translate3d\([-\d.]+px,([-\d.]+)px/.exec(
+        screen.getByRole('button', { name: 'Centre' }).style.transform
+      )!;
+      const bottom = parseFloat(stage.style.getPropertyValue(CENTRE_BOTTOM_VAR));
+      expect(stage.style.getPropertyValue(CENTRE_BOTTOM_VAR)).toMatch(/^\d+px$/);
+      expect(bottom).toBeGreaterThan(Number(y));
+    } finally {
+      if (old) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', old);
     }
   });
 
@@ -1014,11 +1042,12 @@ describe('tooSmallToRead', () => {
 describe('the top bar path (GEO-3852)', () => {
   afterEach(cleanup);
   const steps = (...names: string[]) => names.map((name, index) => ({ name, index }));
-  const bar = (trail: ReturnType<typeof steps>, onStep = vi.fn()) => {
+  const bar = (trail: ReturnType<typeof steps>, onStep = vi.fn(), centreIndex?: number) => {
     render(
       <GraphTopBar
         back={null}
         trail={trail}
+        centreIndex={centreIndex}
         onStep={onStep}
         search={null}
         kinds={[]}
@@ -1036,6 +1065,18 @@ describe('the top bar path (GEO-3852)', () => {
     expect(path().textContent).toBe('Gaza›International criminal justice›There’s no genocide in Gaza');
     expect(screen.queryByRole('button', { name: /more step/ })).toBeNull();
     expect(screen.getByText('There’s no genocide in Gaza').getAttribute('aria-current')).toBe('location');
+  });
+
+  it('marks no step current while the centre’s name loads, and keeps the earlier steps pressable', () => {
+    const onStep = bar(steps('Gaza', 'Justice'), vi.fn(), 2);
+    expect(path().querySelector('[aria-current]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Justice' }));
+    expect(onStep).toHaveBeenCalledWith(1);
+    cleanup();
+
+    bar(steps('Gaza', 'Justice', 'Simas vs. Scott'), vi.fn(), 2);
+    expect(screen.getByText('Simas vs. Scott').getAttribute('aria-current')).toBe('location');
+    expect(screen.queryByRole('button', { name: 'Simas vs. Scott' })).toBeNull();
   });
 
   it('folds the middle of a longer path into "…", keeping the first step and the centre', () => {

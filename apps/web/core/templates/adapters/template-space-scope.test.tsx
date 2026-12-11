@@ -1,12 +1,13 @@
-import { ContentIds } from '@geoprotocol/geo-sdk/lite';
+import { ContentIds, SystemIds } from '@geoprotocol/geo-sdk/lite';
 import { act, renderHook, waitFor } from '@testing-library/react';
 
 import { Effect } from 'effect';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CLAIM_TYPE_ID, TOPICS_PROPERTY_ID } from '~/core/claims/ontology';
 import { EntityQuery, type WhereCondition } from '~/core/sync/experimental_query-layer';
-import type { Entity, Relation } from '~/core/types';
+import { reactiveValues, resolveRelationNames } from '~/core/sync/store';
+import type { Entity, Relation, Value } from '~/core/types';
 
 import { TEMPLATE_ONTOLOGY } from '../ontology';
 import { CLAIM_STANCE_VOTE_KIND, activeStanceVotes } from './topic-claim-votes';
@@ -91,6 +92,8 @@ const mocks = vi.hoisted(() => ({
   useTopicCoverage: vi.fn(),
   useTopicConnectionCounts: vi.fn(),
 }));
+
+vi.mock('~/core/sync/use-sync-engine', () => ({}));
 
 vi.mock('~/core/sync/use-store', () => ({
   useValues: () => [],
@@ -994,6 +997,84 @@ describe('Topic template', () => {
     const [named, unnamed] = result.current.data!.sections![0]!.items;
     expect(named).toMatchObject({ publisher: 'Shashank Joshi', authorHandle: '@shashj' });
     expect(unnamed).toMatchObject({ publisher: 'Tweet', authorHandle: undefined });
+  });
+
+  it("labels each subtopic chip with the name of the space it opens in, else the graph's", async () => {
+    const subtopic = (toId: string, graphName: string, names: { spaceId: string; text: string }[]) => {
+      const rel = relation(TEMPLATE_ONTOLOGY.SUBTOPICS_PROPERTY_ID, toId, SPACE, graphName);
+      return { ...rel, toEntity: { ...rel.toEntity, names } };
+    };
+    state.page = pageEntity(TEMPLATE_ONTOLOGY.TOPIC_TYPE_ID, [
+      subtopic('s1', 'AGI', [
+        { spaceId: OTHER, text: 'AGI' },
+        { spaceId: SPACE, text: 'Artificial general intelligence (AGI)' },
+      ]),
+      subtopic('s2', 'AI prompting', [{ spaceId: OTHER, text: 'Prompt engineering' }]),
+      { ...subtopic('s3', 'AI safety', [{ spaceId: OTHER, text: 'AI Safety' }]), toSpaceId: OTHER },
+    ]);
+    const { result } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
+
+    await waitFor(() => expect(result.current.data?.subtopics).toBeDefined());
+    expect(result.current.data!.subtopics!.map(chip => chip.label)).toEqual([
+      'Artificial general intelligence (AGI)',
+      'AI prompting',
+      'AI Safety',
+    ]);
+  });
+
+  describe('subtopic chips follow local Name edits', () => {
+    const subtopicName = (id: string, spaceId: string, value: string, isDeleted = false) =>
+      ({
+        id,
+        entity: { id: 's1', name: null },
+        property: { id: SystemIds.NAME_PROPERTY, name: null, dataType: 'TEXT' },
+        value,
+        spaceId,
+        isDeleted,
+      }) as unknown as Value;
+
+    const pageWithSubtopic = () => {
+      const rel = relation(TEMPLATE_ONTOLOGY.SUBTOPICS_PROPERTY_ID, 's1', SPACE, 'AI for cyber defense');
+      const fetched = {
+        ...rel,
+        toEntity: {
+          ...rel.toEntity,
+          names: [
+            { spaceId: OTHER, text: 'AI for cyber defense' },
+            { spaceId: SPACE, text: 'AI cybersecurity' },
+          ],
+        },
+      };
+      return pageEntity(TEMPLATE_ONTOLOGY.TOPIC_TYPE_ID, [resolveRelationNames(fetched)]);
+    };
+
+    const chipLabels = async () => {
+      const { result } = renderHook(() => useLiveTopicTemplate({ entityId: PAGE, spaceId: SPACE }));
+      await waitFor(() => expect(result.current.data?.subtopics).toBeDefined());
+      return result.current.data!.subtopics!.map(chip => chip.label);
+    };
+
+    afterEach(() => reactiveValues.set([]));
+
+    it('shows a local rename in the target space', async () => {
+      reactiveValues.set([
+        subtopicName('n-other', OTHER, 'AI for cyber defense'),
+        subtopicName('n-space', SPACE, 'Cyber defense with AI'),
+      ]);
+      state.page = pageWithSubtopic();
+
+      expect(await chipLabels()).toEqual(['Cyber defense with AI']);
+    });
+
+    it("falls back to the global name once the target space's Name is deleted locally", async () => {
+      reactiveValues.set([
+        subtopicName('n-other', OTHER, 'AI for cyber defense'),
+        subtopicName('n-space', SPACE, 'AI cybersecurity', true),
+      ]);
+      state.page = pageWithSubtopic();
+
+      expect(await chipLabels()).toEqual(['AI for cyber defense']);
+    });
   });
 });
 

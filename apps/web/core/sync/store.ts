@@ -199,11 +199,13 @@ export function resolveRelationNames(r: Relation): Relation {
   const resolvedFromName = resolveEntityName(r.fromEntity.id) ?? r.fromEntity.name;
   const resolvedToName = resolveEntityName(r.toEntity.id) ?? r.toEntity.name;
   const resolvedTypeName = resolveEntityName(r.type.id) ?? r.type.name;
+  const resolvedToNames = resolveEntityNamesBySpace(r.toEntity.id, r.toEntity.names);
 
   if (
     resolvedFromName === r.fromEntity.name &&
     resolvedToName === r.toEntity.name &&
-    resolvedTypeName === r.type.name
+    resolvedTypeName === r.type.name &&
+    resolvedToNames === r.toEntity.names
   ) {
     return r;
   }
@@ -212,8 +214,26 @@ export function resolveRelationNames(r: Relation): Relation {
     ...r,
     type: { ...r.type, name: resolvedTypeName },
     fromEntity: { ...r.fromEntity, name: resolvedFromName },
-    toEntity: { ...r.toEntity, name: resolvedToName },
+    toEntity: { ...r.toEntity, name: resolvedToName, names: resolvedToNames },
   };
+}
+
+function resolveEntityNamesBySpace(
+  entityId: string,
+  snapshot: Relation['toEntity']['names']
+): Relation['toEntity']['names'] {
+  const live = (getValueIndex().get(entityId) ?? []).filter(v => v.property.id === SystemIds.NAME_PROPERTY);
+  if (live.length === 0) return snapshot;
+
+  const bySpace = new Map((snapshot ?? []).map(n => [n.spaceId, n.text]));
+  for (const v of live) if (v.isDeleted || !v.value?.trim()) bySpace.delete(v.spaceId);
+  for (const v of live) if (!v.isDeleted && v.value?.trim()) bySpace.set(v.spaceId, v.value.trim());
+
+  const names = Array.from(bySpace, ([spaceId, text]) => ({ spaceId, text }));
+  const unchanged =
+    snapshot?.length === names.length &&
+    names.every((n, i) => n.spaceId === snapshot[i]?.spaceId && n.text === snapshot[i]?.text);
+  return unchanged ? snapshot : names;
 }
 
 function resolveEntityName(entityId: string): string | null {

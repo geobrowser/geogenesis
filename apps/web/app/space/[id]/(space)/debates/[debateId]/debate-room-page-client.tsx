@@ -3897,6 +3897,12 @@ function DebateRecordingModal({
   const localYieldHandsOver = localEndingTurn && turnYieldHandsOver(debate, countdown.turnIndex);
   // You ended your turn and theirs follows straight on, which they are counted into on their own
   // screen. Otherwise the pick, a lead-in or the end comes next.
+  // They ended their turn and yours follows straight on: say so on your tile before the count-in.
+  const localTurnIsNext =
+    remoteEndingTurn &&
+    turnYieldHandsOver(debate, countdown.turnIndex) &&
+    countdown.incomingSlot !== null &&
+    countdown.incomingSlot === localSlot;
   const remoteTurnIsNext =
     openRoundsStyle &&
     localYieldHandsOver &&
@@ -3927,6 +3933,7 @@ function DebateRecordingModal({
       }
       upcomingSeconds={localUpcomingSeconds}
       upcomingLabel={localUpcomingLabel}
+      handedOverBy={localTurnIsNext ? remoteName : null}
       endingTurn={localEndingTurn}
       turnEndedStamp={localYieldHandsOver}
       endTurnAction={
@@ -3949,7 +3956,7 @@ function DebateRecordingModal({
       showWrapItUp={showLocalWrapItUp}
       showDebateEndsSoon={showLocalDebateEndsSoon}
       inactive={localInactive}
-      revealInactive={localUpcomingSeconds !== null || showLocalDebateEndsSoon || localEndingTurn}
+      revealInactive={localUpcomingSeconds !== null || showLocalDebateEndsSoon || localEndingTurn || localTurnIsNext}
       inactiveIndicatorId="local"
       showMutedIndicator={localEndingTurn || roundTransition}
       countdown={localCountdown}
@@ -4534,13 +4541,16 @@ export function localTurnStartsInSeconds(
   countdown: DebateCountdown,
   localSlot: ParticipantSlot | null
 ): number | null {
-  // Open rounds counts in for three seconds; fixed formats retain five. Result windows
-  // read their saved duration so a debate already underway keeps its original count-in.
+  // Open rounds counts in for three seconds; fixed formats retain five, except after an early end,
+  // where the handoff's first seconds say who ended it before the count-in. Result windows read
+  // their saved duration so a debate already underway keeps its original count-in.
   const countInSeconds = isOpenRoundsDebate(debate)
     ? countdown.openRounds?.phase === 'result'
       ? openRoundCountInMs(debate.open_rounds) / 1_000
       : 3
-    : 5;
+    : countdown.yieldingSlot !== null && !countdown.preservesExistingCountIn
+      ? 3
+      : 5;
   if (!localSlot || countdown.remainingSeconds <= 0 || countdown.remainingSeconds > countInSeconds) return null;
 
   if (countdown.effectiveStatus === 'preflight') {
