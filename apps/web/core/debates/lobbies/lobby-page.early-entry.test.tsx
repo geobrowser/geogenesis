@@ -214,6 +214,18 @@ describe('DebateLobbyPage before it opens, for a host (GEO-4010)', () => {
     expect(within(header).getByTestId('lobby-before-open-note')).toHaveTextContent(
       /^Only hosts can get in until it opens · Opens at .+ · in 2[56] min$/
     );
+    // It isn't live yet: no red Live pill above the only-hosts line.
+    expect(within(header).queryByText(/^Live ·/)).toBeNull();
+  });
+
+  it('tells a host alone in the room before it opens that others join at the opening', () => {
+    mocks.presenceStatus = 'joined';
+    mocks.lobby = inside();
+    render(<DebateLobbyPage lobbyId="lobby1" />);
+
+    const empty = screen.getByTestId('lobby-empty-room');
+    expect(empty).toHaveTextContent(/^You’re the only one here\. Others can join when it opens\.$/);
+    expect(screen.queryByText('Nobody’s here right now.')).toBeNull();
   });
 
   it('puts a host the view has inside, as after a reload, straight back in the room', () => {
@@ -233,9 +245,17 @@ describe('DebateLobbyPage before it opens, for a host (GEO-4010)', () => {
 
     const header = screen.getByRole('banner');
     expect(within(header).queryByRole('button', { name: 'End lobby' })).toBeNull();
-    fireEvent.click(within(header).getByRole('button', { name: 'Cancel lobby' }));
-    expect(within(header).getByRole('button', { name: 'Keep it' })).toBeInTheDocument();
-    fireEvent.click(within(header).getByRole('button', { name: 'Cancel for everyone' }));
+    const cancel = within(header).getByRole('button', { name: 'Cancel lobby' });
+    // Its own labels, so the warehouse tells the room's cancel from the waiting card's.
+    expect(cancel).toHaveAttribute('data-geo-analytics-label', 'Lobby room cancel');
+    fireEvent.click(cancel);
+    expect(within(header).getByRole('button', { name: 'Keep it' })).toHaveAttribute(
+      'data-geo-analytics-label',
+      'Lobby room cancel back'
+    );
+    const confirm = within(header).getByRole('button', { name: 'Cancel for everyone' });
+    expect(confirm).toHaveAttribute('data-geo-analytics-label', 'Lobby room cancel confirm');
+    fireEvent.click(confirm);
     expect(mocks.endMutate).toHaveBeenCalledOnce();
   });
 
@@ -270,6 +290,8 @@ describe('DebateLobbyPage before it opens, for a host (GEO-4010)', () => {
     // Presence never saw admission drop, so its join effect has nothing to run again.
     expect(mocks.presenceAdmitted.every(Boolean)).toBe(true);
     expect(screen.queryByTestId('lobby-before-open-note')).toBeNull();
+    expect(within(screen.getByRole('banner')).getByText(/^Live ·/)).toBeInTheDocument();
+    expect(screen.getByText('Nobody’s here right now.')).toBeInTheDocument();
     expect(within(screen.getByRole('banner')).getByRole('button', { name: 'End lobby' })).toBeInTheDocument();
   });
 });

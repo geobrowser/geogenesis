@@ -146,7 +146,8 @@ export function LobbyHeader({
           <LobbyTitleMenu lobby={lobby} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <LivePill lobby={lobby} small />
+          {/* Before it opens the only-hosts line says where the room stands; it isn't live yet. */}
+          {beforeOpen ? null : <LivePill lobby={lobby} small />}
           {hostLists}
           {entityLink && lobby.call ? (
             <CallEntityLink
@@ -179,7 +180,7 @@ export function LobbyHeader({
           <Text as="h1" variant="largeTitle">
             {lobby.name}
           </Text>
-          <LivePill lobby={lobby} />
+          {beforeOpen ? null : <LivePill lobby={lobby} />}
         </div>
         {entityLink || recordingClock ? (
           <Text as="p" variant="metadata" color="grey-04" className="flex flex-wrap items-center gap-2">
@@ -256,15 +257,15 @@ function EndLobbyControl({ lobby }: { lobby: LobbyPageView }) {
           ) : null}
           <HubPillButton
             variant="primary"
-            analyticsLabel={cancels ? 'Lobby cancel confirm' : 'Lobby end confirm'}
+            analyticsLabel={cancels ? 'Lobby room cancel confirm' : 'Lobby end confirm'}
             pending={end.isPending}
-            pendingLabel={cancels ? 'Cancelling…' : 'Ending…'}
+            pendingLabel={cancels ? 'Canceling…' : 'Ending…'}
             onClick={() => end.mutate({ publishRecording: publishes })}
           >
             {cancels ? LOBBY_HEADER_COPY.cancelForEveryone : LOBBY_HEADER_COPY.endForEveryone}
           </HubPillButton>
           <HubPillButton
-            analyticsLabel={cancels ? 'Lobby cancel back' : 'Lobby end cancel'}
+            analyticsLabel={cancels ? 'Lobby room cancel back' : 'Lobby end cancel'}
             onClick={() => setConfirming(false)}
           >
             {cancels ? LOBBY_HEADER_COPY.keepIt : 'Cancel'}
@@ -272,7 +273,7 @@ function EndLobbyControl({ lobby }: { lobby: LobbyPageView }) {
         </>
       ) : (
         <HubPillButton
-          analyticsLabel={cancels ? 'Lobby cancel' : 'Lobby end'}
+          analyticsLabel={cancels ? 'Lobby room cancel' : 'Lobby end'}
           onClick={() => setConfirming(true)}
           className="border-red-03 text-[#D9341C]"
         >

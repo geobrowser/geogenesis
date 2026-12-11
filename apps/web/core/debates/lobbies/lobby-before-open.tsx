@@ -10,6 +10,8 @@ import { useMinuteNow } from './use-minute-now';
 export const LOBBY_BEFORE_OPEN_COPY = {
   enterNow: 'Enter now',
   onlyHosts: 'Only hosts can get in until it opens',
+  /** The empty room's one line for a host alone in it before it opens. */
+  aloneBeforeOpen: 'You’re the only one here. Others can join when it opens.',
 } as const;
 
 /**

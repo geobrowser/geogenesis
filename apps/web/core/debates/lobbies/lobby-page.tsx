@@ -442,7 +442,7 @@ function NotYetOpen({
                 variant="primary"
                 analyticsLabel="Lobby cancel confirm"
                 pending={end.isPending}
-                pendingLabel="Cancelling…"
+                pendingLabel="Canceling…"
                 onClick={() => end.mutate()}
               >
                 Cancel for everyone
