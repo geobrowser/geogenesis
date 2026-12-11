@@ -584,7 +584,8 @@ export function useLobbyPresence(
   /**
    * A join that ended outside the room: answered without `connected` (null) or failed (its
    * message). A host's early entry (GEO-4010) goes back to the waiting card on it, since its
-   * `admitted` would otherwise hold and join again.
+   * `admitted` would otherwise hold and join again. Presence goes back to idle rather than
+   * failed, so the usual join runs when the view admits them at opening.
    */
   onRefused?: (message: string | null) => void
 ) {
@@ -697,8 +698,10 @@ export function useLobbyPresence(
           return;
         }
         const message = lobbyErrorMessage(error, `Could not join this ${room}. Try again.`, room);
-        setState({ status: 'failed', message });
-        onRefusedRef.current?.(message);
+        const onRefused = onRefusedRef.current;
+        // Handed back to the caller: idle, so the usual join still runs once the view admits them.
+        setState(onRefused ? { status: 'idle' } : { status: 'failed', message });
+        onRefused?.(message);
       }
     },
     [accountKey, connectionId, enqueue, lobbyId, room, setState, store]

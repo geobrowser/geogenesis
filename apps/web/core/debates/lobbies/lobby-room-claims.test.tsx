@@ -8,6 +8,7 @@ import type { DebateLobbyClaim, DebateLobbyClaims } from '../api';
 import { REQUEST_PENDING_LABEL } from '../request-gate';
 import { AgendaClaimFilterContext } from '../todays-claims/agenda-claim-filter';
 import { agendaFilterFixture } from '../todays-claims/debate-agenda-fixtures';
+import { LobbyBeforeOpenContext } from './lobby-before-open';
 import { LOBBY_ROOM_CLAIMS_COPY, LobbyRoomClaims, lobbyRoomClaimFrom } from './lobby-room-claims';
 import type { LobbyPageView } from './lobby-view';
 
@@ -195,6 +196,19 @@ describe('LobbyRoomClaims', () => {
     mocks.mutate.mock.calls[0]![1].onError(refusal);
     expect(mocks.recover).toHaveBeenCalledWith(refusal);
     expect(mocks.refreshOnRefusal).toHaveBeenCalledWith(refusal);
+  });
+
+  // GEO-4010: geo-chat refuses a lobby-scoped request until the lobby opens.
+  it('offers no request to a host in the room before it opens', () => {
+    mocks.data = { lobby_id: '0192abc', source: 'room', claims: [row('b', true, 1)] };
+    render(
+      <LobbyBeforeOpenContext.Provider value="2026-10-06T11:00:00Z">
+        <LobbyRoomClaims lobby={lobby} />
+      </LobbyBeforeOpenContext.Provider>
+    );
+
+    expect(screen.getByRole('heading', { name: 'Claim b' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Request debate' })).toBeNull();
   });
 
   it('waits for geo-chat to hold a side the viewer just took before offering a request', () => {

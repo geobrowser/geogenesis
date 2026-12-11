@@ -40,7 +40,7 @@ import {
 } from './hooks';
 import { useLobbyAgendaFilter, useLobbyRoomClaims } from './lobby-agenda-claims';
 import { markLobbyEntry } from './lobby-analytics';
-import { LOBBY_BEFORE_OPEN_COPY, LobbyBeforeOpenContext, useUntilOpening } from './lobby-before-open';
+import { LOBBY_BEFORE_OPEN_COPY, LobbyBeforeOpenContext } from './lobby-before-open';
 import { LobbyClaimsArea } from './lobby-claims-area';
 import { useClaimsTabMark } from './lobby-claims-mark';
 import { useExitLobbyWhenOut, useLobbyExitHref } from './lobby-exit';
@@ -136,13 +136,19 @@ export function DebateLobbyPage({ lobbyId }: { lobbyId: string }) {
   const [earlyError, setEarlyError] = React.useState<string | null>(null);
   const earlyRefused = React.useCallback((message: string | null) => {
     setEnteringEarly(false);
-    setEarlyError(message);
+    setEarlyError(message ?? LOBBY_BEFORE_OPEN_COPY.enterRefused);
   }, []);
-  const early = lobby !== null && enteredEarly(lobby, enteringEarly);
+  // A scheduled call shows its pre-call page until it opens, so nobody is in it early.
+  const { space } = useRoomCapabilities();
+  const spaceCalls = useFeatureFlag('spaceCalls');
+  const preCallPage = space !== null && spaceCalls;
+  const earlyEntryAllowed = !preCallPage && lobby?.purpose !== 'call';
+  const early = lobby !== null && earlyEntryAllowed && enteredEarly(lobby, enteringEarly);
   // Memoized, so the room's effects keyed on the view don't run on every render.
   const roomLobby = React.useMemo(() => (lobby && early ? asOpenForHost(lobby) : lobby), [lobby, early]);
-  // Null from `opens_at` on, before the refetch says open: the room reads as open from then.
-  const beforeOpen = useUntilOpening(early && lobby?.access.status === 'not_yet_open' ? lobby.access.opens_at : null);
+  // From the server's view only: the room reads as open when the view does (refetched at
+  // `opens_at`), never from this browser's clock, which can run ahead of geo-chat's.
+  const beforeOpen = early && lobby?.access.status === 'not_yet_open' ? lobby.access.opens_at : null;
   const currentUserId = useCurrentGeoChatUserId();
   // The member roster, for a page stepped out by a debate in another tab to read how it went.
   const members = guest ? undefined : memberData?.members;
@@ -172,9 +178,6 @@ export function DebateLobbyPage({ lobbyId }: { lobbyId: string }) {
   useMatchmakingScope(waitingOutside);
   // Only where the page shows the guest banner, which is how a closed prompt is opened again. A
   // scheduled call's pre-call page has none: it asks on Remind me, or once the call is open.
-  const { space } = useRoomCapabilities();
-  const spaceCalls = useFeatureFlag('spaceCalls');
-  const preCallPage = space !== null && spaceCalls;
   const notYetOpen = lobby?.access.status === 'not_yet_open';
   useLobbySignInPrompt(lobbyId, signedOut && (admitted || (notYetOpen && !preCallPage)));
   const exitHref = useLobbyExitHref();
@@ -203,13 +206,17 @@ export function DebateLobbyPage({ lobbyId }: { lobbyId: string }) {
           lobby={lobby}
           roomLobby={roomLobby}
           early={early}
-          onEnterEarly={() => {
-            setEarlyError(null);
-            setEnteringEarly(true);
-            // After a failed try, presence waits on a retry rather than joining by itself.
-            const status = presence.state.status;
-            if (status !== 'idle' && status !== 'joining' && status !== 'joined') void presence.join(false);
-          }}
+          onEnterEarly={
+            earlyEntryAllowed
+              ? () => {
+                  setEarlyError(null);
+                  setEnteringEarly(true);
+                  // After a failed try, presence waits on a retry rather than joining by itself.
+                  const status = presence.state.status;
+                  if (status !== 'idle' && status !== 'joining' && status !== 'joined') void presence.join(false);
+                }
+              : undefined
+          }
           earlyError={earlyError}
           failed={(guest ? guestQuery : lobbyQuery).isError}
           missing={isLobbyNotFound((guest ? guestQuery : lobbyQuery).error)}
@@ -269,7 +276,8 @@ function LobbyAccess({
   /** A host in, or going in, before it opens (GEO-4010). */
   early: boolean;
   /** A host's Enter now on the waiting card. */
-  onEnterEarly: () => void;
+  /** Absent where nobody goes in early: a call. */
+  onEnterEarly: (() => void) | undefined;
   /** Why the last Enter now didn't get in, if it said. */
   earlyError: string | null;
   failed: boolean;
@@ -394,7 +402,8 @@ function NotYetOpen({
 }: {
   lobby: LobbyPageView;
   onEdit: () => void;
-  onEnterEarly: () => void;
+  /** Absent where nobody goes in early: a call. */
+  onEnterEarly: (() => void) | undefined;
   enterError: string | null;
 }) {
   const guest = useIsLobbyGuest();
@@ -406,7 +415,8 @@ function NotYetOpen({
   // still cancel.
   const canCancel = lobby.viewer.role === 'host';
   // A host may go in before it opens (GEO-4010); a geo-chat that predates it never says so.
-  const canEnterEarly = !guest && isMemberView(lobby) && lobby.viewer.can_enter_early === true;
+  const canEnterEarly =
+    onEnterEarly !== undefined && !guest && isMemberView(lobby) && lobby.viewer.can_enter_early === true;
 
   // Ticks so the countdown moves; passed in so the compiler sees it change.
   const now = useMinuteNow();

@@ -140,12 +140,23 @@ describe('useLobbyPresence', () => {
       const refused = vi.fn();
       const hook = renderHook(
         () => {
-          const [admitted, setAdmitted] = React.useState(true);
+          const [entering, setEntering] = React.useState(true);
+          // The view saying admitted, as it does from the opening.
+          const [open, setOpen] = React.useState(false);
           const onRefused = React.useCallback((message: string | null) => {
             refused(message);
-            setAdmitted(false);
+            setEntering(false);
           }, []);
-          return useLobbyPresence('lobby1', admitted, false, false, false, undefined, admitted ? onRefused : undefined);
+          const presence = useLobbyPresence(
+            'lobby1',
+            entering || open,
+            false,
+            false,
+            false,
+            undefined,
+            entering ? onRefused : undefined
+          );
+          return { ...presence, open: () => setOpen(true) };
         },
         { wrapper }
       );
@@ -171,7 +182,22 @@ describe('useLobbyPresence', () => {
 
       await waitFor(() => expect(refused).toHaveBeenCalledWith('Could not join this lobby. Try again.'));
       expect(joins()).toHaveLength(1);
-      expect(result.current.state.status).toBe('failed');
+      // Not `failed`, which the auto-join skips: the join at the opening still runs.
+      expect(result.current.state.status).toBe('idle');
+    });
+
+    it('joins once when the view admits them at the opening, after a refused early join', async () => {
+      api.setDebateLobbyPresence.mockRejectedValueOnce(new GeoChatRequestError('boom', 'internal', 500));
+      const { result, refused } = earlyEntry();
+      await waitFor(() => expect(refused).toHaveBeenCalledOnce());
+      await act(() => new Promise(resolve => setTimeout(resolve, 20)));
+      expect(joins()).toHaveLength(1);
+
+      act(() => result.current.open());
+
+      await waitFor(() => expect(result.current.state.status).toBe('joined'));
+      expect(joins()).toHaveLength(2);
+      expect(refused).toHaveBeenCalledOnce();
     });
   });
 

@@ -330,24 +330,23 @@ describe('DebateLobbyPage when Enter now does not get in (GEO-4010)', () => {
     // Not admitted, so presence has no join to fire again.
     expect(mocks.presenceAdmitted.at(-1)).toBe(false);
     expect(mocks.onRefused).toBeUndefined();
+    // geo-chat said nothing more, so the card says it.
+    expect(screen.getByText('Couldn’t get you in. Try again.')).toBeInTheDocument();
   });
 
   it('shows a failed join’s message on the card, and Enter now tries again', () => {
     render(<DebateLobbyPage lobbyId="lobby1" />);
     fireEvent.click(screen.getByRole('button', { name: 'Enter now' }));
-    mocks.presenceStatus = 'failed';
+    // Presence hands a refused early join back idle, not failed.
     act(() => mocks.onRefused!('Could not join this lobby. Try again.'));
 
     expect(screen.getByText('Debate lobby · scheduled')).toBeInTheDocument();
     expect(screen.getByText('Could not join this lobby. Try again.')).toBeInTheDocument();
     expect(mocks.presenceAdmitted.at(-1)).toBe(false);
 
-    // Presence sits on `failed`, which its auto-join skips: Enter now sends the join itself.
-    mocks.join.mockImplementation(() => {
-      mocks.presenceStatus = 'joining';
-    });
+    // Idle, so admitting presence again is the retry: its auto-join sends it.
     fireEvent.click(screen.getByRole('button', { name: 'Enter now' }));
-    expect(mocks.join).toHaveBeenCalledExactlyOnceWith(false);
+    expect(mocks.join).not.toHaveBeenCalled();
     expect(mocks.presenceAdmitted.at(-1)).toBe(true);
     expect(screen.queryByText('Could not join this lobby. Try again.')).toBeNull();
     expect(screen.queryByText('Debate lobby · scheduled')).toBeNull();
@@ -363,31 +362,47 @@ describe('DebateLobbyPage at the opening, before the refetch lands (GEO-4010)', 
     mocks.lobby = inside({ ...base, opens_at: opensAt, access: { status: 'not_yet_open', opens_at: opensAt } });
   }
 
-  it('reads as open from opens_at: Live pill, no before-open line, the open empty room', async () => {
+  // geo-chat decides when it opens; a browser clock running ahead must not open the room early.
+  it('stays before open until the view says open, with only the line’s countdown following the clock', async () => {
     insideOpeningIn(5_000);
-    render(<DebateLobbyPage lobbyId="lobby1" />);
+    const { rerender } = render(<DebateLobbyPage lobbyId="lobby1" />);
     const header = screen.getByRole('banner');
     expect(within(header).getByTestId('lobby-before-open-note')).toBeInTheDocument();
+
+    // Past `opens_at` by the clock (to the next minute tick), the view still not yet open, and
+    // the page drawn again meanwhile (any refetch or state change does).
+    await act(() => vi.advanceTimersByTimeAsync(65_000));
+    rerender(<DebateLobbyPage lobbyId="lobby1" />);
+
+    // No "in 0 min" …
+    expect(within(header).queryByTestId('lobby-before-open-note')).toBeNull();
+    // … but nothing else opens: no Live pill, the before-open empty room, cancel not end.
     expect(within(header).queryByText(/^Live ·/)).toBeNull();
     expect(screen.getByTestId('lobby-empty-room')).toHaveTextContent(/Others can join when it opens/);
+    expect(within(header).getByRole('button', { name: 'Cancel lobby' })).toBeInTheDocument();
+    expect(within(header).queryByRole('button', { name: 'End lobby' })).toBeNull();
 
-    // The view still says not yet open: only the clock has moved.
-    await act(() => vi.advanceTimersByTimeAsync(5_000));
-
-    expect(within(header).queryByTestId('lobby-before-open-note')).toBeNull();
+    // The refetch at the opening lands.
+    mocks.lobby = { ...mocks.lobby!, access: { status: 'admitted' } };
+    rerender(<DebateLobbyPage lobbyId="lobby1" />);
     expect(within(header).getByText(/^Live ·/)).toBeInTheDocument();
-    expect(screen.queryByText(/Others can join when it opens/)).toBeNull();
     expect(screen.getByText('Nobody’s here right now.')).toBeInTheDocument();
+    expect(within(header).getByRole('button', { name: 'End lobby' })).toBeInTheDocument();
   });
 
-  it('closes a cancel confirm the opening would turn into an end', async () => {
+  it('keeps a cancel confirm a cancel past opens_at, and closes it once the view opens', async () => {
     insideOpeningIn(5_000);
-    render(<DebateLobbyPage lobbyId="lobby1" />);
+    const { rerender } = render(<DebateLobbyPage lobbyId="lobby1" />);
     const header = screen.getByRole('banner');
     fireEvent.click(within(header).getByRole('button', { name: 'Cancel lobby' }));
+
+    await act(() => vi.advanceTimersByTimeAsync(65_000));
+    rerender(<DebateLobbyPage lobbyId="lobby1" />);
+    // geo-chat still says not yet open: the confirm still cancels, and says so.
     expect(within(header).getByRole('button', { name: 'Cancel for everyone' })).toBeInTheDocument();
 
-    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    mocks.lobby = { ...mocks.lobby!, access: { status: 'admitted' } };
+    rerender(<DebateLobbyPage lobbyId="lobby1" />);
 
     expect(within(header).queryByRole('button', { name: 'Cancel for everyone' })).toBeNull();
     expect(within(header).queryByRole('button', { name: 'End for everyone' })).toBeNull();
@@ -404,6 +419,15 @@ describe('DebateLobbyPage before it opens, for everyone else', () => {
     expect(screen.getByText('Debate lobby · scheduled')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'RSVP' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Enter now' })).toBeNull();
+    expect(mocks.presenceAdmitted.every(admitted => !admitted)).toBe(true);
+  });
+
+  it('lets nobody into a call early: no Enter now, and presence never admitted', () => {
+    mocks.lobby = { ...view({ connected: true }), purpose: 'call' };
+    render(<DebateLobbyPage lobbyId="lobby1" />);
+
+    expect(screen.queryByRole('button', { name: 'Enter now' })).toBeNull();
+    expect(screen.queryByTestId('member-room')).toBeNull();
     expect(mocks.presenceAdmitted.every(admitted => !admitted)).toBe(true);
   });
 

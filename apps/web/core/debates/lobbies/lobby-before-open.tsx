@@ -12,39 +12,18 @@ export const LOBBY_BEFORE_OPEN_COPY = {
   onlyHosts: 'Only hosts can get in until it opens',
   /** The empty room's one line for a host alone in it before it opens. */
   aloneBeforeOpen: 'You’re the only one here. Others can join when it opens.',
+  /** Under the card's buttons when Enter now didn't get in and geo-chat said nothing more. */
+  enterRefused: 'Couldn’t get you in. Try again.',
 } as const;
 
 /**
- * When the lobby opens, while a host is in its room before then (GEO-4010); `null` once it opens,
- * and for everyone else. The page always provides it, so the room keeps its tree as the door opens.
+ * When the lobby opens, while a host is in its room before then (GEO-4010); `null` once the view
+ * says it's open, and for everyone else. Only the server's view sets it, never the clock. The page always provides it, so the room keeps its tree as the door opens.
  */
 export const LobbyBeforeOpenContext = React.createContext<string | null>(null);
 
 export function useLobbyBeforeOpen() {
   return React.useContext(LobbyBeforeOpenContext);
-}
-
-/** setTimeout's longest delay; a longer one fires at once. */
-const MAX_TIMEOUT_MS = 2_147_483_647;
-
-/**
- * `opensAt` until the clock reaches it, then `null`: the room reads as open from `opens_at`, not
- * from the refetch that lands just after, so the Live pill, the before-open line and the empty
- * room's line all change together.
- */
-export function useUntilOpening(opensAt: string | null): string | null {
-  const at = opensAt === null ? Number.NaN : Date.parse(opensAt);
-  const [now, setNow] = React.useState(() => Date.now());
-
-  React.useEffect(() => {
-    if (Number.isNaN(at)) return;
-    // Scheduled even when already past, so a stale `now` catches up.
-    const until = Math.max(at - Date.now(), 0);
-    const timeout = setTimeout(() => setNow(Math.max(Date.now(), at)), Math.min(until, MAX_TIMEOUT_MS));
-    return () => clearTimeout(timeout);
-  }, [at]);
-
-  return opensAt !== null && !(now >= at) ? opensAt : null;
 }
 
 /**
