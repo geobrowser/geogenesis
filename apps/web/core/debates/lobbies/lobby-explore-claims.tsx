@@ -174,7 +174,9 @@ function sameBatches(a: string[][], b: string[][]) {
  * row, which host actions need.
  */
 export function exploreRoomClaim(entry: MatchmakingClaim, roomRow: DebateLobbyClaim | undefined): LobbyRoomClaim {
-  const viewerSide = entry.viewer_response?.position ?? null;
+  // The card treats a side matching the viewer's known response as already counting them, so count
+  // them back on it. The room row can know the side before the Explore entry does.
+  const viewerSide = entry.viewer_response?.position ?? roomRow?.viewer_response?.position ?? null;
   return {
     claim: roomRow ? { ...entry.claim, id: roomRow.claim.id } : entry.claim,
     readiness: entry,

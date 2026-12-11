@@ -199,6 +199,13 @@ describe('exploreRoomClaim', () => {
     expect(claim.claim.id).toBe('row-1');
   });
 
+  it('counts the viewer on the side the room row knows when the Explore entry doesn’t know it yet', () => {
+    const row = roomRow('row-1', ENTITY, 0);
+    row.viewer_response = { position: false, position_label: 'Disagree' };
+    const claim = exploreRoomClaim({ ...exploreEntry(ENTITY, ENTITY), viewer_response: null }, row);
+    expect(claim.positions.map(side => side.total_count)).toEqual([2, 3]);
+  });
+
   it('draws the room’s people, not Geo-wide ones', () => {
     const entry = exploreEntry(ENTITY, ENTITY);
     entry.positions = entry.positions.map(side => ({ ...side, participants: [person('geo-wide')] }));
@@ -357,6 +364,20 @@ describe('LobbyExploreClaims room lines for a guest', () => {
     expect(mocks.agendaRoomFilters.at(-1)).toBe(INACTIVE_AGENDA_FILTER);
     expect(screen.getByTestId('card-row-1').getAttribute('data-outside-room')).toBeNull();
     expect(screen.getByTestId('card-row-2').getAttribute('data-outside-room')).toBe('true');
+  });
+
+  it('keeps every claim of the room’s list in an agenda-only lobby', () => {
+    mocks.guest = true;
+    mocks.entries = [exploreEntry('row-1', ENTITY)];
+    mocks.agendaRoomRows = [roomRow('row-1', ENTITY, 0)];
+    render(
+      <AgendaClaimFilterContext.Provider value={agendaFilterFixture({ ids: [ENTITY] })}>
+        <LobbyExploreClaims lobby={lobby(false)} />
+      </AgendaClaimFilterContext.Provider>
+    );
+    expect(mocks.batches).toEqual([]);
+    expect(mocks.agendaRoomFilters.at(-1)).toBe(INACTIVE_AGENDA_FILTER);
+    expect(screen.getByTestId('card-row-1').getAttribute('data-outside-room')).toBeNull();
   });
 
   it('ignores a `recent` list, whose claims nobody in the room holds', () => {
