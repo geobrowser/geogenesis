@@ -24,7 +24,7 @@ describe('GET /api/debates/<debateId>/moments', () => {
     vi.unstubAllGlobals();
   });
 
-  it("serves geo-chat's claims payload verbatim, cached for an hour when it has moments", async () => {
+  it("serves geo-chat's claims payload verbatim, cached for 5 minutes when it has moments", async () => {
     const payload = {
       turns: [],
       claims: [{ text: 'A' }],
@@ -35,7 +35,7 @@ describe('GET /api/debates/<debateId>/moments', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual(payload);
     expect(res.headers.get('cache-control')).toBe(MOMENTS_CACHE);
-    expect(MOMENTS_CACHE).toContain('s-maxage=3600');
+    expect(MOMENTS_CACHE).toContain('s-maxage=300');
     // Read unsigned, bounded by a timeout.
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
       `https://chat-api-testnet.geobrowser.io/debates/${DEBATE}/claims`

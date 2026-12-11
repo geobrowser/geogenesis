@@ -432,10 +432,8 @@ export function DebateExploreFeedCard({
 
   const readyDebate = debate != null && watchable && processed ? debate : null;
 
-  // The explore card reads its moments a screen ahead, a little further than its 800px media window,
-  // so its reel is usually known by the time its player would mount (`useDebateMediaMode` holds the
-  // media until the read settles). It is the same cached read the reel uses, so the only extra reads
-  // are the cards inside this lead where the viewer stops.
+  // Reads moments a screen ahead. Where the screen is under 800px tall that is inside the media
+  // window, so the player can wait on the read (`useDebateMediaMode` holds the media until it settles).
   const momentsReadAhead = useReadAhead(container, exploreLook && !inlineUnavailable && !debateCardMomentsOff());
   // Below the screen the read waits for the first card media; on screen it starts at once, but at
   // low priority until that media paints so it doesn't slow the stills.

@@ -63,7 +63,7 @@ Both are read at build time, so a change needs a redeploy.
 
 Moments reads also give up after 3 s (`DEBATE_MOMENTS_READ_DEADLINE_MS`). That card then shows the full debate for the rest of the viewing, so a late answer never swaps a card into the reel.
 
-A card's first moments read goes through `/api/debates/<id>/moments`, which serves geo-chat's public `/debates/<id>/claims` with a shared cache: an hour when the debate has moments, a minute when it has none yet (extraction lands minutes after a debate ends). Errors are not cached. A re-read of a debate already read (the reel's Retry, or the moments editor after a re-cut) goes to geo-chat directly. Explore cards read a screen ahead.
+A card's first moments read goes through `/api/debates/<id>/moments`, which serves geo-chat's public `/debates/<id>/claims` with a shared cache: 5 minutes when the debate has moments, a minute when it has none yet (extraction lands minutes after a debate ends). Errors are not cached. A re-read of a debate already read (the reel's Retry, or the moments editor after a re-cut) goes to geo-chat directly. Explore cards read a screen ahead.
 
 ## Known issues and follow-ups
 
@@ -71,7 +71,7 @@ A card's first moments read goes through `/api/debates/<id>/moments`, which serv
 - GEO-3994: moment clips look grainy on the larger cards. They are encoded at 480×289 at about 128 kb/s in geo-chat `crates/media`.
 - GEO-3992: publish a first-frame image per moment.
 - GEO-3988: remove the old Explore and claim page code after launch. Until then every user loads both, measured at +80 KB gzip on /explore and +90 KB gzip on the entity route (debate and claim pages) against master. Most of the entity weight is the claim page tree and the immersive viewer.
-- After a re-cut, other viewers can get the old reel from the moments route's cache for up to an hour. If its clips are gone, the reel's Retry reads geo-chat directly and picks up the new one.
+- After a re-cut, other viewers can get the old reel from the moments route's cache for up to about 5 minutes. Its clips are gone, so the reel's Retry reads geo-chat directly and picks up the new one. A cancelled recording's claims can also be served for that long.
 - The More menu's mouse-wheel scrolling in a window about 768 px tall was never confirmed with a real wheel or trackpad. It works with the keyboard.
 
 ## Appendix: cross-PR integration notes

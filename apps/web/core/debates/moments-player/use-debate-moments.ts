@@ -40,7 +40,7 @@ const NO_NAMES: SlotNames = {};
  *
  * Public and read unsigned, so every viewer shares one cache entry per debate. Read once and not
  * polled: the ranking compare view shows finished debates, whose reel does not change under the
- * viewer (a re-cut gives new clip URLs, picked up on the next visit). Not retried: a failed read
+ * viewer (a re-cut gives new clip URLs, picked up once the route cache turns over, or by Retry). Not retried: a failed read
  * falls back to the full debate, which is a fine way to compare. A read still open at
  * {@link DEBATE_MOMENTS_READ_DEADLINE_MS} is aborted and fails the same way. `priority` is the
  * fetch's hint, taken by whichever caller starts the read.

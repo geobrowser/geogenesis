@@ -2,19 +2,16 @@ import { geoChatBaseUrl } from '~/core/debates/server/geo-chat-base-url';
 
 export const runtime = 'nodejs';
 
-/** A reel, once cut, changes only on a re-cut; a viewer's Retry reads geo-chat directly. */
-export const MOMENTS_CACHE = 'public, max-age=300, s-maxage=3600, stale-while-revalidate=3600';
+/** Short, since a re-cut deletes the old clips and a cancelled recording deletes the claims. */
+export const MOMENTS_CACHE = 'public, max-age=60, s-maxage=300, stale-while-revalidate=300';
 /** No moments yet: extraction lands minutes after a debate ends. */
 export const NO_MOMENTS_CACHE = 'public, max-age=0, s-maxage=60, stale-while-revalidate=60';
 const NO_STORE = 'no-store';
 const FETCH_TIMEOUT_MS = 4000;
 
 /**
- * GET /api/debates/<debateId>/moments
- *
- * geo-chat's public `GET /debates/{id}/claims`, read unsigned and served verbatim with a shared
- * cache, so the Explore cards' moments reads reach geo-chat once per debate per window instead of
- * once per viewer. Takes the dashless lowercase id only, so each debate has one cache key.
+ * geo-chat's public `GET /debates/{id}/claims`, read unsigned and served verbatim from a shared cache.
+ * Takes only the dashless lowercase id, so each debate has one cache key.
  */
 export async function GET(_req: Request, { params }: { params: Promise<{ debateId: string }> }): Promise<Response> {
   const { debateId } = await params;
