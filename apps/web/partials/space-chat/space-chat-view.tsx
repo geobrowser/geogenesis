@@ -17,7 +17,7 @@ import { type ChatViewer, isViewerId } from '~/core/space-chat/viewer';
 
 import { Avatar } from '~/design-system/avatar';
 import { AvatarGroup } from '~/design-system/avatar-group';
-import { Button } from '~/design-system/button';
+import { Button, PILL_BUTTON_CLASS_NAME, PILL_BUTTON_SECONDARY_CLASS_NAME } from '~/design-system/button';
 
 import { CommentIcon, PencilIcon, ReplyIcon, SendIcon, SmileIcon, TrashIcon } from './chat-icons';
 import { dayBreaks } from './day-dividers';
@@ -1075,18 +1075,14 @@ function ChatComposer({
   if (composer.kind === 'sign_in') {
     return (
       <ChatPrompt label={composer.label}>
-        <Button variant="primary" small onClick={composer.onSignIn}>
-          {SPACE_CHAT_VIEW_COPY.logIn}
-        </Button>
+        <PromptButton onClick={composer.onSignIn}>{SPACE_CHAT_VIEW_COPY.logIn}</PromptButton>
       </ChatPrompt>
     );
   }
   if (composer.kind === 'join') {
     return (
       <ChatPrompt label={composer.label}>
-        <Button
-          variant="primary"
-          small
+        <PromptButton
           onClick={composer.onJoin}
           disabled={composer.state === 'sending' || composer.state === 'requested'}
         >
@@ -1095,7 +1091,7 @@ function ChatComposer({
             : composer.state === 'error'
               ? SPACE_CHAT_VIEW_COPY.joinRetry
               : SPACE_CHAT_VIEW_COPY.join}
-        </Button>
+        </PromptButton>
       </ChatPrompt>
     );
   }
@@ -1234,6 +1230,25 @@ function useSecondsUntil(until: number | null) {
 }
 
 /** Why the viewer can't post yet, with the control that changes it. */
+/** The navbar's black Log in pill; disabled keeps the pill's shape in the disabled colours. */
+function PromptButton({
+  disabled = false,
+  ...rest
+}: {
+  onClick: () => void;
+  disabled?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <Button
+      variant="primary"
+      className={disabled ? PILL_BUTTON_SECONDARY_CLASS_NAME : PILL_BUTTON_CLASS_NAME}
+      disabled={disabled}
+      {...rest}
+    />
+  );
+}
+
 function ChatPrompt({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-3 border-t border-grey-02 bg-grey-01 px-3 py-2.5">

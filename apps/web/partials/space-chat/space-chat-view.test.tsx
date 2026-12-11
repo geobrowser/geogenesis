@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { GeoChatRequestError } from '~/core/debates/api';
+import { PILL_BUTTON_CLASS_NAME } from '~/design-system/button';
 import { spaceChatErrorMessage } from '~/core/space-chat/errors';
 
 import { QUICK_REACTIONS, SPACE_CHAT_VIEW_COPY, SpaceChatView, replyTimeLabel } from './space-chat-view';
@@ -375,6 +376,20 @@ describe('SpaceChatView', () => {
     const button = screen.getByRole('button', { name });
     if (disabled) expect(button).toBeDisabled();
     else expect(button).toBeEnabled();
+  });
+
+  it('draws Log in and Join as the navbar Log in pill, and a disabled Join without its black', () => {
+    const navbarPill = PILL_BUTTON_CLASS_NAME.split(' ');
+    renderView({ composer: { kind: 'sign_in', label: 'Log in to chat.', onSignIn: vi.fn() } });
+    expect(screen.getByRole('button', { name: SPACE_CHAT_VIEW_COPY.logIn })).toHaveClass(...navbarPill);
+    cleanup();
+    renderView({ composer: { kind: 'join', label: 'Join to chat.', state: 'idle', onJoin: vi.fn() } });
+    expect(screen.getByRole('button', { name: SPACE_CHAT_VIEW_COPY.join })).toHaveClass(...navbarPill);
+    cleanup();
+    renderView({ composer: { kind: 'join', label: 'Join to chat.', state: 'requested', onJoin: vi.fn() } });
+    const requested = screen.getByRole('button', { name: SPACE_CHAT_VIEW_COPY.membershipRequested });
+    expect(requested).toHaveClass('!rounded-full');
+    expect(requested).not.toHaveClass('!bg-[#151515]');
   });
 
   it('draws the header with its title, line and recent authors', () => {
