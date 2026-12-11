@@ -402,7 +402,9 @@ describe('DebateExploreFeedCard moments reel gate', () => {
 
   it('holds clip elements only on screen or up next in a feed', () => {
     mocks.moments = READY;
-    renderCard();
+    const { container } = renderCard();
+    // The page's first card media has painted, so a card below the screen reads its moments.
+    fireEvent.load(container.querySelector('img[data-debate-poster]')!);
     // In the near-viewport window but not on screen, and not up next: stills only.
     intersect(
       0.7,
@@ -478,6 +480,20 @@ describe("DebateExploreFeedCard's explore look on the moments reel", () => {
     fireEvent.load(container.querySelector('img[data-debate-poster]')!);
     expect(mocks.momentsEnabled).toContain(true);
     expect(screen.queryByTestId('reel')).toBeNull();
+  });
+
+  it("holds an off-screen card's media until the first card media paints", () => {
+    mocks.moments = READY;
+    const { container } = renderCard();
+    intersect(
+      0.7,
+      0,
+      record => record.options?.rootMargin !== undefined && record.options.rootMargin !== '0px 0px 100% 0px'
+    );
+    expect(mocks.momentsEnabled.every(enabled => !enabled)).toBe(true);
+    expect(screen.queryByTestId('reel')).toBeNull();
+    fireEvent.load(container.querySelector('img[data-debate-poster]')!);
+    expect(screen.getByTestId('reel')).toBeInTheDocument();
   });
 
   it('reads ahead anyway once the fallback passes with no still loaded', () => {
