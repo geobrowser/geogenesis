@@ -16,6 +16,7 @@ import {
 } from '../api';
 import { debateActionAnalyticsAttributes } from '../matchmaking/hub-analytics';
 import { HubPillButton } from '../matchmaking/hub-pill-button';
+import { useLobbyBeforeOpen } from './lobby-before-open';
 import { roomRowFor, useLobbyClaimsRoomRows } from './lobby-card-room-rows';
 import { moderationErrorMessage, personName } from './lobby-format';
 import { LOBBY_GUEST_COPY } from './lobby-guest';
@@ -450,6 +451,8 @@ export function LobbyClaimHostActions({
   const rowId = highlight?.claim.id ?? (hasDebateClaimRow(claim) ? claim.id : null);
   const running = state?.room_vote ?? null;
   const votingOnThis = running !== null && isSameLobbyClaim(running.claim, claim);
+  // A host in before it opens (GEO-4010) sets up highlights; a room vote waits for a room to ask.
+  const beforeOpen = useLobbyBeforeOpen() !== null;
   const pending = setHighlight.isPending || addHighlight.isPending || startVote.isPending;
   const error = setHighlight.error ?? addHighlight.error ?? startVote.error;
   const errorMessage =
@@ -540,7 +543,7 @@ export function LobbyClaimHostActions({
           >
             {highlighted ? LOBBY_HIGHLIGHTS_COPY.removeHighlight : LOBBY_HIGHLIGHTS_COPY.highlight}
           </LobbyPopupMenuRow>
-          {votingOnThis ? null : (
+          {votingOnThis || beforeOpen ? null : (
             <LobbyPopupMenuRow
               analyticsIntent="moderate_lobby_claim"
               analyticsLabel="Lobby ask room to vote"

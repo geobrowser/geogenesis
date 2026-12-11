@@ -2989,6 +2989,11 @@ export type DebateLobbyView = {
     newcomer?: boolean;
     /** Edits the call's space, so may start, stop and publish its recording (GEO-3421). */
     can_manage_recording?: boolean;
+    /**
+     * A host of a lobby not yet open, who may go in before it opens (GEO-4010). `access` still says
+     * `not_yet_open` while they're inside. Absent from a geo-chat that predates it.
+     */
+    can_enter_early?: boolean;
   };
 };
 

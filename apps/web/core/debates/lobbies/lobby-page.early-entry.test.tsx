@@ -1,0 +1,299 @@
+import '@testing-library/jest-dom/vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+
+import type * as React from 'react';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { DebateLobbyMember, DebateLobbyView } from '../api';
+import { ResizeObserverStub } from '../resize-observer-fixtures';
+
+/** GEO-4010: a lobby's host goes in before it opens. */
+
+const mocks = vi.hoisted(() => ({
+  lobby: undefined as DebateLobbyView | undefined,
+  /** The `admitted` the page hands presence, render by render. */
+  presenceAdmitted: [] as boolean[],
+  presenceStatus: 'idle' as string,
+  voiceMounts: 0,
+  voiceUnmounts: 0,
+  endMutate: vi.fn(),
+  replace: vi.fn(),
+}));
+
+vi.mock('./lobby-scheduled-requests', () => ({ LobbyScheduledRequests: () => null }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: mocks.replace }),
+  usePathname: () => '/debate/lobby1',
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock('~/core/hooks/use-is-phone-layout', () => ({ useIsPhoneLayout: () => false }));
+vi.mock('../hooks', async importOriginal => ({
+  ...(await importOriginal<typeof import('../hooks')>()),
+  useGeoChatAuth: () => ({ ready: true, authenticated: true, accountKey: 'acct', getPrivyIdentityToken: vi.fn() }),
+  useDebateActivity: () => ({ data: undefined }),
+}));
+vi.mock('../matchmaking/hub-header-controls', () => ({
+  HubHeaderControls: () => <div data-testid="availability-pill" />,
+}));
+vi.mock('../matchmaking/hooks', () => ({ useMatchmakingScope: vi.fn() }));
+vi.mock('../use-current-geo-chat-user-id', () => ({ useCurrentGeoChatUserId: () => 'adam' }));
+vi.mock('./hooks', () => ({
+  MAX_TIMEOUT_MS: 2_147_483_647,
+  useStoreLobbyView: () => vi.fn(),
+  useDebateLobby: () => ({ data: mocks.lobby, isError: false, refetch: vi.fn(), isFetchedAfterMount: true }),
+  useLobbyPresence: (_id: string, admitted: boolean) => {
+    mocks.presenceAdmitted.push(admitted);
+    return {
+      state: { status: mocks.presenceStatus },
+      join: vi.fn(),
+      leave: vi.fn(),
+      leaveSteppedOut: vi.fn(),
+      connectionId: 'conn-1',
+      setVoiceConnected: vi.fn(),
+      voiceAwayAt: null,
+    };
+  },
+  useFindCalendarLobby: () => () => undefined,
+  useDebateLobbyReminder: () => ({ mutate: vi.fn(), isPending: false }),
+  useLobbyReminderError: () => null,
+  useLobbyReminderSaving: () => false,
+  useRefetchAtOpening: vi.fn(),
+  useDebateLobbies: () => ({ data: undefined }),
+  useEndDebateLobby: () => ({ mutate: mocks.endMutate, isPending: false, isError: false }),
+  useUpdateDebateLobby: () => ({ mutate: vi.fn(), error: null, isPending: false }),
+}));
+vi.mock('./lobby-guest-hooks', async importOriginal => ({
+  ...(await importOriginal<typeof import('./lobby-guest-hooks')>()),
+  useDebateLobbyGuestView: () => ({ data: undefined, isError: false, dataUpdatedAt: 0, refetch: vi.fn() }),
+  useLobbyGuestSession: () => ({
+    state: { status: 'idle' },
+    retry: vi.fn(),
+    reconnect: vi.fn(),
+    checkNow: vi.fn(),
+    roomDone: vi.fn(),
+  }),
+}));
+// Counts mounts: a remount at the opening would drop and reconnect the room's voice.
+vi.mock('./lobby-voice', async () => {
+  const ReactModule = await import('react');
+  const NO = { speaking: new Set(), micOn: new Set(), cameras: new Map(), connected: false };
+  const Context = ReactModule.createContext(NO);
+  return {
+    NO_LOBBY_VOICE: NO,
+    LobbyVoiceStatesProvider: Context.Provider,
+    useLobbyVoiceStates: () => ReactModule.useContext(Context),
+    LobbyGuestVoice: () => null,
+    LobbyVoice: ({ children }: { children: React.ReactNode }) => {
+      ReactModule.useEffect(() => {
+        mocks.voiceMounts += 1;
+        return () => {
+          mocks.voiceUnmounts += 1;
+        };
+      }, []);
+      return <div data-testid="member-room">{children}</div>;
+    },
+  };
+});
+vi.mock('./lobby-claims-area', () => ({ LobbyClaimsArea: () => <div data-testid="claims" /> }));
+vi.mock('../todays-claims/agenda-claim-filter', async importOriginal => {
+  const actual = await importOriginal<typeof import('../todays-claims/agenda-claim-filter')>();
+  return { ...actual, useAgendaClaimFilter: () => actual.INACTIVE_AGENDA_FILTER };
+});
+vi.mock('./lobby-room-claims-hooks', () => ({ useDebateLobbyClaims: () => ({ data: undefined }) }));
+vi.mock('./lobby-guest-sign-in', () => ({ useLobbyGuestSignIn: () => vi.fn(), useLobbySignInPrompt: vi.fn() }));
+vi.mock('./lobby-highlights-hooks', () => ({ useLobbyHighlights: () => ({ data: undefined }) }));
+vi.mock('./lobby-moderation', () => ({
+  LobbyHostLists: () => <div data-testid="host-lists" />,
+  LobbyRemovedNotice: () => null,
+  useModerationNotice: () => null,
+}));
+vi.mock('./lobby-queued-request', () => ({
+  LOBBY_QUEUED_REQUEST_COPY: { prompt: (name: string) => name },
+  LobbyQueuedRequestProvider: ({ children }: { children: React.ReactNode }) => children,
+  useLobbyQueuedRequest: () => ({ pending: null, request: vi.fn(), outcome: null, dismissOutcome: vi.fn() }),
+}));
+window.ResizeObserver ??= ResizeObserverStub as unknown as typeof ResizeObserver;
+
+const { DebateLobbyPage } = await import('./lobby-page');
+
+const OPENS_IN_MS = 25 * 60_000 + 30_000;
+
+function member(id: string, extra: Partial<DebateLobbyMember> = {}): DebateLobbyMember {
+  return {
+    user_id: id,
+    profile_space_id: `space-${id}`,
+    display_name: id[0]!.toUpperCase() + id.slice(1),
+    avatar_cid: null,
+    role: 'host',
+    creator: true,
+    acting_host: false,
+    on_roster_since: new Date().toISOString(),
+    stepped_out: false,
+    in_debate: false,
+    ...extra,
+  };
+}
+
+/** A lobby 25 minutes from opening, as its creator sees it. */
+function view(viewer: Partial<DebateLobbyView['viewer']> = {}): DebateLobbyView {
+  const opensAt = new Date(Date.now() + OPENS_IN_MS).toISOString();
+  return {
+    lobby_id: 'lobby1',
+    name: 'Debate hour',
+    access: { status: 'not_yet_open', opens_at: opensAt },
+    starts_at: new Date(Date.now() + OPENS_IN_MS + 10 * 60_000).toISOString(),
+    opens_at: opensAt,
+    scheduled: true,
+    created_by: 'adam',
+    acting_host_id: null,
+    hosts_changed_at: null,
+    reminder_count: 2,
+    hosts: [],
+    members: [],
+    guest_count: 0,
+    viewer: {
+      role: 'host',
+      creator: true,
+      hosting: false,
+      reminded: false,
+      voice_away_at: null,
+      connected: false,
+      stepped_out: false,
+      can_enter_early: true,
+      ...viewer,
+    },
+  };
+}
+
+/** The view once the host's join answered: inside, hosting, the door still shut for others. */
+function inside(base = view()): DebateLobbyView {
+  return {
+    ...base,
+    members: [member('adam')],
+    viewer: { ...base.viewer, connected: true, hosting: true },
+  };
+}
+
+beforeEach(() => {
+  mocks.lobby = view();
+  mocks.presenceAdmitted = [];
+  mocks.presenceStatus = 'idle';
+  mocks.voiceMounts = 0;
+  mocks.voiceUnmounts = 0;
+  mocks.endMutate.mockReset();
+});
+
+afterEach(cleanup);
+
+describe('DebateLobbyPage before it opens, for a host (GEO-4010)', () => {
+  it('offers a host Enter now on the waiting card, with no join until they press it', () => {
+    render(<DebateLobbyPage lobbyId="lobby1" />);
+
+    expect(screen.getByText('Debate lobby · scheduled')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enter now' })).toBeInTheDocument();
+    // Edit and cancel stay on the card.
+    expect(screen.getByRole('button', { name: 'Edit lobby' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cancel lobby' })).toBeInTheDocument();
+    expect(mocks.presenceAdmitted.every(admitted => !admitted)).toBe(true);
+  });
+
+  it('joins on Enter now and draws the room, with the only-hosts line under the title', () => {
+    const { rerender } = render(<DebateLobbyPage lobbyId="lobby1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Enter now' }));
+
+    expect(mocks.presenceAdmitted.at(-1)).toBe(true);
+    expect(screen.queryByText('Debate lobby · scheduled')).toBeNull();
+
+    mocks.presenceStatus = 'joined';
+    mocks.lobby = inside(mocks.lobby);
+    rerender(<DebateLobbyPage lobbyId="lobby1" />);
+    expect(screen.getByTestId('member-room')).toBeInTheDocument();
+    const header = screen.getByRole('banner');
+    expect(within(header).getByRole('heading', { name: 'Debate hour' })).toBeInTheDocument();
+    expect(within(header).getByTestId('lobby-before-open-note')).toHaveTextContent(
+      /^Only hosts can get in until it opens · Opens at .+ · in 2[56] min$/
+    );
+  });
+
+  it('puts a host the view has inside, as after a reload, straight back in the room', () => {
+    mocks.presenceStatus = 'joined';
+    mocks.lobby = inside();
+    render(<DebateLobbyPage lobbyId="lobby1" />);
+
+    expect(mocks.presenceAdmitted.every(Boolean)).toBe(true);
+    expect(screen.getByTestId('member-room')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Enter now' })).toBeNull();
+  });
+
+  it('calls ending in the room before it opens a cancel, as the waiting card does', () => {
+    mocks.presenceStatus = 'joined';
+    mocks.lobby = inside();
+    render(<DebateLobbyPage lobbyId="lobby1" />);
+
+    const header = screen.getByRole('banner');
+    expect(within(header).queryByRole('button', { name: 'End lobby' })).toBeNull();
+    fireEvent.click(within(header).getByRole('button', { name: 'Cancel lobby' }));
+    expect(within(header).getByRole('button', { name: 'Keep it' })).toBeInTheDocument();
+    fireEvent.click(within(header).getByRole('button', { name: 'Cancel for everyone' }));
+    expect(mocks.endMutate).toHaveBeenCalledOnce();
+  });
+
+  it('lets the host move the start from the room’s Edit lobby', () => {
+    mocks.presenceStatus = 'joined';
+    mocks.lobby = inside();
+    render(<DebateLobbyPage lobbyId="lobby1" />);
+
+    fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Edit lobby' }));
+    // The open view would leave the start out ("can't move now"): the dialog gets the waiting one.
+    expect(within(screen.getByRole('dialog')).getByText('Start time')).toBeInTheDocument();
+  });
+
+  it('stays in the room as it opens: no rejoin, no voice reconnect, and the line goes', () => {
+    mocks.presenceStatus = 'joined';
+    mocks.lobby = inside();
+    const { rerender } = render(<DebateLobbyPage lobbyId="lobby1" />);
+    expect(mocks.voiceMounts).toBe(1);
+    expect(screen.getByTestId('lobby-before-open-note')).toBeInTheDocument();
+
+    // `useRefetchAtOpening` reads it again at `opens_at`: open for everyone, and no early flag.
+    mocks.lobby = {
+      ...mocks.lobby,
+      access: { status: 'admitted' },
+      viewer: { ...mocks.lobby.viewer, can_enter_early: false },
+    };
+    rerender(<DebateLobbyPage lobbyId="lobby1" />);
+
+    expect(screen.getByTestId('member-room')).toBeInTheDocument();
+    expect(mocks.voiceMounts).toBe(1);
+    expect(mocks.voiceUnmounts).toBe(0);
+    // Presence never saw admission drop, so its join effect has nothing to run again.
+    expect(mocks.presenceAdmitted.every(Boolean)).toBe(true);
+    expect(screen.queryByTestId('lobby-before-open-note')).toBeNull();
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'End lobby' })).toBeInTheDocument();
+  });
+});
+
+describe('DebateLobbyPage before it opens, for everyone else', () => {
+  it('gives someone who is not a host the waiting card with no Enter now', () => {
+    mocks.lobby = view({ role: null, creator: false, can_enter_early: false });
+    render(<DebateLobbyPage lobbyId="lobby1" />);
+
+    expect(screen.getByText('Debate lobby · scheduled')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'RSVP' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Enter now' })).toBeNull();
+    expect(mocks.presenceAdmitted.every(admitted => !admitted)).toBe(true);
+  });
+
+  it('reads as before from a geo-chat with no early flag, even for the host', () => {
+    const older = view();
+    delete older.viewer.can_enter_early;
+    mocks.lobby = older;
+    render(<DebateLobbyPage lobbyId="lobby1" />);
+
+    expect(screen.queryByRole('button', { name: 'Enter now' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Cancel lobby' })).toBeInTheDocument();
+    expect(screen.queryByTestId('member-room')).toBeNull();
+    expect(mocks.presenceAdmitted.every(admitted => !admitted)).toBe(true);
+  });
+});

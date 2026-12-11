@@ -40,6 +40,7 @@ import {
 } from './hooks';
 import { useLobbyAgendaFilter, useLobbyRoomClaims } from './lobby-agenda-claims';
 import { markLobbyEntry } from './lobby-analytics';
+import { LOBBY_BEFORE_OPEN_COPY, LobbyBeforeOpenContext } from './lobby-before-open';
 import { LobbyClaimsArea } from './lobby-claims-area';
 import { useClaimsTabMark } from './lobby-claims-mark';
 import { useExitLobbyWhenOut, useLobbyExitHref } from './lobby-exit';
@@ -73,7 +74,14 @@ import {
   LobbyCardFrame,
   LobbyClosedCard,
 } from './lobby-state-cards';
-import { type LobbyPageView, isMemberView, lobbyViewForGuest, lobbyViewForMember } from './lobby-view';
+import {
+  type LobbyPageView,
+  asOpenForHost,
+  enteredEarly,
+  isMemberView,
+  lobbyViewForGuest,
+  lobbyViewForMember,
+} from './lobby-view';
 import { type LobbyRoomNoun, useRoomCapabilities } from './room-capabilities';
 import { useMinuteNow } from './use-minute-now';
 
@@ -121,6 +129,12 @@ export function DebateLobbyPage({ lobbyId }: { lobbyId: string }) {
   const lobby: LobbyPageView | null = guest ? guestLobby : memberLobby;
   const memberViewer = lobby && isMemberView(lobby) ? lobby.viewer : null;
   const admitted = lobby?.access.status === 'admitted';
+  // A host let in before it opens (GEO-4010): in the room while `access` still says not yet open.
+  const [enteringEarly, setEnteringEarly] = React.useState(false);
+  const early = lobby !== null && enteredEarly(lobby, enteringEarly);
+  // Memoized, so the room's effects keyed on the view don't run on every render.
+  const roomLobby = React.useMemo(() => (lobby && early ? asOpenForHost(lobby) : lobby), [lobby, early]);
+  const beforeOpen = early && lobby?.access.status === 'not_yet_open' ? lobby.access.opens_at : null;
   const currentUserId = useCurrentGeoChatUserId();
   // The member roster, for a page stepped out by a debate in another tab to read how it went.
   const members = guest ? undefined : memberData?.members;
@@ -130,7 +144,8 @@ export function DebateLobbyPage({ lobbyId }: { lobbyId: string }) {
   );
   const presence = useLobbyPresence(
     lobbyId,
-    admitted && !guest,
+    // At `opens_at` the view flips to admitted as `early` goes false: still true, so no rejoin.
+    (admitted || early) && !guest,
     memberViewer?.stepped_out ?? false,
     memberViewer?.connected ?? false,
     memberViewer?.removed ?? false,
@@ -173,16 +188,22 @@ export function DebateLobbyPage({ lobbyId }: { lobbyId: string }) {
 
   return (
     <LobbyGuestProvider value={guest}>
-      <LobbyAccess
-        lobby={lobby}
-        failed={(guest ? guestQuery : lobbyQuery).isError}
-        missing={isLobbyNotFound((guest ? guestQuery : lobbyQuery).error)}
-        onRetry={() => void (guest ? guestQuery : lobbyQuery).refetch()}
-        presence={presence}
-        guestSession={guestSession}
-        exitHref={exitHref}
-        onEdit={() => setEditing(true)}
-      />
+      {/* Always provided, so the room keeps its tree (and voice) when the door opens under it. */}
+      <LobbyBeforeOpenContext.Provider value={beforeOpen}>
+        <LobbyAccess
+          lobby={lobby}
+          roomLobby={roomLobby}
+          early={early}
+          onEnterEarly={() => setEnteringEarly(true)}
+          failed={(guest ? guestQuery : lobbyQuery).isError}
+          missing={isLobbyNotFound((guest ? guestQuery : lobbyQuery).error)}
+          onRetry={() => void (guest ? guestQuery : lobbyQuery).refetch()}
+          presence={presence}
+          guestSession={guestSession}
+          exitHref={exitHref}
+          onEdit={() => setEditing(true)}
+        />
+      </LobbyBeforeOpenContext.Provider>
       {editing && lobby ? <EditLobbyDialog lobby={lobby} onClose={() => setEditing(false)} /> : null}
     </LobbyGuestProvider>
   );
@@ -214,6 +235,9 @@ export function memberPath(
 
 function LobbyAccess({
   lobby,
+  roomLobby,
+  early,
+  onEnterEarly,
   failed,
   missing,
   onRetry,
@@ -223,6 +247,12 @@ function LobbyAccess({
   onEdit,
 }: {
   lobby: LobbyPageView | null;
+  /** `lobby` as the room draws it: open, for a host let in early. */
+  roomLobby: LobbyPageView | null;
+  /** A host in, or going in, before it opens (GEO-4010). */
+  early: boolean;
+  /** A host's Enter now on the waiting card. */
+  onEnterEarly: () => void;
   failed: boolean;
   /** The last read was a 404: whatever is cached is gone. */
   missing: boolean;
@@ -311,7 +341,13 @@ function LobbyAccess({
       );
     }
     case 'not_yet_open':
-      return space && spaceCalls ? <CallPreOpen lobby={lobby} /> : <NotYetOpen lobby={lobby} onEdit={onEdit} />;
+      if (space && spaceCalls) return <CallPreOpen lobby={lobby} />;
+      // Returned at the same place as the open lobby's room, with nothing around it, so the room
+      // and its voice carry on as the view flips to admitted at `opens_at`.
+      if (early && roomLobby) {
+        return <AdmittedLobby lobby={roomLobby} presence={presence} guestSession={guestSession} exitHref={exitHref} />;
+      }
+      return <NotYetOpen lobby={lobby} onEdit={onEdit} onEnterEarly={onEnterEarly} />;
     case 'admitted':
       if (guest && guestSession.state.status === 'removed') {
         return (
@@ -331,14 +367,25 @@ function LobbyAccess({
   }
 }
 
-function NotYetOpen({ lobby, onEdit }: { lobby: LobbyPageView; onEdit: () => void }) {
+function NotYetOpen({
+  lobby,
+  onEdit,
+  onEnterEarly,
+}: {
+  lobby: LobbyPageView;
+  onEdit: () => void;
+  onEnterEarly: () => void;
+}) {
   const guest = useIsLobbyGuest();
   const reminder = useDebateLobbyReminder();
   const end = useEndDebateLobby(lobby.lobby_id);
   const [confirmingCancel, setConfirmingCancel] = React.useState(false);
   const reminded = lobby.viewer.reminded;
-  // Nobody is connected before it opens, so `viewer.hosting` is false; a stored host may still cancel.
+  // Out here on the card the viewer isn't connected, so `viewer.hosting` is false; a stored host may
+  // still cancel.
   const canCancel = lobby.viewer.role === 'host';
+  // A host may go in before it opens (GEO-4010); a geo-chat that predates it never says so.
+  const canEnterEarly = !guest && isMemberView(lobby) && lobby.viewer.can_enter_early === true;
 
   // Ticks so the countdown moves; passed in so the compiler sees it change.
   const now = useMinuteNow();
@@ -370,9 +417,14 @@ function NotYetOpen({ lobby, onEdit }: { lobby: LobbyPageView; onEdit: () => voi
       />
       <LobbyClaimListNames lists={lobby.claim_lists} />
       <div className="flex flex-wrap gap-2">
+        {canEnterEarly ? (
+          <HubPillButton variant="primary" analyticsLabel="Lobby enter early" onClick={onEnterEarly}>
+            {LOBBY_BEFORE_OPEN_COPY.enterNow}
+          </HubPillButton>
+        ) : null}
         {guest ? null : (
           <HubPillButton
-            variant={reminded ? 'secondary' : 'primary'}
+            variant={reminded || canEnterEarly ? 'secondary' : 'primary'}
             analyticsLabel={reminded ? 'Lobby reminded' : 'Lobby remind me'}
             aria-pressed={reminded}
             pending={reminder.isPending}
