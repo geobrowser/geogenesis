@@ -99,6 +99,7 @@ vi.mock('./peer-availability', async importOriginal => ({
       requestId?: string | null;
       moving?: { startsAt: string; agreed: boolean } | null;
       minutes?: number;
+      lengthChoice?: { value: 30 | 60; onChange: (minutes: 30 | 60) => void } | null;
       disabled?: boolean;
       noTimeWorks?: {
         action: 'cancel' | 'decline';
@@ -113,6 +114,17 @@ vi.mock('./peer-availability', async importOriginal => ({
     <>
       <output aria-label="mode">{booking?.mode ?? ''}</output>
       <output aria-label="minutes">{booking?.minutes ?? ''}</output>
+      {booking?.lengthChoice && (
+        <>
+          <output aria-label="length">{booking.lengthChoice.value}</output>
+          <button type="button" onClick={() => booking.lengthChoice?.onChange(60)}>
+            1 hour
+          </button>
+          <button type="button" onClick={() => booking.lengthChoice?.onChange(30)}>
+            30 min
+          </button>
+        </>
+      )}
       <output aria-label="moving">{booking?.requestId ?? ''}</output>
       <button
         type="button"
@@ -953,5 +965,120 @@ describe('the nudge popup', () => {
       </>
     );
     expect(screen.getByLabelText('notice open')).toHaveTextContent('false');
+  });
+});
+
+// GEO-4008: a new request can be an hour; a move keeps whatever it was booked for.
+describe('the length of a new request', () => {
+  const REQUEST_ID = '6676b145-0970-4c1c-bfbc-7497d9721b39';
+  const hourLong = {
+    request_id: REQUEST_ID,
+    status: 'pending',
+    scheduled_start_at: '2026-09-23T13:00:00Z',
+    scheduled_end_at: '2026-09-23T14:00:00Z',
+    room_id: null,
+  };
+  const reschedule = () =>
+    render(
+      withToast(
+        <PeerAvailabilityBookingModal
+          open
+          userId="user-them"
+          peerName="Ada"
+          rescheduleRequestId={REQUEST_ID}
+          onClose={vi.fn()}
+        />
+      )
+    );
+
+  it('starts at 30 min and sends an hour once 1 hour is picked', async () => {
+    const { user } = setup();
+    expect(screen.getByLabelText('length')).toHaveTextContent('30');
+    expect(screen.getByLabelText('minutes')).toHaveTextContent('30');
+
+    await user.click(screen.getByRole('button', { name: '1 hour' }));
+    expect(screen.getByLabelText('minutes')).toHaveTextContent('60');
+    await user.click(screen.getByRole('button', { name: 'pick' }));
+
+    expect(mocks.mutate.mock.calls[0][0].minutes).toBe(60);
+  });
+
+  it('clears an earlier refusal when the length changes', async () => {
+    const { user } = setup();
+    mocks.reset.mockClear();
+
+    await user.click(screen.getByRole('button', { name: '1 hour' }));
+
+    expect(mocks.reset).toHaveBeenCalled();
+  });
+
+  it('leaves a request that is sending alone when the length changes', async () => {
+    mocks.pending = true;
+    const { user } = setup();
+    mocks.reset.mockClear();
+
+    await user.click(screen.getByRole('button', { name: '1 hour' }));
+
+    // A reset would detach its onSuccess: no toast, the week left open, Send enabled for a second one.
+    expect(mocks.reset).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('length')).toHaveTextContent('60');
+  });
+
+  it('opens the next week back at 30 min', async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole('button', { name: '1 hour' }));
+
+    await user.click(screen.getByLabelText('Close'));
+    expect(screen.getByLabelText('length')).toHaveTextContent('30');
+    await user.click(screen.getByRole('button', { name: 'pick' }));
+    expect(mocks.mutate.mock.calls[0][0].minutes).toBe(30);
+  });
+
+  it('says the length in the toast', async () => {
+    mocks.mutate = vi.fn((_vars, options) =>
+      options?.onSuccess?.({
+        scheduled_start_at: '2026-09-24T13:00:00.000Z',
+        scheduled_end_at: '2026-09-24T14:00:00.000Z',
+      })
+    );
+    const user = userEvent.setup();
+    render(withToast(<PeerAvailabilityBookingModal open userId="user-them" peerName="Ada" onClose={vi.fn()} />));
+
+    await user.click(screen.getByRole('button', { name: '1 hour' }));
+    await user.click(screen.getByRole('button', { name: 'pick' }));
+
+    expect(
+      await screen.findByText(/^Requested .* for 1 hour\. Ada has to accept before the room is booked\.$/)
+    ).toBeInTheDocument();
+  });
+
+  it('offers no length when moving a debate, and keeps an hour an hour, toast included', async () => {
+    mocks.requests = [hourLong];
+    mocks.reschedule = vi.fn((_vars, options) =>
+      options?.onSuccess?.({
+        scheduled_start_at: '2026-09-24T13:00:00.000Z',
+        scheduled_end_at: '2026-09-24T14:00:00.000Z',
+      })
+    );
+    const user = userEvent.setup();
+    reschedule();
+
+    expect(screen.queryByLabelText('length')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('minutes')).toHaveTextContent('60');
+    await user.click(screen.getByRole('button', { name: 'pick' }));
+
+    expect(mocks.reschedule.mock.calls[0][0].minutes).toBe(60);
+    expect(
+      await screen.findByText(/^Proposed .* for 1 hour instead\. Ada has to accept the new time/)
+    ).toBeInTheDocument();
+  });
+
+  it('names no length for a move until the debate being moved has loaded', () => {
+    mocks.requests = [hourLong];
+    mocks.listLoading = true;
+    reschedule();
+
+    // Rather than "30 min" about an hour, while the list is still on its way.
+    expect(screen.getByLabelText('minutes')).toBeEmptyDOMElement();
   });
 });

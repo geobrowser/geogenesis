@@ -21,7 +21,9 @@ import {
 import { type ScheduleEntry, debateAvailabilityViewed } from '~/core/availability/schedule-analytics';
 import { debaterName } from '~/core/debates/debater-name';
 import { usePeerSchedule } from '~/core/debates/hooks';
+import { SegmentedControl } from '~/core/debates/matchmaking/debate-calendar-controls';
 import { debateActionAnalyticsAttributes } from '~/core/debates/matchmaking/hub-analytics';
+import type { ScheduledDebateMinutes } from '~/core/debates/rooms/scheduling-hooks';
 import { useEffectOnceWhen } from '~/core/hooks/use-effect-once';
 
 import { Text } from '~/design-system/text';
@@ -63,10 +65,19 @@ export type PeerAvailabilityBooking = {
    */
   moving?: { startsAt: string; agreed: boolean } | null;
   /**
-   * How long the booking runs, 30 when absent. An hour offers only the starts both sides fit a
-   * whole hour from (GEO-3544): moving an admin's hour-long match must not land on a half-free hour.
+   * How long the booking runs. An hour offers only the starts both sides fit a whole hour from
+   * (GEO-3544): moving an admin's hour-long match must not land on a half-free hour. Absent, the week
+   * fits half-hours and the footer names no length: a move whose debate hasn't loaded yet.
    */
   minutes?: number;
+  /**
+   * A new request's length, picked above the week (GEO-4008). Absent for a move, which keeps the
+   * length it was booked for.
+   */
+  lengthChoice?: {
+    value: ScheduledDebateMinutes;
+    onChange: (minutes: ScheduledDebateMinutes) => void;
+  } | null;
   /**
    * "None of these work" (GEO-3429): call the debate off and send the other person the viewer's own
    * free times. Offered under the week, and under an empty one, which is where it matters most.
@@ -90,25 +101,39 @@ export type PeerAvailabilityBooking = {
   error: string | null;
 };
 
+const LENGTH_OPTIONS = [
+  { value: '30', label: '30 min' },
+  { value: '60', label: '1 hour' },
+] as const;
+
+/** A debate's length as the week names it (GEO-4008): "30 min", "1 hour", "90 min". */
+export function lengthLabel(minutes: number) {
+  return minutes === 60 ? '1 hour' : `${minutes} min`;
+}
+
 /**
  * What a sent request says. The caller closes the week on success, so this is shown by whoever
  * confirms it — in the grid's zone, like every other time here, so it cannot contradict the chip.
+ * `minutes`, when known, names the length asked for (GEO-4008).
  */
 export function requestSentMessage({
   mode = 'request',
   startsAt,
   peerName,
   viewerTimezone,
+  minutes,
 }: {
   mode?: PeerAvailabilityBooking['mode'];
   startsAt: string;
   peerName: string;
   viewerTimezone: string | undefined;
+  minutes?: number;
 }) {
   const requested = formatViewerInstant(startsAt, viewerTimezone);
+  const length = minutes ? ` for ${lengthLabel(minutes)}` : '';
   return mode === 'reschedule'
-    ? `Proposed ${requested} instead. ${peerName} has to accept the new time before the room is booked.`
-    : `Requested ${requested}. ${peerName} has to accept before the room is booked.`;
+    ? `Proposed ${requested}${length} instead. ${peerName} has to accept the new time before the room is booked.`
+    : `Requested ${requested}${length}. ${peerName} has to accept before the room is booked.`;
 }
 
 /**
@@ -242,6 +267,9 @@ export function PeerAvailabilityView({
     return pickable.find(slot => Date.parse(slot.start) === instant)?.start ?? null;
   });
   const selectedSlot = pickable.find(slot => slot.start === selectedStart) ?? null;
+  // An hour picked over a time with no free hour after it (GEO-4008): the pick is kept, so going back
+  // to 30 min brings it back, but nothing is selected meanwhile, and this says why.
+  const pickHasNoHour = Boolean(booking?.lengthChoice && minutes > SLOT_MINUTES && selectedStart && !selectedSlot);
   // For the free-time field, whose `min` is the only thing keeping a past time out of it.
   const notBefore = clock();
   const name = peerDisplayName(peerName, schedule.userId);
@@ -288,6 +316,12 @@ export function PeerAvailabilityView({
           When you join the debate room, you can discuss what claim to debate first.
         </Text>
       </header>
+
+      {/* Before the week, so the length is chosen before a time is (GEO-4008). It stays over an empty
+          week too: "no whole hour free" while half-hours are, and 30 min is the way back. */}
+      {booking?.lengthChoice && week !== 'unknown' && (
+        <LengthChoice value={booking.lengthChoice.value} onChange={booking.lengthChoice.onChange} />
+      )}
 
       {week === 'unknown' ? (
         // An older geo-chat cannot send their week at all, and its intersection says nothing
@@ -340,6 +374,7 @@ export function PeerAvailabilityView({
               viewerIsFree={selectedSlot?.viewerIsFree ?? null}
               viewerTimezone={schedule.viewerTimezone}
               alternative={alternative}
+              pickHasNoHour={pickHasNoHour}
             />
           ) : week === 'empty' ? (
             <RequestAnyway
@@ -436,6 +471,32 @@ function NoTimeWorks({
   );
 }
 
+/** "30 min | 1 hour", for a new request (GEO-4008). The admin's New match picks the same two. */
+function LengthChoice({
+  value,
+  onChange,
+}: {
+  value: ScheduledDebateMinutes;
+  onChange: (minutes: ScheduledDebateMinutes) => void;
+}) {
+  return (
+    <div className="flex shrink-0 items-center gap-3">
+      <Text as="span" variant="footnote" color="grey-04">
+        Length
+      </Text>
+      <SegmentedControl
+        label="Debate length"
+        options={LENGTH_OPTIONS}
+        value={String(value) as '30' | '60'}
+        onChange={next => onChange(Number(next) as ScheduledDebateMinutes)}
+        optionAttributes={option =>
+          debateActionAnalyticsAttributes('peer-availability', `Length ${option.label}`, 'choose_debate_length')
+        }
+      />
+    </div>
+  );
+}
+
 /** Only rendered for a caller that can act on the pick, so there is never a dead CTA here. */
 function BookingFooter({
   booking,
@@ -444,6 +505,7 @@ function BookingFooter({
   viewerIsFree,
   viewerTimezone,
   alternative,
+  pickHasNoHour = false,
 }: {
   booking: PeerAvailabilityBooking;
   clock: () => number;
@@ -451,6 +513,8 @@ function BookingFooter({
   viewerIsFree: boolean | null;
   viewerTimezone: string;
   alternative: React.ReactNode;
+  /** The pick has no free hour after it, so an hour unselected it (GEO-4008). */
+  pickHasNoHour?: boolean;
 }) {
   const selected = startsAt ? viewerDayAndTime(startsAt, viewerTimezone) : null;
 
@@ -463,8 +527,14 @@ function BookingFooter({
           </Text>
           <Text as="span" variant="metadataMedium">
             {selected.day} · {selected.time}
+            {booking.minutes ? ` · ${lengthLabel(booking.minutes)}` : null}
           </Text>
         </div>
+      )}
+      {!selected && pickHasNoHour && (
+        <Text as="p" variant="footnote" color="grey-04">
+          That time doesn&rsquo;t have a free hour. Pick another time.
+        </Text>
       )}
       <div className="flex items-baseline justify-between gap-4 mobile:flex-col mobile:items-stretch">
         {alternative}
