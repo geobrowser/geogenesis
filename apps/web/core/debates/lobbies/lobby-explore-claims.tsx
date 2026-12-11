@@ -3,13 +3,14 @@
 import * as React from 'react';
 
 import { useNearViewport } from '~/core/hooks/use-near-viewport';
+import { responsePositionLabel } from '~/core/responses/entity-response';
 import { normId } from '~/core/utils/norm-id';
 
 import type { DebateLobbyClaim, MatchmakingClaim } from '../api';
 import { claimRowKey } from '../matchmaking/claim-row-key';
 import { type ClaimCardDefaults, ClaimsTab } from '../matchmaking/claims-tab';
 import { useHubScrollSelector } from '../matchmaking/hub-scroll';
-import { useAgendaClaimFilterContext } from '../todays-claims/agenda-claim-filter';
+import { INACTIVE_AGENDA_FILTER, useAgendaClaimFilterContext } from '../todays-claims/agenda-claim-filter';
 import { useLobbyRoomClaims } from './lobby-agenda-claims';
 import { LOBBY_CLAIMS_CONTROLS_TOP_CLASS } from './lobby-claims-sticky';
 import {
@@ -21,7 +22,7 @@ import {
 import { useIsLobbyGuest } from './lobby-guest-hooks';
 import { LobbyClaimHostMenu } from './lobby-highlights';
 import { useLobbyHighlights } from './lobby-highlights-hooks';
-import { LobbyClaimRequest } from './lobby-room-claims';
+import { LobbyClaimRequest, lobbyRoomClaimFrom } from './lobby-room-claims';
 import {
   type LobbyRoomClaim,
   LobbyRoomClaimCard,
@@ -105,25 +106,30 @@ export function useLobbyRoomCardRenderer(lobby: LobbyPageView, batches: string[]
 /**
  * The room's sides for the batches near the viewport, by `claimRowKey`. GEO-3775: an agenda-only
  * member's "In this room" read already holds every agenda claim's, so only a batch with a claim no
- * agenda lists (a host list with `AGENDA_ONLY_LOBBY_HOST_LISTS` off) is read again.
+ * agenda lists (a host list with `AGENDA_ONLY_LOBBY_HOST_LISTS` off) is read again. GEO-4009: a guest
+ * has no filtered read, so theirs come from the guest view's room list (the room's 50 most split),
+ * every claim of it, not just the agenda's.
  */
 function useLobbyCardRoomRows(lobbyId: string, active: string[][]) {
   const agenda = useAgendaClaimFilterContext();
   const guest = useIsLobbyGuest();
-  const fromRoom = agenda.active && !guest;
-  const { data: room } = useLobbyRoomClaims(lobbyId, fromRoom);
+  const fromRoom = guest || agenda.active;
+  const { data: room } = useLobbyRoomClaims(lobbyId, fromRoom, guest ? INACTIVE_AGENDA_FILTER : undefined);
   const unread = React.useMemo(
-    () => (fromRoom ? active.filter(batch => batch.some(id => !agenda.has(id))) : active),
-    [active, agenda, fromRoom]
+    () => (guest ? NO_BATCHES : fromRoom ? active.filter(batch => batch.some(id => !agenda.has(id))) : active),
+    [active, agenda, fromRoom, guest]
   );
   const read = useLobbyExploreRoomClaims(lobbyId, unread);
   return React.useMemo(() => {
     if (!fromRoom || !room) return read;
-    const rows = roomRowsByClaim([room.claims]);
+    // A `recent` list is claims nobody here holds, with empty sides: not the room's.
+    const rows = roomRowsByClaim([room.source === 'room' ? room.claims : undefined]);
     for (const [key, row] of read) rows.set(key, row);
     return rows;
   }, [fromRoom, read, room]);
 }
+
+const NO_BATCHES: string[][] = [];
 
 /** Reports whether its card is near the viewport, both ways, so far-off batches stop being read. */
 function NearViewport({
@@ -162,17 +168,46 @@ function sameBatches(a: string[][], b: string[][]) {
 }
 
 /**
- * An Explore row for the room card: Geo-wide sides, plus the room's where geo-chat has an entry.
- * The entry's id is geo-chat's claim row, which host actions need.
+ * An Explore row for the room card. GEO-4009: the pills show only people in the room. Where geo-chat
+ * has a room row, the card is the "In this room" card for it (`lobbyRoomClaimFrom`): its sides and
+ * the viewer's readiness come from that one row, so the viewer's side and the counts that include
+ * them can't disagree. A claim nobody in the room holds (or whose room read hasn't answered) keeps
+ * the Explore entry's readiness and gets empty sides, never Geo-wide ones. The entry's id is
+ * geo-chat's claim row, which host actions need.
  */
 export function exploreRoomClaim(entry: MatchmakingClaim, roomRow: DebateLobbyClaim | undefined): LobbyRoomClaim {
+  if (roomRow) {
+    return {
+      ...lobbyRoomClaimFrom(roomRow),
+      claim: { ...entry.claim, id: roomRow.claim.id },
+      activeDebate: entry.active_debate,
+      roomSides: roomRow.positions.map(roomSide),
+    };
+  }
   return {
-    claim: roomRow ? { ...entry.claim, id: roomRow.claim.id } : entry.claim,
+    claim: entry.claim,
     readiness: entry,
     activeDebate: entry.active_debate,
-    positions: entry.positions.map(side => ({ ...side, requestable_count: 0 })),
-    roomSides: roomRow ? roomRow.positions.map(roomSide) : null,
+    positions: emptyRoomPositions(entry, entry.viewer_response?.position ?? null),
+    roomSides: null,
   };
+}
+
+/** Both sides with nobody else in the room on them: just the viewer, on the side they hold. */
+function emptyRoomPositions(entry: MatchmakingClaim, viewerSide: boolean | null): LobbyRoomSide[] {
+  return [true, false].map(position => {
+    const count = position === viewerSide ? 1 : 0;
+    return {
+      position,
+      position_label:
+        entry.positions.find(side => side.position === position)?.position_label ?? responsePositionLabel(position),
+      total_count: count,
+      available_now_count: 0,
+      present_count: count,
+      participants: [],
+      requestable_count: 0,
+    };
+  });
 }
 
 /** One side as the room line counts it: the others in the room, without the viewer. */
