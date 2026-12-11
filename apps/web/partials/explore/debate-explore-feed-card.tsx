@@ -480,8 +480,8 @@ export function DebateExploreFeedCard({
     // into view makes it one, even if the card playing now is still nearer the middle (on a phone two
     // cards fit on screen, and the end of the feed can't be centered).
     // Not on the card already playing: a request holds its card, and the next card should take over
-    // from it by the middle-of-the-screen rule as usual.
-    if (!playingHere) requestFeedPlayback(owner);
+    // from it by the middle-of-the-screen rule as usual. The explore look's only: flag off is master's.
+    if (!playingHere && exploreLook) requestFeedPlayback(owner);
     // Let the player's handler keep the play request, but leave activation to visibility. Forcing
     // this card active in place could play it over the previous card, and a toolbar resize would
     // immediately undo that activation while it was still below the lower threshold.

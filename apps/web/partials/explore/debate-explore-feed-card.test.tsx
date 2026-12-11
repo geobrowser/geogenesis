@@ -1674,14 +1674,14 @@ describe("DebateExploreFeedCard's explore look (GEO-3967)", () => {
 
   // One card at a time (GEO-3867's single feed owner, with GEO-3967's press). jsdom measures every card
   // at 0,0, so two candidates tie and the card first in the page is the one nearer "the middle".
-  function renderFeed(store = createStore(), extra?: React.ReactNode) {
+  function renderFeed(store = createStore(), extra?: React.ReactNode, look: 'explore' | 'default' = 'explore') {
     const view = render(
       <QueryClientProvider client={client}>
         <Provider store={store}>
           {extra}
           <DebateFeedAutoplay>
-            <DebateExploreFeedCard item={item} fallback={<div />} look="explore" />
-            <DebateExploreFeedCard item={{ ...item, entityId: 'debate-two' }} fallback={<div />} look="explore" />
+            <DebateExploreFeedCard item={item} fallback={<div />} look={look} />
+            <DebateExploreFeedCard item={{ ...item, entityId: 'debate-two' }} fallback={<div />} look={look} />
           </DebateFeedAutoplay>
         </Provider>
       </QueryClientProvider>
@@ -1727,6 +1727,17 @@ describe("DebateExploreFeedCard's explore look (GEO-3967)", () => {
     fireEvent.click(players[1]!);
     expect(players[0]).toHaveAttribute('data-active', 'false');
     expect(players[1]).toHaveAttribute('data-active', 'true');
+  });
+
+  it('leaves a press on a flag-off card to the middle-of-the-screen rule, as master does', () => {
+    ready();
+    const { players } = renderFeed(createStore(), undefined, 'default');
+    intersectAll(0.7);
+    expect(players[0]).toHaveAttribute('data-active', 'true');
+
+    fireEvent.click(players[1]!);
+    expect(players[0]).toHaveAttribute('data-active', 'true');
+    expect(players[1]).toHaveAttribute('data-active', 'false');
   });
 
   it('keeps the card nearer the middle playing when a card scrolls in without a press', () => {
