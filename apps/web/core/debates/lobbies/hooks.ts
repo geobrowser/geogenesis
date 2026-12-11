@@ -580,7 +580,13 @@ export function useLobbyPresence(
   connected = false,
   removed = false,
   /** The view's roster and whose row is the viewer's; undefined while either is unknown. */
-  roster?: LobbyPresenceRoster
+  roster?: LobbyPresenceRoster,
+  /**
+   * A join that ended outside the room: answered without `connected` (null) or failed (its
+   * message). A host's early entry (GEO-4010) goes back to the waiting card on it, since its
+   * `admitted` would otherwise hold and join again.
+   */
+  onRefused?: (message: string | null) => void
 ) {
   const queryClient = useQueryClient();
   const { accountKey, getPrivyIdentityToken } = useGeoChatAuth();
@@ -601,6 +607,11 @@ export function useLobbyPresence(
   React.useEffect(() => {
     tokenRef.current = getPrivyIdentityToken;
   }, [getPrivyIdentityToken]);
+
+  const onRefusedRef = React.useRef(onRefused);
+  React.useEffect(() => {
+    onRefusedRef.current = onRefused;
+  }, [onRefused]);
 
   // Joined per the last answer; drives the heartbeat.
   const joinedRef = React.useRef(false);
@@ -667,6 +678,7 @@ export function useLobbyPresence(
           });
         }
         setState(view.viewer.connected ? { status: 'joined' } : { status: 'idle' });
+        if (!view.viewer.connected) onRefusedRef.current?.(null);
       } catch (error) {
         if (generation !== generationRef.current) return;
         joinedRef.current = false;
@@ -684,10 +696,9 @@ export function useLobbyPresence(
           });
           return;
         }
-        setState({
-          status: 'failed',
-          message: lobbyErrorMessage(error, `Could not join this ${room}. Try again.`, room),
-        });
+        const message = lobbyErrorMessage(error, `Could not join this ${room}. Try again.`, room);
+        setState({ status: 'failed', message });
+        onRefusedRef.current?.(message);
       }
     },
     [accountKey, connectionId, enqueue, lobbyId, room, setState, store]

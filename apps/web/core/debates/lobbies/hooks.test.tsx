@@ -134,6 +134,47 @@ afterEach(async () => {
 });
 
 describe('useLobbyPresence', () => {
+  // GEO-4010: the page admits a host early only while their Enter now stands, and drops it here.
+  describe('a join that does not get in', () => {
+    function earlyEntry() {
+      const refused = vi.fn();
+      const hook = renderHook(
+        () => {
+          const [admitted, setAdmitted] = React.useState(true);
+          const onRefused = React.useCallback((message: string | null) => {
+            refused(message);
+            setAdmitted(false);
+          }, []);
+          return useLobbyPresence('lobby1', admitted, false, false, false, undefined, admitted ? onRefused : undefined);
+        },
+        { wrapper }
+      );
+      return { ...hook, refused };
+    }
+
+    it('says so once, without joining again, when the answer is not connected', async () => {
+      api.setDebateLobbyPresence.mockImplementation(async () =>
+        view(false, { status: 'not_yet_open', opens_at: '2026-10-05T10:00:00Z' })
+      );
+      const { result, refused } = earlyEntry();
+
+      await waitFor(() => expect(refused).toHaveBeenCalledWith(null));
+      await act(() => new Promise(resolve => setTimeout(resolve, 20)));
+      expect(joins()).toHaveLength(1);
+      expect(refused).toHaveBeenCalledOnce();
+      expect(result.current.state.status).toBe('idle');
+    });
+
+    it('hands over the message of a failed join', async () => {
+      api.setDebateLobbyPresence.mockRejectedValueOnce(new GeoChatRequestError('boom', 'internal', 500));
+      const { result, refused } = earlyEntry();
+
+      await waitFor(() => expect(refused).toHaveBeenCalledWith('Could not join this lobby. Try again.'));
+      expect(joins()).toHaveLength(1);
+      expect(result.current.state.status).toBe('failed');
+    });
+  });
+
   it('joins once admitted and leaves on unmount', async () => {
     const { result, unmount } = renderHook(() => useLobbyPresence('lobby1', true), { wrapper });
 

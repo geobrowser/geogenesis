@@ -237,7 +237,11 @@ function EndLobbyControl({ lobby }: { lobby: LobbyPageView }) {
   const end = useEndDebateLobby(lobby.lobby_id);
   // Before it opens, ending cancels it and emails everyone going: said as the waiting card says it.
   const cancels = useLobbyBeforeOpen() !== null;
-  const [confirming, setConfirming] = React.useState(false);
+  // The mode the confirm was opened in: one opened as a cancel closes as the lobby opens, rather
+  // than its pending button turning into "End for everyone".
+  const [confirmingAs, setConfirmingAs] = React.useState<'cancel' | 'end' | null>(null);
+  const confirming = confirmingAs === (cancels ? 'cancel' : 'end');
+  const setConfirming = (on: boolean) => setConfirmingAs(on ? (cancels ? 'cancel' : 'end') : null);
   const room = useRoomCapabilities().noun;
   // A call editor's choice to publish its recording (GEO-3421); sent only while it can be made.
   const [publishRecording, setPublishRecording] = React.useState(false);

@@ -40,7 +40,7 @@ import {
 } from './hooks';
 import { useLobbyAgendaFilter, useLobbyRoomClaims } from './lobby-agenda-claims';
 import { markLobbyEntry } from './lobby-analytics';
-import { LOBBY_BEFORE_OPEN_COPY, LobbyBeforeOpenContext } from './lobby-before-open';
+import { LOBBY_BEFORE_OPEN_COPY, LobbyBeforeOpenContext, useUntilOpening } from './lobby-before-open';
 import { LobbyClaimsArea } from './lobby-claims-area';
 import { useClaimsTabMark } from './lobby-claims-mark';
 import { useExitLobbyWhenOut, useLobbyExitHref } from './lobby-exit';
@@ -131,10 +131,18 @@ export function DebateLobbyPage({ lobbyId }: { lobbyId: string }) {
   const admitted = lobby?.access.status === 'admitted';
   // A host let in before it opens (GEO-4010): in the room while `access` still says not yet open.
   const [enteringEarly, setEnteringEarly] = React.useState(false);
+  // A join under early entry that didn't get in: back to the waiting card, with what went wrong.
+  // Otherwise `admitted` would hold and presence join again, or leave the host on a failed room.
+  const [earlyError, setEarlyError] = React.useState<string | null>(null);
+  const earlyRefused = React.useCallback((message: string | null) => {
+    setEnteringEarly(false);
+    setEarlyError(message);
+  }, []);
   const early = lobby !== null && enteredEarly(lobby, enteringEarly);
   // Memoized, so the room's effects keyed on the view don't run on every render.
   const roomLobby = React.useMemo(() => (lobby && early ? asOpenForHost(lobby) : lobby), [lobby, early]);
-  const beforeOpen = early && lobby?.access.status === 'not_yet_open' ? lobby.access.opens_at : null;
+  // Null from `opens_at` on, before the refetch says open: the room reads as open from then.
+  const beforeOpen = useUntilOpening(early && lobby?.access.status === 'not_yet_open' ? lobby.access.opens_at : null);
   const currentUserId = useCurrentGeoChatUserId();
   // The member roster, for a page stepped out by a debate in another tab to read how it went.
   const members = guest ? undefined : memberData?.members;
@@ -149,7 +157,8 @@ export function DebateLobbyPage({ lobbyId }: { lobbyId: string }) {
     memberViewer?.stepped_out ?? false,
     memberViewer?.connected ?? false,
     memberViewer?.removed ?? false,
-    roster
+    roster,
+    enteringEarly ? earlyRefused : undefined
   );
   const guestSession = useLobbyGuestSession(lobbyId, {
     listen: signedOut && admitted,
@@ -194,7 +203,14 @@ export function DebateLobbyPage({ lobbyId }: { lobbyId: string }) {
           lobby={lobby}
           roomLobby={roomLobby}
           early={early}
-          onEnterEarly={() => setEnteringEarly(true)}
+          onEnterEarly={() => {
+            setEarlyError(null);
+            setEnteringEarly(true);
+            // After a failed try, presence waits on a retry rather than joining by itself.
+            const status = presence.state.status;
+            if (status !== 'idle' && status !== 'joining' && status !== 'joined') void presence.join(false);
+          }}
+          earlyError={earlyError}
           failed={(guest ? guestQuery : lobbyQuery).isError}
           missing={isLobbyNotFound((guest ? guestQuery : lobbyQuery).error)}
           onRetry={() => void (guest ? guestQuery : lobbyQuery).refetch()}
@@ -238,6 +254,7 @@ function LobbyAccess({
   roomLobby,
   early,
   onEnterEarly,
+  earlyError,
   failed,
   missing,
   onRetry,
@@ -253,6 +270,8 @@ function LobbyAccess({
   early: boolean;
   /** A host's Enter now on the waiting card. */
   onEnterEarly: () => void;
+  /** Why the last Enter now didn't get in, if it said. */
+  earlyError: string | null;
   failed: boolean;
   /** The last read was a 404: whatever is cached is gone. */
   missing: boolean;
@@ -347,7 +366,7 @@ function LobbyAccess({
       if (early && roomLobby) {
         return <AdmittedLobby lobby={roomLobby} presence={presence} guestSession={guestSession} exitHref={exitHref} />;
       }
-      return <NotYetOpen lobby={lobby} onEdit={onEdit} onEnterEarly={onEnterEarly} />;
+      return <NotYetOpen lobby={lobby} onEdit={onEdit} onEnterEarly={onEnterEarly} enterError={earlyError} />;
     case 'admitted':
       if (guest && guestSession.state.status === 'removed') {
         return (
@@ -371,10 +390,12 @@ function NotYetOpen({
   lobby,
   onEdit,
   onEnterEarly,
+  enterError,
 }: {
   lobby: LobbyPageView;
   onEdit: () => void;
   onEnterEarly: () => void;
+  enterError: string | null;
 }) {
   const guest = useIsLobbyGuest();
   const reminder = useDebateLobbyReminder();
@@ -458,6 +479,11 @@ function NotYetOpen({
           )
         ) : null}
       </div>
+      {canEnterEarly && enterError ? (
+        <Text as="p" variant="footnote" color="red-01">
+          {enterError}
+        </Text>
+      ) : null}
       {end.isError ? (
         <Text as="p" variant="footnote" color="red-01">
           {lobbyErrorMessage(end.error, 'Could not cancel the lobby. Try again.')}

@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 import type * as React from 'react';
 
@@ -15,6 +15,9 @@ const mocks = vi.hoisted(() => ({
   /** The `admitted` the page hands presence, render by render. */
   presenceAdmitted: [] as boolean[],
   presenceStatus: 'idle' as string,
+  /** What the page hands presence for a join that doesn't get in. */
+  onRefused: undefined as ((message: string | null) => void) | undefined,
+  join: vi.fn(),
   voiceMounts: 0,
   voiceUnmounts: 0,
   endMutate: vi.fn(),
@@ -42,11 +45,23 @@ vi.mock('./hooks', () => ({
   MAX_TIMEOUT_MS: 2_147_483_647,
   useStoreLobbyView: () => vi.fn(),
   useDebateLobby: () => ({ data: mocks.lobby, isError: false, refetch: vi.fn(), isFetchedAfterMount: true }),
-  useLobbyPresence: (_id: string, admitted: boolean) => {
+  useLobbyPresence: (
+    _id: string,
+    admitted: boolean,
+    _steppedOut: boolean,
+    _connected: boolean,
+    _removed: boolean,
+    _roster: unknown,
+    onRefused?: (message: string | null) => void
+  ) => {
     mocks.presenceAdmitted.push(admitted);
+    mocks.onRefused = onRefused;
     return {
-      state: { status: mocks.presenceStatus },
-      join: vi.fn(),
+      state:
+        mocks.presenceStatus === 'failed'
+          ? { status: 'failed', message: 'Could not join this lobby. Try again.' }
+          : { status: mocks.presenceStatus },
+      join: mocks.join,
       leave: vi.fn(),
       leaveSteppedOut: vi.fn(),
       connectionId: 'conn-1',
@@ -182,9 +197,14 @@ beforeEach(() => {
   mocks.voiceMounts = 0;
   mocks.voiceUnmounts = 0;
   mocks.endMutate.mockReset();
+  mocks.onRefused = undefined;
+  mocks.join.mockReset();
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe('DebateLobbyPage before it opens, for a host (GEO-4010)', () => {
   it('offers a host Enter now on the waiting card, with no join until they press it', () => {
@@ -293,6 +313,86 @@ describe('DebateLobbyPage before it opens, for a host (GEO-4010)', () => {
     expect(within(screen.getByRole('banner')).getByText(/^Live ·/)).toBeInTheDocument();
     expect(screen.getByText('Nobody’s here right now.')).toBeInTheDocument();
     expect(within(screen.getByRole('banner')).getByRole('button', { name: 'End lobby' })).toBeInTheDocument();
+  });
+});
+
+describe('DebateLobbyPage when Enter now does not get in (GEO-4010)', () => {
+  it('goes back to the waiting card, with presence no longer admitted, on an answer without connected', () => {
+    render(<DebateLobbyPage lobbyId="lobby1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Enter now' }));
+    expect(mocks.presenceAdmitted.at(-1)).toBe(true);
+
+    // The join answered with a view that leaves the host outside.
+    act(() => mocks.onRefused!(null));
+
+    expect(screen.getByText('Debate lobby · scheduled')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enter now' })).toBeInTheDocument();
+    // Not admitted, so presence has no join to fire again.
+    expect(mocks.presenceAdmitted.at(-1)).toBe(false);
+    expect(mocks.onRefused).toBeUndefined();
+  });
+
+  it('shows a failed join’s message on the card, and Enter now tries again', () => {
+    render(<DebateLobbyPage lobbyId="lobby1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Enter now' }));
+    mocks.presenceStatus = 'failed';
+    act(() => mocks.onRefused!('Could not join this lobby. Try again.'));
+
+    expect(screen.getByText('Debate lobby · scheduled')).toBeInTheDocument();
+    expect(screen.getByText('Could not join this lobby. Try again.')).toBeInTheDocument();
+    expect(mocks.presenceAdmitted.at(-1)).toBe(false);
+
+    // Presence sits on `failed`, which its auto-join skips: Enter now sends the join itself.
+    mocks.join.mockImplementation(() => {
+      mocks.presenceStatus = 'joining';
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Enter now' }));
+    expect(mocks.join).toHaveBeenCalledExactlyOnceWith(false);
+    expect(mocks.presenceAdmitted.at(-1)).toBe(true);
+    expect(screen.queryByText('Could not join this lobby. Try again.')).toBeNull();
+    expect(screen.queryByText('Debate lobby · scheduled')).toBeNull();
+  });
+});
+
+describe('DebateLobbyPage at the opening, before the refetch lands (GEO-4010)', () => {
+  function insideOpeningIn(ms: number) {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const opensAt = new Date(Date.now() + ms).toISOString();
+    const base = view();
+    mocks.presenceStatus = 'joined';
+    mocks.lobby = inside({ ...base, opens_at: opensAt, access: { status: 'not_yet_open', opens_at: opensAt } });
+  }
+
+  it('reads as open from opens_at: Live pill, no before-open line, the open empty room', async () => {
+    insideOpeningIn(5_000);
+    render(<DebateLobbyPage lobbyId="lobby1" />);
+    const header = screen.getByRole('banner');
+    expect(within(header).getByTestId('lobby-before-open-note')).toBeInTheDocument();
+    expect(within(header).queryByText(/^Live ·/)).toBeNull();
+    expect(screen.getByTestId('lobby-empty-room')).toHaveTextContent(/Others can join when it opens/);
+
+    // The view still says not yet open: only the clock has moved.
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+    expect(within(header).queryByTestId('lobby-before-open-note')).toBeNull();
+    expect(within(header).getByText(/^Live ·/)).toBeInTheDocument();
+    expect(screen.queryByText(/Others can join when it opens/)).toBeNull();
+    expect(screen.getByText('Nobody’s here right now.')).toBeInTheDocument();
+  });
+
+  it('closes a cancel confirm the opening would turn into an end', async () => {
+    insideOpeningIn(5_000);
+    render(<DebateLobbyPage lobbyId="lobby1" />);
+    const header = screen.getByRole('banner');
+    fireEvent.click(within(header).getByRole('button', { name: 'Cancel lobby' }));
+    expect(within(header).getByRole('button', { name: 'Cancel for everyone' })).toBeInTheDocument();
+
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+    expect(within(header).queryByRole('button', { name: 'Cancel for everyone' })).toBeNull();
+    expect(within(header).queryByRole('button', { name: 'End for everyone' })).toBeNull();
+    expect(within(header).getByRole('button', { name: 'End lobby' })).toBeInTheDocument();
+    expect(mocks.endMutate).not.toHaveBeenCalled();
   });
 });
 
