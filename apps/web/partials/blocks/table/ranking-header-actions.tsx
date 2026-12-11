@@ -58,8 +58,8 @@ export function RankingHeaderActions({ state }: Props) {
         </Button>
       ) : canComposeEdit ? (
         <Button
-          variant="primary"
-          className={`${ACTION_BUTTON_CLASS} !border-transparent !bg-[#151515] !text-white hover:!bg-[#151515]`}
+          variant="dark"
+          className={`${ACTION_BUTTON_CLASS} !bg-[#151515] hover:!bg-[#151515]`}
           disabled={isSaving}
           onClick={() => void openRankingCompose('edit')}
         >

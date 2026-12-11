@@ -1,7 +1,9 @@
+import { cleanup, render, screen } from '@testing-library/react';
+
 import type React from 'react';
 
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { RankingBlockBody } from './ranking-block-body';
 import type { RankingBlockState } from './use-ranking-block-state';
@@ -193,5 +195,22 @@ describe('RankingBlockBody compose buttons (GEO-3677)', () => {
       />
     );
     expect(markup).toContain('>Edit<');
+  });
+});
+
+describe('RankingBlockBody tab row keyboard focus', () => {
+  afterEach(cleanup);
+
+  it('scrolls the row to show a keyboard-focused tab cut off at the end, with room for its ring', () => {
+    render(<RankingBlockBody state={state('my')} />);
+    const tab = screen.getAllByRole('button', { name: 'My ranking' })[0];
+    const row = tab.closest<HTMLElement>('.overflow-x-auto')!;
+    vi.spyOn(row, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 200 } as DOMRect);
+    vi.spyOn(tab, 'getBoundingClientRect').mockReturnValue({ left: 150, right: 230 } as DOMRect);
+    vi.spyOn(tab, 'matches').mockImplementation(selector => selector === ':focus-visible');
+
+    tab.focus();
+
+    expect(row.scrollLeft).toBe(34);
   });
 });

@@ -10,6 +10,7 @@ import { isPlaceholderRankingEntry } from '~/core/blocks/ranking/ranking-pending
 import { Button } from '~/design-system/button';
 import { RankingChart } from '~/design-system/icons/ranking-chart';
 import { XIcon } from '~/design-system/icons/x';
+import { revealFocusedTab } from '~/design-system/tab-group';
 
 import { RankingBallotReadError } from './ranking-ballot-read-error';
 import { RankingBlockGlobalPagination } from './ranking-block-global-pagination';
@@ -82,8 +83,8 @@ export function buildMyRankingActionButton(state: RankingBlockState) {
     </Button>
   ) : (
     <Button
-      variant="primary"
-      className="h-8 shrink-0 !rounded-full border-grey-02 bg-text !px-3 text-[16px] whitespace-nowrap text-white hover:bg-text/90 focus-visible:border-text focus-visible:shadow-inner-text"
+      variant="dark"
+      className="h-8 shrink-0 !rounded-full border-grey-02 !px-3 text-[16px] whitespace-nowrap"
       icon={<RankingChart color="white" />}
       disabled={isSaving}
       onClick={() => void openRankingCompose('edit')}
@@ -121,9 +122,9 @@ function buildMyRankingTabActions(state: RankingBlockState) {
       ) : null}
       {canSharePersonalRanking ? (
         <Button
-          variant="primary"
+          variant="dark"
           className={cx(
-            'h-8 shrink-0 !rounded-full border-grey-02 bg-text !px-3 text-[16px] whitespace-nowrap text-white hover:bg-text/90 focus-visible:border-text focus-visible:shadow-inner-text',
+            'h-8 shrink-0 !rounded-full border-grey-02 !px-3 text-[16px] whitespace-nowrap',
             !showEdit && 'ml-auto'
           )}
           onClick={sharePersonalRanking}
@@ -423,8 +424,8 @@ export function RankingBlockBody({ state, presentation = 'embedded' }: Props) {
         ) : null}
         {canShareViewerOwnRanking ? (
           <Button
-            variant="primary"
-            className="h-8 shrink-0 !rounded-full border-grey-02 bg-text !px-3 text-[16px] whitespace-nowrap text-white hover:bg-text/90 focus-visible:border-text focus-visible:shadow-inner-text"
+            variant="dark"
+            className="h-8 shrink-0 !rounded-full border-grey-02 !px-3 text-[16px] whitespace-nowrap"
             onClick={shareViewerOwnRanking}
           >
             Share
@@ -488,12 +489,19 @@ export function RankingBlockBody({ state, presentation = 'embedded' }: Props) {
         <>
           {/* The embedded block mirrors the fullscreen page layout: a tab bar on
               every viewport instead of stacked sections. */}
-          <div className={cx(presentation === 'fullscreen' && 'flex min-h-0 flex-1 flex-col overflow-hidden')}>
+          <div
+            className={cx(
+              presentation === 'fullscreen' && '-mx-1 -mt-1 flex min-h-0 flex-1 flex-col overflow-hidden px-1 pt-1'
+            )}
+          >
             {showMyRankingTab ? (
               <>
                 <div className="relative mb-4 shrink-0">
                   <div className="flex w-full min-w-0 flex-nowrap items-end justify-between gap-3">
-                    <div className="relative min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto overflow-y-clip pb-2 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+                    <div
+                      className="relative -mx-1 -mt-1 min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto overflow-y-clip px-1 pt-1 pb-2 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+                      onFocus={revealFocusedTab}
+                    >
                       <div className="flex w-max items-center gap-6">
                         <RankingTabButton
                           active={isGlobalTab}
@@ -540,7 +548,10 @@ export function RankingBlockBody({ state, presentation = 'embedded' }: Props) {
                 ) : null}
 
                 <div
-                  className={cx(presentation === 'fullscreen' && 'min-h-0 flex-1 overflow-x-hidden overflow-y-auto')}
+                  className={cx(
+                    presentation === 'fullscreen' &&
+                      '-mx-1 -mt-1 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1 pt-1 pb-1'
+                  )}
                 >
                   <div className={cx(!isGlobalTab && 'hidden')}>{globalRankingBody}</div>
                   {showMyRankingSection ? <div className={cx(!isMyTab && 'hidden')}>{myRankingBody}</div> : null}
@@ -551,7 +562,7 @@ export function RankingBlockBody({ state, presentation = 'embedded' }: Props) {
               <>
                 <div className="relative mb-4 shrink-0">
                   <div className="flex w-full min-w-0 flex-nowrap items-end justify-between gap-3">
-                    <div className="relative flex min-w-0 flex-1 items-center gap-6 overflow-hidden pb-2">
+                    <div className="relative -mx-1 -mt-1 flex min-w-0 flex-1 items-center gap-6 overflow-hidden px-1 pt-1 pb-2">
                       <RankingTabButton
                         active
                         label="Global ranking"
@@ -569,7 +580,10 @@ export function RankingBlockBody({ state, presentation = 'embedded' }: Props) {
                 </div>
 
                 <div
-                  className={cx(presentation === 'fullscreen' && 'min-h-0 flex-1 overflow-x-hidden overflow-y-auto')}
+                  className={cx(
+                    presentation === 'fullscreen' &&
+                      '-mx-1 -mt-1 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1 pt-1 pb-1'
+                  )}
                 >
                   {globalRankingBody}
                 </div>

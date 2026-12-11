@@ -237,7 +237,7 @@ export function RankingComposeMyRanking({
           <div className="flex items-center gap-2 justify-self-end">
             {headerAction}
             <Button
-              variant="primary"
+              variant="dark"
               className={RANKING_COMPOSE_PUBLISH_BUTTON_CLASS}
               disabled={!canPublish}
               onClick={onPublish}
