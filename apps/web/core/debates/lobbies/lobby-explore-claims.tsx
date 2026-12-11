@@ -4,23 +4,17 @@ import * as React from 'react';
 
 import { useNearViewport } from '~/core/hooks/use-near-viewport';
 import { responsePositionLabel } from '~/core/responses/entity-response';
-import { normId } from '~/core/utils/norm-id';
 
 import type { DebateLobbyClaim, MatchmakingClaim } from '../api';
 import { claimRowKey } from '../matchmaking/claim-row-key';
 import { type ClaimCardDefaults, ClaimsTab } from '../matchmaking/claims-tab';
+import { HubFilterMenu } from '../matchmaking/hub-filter-menu';
 import { useHubScrollSelector } from '../matchmaking/hub-scroll';
 import { INACTIVE_AGENDA_FILTER, useAgendaClaimFilterContext } from '../todays-claims/agenda-claim-filter';
-import { useLobbyRoomClaims } from './lobby-agenda-claims';
+import { useLobbyCardRoomRows } from './lobby-card-room-rows';
 import { LOBBY_CLAIMS_CONTROLS_TOP_CLASS } from './lobby-claims-sticky';
-import {
-  exploreRoomClaimBatches,
-  roomRowsByClaim,
-  useLobbyExploreRoomClaims,
-  useNearExploreBatches,
-} from './lobby-explore-claims-hooks';
-import { useIsLobbyGuest } from './lobby-guest-hooks';
-import { LobbyClaimHostMenu } from './lobby-highlights';
+import { exploreRoomClaimBatches, useNearExploreBatches } from './lobby-explore-claims-hooks';
+import { LobbyClaimHostMenu, LobbyExploreHighlights } from './lobby-highlights';
 import { useLobbyHighlights } from './lobby-highlights-hooks';
 import { LobbyClaimRequest, lobbyRoomClaimFrom } from './lobby-room-claims';
 import {
@@ -31,9 +25,20 @@ import {
 } from './lobby-room-claims-list';
 import type { LobbyPageView } from './lobby-view';
 
+export const LOBBY_EXPLORE_SCOPE_COPY = { agenda: 'Agenda', all: 'All claims' } as const;
+
+type LobbyExploreScope = keyof typeof LOBBY_EXPLORE_SCOPE_COPY;
+
+const SCOPE_OPTIONS = (['agenda', 'all'] as const).map(value => ({
+  value,
+  label: LOBBY_EXPLORE_SCOPE_COPY[value],
+  analyticsLabel: value === 'all' ? 'Lobby claims scope all' : 'Lobby claims scope agenda',
+}));
+
 /**
  * The lobby's "Explore" claims tab: the debates panel's claim browser, with each card drawn as an
- * "In this room" card so its request is lobby-scoped and its faces are the room's.
+ * "In this room" card so its request is lobby-scoped and its faces are the room's. The hosts'
+ * highlights sit above the list while nothing narrows it (GEO-3995).
  */
 export function LobbyExploreClaims({ lobby }: { lobby: LobbyPageView }) {
   const [batches, setBatches] = React.useState<string[][]>([]);
@@ -44,9 +49,21 @@ export function LobbyExploreClaims({ lobby }: { lobby: LobbyPageView }) {
   const renderRoomCard = useLobbyRoomCardRenderer(lobby, batches);
   // GEO-3775: agenda claims only when the lobby is; the room provides the filter.
   const agendaFilter = useAgendaClaimFilterContext();
+  // GEO-3995: hosts and co-hosts can search every claim, to bring one in. Only while hosting (inside,
+  // not stepped out), and back to the agenda whenever that ends.
+  const scopeOffered = lobby.viewer.hosting && agendaFilter.active;
+  const [pickedScope, setScope] = React.useState<LobbyExploreScope>('agenda');
+  React.useEffect(() => {
+    if (!scopeOffered) setScope('agenda');
+  }, [scopeOffered]);
+  const scope = scopeOffered ? pickedScope : 'agenda';
   const renderClaim = React.useCallback(
     (entry: MatchmakingClaim, card: ClaimCardDefaults) => renderRoomCard(entry, card.answersReady),
     [renderRoomCard]
+  );
+  const notice = React.useCallback(
+    (_listHasRows: boolean, narrowed: boolean) => (narrowed ? null : <LobbyExploreHighlights lobby={lobby} />),
+    [lobby]
   );
 
   // The tab pads its own controls and list, inside the claims pane's padding. They pin under the
@@ -55,10 +72,22 @@ export function LobbyExploreClaims({ lobby }: { lobby: LobbyPageView }) {
     <div className="-mx-4">
       <ClaimsTab
         variant="lobbyExplore"
-        agendaFilter={agendaFilter}
+        agendaFilter={scope === 'all' ? INACTIVE_AGENDA_FILTER : agendaFilter}
         renderClaim={renderClaim}
         onVisibleClaims={onVisibleClaims}
         stickyTopClassName={LOBBY_CLAIMS_CONTROLS_TOP_CLASS}
+        notice={notice}
+        scopePicker={
+          scopeOffered ? (
+            <HubFilterMenu
+              label={LOBBY_EXPLORE_SCOPE_COPY[scope]}
+              analytics={{ name: 'Lobby claims scope', surface: 'hub' }}
+              options={SCOPE_OPTIONS}
+              value={scope}
+              onChange={setScope}
+            />
+          ) : null
+        }
       />
     </div>
   );
@@ -80,11 +109,9 @@ export function useLobbyRoomCardRenderer(lobby: LobbyPageView, batches: string[]
     (offer: LobbyRoomOffer) => <LobbyClaimRequest lobbyId={lobbyId} offer={offer} />,
     [lobbyId]
   );
+  // Every card, a claim geo-chat has no row for included: adding it makes the row (GEO-3995).
   const renderMenu = React.useCallback(
-    (entry: LobbyRoomClaim) =>
-      hasDebateClaimRow(entry.claim) ? (
-        <LobbyClaimHostMenu lobbyId={lobbyId} claim={entry.claim} state={highlights} />
-      ) : null,
+    (entry: LobbyRoomClaim) => <LobbyClaimHostMenu lobbyId={lobbyId} claim={entry.claim} state={highlights} />,
     [highlights, lobbyId]
   );
 
@@ -102,34 +129,6 @@ export function useLobbyRoomCardRenderer(lobby: LobbyPageView, batches: string[]
     [hosting, onNear, renderMenu, renderOffer, roomRows]
   );
 }
-
-/**
- * The room's sides for the batches near the viewport, by `claimRowKey`. GEO-3775: an agenda-only
- * member's "In this room" read already holds every agenda claim's, so only a batch with a claim no
- * agenda lists (a host list with `AGENDA_ONLY_LOBBY_HOST_LISTS` off) is read again. GEO-4009: a guest
- * has no filtered read, so theirs come from the guest view's room list (the room's 50 most split),
- * every claim of it, not just the agenda's.
- */
-function useLobbyCardRoomRows(lobbyId: string, active: string[][]) {
-  const agenda = useAgendaClaimFilterContext();
-  const guest = useIsLobbyGuest();
-  const fromRoom = guest || agenda.active;
-  const { data: room } = useLobbyRoomClaims(lobbyId, fromRoom, guest ? INACTIVE_AGENDA_FILTER : undefined);
-  const unread = React.useMemo(
-    () => (guest ? NO_BATCHES : fromRoom ? active.filter(batch => batch.some(id => !agenda.has(id))) : active),
-    [active, agenda, fromRoom, guest]
-  );
-  const read = useLobbyExploreRoomClaims(lobbyId, unread);
-  return React.useMemo(() => {
-    if (!fromRoom || !room) return read;
-    // A `recent` list is claims nobody here holds, with empty sides: not the room's.
-    const rows = roomRowsByClaim([room.source === 'room' ? room.claims : undefined]);
-    for (const [key, row] of read) rows.set(key, row);
-    return rows;
-  }, [fromRoom, read, room]);
-}
-
-const NO_BATCHES: string[][] = [];
 
 /** Reports whether its card is near the viewport, both ways, so far-off batches stop being read. */
 function NearViewport({
@@ -223,10 +222,4 @@ function roomSide(side: DebateLobbyClaim['positions'][number]): LobbyRoomSide {
   };
 }
 
-/**
- * Highlights and room votes key on geo-chat's claim row. Explore falls back to the entity id for a
- * claim geo-chat has no row for yet, which those endpoints refuse.
- */
-export function hasDebateClaimRow(claim: { id: string; claim_entity_id: string }) {
-  return normId(claim.id) !== normId(claim.claim_entity_id);
-}
+export { hasDebateClaimRow } from './lobby-highlights-state';

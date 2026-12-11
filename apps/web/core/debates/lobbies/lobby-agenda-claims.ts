@@ -2,14 +2,14 @@
 
 import * as React from 'react';
 
-import { type DebateLobbyClaims, type DebateLobbyHighlights, dashlessId } from '../api';
+import { type DebateLobbyClaims, dashlessId } from '../api';
 import {
   type AgendaClaimFilter,
   INACTIVE_AGENDA_FILTER,
   useAgendaClaimFilter,
   useAgendaClaimFilterContext,
 } from '../todays-claims/agenda-claim-filter';
-import { AGENDA_ONLY_LOBBY, AGENDA_ONLY_LOBBY_HOST_LISTS } from '../todays-claims/agenda-only-picker';
+import { AGENDA_ONLY_LOBBY, AGENDA_ONLY_LOBBY_CLAIM_LISTS } from '../todays-claims/agenda-only-picker';
 import { useDebateLobbyClaims } from './lobby-room-claims-hooks';
 import { roomSideOpposing } from './lobby-room-claims-list';
 
@@ -22,33 +22,17 @@ export function useLobbyAgendaFilter(): AgendaClaimFilter {
   return useAgendaClaimFilter(AGENDA_ONLY_LOBBY);
 }
 
-/** The filter for what a host picked themselves: their claim lists, highlights and room vote. */
-export function useLobbyHostAgendaFilter(): AgendaClaimFilter {
-  return hostAgendaFilter(useAgendaClaimFilterContext());
-}
-
-/** The lobby's filter as it applies to a host's picks (`AGENDA_ONLY_LOBBY_HOST_LISTS`). */
-export function hostAgendaFilter(filter: AgendaClaimFilter): AgendaClaimFilter {
-  return AGENDA_ONLY_LOBBY_HOST_LISTS ? filter : INACTIVE_AGENDA_FILTER;
-}
-
 /**
- * Highlights and the room vote as an agenda-only lobby draws them, for what marks them as new on a
- * phone: undefined until the agendas answer, so a highlight held back while they load isn't new
- * when it appears.
+ * The filter for the claim lists a host adds with "+" (`AGENDA_ONLY_LOBBY_CLAIM_LISTS`). Highlights and
+ * the room vote take no filter at all (GEO-3995).
  */
-export function agendaHighlightsState<State extends Pick<DebateLobbyHighlights, 'highlights' | 'room_vote'>>(
-  state: State | undefined,
-  filter: AgendaClaimFilter
-): State | undefined {
-  if (!state || !filter.active) return state;
-  if (filter.pending || filter.error) return undefined;
-  const vote = state.room_vote;
-  return {
-    ...state,
-    highlights: state.highlights.filter(highlight => filter.has(highlight.claim.claim_entity_id)),
-    room_vote: vote && filter.has(vote.claim.claim_entity_id) ? vote : null,
-  };
+export function useLobbyClaimListAgendaFilter(): AgendaClaimFilter {
+  return claimListAgendaFilter(useAgendaClaimFilterContext());
+}
+
+/** The lobby's filter as it applies to a host's "+" lists (`AGENDA_ONLY_LOBBY_CLAIM_LISTS`). */
+export function claimListAgendaFilter(filter: AgendaClaimFilter): AgendaClaimFilter {
+  return AGENDA_ONLY_LOBBY_CLAIM_LISTS ? filter : INACTIVE_AGENDA_FILTER;
 }
 
 /**

@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 import * as React from 'react';
 
@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   batches: [] as string[][],
   rootSelectors: [] as (string | undefined)[],
   agendaFilter: undefined as unknown,
+  notice: undefined as undefined | ((listHasRows: boolean, narrowed: boolean) => React.ReactNode),
   agendaRoomRows: undefined as DebateLobbyClaim[] | undefined,
   agendaRoomEnabled: [] as boolean[],
   agendaRoomSource: 'room' as 'room' | 'recent',
@@ -56,15 +57,21 @@ vi.mock('../matchmaking/claims-tab', () => ({
     renderClaim,
     onVisibleClaims,
     agendaFilter,
+    scopePicker,
+    notice,
   }: {
     renderClaim: (entry: MatchmakingClaim, card: ClaimCardDefaults) => React.ReactElement;
     onVisibleClaims: (entries: MatchmakingClaim[]) => void;
     agendaFilter?: unknown;
+    scopePicker?: React.ReactNode;
+    notice?: (listHasRows: boolean, narrowed: boolean) => React.ReactNode;
   }) => {
     mocks.agendaFilter = agendaFilter;
+    mocks.notice = notice;
     React.useEffect(() => onVisibleClaims(mocks.entries), [onVisibleClaims]);
     return (
       <div>
+        {scopePicker}
         {mocks.entries.map(entry =>
           React.cloneElement(renderClaim(entry, { answersReady: true, allowsSignedOutVotes: false }), {
             key: entry.claim.id,
@@ -82,7 +89,27 @@ vi.mock('./lobby-explore-claims-hooks', async importOriginal => ({
   },
 }));
 vi.mock('./lobby-highlights-hooks', () => ({ useLobbyHighlights: () => ({ data: undefined }) }));
+vi.mock('../matchmaking/hub-filter-menu', () => ({
+  HubFilterMenu: ({
+    label,
+    options,
+    onChange,
+  }: {
+    label: string;
+    options: { value: string; label: string }[];
+    onChange: (value: string) => void;
+  }) => (
+    <div data-testid="scope-menu" data-label={label}>
+      {options.map(option => (
+        <button key={option.value} type="button" onClick={() => onChange(option.value)}>
+          {option.label}
+        </button>
+      ))}
+    </div>
+  ),
+}));
 vi.mock('./lobby-highlights', () => ({
+  LobbyExploreHighlights: () => <div data-testid="explore-highlights" />,
   LobbyClaimHostMenu: ({ claim }: { claim: { id: string } }) => <span data-testid={`host-menu-${claim.id}`} />,
 }));
 vi.mock('./lobby-room-claims', async importOriginal => ({
@@ -183,6 +210,7 @@ afterEach(() => {
   mocks.agendaRoomSource = 'room';
   mocks.agendaRoomFilters = [];
   mocks.guest = false;
+  mocks.notice = undefined;
 });
 
 describe('exploreRoomClaim', () => {
@@ -292,12 +320,19 @@ describe('LobbyExploreClaims', () => {
     expect(mocks.batches).toEqual([[ENTITY, ENTITY_2]]);
   });
 
-  it('gives hosts the claim menu only on claims geo-chat has a row for', () => {
+  it('gives hosts the claim menu on every claim, one geo-chat has no row for included (GEO-3995)', () => {
     mocks.entries = [exploreEntry('row-1', ENTITY), exploreEntry(ENTITY_2, ENTITY_2)];
     render(<LobbyExploreClaims lobby={lobby(true)} />);
 
     expect(screen.getByTestId('host-menu-row-1')).toBeTruthy();
-    expect(screen.queryByTestId(`host-menu-${ENTITY_2}`)).toBeNull();
+    expect(screen.getByTestId(`host-menu-${ENTITY_2}`)).toBeTruthy();
+  });
+
+  it('puts the highlights above the list only while nothing narrows it', () => {
+    render(<LobbyExploreClaims lobby={lobby(false)} />);
+    render(<>{mocks.notice?.(true, false)}</>);
+    expect(screen.getByTestId('explore-highlights')).toBeTruthy();
+    expect(mocks.notice?.(true, true)).toBeNull();
   });
 
   it('gives members no claim menu', () => {
@@ -321,6 +356,53 @@ describe('LobbyExploreClaims agenda-only', () => {
     cleanup();
     render(<LobbyExploreClaims lobby={lobby(false)} />);
     expect(mocks.agendaFilter).toBe(INACTIVE_AGENDA_FILTER);
+  });
+});
+
+/** GEO-3995. Hosts and co-hosts can search every claim; everyone else stays on the agenda. */
+describe('LobbyExploreClaims scope', () => {
+  const filter = agendaFilterFixture({ ids: ['c1'] });
+  const inAgendaRoom = (view: LobbyPageView) => (
+    <AgendaClaimFilterContext.Provider value={filter}>
+      <LobbyExploreClaims lobby={view} />
+    </AgendaClaimFilterContext.Provider>
+  );
+
+  it('lets a host switch to All claims, which lists unfiltered, and back to Agenda', () => {
+    render(inAgendaRoom(lobby(true)));
+    expect(screen.getByTestId('scope-menu').dataset.label).toBe('Agenda');
+    expect(mocks.agendaFilter).toBe(filter);
+
+    fireEvent.click(screen.getByRole('button', { name: 'All claims' }));
+    expect(screen.getByTestId('scope-menu').dataset.label).toBe('All claims');
+    expect(mocks.agendaFilter).toBe(INACTIVE_AGENDA_FILTER);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Agenda' }));
+    expect(mocks.agendaFilter).toBe(filter);
+  });
+
+  it('gives members and guests no scope, and a lobby that isn’t agenda-only none either', () => {
+    render(inAgendaRoom(lobby(false)));
+    expect(screen.queryByTestId('scope-menu')).toBeNull();
+    expect(mocks.agendaFilter).toBe(filter);
+
+    cleanup();
+    render(<LobbyExploreClaims lobby={lobby(true)} />);
+    expect(screen.queryByTestId('scope-menu')).toBeNull();
+  });
+
+  it('goes back to the agenda when the host stops hosting, and stays there when hosting resumes', () => {
+    const { rerender } = render(inAgendaRoom(lobby(true)));
+    fireEvent.click(screen.getByRole('button', { name: 'All claims' }));
+    expect(mocks.agendaFilter).toBe(INACTIVE_AGENDA_FILTER);
+
+    act(() => rerender(inAgendaRoom(lobby(false))));
+    expect(mocks.agendaFilter).toBe(filter);
+    expect(screen.queryByTestId('scope-menu')).toBeNull();
+
+    act(() => rerender(inAgendaRoom(lobby(true))));
+    expect(screen.getByTestId('scope-menu').dataset.label).toBe('Agenda');
+    expect(mocks.agendaFilter).toBe(filter);
   });
 });
 

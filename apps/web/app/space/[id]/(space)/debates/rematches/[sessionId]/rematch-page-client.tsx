@@ -16,6 +16,7 @@ import { resolveClaimResponseKind } from '~/core/claims/browse/use-claim-respons
 import { useAnsweredClaimEntities } from '~/core/debates/answered-claim-entities';
 import {
   type DebateClaimPositionSummary,
+  type DebateLobbyGuestView,
   type DebateRematchClaim,
   type DebateRematchClaimPosition,
   type DebateRematchParticipant,
@@ -60,6 +61,7 @@ import {
   useNotInterestedClaimIds,
   useRejectDebateRematchRequest,
 } from '~/core/debates/hooks';
+import { useDebateLobbyGuestView } from '~/core/debates/lobbies/lobby-guest-hooks';
 import { useDebateReturnNavigation } from '~/core/debates/lobbies/lobby-return';
 import {
   didLocallyLeaveRematch,
@@ -128,7 +130,7 @@ import {
   useTaggedSpaceFacet,
   useTaggedTopicFacet,
 } from '~/core/debates/tagged-claims';
-import { useAgendaClaimFilter } from '~/core/debates/todays-claims/agenda-claim-filter';
+import { useAgendaClaimFilter, useWithAdmittedClaims } from '~/core/debates/todays-claims/agenda-claim-filter';
 import { AGENDA_ONLY_PICKER } from '~/core/debates/todays-claims/agenda-only-picker';
 import { useClaimDebateCounts } from '~/core/debates/todays-claims/claim-debate-counts';
 import { NO_AGENDAS, useDebateAgendas } from '~/core/debates/todays-claims/debate-agendas';
@@ -154,7 +156,7 @@ import { useEffectOnceWhen } from '~/core/hooks/use-effect-once';
 import { useEntityResponse, useEntityResponseIndexingSnapshot } from '~/core/hooks/use-entity-vote';
 import { useHydrated } from '~/core/hooks/use-hydrated';
 import { useInfiniteScrollSentinel } from '~/core/hooks/use-infinite-scroll-sentinel';
-import { useLastSettled } from '~/core/hooks/use-last-settled';
+import { useLastSettled, useLastSettledState } from '~/core/hooks/use-last-settled';
 import { useOpenClaimInSidePanel } from '~/core/hooks/use-open-claim-in-side-panel';
 import { spaceLabel, useSpaceLabels } from '~/core/hooks/use-space-labels';
 import { equals as idEquals, uuidToHex } from '~/core/id/normalize';
@@ -202,8 +204,12 @@ const NO_CLAIMS: DebateRematchClaim[] = [];
  *
  * `todays` is GEO-3489, "Today's claims": every space's newest Debate agenda. It leads the strip
  * and the landing whenever an agenda lists a claim this pair can debate, because a claim listed today has no positions yet and so can never be a match.
+ *
+ * `lobby` is GEO-3995, "From the lobby": the highlights of the lobby this pair came from, in the
+ * hosts' order, while that lobby is open. It leads the strip and the landing whenever it has a
+ * claim, and is not in the strip at all for a pair who did not come from a lobby.
  */
-type PickerTab = 'todays' | 'matches' | 'related' | 'debate' | 'explore' | 'positions' | 'opponent';
+type PickerTab = 'lobby' | 'todays' | 'matches' | 'related' | 'debate' | 'explore' | 'positions' | 'opponent';
 
 /** A tab's answer to "is there anything here to land on", once its lookups have said. */
 type LandingState = 'pending' | 'filled' | 'empty';
@@ -230,6 +236,9 @@ const SEARCH_TOPIC_LIMIT = 20;
 
 const NO_IDS: string[] = [];
 
+/** The guest view's highlights: `null` unless the lobby is open (GEO-3995). */
+const selectGuestViewHighlights = (view: DebateLobbyGuestView) => view.highlights;
+
 export function resolveLandingTab(states: ReadonlyArray<readonly [PickerTab, LandingState]>): PickerTab | null {
   for (const [tab, state] of states) {
     if (state === 'pending') return null;
@@ -240,6 +249,7 @@ export function resolveLandingTab(states: ReadonlyArray<readonly [PickerTab, Lan
 
 /** What `feature_exposed` reports the landing as, so the analytics name the tabs as people see them. */
 const LANDING_TAB_ANALYTICS_NAMES: Record<PickerTab, string> = {
+  lobby: 'from_the_lobby',
   todays: 'todays_claims',
   matches: 'matches',
   debate: 'from_this_debate',
@@ -258,6 +268,7 @@ const PICKER_TAB_LIST_IDS: Record<PickerTab, DebateClaimListId> = {
   positions: 'rematch_my_positions',
   explore: 'rematch_explore',
   todays: 'todays_claims',
+  lobby: 'rematch_from_the_lobby',
 };
 
 /**
@@ -269,6 +280,8 @@ function captureLandingTab(properties: {
   rematchSessionId: string;
   tab: PickerTab;
   choseFirst: boolean;
+  /** `null` for a pair who did not come from a lobby: no tab, and the event reads as before. */
+  fromTheLobby: number | null;
   todaysClaims: number;
   matches: number;
   debateClaims: number;
@@ -279,8 +292,10 @@ function captureLandingTab(properties: {
     const instance = crypto.randomUUID();
     capture('feature_exposed', {
       feature_id: 'debate-rematch-landing-tab',
-      // Bumped with GEO-3733, when the tabs became agenda-only and Explore left the strip.
-      feature_version: AGENDA_ONLY_PICKER ? 'geo-3733-v1' : 'geo-3148-v1',
+      // Bumped with GEO-3733, when the tabs became agenda-only and Explore left the strip, and with
+      // GEO-3995, when a pair from a lobby can land on "From the lobby". Every session gets the new
+      // version so the cohorts split by release; `from_the_lobby_count` marks the lobby pairs.
+      feature_version: AGENDA_ONLY_PICKER ? 'geo-3995-v1' : 'geo-3148-v1',
       build_id: ANALYTICS_BUILD_ID,
       exposure_id: instance,
       presentation_instance_id: instance,
@@ -289,6 +304,7 @@ function captureLandingTab(properties: {
       landing_tab: LANDING_TAB_ANALYTICS_NAMES[properties.tab],
       // The viewer picked a tab before the landing was decided, so they never saw it.
       chose_before_landing: properties.choseFirst,
+      ...(properties.fromTheLobby !== null ? { from_the_lobby_count: properties.fromTheLobby } : {}),
       todays_claims_count: properties.todaysClaims,
       matches_count: properties.matches,
       from_this_debate_count: properties.debateClaims,
@@ -555,6 +571,45 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
   const relatedRowsError = relatedEntitiesByIdQuery.error ?? relatedClaimsQuery.error ?? null;
 
   /* -----------------------------------------------------------------------------------------------
+   * GEO-3995. "From the lobby": the highlights of the lobby this pair came from, in the hosts' order.
+   *
+   * The lobby is the session's, so both of the pair read the same one. Read through the lobby's
+   * public guest view rather than the member read: either of the pair may have left the roster or be
+   * stepped out, and the guest view answers anyone. It is `null` unless the lobby is open, which is
+   * exactly when the tab goes, and polling stops there. The picker hears no lobby events, so it polls.
+   * ---------------------------------------------------------------------------------------------*/
+  // A geo-chat from before #408 (a rollback) sends no `lobby_id` at all: then the debate this session
+  // follows names it, one step back. An explicit `null` is geo-chat saying there is none.
+  const lobbyIdFromSourceDebate = session !== null && session.lobby_id === undefined;
+  const lobbyId = lobbyIdFromSourceDebate ? (sourceDebateQuery.data?.lobby_id ?? null) : (session?.lobby_id ?? null);
+  const lobbyIdPending = lobbyIdFromSourceDebate && sourceDebateQuery.isLoading;
+  const lobbyHighlightsQuery = useDebateLobbyGuestView(lobbyId ?? '', {
+    enabled: lobbyId !== null,
+    poll: 'while-open',
+    select: selectGuestViewHighlights,
+  });
+  /** Until the session and its lobby's guest view have answered, which claims the lobby adds is unknown. */
+  const lobbyDiscoveryPending =
+    sessionQuery.isLoading || lobbyIdPending || (lobbyId !== null && lobbyHighlightsQuery.isLoading);
+  /** The highlighted claims, top first, each once; empty with no lobby, while it loads, or once it closes. */
+  const lobbyClaimIds = React.useMemo(() => {
+    const highlights = lobbyHighlightsQuery.data?.highlights ?? [];
+    return [...new Set(highlights.map(highlight => normId(highlight.claim.claim_entity_id)))];
+  }, [lobbyHighlightsQuery.data]);
+  /** The space each highlight was made in: where the lobby offered it, so where the card is drawn. */
+  const lobbySpaceByClaim = React.useMemo(() => {
+    const spaces = new Map<string, string>();
+    for (const highlight of lobbyHighlightsQuery.data?.highlights ?? []) {
+      const claimId = normId(highlight.claim.claim_entity_id);
+      if (!spaces.has(claimId)) spaces.set(claimId, highlight.claim.space_id);
+    }
+    return spaces;
+  }, [lobbyHighlightsQuery.data]);
+  const lobbyEntitiesQuery = useClaimEntitiesByIds(lobbyClaimIds);
+  const lobbyClaimsQuery = useDebateRematchClaimsForIds(sessionId, lobbyClaimIds);
+  const lobbyRowsError = lobbyEntitiesQuery.error ?? lobbyClaimsQuery.error ?? null;
+
+  /* -----------------------------------------------------------------------------------------------
    * GEO-3489. Today's claims: every space's newest Debate agenda.
    *
    * The agendas, the claims they list and geo-chat's rows for those are asked for up front, like the
@@ -577,7 +632,12 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
    * positions"; one that leaves claims in hand (a background refetch) keeps what it has, as Today's
    * claims does. The same filter as the Debates panel's, one request with Today's claims.
    */
-  const agendaFilter = useAgendaClaimFilter(AGENDA_ONLY_PICKER);
+  const agendaOnlyFilter = useAgendaClaimFilter(AGENDA_ONLY_PICKER);
+  /**
+   * GEO-3995: the lobby's highlights pass on every tab the agendas narrow, whatever the agenda (or,
+   * after GEO-3943, Featured) says. With no open lobby nothing is admitted and this is the agendas'.
+   */
+  const agendaFilter = useWithAdmittedClaims(agendaOnlyFilter, lobbyClaimIds);
   const agendaFilterPending = agendaFilter.pending;
   const agendaFilterError = agendaFilter.error;
   const todaysSpaceIds = todaysAgendasQuery.spaceIds;
@@ -838,7 +898,10 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
    * What the tagged query waits on before it can be asked the right question. The agendas too: asked
    * before they answer, the list would be the whole tag or nothing. Failed, there is nothing to ask.
    */
-  const taggedScopePending = allowlistPending || excludePending || agendaFilterPending || Boolean(agendaFilterError);
+  // And the lobby's highlights (GEO-3995), which `agendaFilter` admits: asked before they answer, the
+  // warm-up would fill a key Explore never opens and every read would go out again once they do.
+  const taggedScopePending =
+    allowlistPending || excludePending || agendaFilterPending || Boolean(agendaFilterError) || lobbyDiscoveryPending;
 
   /**
    * The tag's topics under every filter but the search (GEO-3223) — what the search box matches
@@ -992,6 +1055,7 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
       relatedClaimsQuery.data,
       debateRowsQuery.data,
       todaysClaimsQuery.data,
+      lobbyClaimsQuery.data,
     ],
     [
       savedClaimsQuery.data,
@@ -1002,6 +1066,7 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
       relatedClaimsQuery.data,
       debateRowsQuery.data,
       todaysClaimsQuery.data,
+      lobbyClaimsQuery.data,
     ]
   );
 
@@ -1177,6 +1242,7 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
       ...debateEntitiesQuery.entities,
       ...taggedCatalog.map(claim => claim.entity),
       ...todaysAgendasQuery.claimEntities,
+      ...lobbyEntitiesQuery.entities,
     ],
     [
       opponentEntitiesQuery.entities,
@@ -1186,6 +1252,7 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
       debateEntitiesQuery.entities,
       taggedCatalog,
       todaysAgendasQuery.claimEntities,
+      lobbyEntitiesQuery.entities,
     ]
   );
 
@@ -1653,6 +1720,71 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
   const relatedClaims = relatedClaimsSplit.fresh;
 
   /**
+   * GEO-3995. "From the lobby" as rows: the highlights in the hosts' order, never re-sorted, each in
+   * the space it was highlighted in. The same projection and gates as Related, and no agenda: the
+   * hosts chose these. A reorder or a new highlight arrives with the next poll and is drawn as the
+   * hosts left it; the list holds while the new ids' rows are fetched.
+   *
+   * Publishability is waited on for the reason Related gives: the pair can be landed here.
+   */
+  const lobbyRowsPending =
+    lobbyClaimIds.length > 0 && (publishabilityPending || lobbyEntitiesQuery.isLoading || lobbyClaimsQuery.isLoading);
+  const lobbyClaimsSettling = lobbyDiscoveryPending || lobbyRowsPending;
+  const lobbyClaimsNow = React.useMemo(
+    () =>
+      lobbyClaimsSettling
+        ? []
+        : lobbyClaimIds.flatMap(claimId => {
+            if (isClaimExcluded(claimId)) return [];
+            const entity = lobbyEntitiesQuery.entities.find(candidate => idEquals(candidate.id, claimId));
+            const row = entity ? rowFromEntity(entity, lobbySpaceByClaim.get(claimId)) : null;
+            return row && canPublishDebateIn(row.claim.space_id) ? [row] : [];
+          }),
+    [
+      canPublishDebateIn,
+      isClaimExcluded,
+      lobbyClaimIds,
+      lobbyClaimsSettling,
+      lobbyEntitiesQuery.entities,
+      lobbySpaceByClaim,
+      rowFromEntity,
+    ]
+  );
+  // Held through a failed graph read as well as a load: a host's new highlight re-keys the one batch
+  // every highlight is read in, and its failure answers no entity for the claims already drawn. The
+  // next highlight change asks again; with nothing held yet, the failure shows as the tab's error.
+  const lobbyClaimsHold = useLastSettledState(
+    lobbyClaimsNow,
+    lobbyClaimsSettling || lobbyEntitiesQuery.error !== null,
+    sessionId
+  );
+  const lobbyClaimsListed = lobbyClaimsHold.value;
+  /**
+   * The tab's one answer to "loading, failed, or showing what it holds". Before its first settle the
+   * reads say (`lobbyClaimsSettling`, `lobbyRowsError`); after it, every host change re-keys the reads
+   * behind the held list, and the strip, count, loading and error follow that list alone. Not
+   * `lobbyClaimsListed.length === 0`, which also reads a list settled to nothing usable as a first load.
+   * The landing is decided before anything is held and reads `lobbyClaimsSettling` itself.
+   */
+  const lobbyFirstLoad = !lobbyClaimsHold.settled;
+  const lobbyTabPending = lobbyFirstLoad && lobbyClaimsSettling;
+  // An error only once the first load has stopped: geo-chat's one-shot read can fail while the graph
+  // read is still out, and the rows it would refine may yet draw.
+  const lobbyTabError = lobbyFirstLoad && !lobbyClaimsSettling ? lobbyRowsError : null;
+  const lobbyClaimsSplit = React.useMemo(
+    () => splitByDebated(lobbyClaimsListed, isPairDebated),
+    [lobbyClaimsListed, isPairDebated]
+  );
+  const lobbyClaims = lobbyClaimsSplit.fresh;
+  /**
+   * In the strip once the lobby has named claims and while their rows arrive, or failed to arrive;
+   * gone with no lobby, a lobby with nothing highlighted, a closed one (`highlights: null`) and a
+   * guest view that failed, which reads as "no lobby" rather than as an error.
+   */
+  const lobbyOffered =
+    lobbyClaimsListed.length > 0 || (lobbyClaimIds.length > 0 && (lobbyTabPending || lobbyTabError !== null));
+
+  /**
    * GEO-2870 phase 2. The "From this debate" list.
    *
    * A published claim is a picker row like any other — the same projection, session flags and
@@ -2028,13 +2160,15 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
    * a tab with no button to get back to it.
    */
   const isTabOffered = (candidate: PickerTab) =>
-    candidate === 'todays'
-      ? todaysOffered
-      : candidate === 'related'
-        ? relatedOffered
-        : candidate === 'debate'
-          ? debateOffered
-          : true;
+    candidate === 'lobby'
+      ? lobbyOffered
+      : candidate === 'todays'
+        ? todaysOffered
+        : candidate === 'related'
+          ? relatedOffered
+          : candidate === 'debate'
+            ? debateOffered
+            : true;
   //
   // Read from state alone — the choice or the latched landing, never `landingNow` — so the tab drawn
   // is always the one the queries were enabled for: `browsing` is derived from the same state, and
@@ -2241,6 +2375,9 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
    * still out, and yesterday's empty answer would land the pair somewhere for good.
    * ---------------------------------------------------------------------------------------------*/
   const landingStates: [PickerTab, LandingState][] = [
+    // GEO-3995. First whenever the lobby the pair came from has a highlight they can debate. With no
+    // lobby it is empty as soon as the session says so, and nothing after it waits.
+    ['lobby', listLandingState(lobbyClaimsSettling, lobbyClaims.length)],
     // First whenever an agenda lists a claim this pair can debate in a section that starts open
     // (GEO-3489): landing on one closed "Earlier this week" heading is landing on nothing to see.
     // Every input is the session's or the graph's, so both of the pair land on the same tab.
@@ -2291,6 +2428,7 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
         rematchSessionId: sessionId,
         tab: landingNow!,
         choseFirst: chosenForSession !== null,
+        fromTheLobby: lobbyId === null ? null : lobbyClaims.length,
         todaysClaims: todaysClaims.length,
         matches: matchClaims.length,
         debateClaims: debateClaimCount,
@@ -2338,43 +2476,47 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
   const offersSourceMenu = sourceOptions.length > 1;
 
   const claims =
-    tab === 'todays'
-      ? todaysClaims
-      : tab === 'matches'
-        ? matchArrivals.items
-        : tab === 'opponent'
-          ? opponentClaimsUnmatched
-          : tab === 'related'
-            ? relatedClaims
-            : tab === 'debate'
-              ? debateClaims
-              : source === 'recommended'
-                ? curatedClaims
-                : source === 'mine'
-                  ? viewerClaims
-                  : // Featured and All are the same list asked of two tags. Nothing is merged into either
-                    // any more (GEO-2798): the Claims tab is the graph's answer, and the session's own rows
-                    // live on the opponent's tab and under Recommended, where they always also were.
-                    taggedClaims;
+    tab === 'lobby'
+      ? lobbyClaims
+      : tab === 'todays'
+        ? todaysClaims
+        : tab === 'matches'
+          ? matchArrivals.items
+          : tab === 'opponent'
+            ? opponentClaimsUnmatched
+            : tab === 'related'
+              ? relatedClaims
+              : tab === 'debate'
+                ? debateClaims
+                : source === 'recommended'
+                  ? curatedClaims
+                  : source === 'mine'
+                    ? viewerClaims
+                    : // Featured and All are the same list asked of two tags. Nothing is merged into either
+                      // any more (GEO-2798): the Claims tab is the graph's answer, and the session's own rows
+                      // live on the opponent's tab and under Recommended, where they always also were.
+                      taggedClaims;
 
   // The same tab's rows that the pair have already debated, drawn apart below the new ones. Not on
   // Matches, which is the undebated ones by definition: those live under "Their positions".
   const debatedClaims =
-    tab === 'todays'
-      ? todaysClaimsSplit.debated
-      : tab === 'matches'
-        ? NO_CLAIMS
-        : tab === 'opponent'
-          ? opponentClaimsSplit.debated
-          : tab === 'related'
-            ? relatedClaimsSplit.debated
-            : tab === 'debate'
-              ? debateClaimsSplit.debated
-              : source === 'recommended'
-                ? curatedClaimsSplit.debated
-                : source === 'mine'
-                  ? viewerClaimsSplit.debated
-                  : taggedClaimsSplit.debated;
+    tab === 'lobby'
+      ? lobbyClaimsSplit.debated
+      : tab === 'todays'
+        ? todaysClaimsSplit.debated
+        : tab === 'matches'
+          ? NO_CLAIMS
+          : tab === 'opponent'
+            ? opponentClaimsSplit.debated
+            : tab === 'related'
+              ? relatedClaimsSplit.debated
+              : tab === 'debate'
+                ? debateClaimsSplit.debated
+                : source === 'recommended'
+                  ? curatedClaimsSplit.debated
+                  : source === 'mine'
+                    ? viewerClaimsSplit.debated
+                    : taggedClaimsSplit.debated;
 
   // Whether the list on screen was narrowed by its own query. Only the tagged sources are.
   const graphFiltered = tab === 'explore' && source === 'all';
@@ -2492,7 +2634,8 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
    * drawn on it — and a selection carried over from Explore must not narrow a list whose filter bar
    * is not there to clear it. Search still applies.
    */
-  const searchOnly = tab === 'debate';
+  // "From the lobby" too (GEO-3995): the hosts' short list, searched but not faceted.
+  const searchOnly = tab === 'debate' || tab === 'lobby';
   const narrowedClaims = React.useMemo(
     () =>
       graphFiltered
@@ -2707,23 +2850,27 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
   // the All tab alone now, so only that one waits for it.
   const tabIsLoading =
     sessionQuery.isLoading ||
-    (tab === 'todays'
-      ? todaysSettling
-      : tab === 'opponent' || tab === 'matches'
-        ? // Through `opponentClaimsSettling` rather than listing its queries again, so the tab and the
-          // badge above cannot come to different answers about the same list.
-          positions.isLoading || opponentClaimsSettling
-        : tab === 'related'
-          ? relatedClaimsSettling
-          : tab === 'debate'
-            ? debateItemsSettling
-            : tab === 'positions'
-              ? viewerClaimsSettling
-              : source === 'recommended'
-                ? recommendedLoading || curatedClaimsQuery.isLoading
-                : source === 'mine'
-                  ? viewerClaimsSettling
-                  : taggedClaimsSettling);
+    (tab === 'lobby'
+      ? // Only on the first load: a host's new highlight re-keys the rows while the list holds, and
+        // counting that as loading would unmount "Already debated" and fold it back up.
+        lobbyTabPending
+      : tab === 'todays'
+        ? todaysSettling
+        : tab === 'opponent' || tab === 'matches'
+          ? // Through `opponentClaimsSettling` rather than listing its queries again, so the tab and the
+            // badge above cannot come to different answers about the same list.
+            positions.isLoading || opponentClaimsSettling
+          : tab === 'related'
+            ? relatedClaimsSettling
+            : tab === 'debate'
+              ? debateItemsSettling
+              : tab === 'positions'
+                ? viewerClaimsSettling
+                : source === 'recommended'
+                  ? recommendedLoading || curatedClaimsQuery.isLoading
+                  : source === 'mine'
+                    ? viewerClaimsSettling
+                    : taggedClaimsSettling);
 
   // The menu, and the handlers that drive it. No default selection (GEO-3223): GEO-2789 ticked
   // every space the viewer belongs to, which read as "any of these" while spaces were OR. With spaces
@@ -2740,35 +2887,40 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
 
   const tabError =
     sessionQuery.error ??
-    (tab === 'todays'
-      ? // The agendas are the list. geo-chat's rows and counts beside them only refine it.
-        todaysFailed
-        ? todaysAgendasQuery.error
-        : null
-      : tab === 'opponent' || tab === 'matches'
-        ? (positions.error ?? opponentEntitiesQuery.error ?? agendaFilterError)
-        : tab === 'related'
-          ? // Discovery's failure is deliberately *not* here: it takes the tab out of the strip rather
-            // than showing an error, so a viewer on Related is on it because rows were found. What can
-            // still fail is turning those ids into rows.
-            relatedRowsError
-          : tab === 'debate'
-            ? // The payload and the graph lookup that splits it are the list; geo-chat's rows beside them
-              // are metadata, as on All claims.
-              (extractedClaimsQuery.error ?? debateEntitiesQuery.error ?? null)
-            : source === 'mine'
-              ? // The same two lookups the opponent's tab is built from, asked about the viewer. Shared
-                // with the Positions badge, which has to call an outage an outage rather than a zero.
-                viewerTabError
-              : source === 'all'
-                ? // The page is the list, and it carries everything a row is built from — so its failure
-                  // is the only one that leaves nothing to show. geo-chat's row lookup is metadata beside
-                  // it: losing it costs the faces and the readiness, not the claims, and blanking the tab
-                  // for that trades a short list for no list.
-                  // Agenda-only, the agendas are part of the list: failed with none in hand, there is
-                  // no list to ask for, and an empty one would read as "nothing eligible".
-                  (taggedCatalogError ?? agendaFilterError)
-                : curatedClaimsQuery.error);
+    (tab === 'lobby'
+      ? // As on Related: the guest view's own failure takes the tab away; this is the rows failing.
+        // Only on the first load: a host's new highlight re-keys the reads, and one failed read for
+        // it must not swap a list already drawn for an error.
+        lobbyTabError
+      : tab === 'todays'
+        ? // The agendas are the list. geo-chat's rows and counts beside them only refine it.
+          todaysFailed
+          ? todaysAgendasQuery.error
+          : null
+        : tab === 'opponent' || tab === 'matches'
+          ? (positions.error ?? opponentEntitiesQuery.error ?? agendaFilterError)
+          : tab === 'related'
+            ? // Discovery's failure is deliberately *not* here: it takes the tab out of the strip rather
+              // than showing an error, so a viewer on Related is on it because rows were found. What can
+              // still fail is turning those ids into rows.
+              relatedRowsError
+            : tab === 'debate'
+              ? // The payload and the graph lookup that splits it are the list; geo-chat's rows beside them
+                // are metadata, as on All claims.
+                (extractedClaimsQuery.error ?? debateEntitiesQuery.error ?? null)
+              : source === 'mine'
+                ? // The same two lookups the opponent's tab is built from, asked about the viewer. Shared
+                  // with the Positions badge, which has to call an outage an outage rather than a zero.
+                  viewerTabError
+                : source === 'all'
+                  ? // The page is the list, and it carries everything a row is built from — so its failure
+                    // is the only one that leaves nothing to show. geo-chat's row lookup is metadata beside
+                    // it: losing it costs the faces and the readiness, not the claims, and blanking the tab
+                    // for that trades a short list for no list.
+                    // Agenda-only, the agendas are part of the list: failed with none in hand, there is
+                    // no list to ask for, and an empty one would read as "nothing eligible".
+                    (taggedCatalogError ?? agendaFilterError)
+                  : curatedClaimsQuery.error);
 
   // A topic the menu no longer offers is unpickable as well as empty — the chip filtering the
   // list would not be in the menu to clear. Unlike the Claims tab, the topics here arrive with
@@ -2869,6 +3021,7 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
       ...relatedClaimsListed,
       ...debateItems.map(item => item.row),
       ...todaysClaimsListed,
+      ...lobbyClaimsListed,
     ])
       byCanonical.set(normId(claim.claim.space_id), claim.claim.space_id);
     for (const participant of participants)
@@ -2882,6 +3035,7 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
     relatedClaimsListed,
     debateItems,
     todaysClaimsListed,
+    lobbyClaimsListed,
     participants,
   ]);
   useDebateGatewaySpaceScopes(scopedSpaceIds, geoChatAuthenticated && scopedSpaceIds.length > 0);
@@ -2893,17 +3047,19 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
   const { byClaimId: readinessByClaimId } = useClaimReadinessByClaimId({
     claims: claimsOnScreen,
     unresolved:
-      tab === 'todays'
-        ? todaysClaimsQuery.isLoading || Boolean(todaysClaimsQuery.error)
-        : tab === 'opponent' || tab === 'matches'
-          ? opponentClaimsQuery.isLoading || Boolean(opponentClaimsQuery.error)
-          : tab === 'debate'
-            ? debateRowsQuery.isLoading || Boolean(debateRowsQuery.error)
-            : source === 'mine'
-              ? viewerClaimsQuery.isLoading || Boolean(viewerClaimsQuery.error)
-              : source === 'all'
-                ? taggedClaimsQuery.isLoading || Boolean(taggedClaimsQuery.error)
-                : curatedClaimsQuery.isLoading || Boolean(curatedClaimsQuery.error),
+      tab === 'lobby'
+        ? lobbyClaimsQuery.isLoading || Boolean(lobbyClaimsQuery.error)
+        : tab === 'todays'
+          ? todaysClaimsQuery.isLoading || Boolean(todaysClaimsQuery.error)
+          : tab === 'opponent' || tab === 'matches'
+            ? opponentClaimsQuery.isLoading || Boolean(opponentClaimsQuery.error)
+            : tab === 'debate'
+              ? debateRowsQuery.isLoading || Boolean(debateRowsQuery.error)
+              : source === 'mine'
+                ? viewerClaimsQuery.isLoading || Boolean(viewerClaimsQuery.error)
+                : source === 'all'
+                  ? taggedClaimsQuery.isLoading || Boolean(taggedClaimsQuery.error)
+                  : curatedClaimsQuery.isLoading || Boolean(curatedClaimsQuery.error),
   });
 
   // A room's session carries geo-chat's `debates` sentinel rather than a space and the debate route
@@ -3354,6 +3510,20 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
    * as the hub's is, so a tab is its label and its count and nothing else to keep in step.
    */
   const pickerTabs: PickerTabSpec[] = [
+    // GEO-3995. First, as it is first to land on; only while the lobby is open and has a claim here.
+    ...(lobbyOffered
+      ? [
+          {
+            id: 'lobby',
+            label: 'From the lobby',
+            count: {
+              value: lobbyClaims.length,
+              pending: lobbyTabPending,
+              pendingLabel: 'Counting claims from the lobby',
+            },
+          } satisfies PickerTabSpec,
+        ]
+      : []),
     ...(todaysOffered
       ? [
           {
@@ -3740,22 +3910,26 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
                               ? debateExtractionRunning
                                 ? 'Pulling the claims out of your debate. They appear here as they’re found.'
                                 : 'No claims from this debate are left to debate.'
-                              : tab === 'todays'
-                                ? 'No claims on today’s agendas are left to debate.'
-                                : tab === 'related'
-                                  ? // Reachable even though the tab only appears when neighbours were found: every
-                                    // one of them can still be ruled out by this session — already debated, or in a
-                                    // space that cannot carry a published debate.
-                                    'No related claims are left to debate.'
-                                  : source === 'recommended'
-                                    ? `Nothing recommended for you and ${remoteName} yet.`
-                                    : source === 'mine'
-                                      ? AGENDA_ONLY_PICKER
-                                        ? 'You haven’t taken a position on any of today’s claims yet.'
-                                        : 'You haven’t taken a position on any claims yet.'
-                                      : AGENDA_ONLY_PICKER
-                                        ? 'No other claims on today’s agendas are available to debate yet.'
-                                        : 'No other eligible claims are available yet.'
+                              : tab === 'lobby'
+                                ? // The tab goes when the lobby has nothing; this is every highlight debated
+                                  // already or ruled out by this session.
+                                  'No claims from the lobby are left to debate.'
+                                : tab === 'todays'
+                                  ? 'No claims on today’s agendas are left to debate.'
+                                  : tab === 'related'
+                                    ? // Reachable even though the tab only appears when neighbours were found: every
+                                      // one of them can still be ruled out by this session — already debated, or in a
+                                      // space that cannot carry a published debate.
+                                      'No related claims are left to debate.'
+                                    : source === 'recommended'
+                                      ? `Nothing recommended for you and ${remoteName} yet.`
+                                      : source === 'mine'
+                                        ? AGENDA_ONLY_PICKER
+                                          ? 'You haven’t taken a position on any of today’s claims yet.'
+                                          : 'You haven’t taken a position on any claims yet.'
+                                        : AGENDA_ONLY_PICKER
+                                          ? 'No other claims on today’s agendas are available to debate yet.'
+                                          : 'No other eligible claims are available yet.'
           }
           // Each dead end has its own way out. Ordered by how much the viewer has to give up:
           // clearing their filters, then leaving the tab or the source they picked.
