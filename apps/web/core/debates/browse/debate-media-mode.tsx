@@ -20,7 +20,8 @@ export type DebateMediaMode = 'moments' | 'full';
 /** Where in the reel the viewer pressed Full debate: a moment and the position in its clip. */
 export type MomentPosition = { moment: DebateMoment; clipMs: number };
 
-type ModeChoice = { mode: DebateMediaMode; start: MomentPosition | null };
+/** `seconds`: the start placed on the recordings' clock, fixed once the turns are first read. */
+type ModeChoice = { mode: DebateMediaMode; start: MomentPosition | null; seconds?: number | null };
 
 const ON_MOMENTS: ModeChoice = { mode: 'moments', start: null };
 
@@ -99,16 +100,19 @@ export function useDebateMediaMode(
   // Placed once the media read settles; a debate without turns (or whose read failed) keeps the
   // rendered time. The same cached read the full player makes.
   const start = reel && choice?.mode === 'full' ? choice.start : null;
-  const mediaRead = useDebateMedia(debateId, enabled && start !== null);
+  const placed = choice?.seconds !== undefined;
+  const mediaRead = useDebateMedia(debateId, enabled && start !== null && !placed);
   const turnsSettled = mediaRead.data !== undefined || mediaRead.isError;
-  const fullStartSeconds =
-    start && turnsSettled ? momentExpandSeconds(start.moment, start.clipMs, mediaRead.data?.turn_segments) : null;
+  if (choice && start && !placed && turnsSettled) {
+    setChoice({ ...choice, seconds: momentExpandSeconds(start.moment, start.clipMs, mediaRead.data?.turn_segments) });
+  }
+  const fullStartSeconds = start ? (choice?.seconds ?? null) : null;
   return {
     reel,
     pending,
     mode,
     fullStartSeconds,
-    fullStartPending: start !== null && !turnsSettled,
+    fullStartPending: start !== null && !placed,
     fullChosen: reel !== null && choice?.mode === 'full',
     showFull,
     showMoments,

@@ -113,6 +113,7 @@ export class ClipPlaybackAnalytics {
   show(moment: DebateMoment, index: number, reason: MomentEndReason = 'skipped') {
     if (this.moment?.moment.id === moment.id && this.moment.index === index) return;
     this.end(reason);
+    this.pendingRequestedAt = null;
     this.moment = { moment, index };
     this.ended = false;
     if (this.live) this.open();
@@ -241,7 +242,7 @@ export class ClipPlaybackAnalytics {
   /** Playback was asked for on the open viewing; times its first frame. */
   wantPlay(now: number) {
     const viewing = this.viewing;
-    if (!viewing) this.pendingRequestedAt ??= now;
+    if (!viewing) this.pendingRequestedAt = now;
     else if (!viewing.firstFrameSeen && viewing.requestedAt === null) viewing.requestedAt = now;
   }
 

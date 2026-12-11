@@ -831,12 +831,12 @@ function DebateFeedItem({
                 // While the moments read is out, the player shows its stills and loads nothing, so
                 // the card does not sign two recordings and then swap them for clips.
                 active={active && !yielding && !waitingForMoments && !waitingForStart}
-                preload={preload && !waitingForMoments}
-                buffer={buffer && !waitingForMoments}
+                preload={preload && !waitingForMoments && !waitingForStart}
+                buffer={buffer && !waitingForMoments && !waitingForStart}
                 // Chosen with the button, the full debate plays at once and from the moment the
                 // viewer was on: they asked for it.
                 holdFullPlayback={holdFullPlayback && !media.fullChosen}
-                releaseMedia={releaseMedia || waitingForMoments}
+                releaseMedia={releaseMedia || waitingForMoments || waitingForStart}
                 initialSeekSeconds={media.fullChosen ? media.fullStartSeconds : initialSeekSeconds}
                 framed
                 onOpenClaims={onOpenClaims}
