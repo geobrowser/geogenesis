@@ -24,8 +24,8 @@ export const AGENDA_ONLY_HUB_PANEL: boolean = true;
 export const AGENDA_ONLY_LOBBY: boolean = true;
 
 /**
- * GEO-3775. Within an agenda-only lobby (`AGENDA_ONLY_LOBBY`), whether the hosts' own picks narrow
- * too: the claim lists a host adds with "+", and the claims a host highlights or puts to a room vote.
- * Its own switch because whether a host's curation should be second-guessed is a separate call.
+ * GEO-3775. Within an agenda-only lobby (`AGENDA_ONLY_LOBBY`), whether the claim lists a host adds
+ * with "+" narrow too. Its own switch because whether a host's curation should be second-guessed is a
+ * separate call. GEO-3995: highlights and the room vote never narrow; a host can bring in any claim.
  */
-export const AGENDA_ONLY_LOBBY_HOST_LISTS: boolean = true;
+export const AGENDA_ONLY_LOBBY_CLAIM_LISTS: boolean = true;

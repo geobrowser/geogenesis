@@ -18,12 +18,18 @@ import { RequestDebateControl } from '../request-debate-control';
 import { debateRequestGate } from '../request-gate';
 import { type AgendaClaimFilter, useAgendaClaimFilterContext } from '../todays-claims/agenda-claim-filter';
 import { useLobbyRoomClaims } from './lobby-agenda-claims';
+import { useLobbyBeforeOpen } from './lobby-before-open';
 import {
   lobbyClaimRequestErrorMessage,
   readinessDisabledMessage,
   useRefreshLobbyClaimsOnRefusal,
 } from './lobby-room-claims-hooks';
-import { type LobbyRoomClaim, LobbyRoomClaimsList, type LobbyRoomOffer } from './lobby-room-claims-list';
+import {
+  type LobbyRoomClaim,
+  LobbyRoomClaimsList,
+  type LobbyRoomOffer,
+  type LobbyRoomSide,
+} from './lobby-room-claims-list';
 import type { LobbyPageView } from './lobby-view';
 
 export const LOBBY_ROOM_CLAIMS_COPY = {
@@ -106,37 +112,49 @@ export function lobbyRoomClaimFrom(row: DebateLobbyClaim): LobbyRoomClaim {
       readiness_disabled_reason: row.readiness_disabled_reason,
     },
     activeDebate: row.active_debate,
-    positions: row.positions.map(side => {
-      const total = side.total_in_room + (side.position === viewerSide ? 1 : 0);
-      return {
-        position: side.position,
-        position_label: side.position_label,
-        total_count: total,
-        available_now_count: side.requestable_count,
-        present_count: total,
-        participants: side.participants,
-        requestable_count: side.requestable_count,
-      };
-    }),
+    positions: roomPositions(row.positions, viewerSide),
   };
+}
+
+/**
+ * The room's sides as a card's pills draw them: the others in the room, plus the viewer on the side
+ * they hold. GEO-4009: every lobby claim tab draws these, never Geo-wide sides.
+ */
+function roomPositions(sides: DebateLobbyClaim['positions'], viewerSide: boolean | null): LobbyRoomSide[] {
+  return sides.map(side => {
+    const total = side.total_in_room + (side.position === viewerSide ? 1 : 0);
+    return {
+      position: side.position,
+      position_label: side.position_label,
+      total_count: total,
+      available_now_count: side.requestable_count,
+      present_count: total,
+      participants: side.participants,
+      requestable_count: side.requestable_count,
+    };
+  });
 }
 
 /**
  * Request debate, offered only to people in this lobby on the other side, or only to
  * `recipientUserId` when given.
  */
-export function LobbyClaimRequest({
-  lobbyId,
-  offer,
-  recipientUserId,
-  unavailableReason,
-}: {
+export function LobbyClaimRequest(props: LobbyClaimRequestProps) {
+  // A host in before it opens (GEO-4010): geo-chat refuses lobby-scoped requests until then.
+  const beforeOpen = useLobbyBeforeOpen() !== null;
+  if (beforeOpen) return null;
+  return <OpenLobbyClaimRequest {...props} />;
+}
+
+type LobbyClaimRequestProps = {
   lobbyId: string;
   offer: LobbyRoomOffer;
   recipientUserId?: string;
   /** Holds the offer disabled rather than unmounting it, so a refusal it just showed stays readable. */
   unavailableReason?: string | null;
-}) {
+};
+
+function OpenLobbyClaimRequest({ lobbyId, offer, recipientUserId, unavailableReason }: LobbyClaimRequestProps) {
   const { claim, readiness } = offer.entry;
   const { data: activity } = useDebateActivity(true);
   const { data: requests } = useDebateRequests(true);

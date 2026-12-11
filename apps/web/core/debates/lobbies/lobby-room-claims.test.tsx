@@ -8,6 +8,7 @@ import type { DebateLobbyClaim, DebateLobbyClaims } from '../api';
 import { REQUEST_PENDING_LABEL } from '../request-gate';
 import { AgendaClaimFilterContext } from '../todays-claims/agenda-claim-filter';
 import { agendaFilterFixture } from '../todays-claims/debate-agenda-fixtures';
+import { LobbyBeforeOpenContext } from './lobby-before-open';
 import { LOBBY_ROOM_CLAIMS_COPY, LobbyRoomClaims, lobbyRoomClaimFrom } from './lobby-room-claims';
 import type { LobbyPageView } from './lobby-view';
 
@@ -20,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   backfill: vi.fn(),
   indexed: null as 'positive' | 'negative' | null,
   refreshOnRefusal: vi.fn(),
+  enable: vi.fn(),
   activity: undefined as { available_to_debate: boolean; outbound_request?: unknown } | undefined,
   snapshot: { status: 'idle', pending: null, runId: null } as {
     status: string;
@@ -67,6 +69,11 @@ vi.mock('~/core/claims/browse/claim-response-summary', () => ({
 }));
 
 vi.mock('../hooks', () => ({ useDebateActivity: () => ({ data: mocks.activity }) }));
+// The notice's own behavior is tested with it (claim-debates-off.test.tsx); here only where it shows.
+vi.mock('../use-enable-claim-debates', async importOriginal => ({
+  ...(await importOriginal<typeof import('../use-enable-claim-debates')>()),
+  useEnableClaimDebates: () => ({ mutate: mocks.enable, isPending: false, isSuccess: false, error: null }),
+}));
 vi.mock('../use-current-geo-chat-user-id', () => ({ useCurrentGeoChatUserId: () => null }));
 
 vi.mock('../matchmaking/hooks', () => ({
@@ -122,10 +129,19 @@ vi.mock('../matchmaking/hub-states', () => ({
 
 vi.mock('../matchmaking/matchmaking-claim-card', () => ({
   isResolvableClaim: () => true,
-  MatchmakingClaimCard: ({ claim, endSlot }: { claim: { claim: string }; endSlot?: React.ReactNode }) => (
+  MatchmakingClaimCard: ({
+    claim,
+    endSlot,
+    footer,
+  }: {
+    claim: { claim: string };
+    endSlot?: React.ReactNode;
+    footer?: React.ReactNode;
+  }) => (
     <article data-testid="claim-card">
       <h3>{claim.claim}</h3>
       {endSlot}
+      {footer}
     </article>
   ),
 }));
@@ -168,6 +184,7 @@ afterEach(() => {
   mocks.backfill.mockReset();
   mocks.indexed = null;
   mocks.refreshOnRefusal.mockReset();
+  mocks.enable.mockReset();
   mocks.snapshot = { status: 'idle', pending: null, runId: null };
 });
 
@@ -195,6 +212,19 @@ describe('LobbyRoomClaims', () => {
     mocks.mutate.mock.calls[0]![1].onError(refusal);
     expect(mocks.recover).toHaveBeenCalledWith(refusal);
     expect(mocks.refreshOnRefusal).toHaveBeenCalledWith(refusal);
+  });
+
+  // GEO-4010: geo-chat refuses a lobby-scoped request until the lobby opens.
+  it('offers no request to a host in the room before it opens', () => {
+    mocks.data = { lobby_id: '0192abc', source: 'room', claims: [row('b', true, 1)] };
+    render(
+      <LobbyBeforeOpenContext.Provider value="2026-10-06T11:00:00Z">
+        <LobbyRoomClaims lobby={lobby} />
+      </LobbyBeforeOpenContext.Provider>
+    );
+
+    expect(screen.getByRole('heading', { name: 'Claim b' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Request debate' })).toBeNull();
   });
 
   it('waits for geo-chat to hold a side the viewer just took before offering a request', () => {
@@ -233,6 +263,46 @@ describe('LobbyRoomClaims', () => {
     expect(screen.queryByRole('button', { name: REQUEST_PENDING_LABEL })).toBeNull();
     fireEvent.click(button);
     expect(mocks.mutate).not.toHaveBeenCalled();
+  });
+
+  describe('a claim the viewer turned off with Dismiss forever (GEO-4007)', () => {
+    const turnedOff = (requestableAgainst: number): DebateLobbyClaim => ({
+      ...row('a', true, requestableAgainst),
+      viewer_debate_ready: false,
+      readiness_disabled_reason: 'user_disabled',
+    });
+
+    it('says so and turns it back on, even with nobody on the other side here', () => {
+      mocks.data = { lobby_id: '0192abc', source: 'room', claims: [turnedOff(0)] };
+      render(<LobbyRoomClaims lobby={lobby} />);
+
+      // No offer is drawn without someone to request, but the way back on still is.
+      expect(screen.queryByRole('button', { name: 'Request debate' })).toBeNull();
+      expect(screen.getByText('You turned off debates on this claim.')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Turn back on' }));
+      expect(mocks.enable.mock.calls[0]?.[0]).toEqual({ spaceId: 'space-1', claimId: 'entity-a' });
+    });
+
+    it('stays in reach while a cooldown owns the request tooltip', () => {
+      mocks.activity = { available_to_debate: false };
+      mocks.data = { lobby_id: '0192abc', source: 'room', claims: [turnedOff(1)] };
+      render(<LobbyRoomClaims lobby={lobby} />);
+
+      expect(screen.getByRole('button', { name: 'Request debate' }).hasAttribute('disabled')).toBe(true);
+      expect(screen.getByRole('button', { name: 'Turn back on' })).toBeTruthy();
+    });
+
+    it('is not offered for any other reason', () => {
+      mocks.data = {
+        lobby_id: '0192abc',
+        source: 'room',
+        claims: [{ ...turnedOff(1), readiness_disabled_reason: 'claim_response_withdrawn' }],
+      };
+      render(<LobbyRoomClaims lobby={lobby} />);
+
+      expect(screen.queryByRole('button', { name: 'Turn back on' })).toBeNull();
+      expect(screen.queryByText('You turned off debates on this claim.')).toBeNull();
+    });
   });
 
   it('waits for the backfill on a withdrawn row the viewer has re-answered on chain', () => {

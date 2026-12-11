@@ -16,6 +16,7 @@ import {
 import { useParticipantAvatars, withRowParticipantAvatars } from '~/core/debates/participant-avatars';
 import { withQueryData } from '~/core/debates/with-query-data';
 import { useObservedMutation } from '~/core/hooks/use-observed-mutation';
+import { useSetToast } from '~/core/hooks/use-toast';
 
 import {
   type CreateDebateRequestBody,
@@ -40,6 +41,7 @@ import {
   unblockDebateUser,
   withdrawDebateRequest,
 } from '../api';
+import { ClaimDebatesOffToast } from '../claim-debates-off';
 import { markEnteringDebate, markEnteringPendingDebate } from '../debate-entry-intent';
 import { useDebateGatewayScope } from '../debate-gateway';
 import { debatePath } from '../debate-routes';
@@ -426,6 +428,7 @@ export function useWithdrawDebateRequest() {
 
 export function useDismissDebateRequest() {
   const queryClient = useQueryClient();
+  const setToast = useSetToast();
   const { accountKey, getPrivyIdentityToken } = useGeoChatAuth();
 
   return useMutation({
@@ -433,7 +436,21 @@ export function useDismissDebateRequest() {
       const body: DismissDebateRequestBody = removeIntent ? { remove_intent: true } : {};
       return dismissDebateRequest(requestId, body, getPrivyIdentityToken, accountKey);
     },
-    onSuccess: () => void invalidateDebatesOutsideRematchClaims(queryClient),
+    onSuccess: (result, { removeIntent }) => {
+      void invalidateDebatesOutsideRematchClaims(queryClient);
+      // "Dismiss forever" turned off the viewer's debates on the claim; offer the way back (GEO-4007).
+      // Here rather than in a per-call `mutate()` callback: the dismiss drops the request from the
+      // list, often before this response lands, and the popup or card that pressed it unmounts with
+      // it. React Query drops a per-call callback whose observer has gone; this one still runs.
+      if (removeIntent) {
+        const { space_id: spaceId, claim_entity_id: claimId } = result.request.claim;
+        // Keyed by request: `<Toast/>` swaps content in place, so a second dismiss would otherwise
+        // inherit the first toast's timer, pressed state and in-flight Undo.
+        setToast(React.createElement(ClaimDebatesOffToast, { key: result.request.id, spaceId, claimId }), {
+          persistent: true,
+        });
+      }
+    },
   });
 }
 

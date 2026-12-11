@@ -74,6 +74,15 @@ export const featureFlagDefinitions = [
     enabledByDefault: false,
   },
   {
+    id: 'exploreRedesign',
+    label: 'Explore redesign',
+    description:
+      'The redesigned Explore and claim page: left nav, category tabs, a feed that mixes debates, clips, claims and topics, the new cards, and the claim page with Supporting and Opposing tabs (GEO-3963).',
+    // Off on preview and prod while the GEO-3963 PRs land; launch flips this default. Every surface
+    // of the redesign reads this one flag, so the old Explore stays exactly as it is until then.
+    enabledByDefault: false,
+  },
+  {
     id: 'lobbyHosting',
     label: 'Debate lobbies: hosting',
     description: 'Open a lobby or schedule one for later.',
