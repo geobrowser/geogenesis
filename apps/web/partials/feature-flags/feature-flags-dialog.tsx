@@ -7,6 +7,8 @@ import * as React from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 
 import { featureFlagDefinitions, useFeatureFlags } from '~/core/state/feature-flags';
+import { writeGeoDbSpacesCookie } from '~/core/templates/geodb-spaces-gate';
+import { useGeoDbSpacesEnabled } from '~/core/templates/use-geodb-spaces-enabled';
 import { NavUtils } from '~/core/utils/utils';
 import { GLOBAL_MODAL_Z_CLASS } from '~/core/z-layers';
 
@@ -20,6 +22,8 @@ export function FeatureFlagsDialog({ defaultShortcutOpen = false }: { defaultSho
   const router = useRouter();
   const [shortcutOpen, setShortcutOpen] = React.useState(defaultShortcutOpen);
   const { flags, setFeatureFlag } = useFeatureFlags();
+  // Cookie, not localStorage: the server routes read this one.
+  const geoDbSpaces = useGeoDbSpacesEnabled();
   const routeOpen = pathname === '/feature-flags';
   const open = shortcutOpen || routeOpen;
 
@@ -40,6 +44,11 @@ export function FeatureFlagsDialog({ defaultShortcutOpen = false }: { defaultSho
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [close, open]);
+
+  const toggleGeoDbSpaces = () => {
+    writeGeoDbSpacesCookie(!geoDbSpaces);
+    router.refresh();
+  };
 
   const onOpenChange = (nextOpen: boolean) => {
     if (nextOpen) setShortcutOpen(true);
@@ -82,6 +91,22 @@ export function FeatureFlagsDialog({ defaultShortcutOpen = false }: { defaultSho
                   />
                 </div>
               ))}
+              <div className="flex items-start justify-between gap-4 py-3 first:pt-0 last:pb-0">
+                <div className="flex min-w-0 flex-col gap-1">
+                  <span className="text-button text-text">Travel space (GeoDB)</span>
+                  <span className="text-footnote text-grey-04">
+                    Render the Travel space and its city spaces from GeoDB. Off by default in production, on in
+                    previews. Saved as a cookie so the server sees it.
+                  </span>
+                </div>
+                <Checkbox
+                  checked={geoDbSpaces}
+                  onChange={toggleGeoDbSpaces}
+                  aria-label="Travel space (GeoDB)"
+                  aria-pressed={geoDbSpaces}
+                  className="mt-0.5 shrink-0"
+                />
+              </div>
             </div>
           </div>
         </Content>

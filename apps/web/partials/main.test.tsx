@@ -1,8 +1,11 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 
 import { Provider, createStore } from 'jotai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { writeGeoDbSpacesCookie } from '~/core/templates/geodb-spaces-gate';
+import { TRAVEL_SPACE_ID } from '~/core/templates/space-ids';
 
 import { Main } from './main';
 import { debateFullscreenActiveAtom, graphExplorerUnavailableAtom } from '~/atoms';
@@ -19,7 +22,11 @@ beforeEach(() => {
   store = createStore();
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  writeGeoDbSpacesCookie(null);
+  vi.unstubAllEnvs();
+});
 
 function renderMain() {
   render(
@@ -39,6 +46,39 @@ function renderMain() {
 const CHROME = ['mx-auto', 'max-w-[1200px]', 'pt-8', 'pb-16'];
 
 describe('Main', () => {
+  // Same gate as the server routes, so a gated-off Travel space gets the legacy page's chrome.
+  it('drops the chrome on a Travel route while the GeoDB gate is on', () => {
+    vi.stubEnv('NEXT_PUBLIC_VERCEL_ENV', 'preview');
+    mocks.pathname = `/space/${TRAVEL_SPACE_ID}`;
+    const main = renderMain();
+    for (const className of CHROME) expect(main).not.toHaveClass(className);
+  });
+
+  // Main never remounts, so the flags-dialog toggle must reach it through the store.
+  it('follows a gate cookie written while mounted, without a remount', () => {
+    writeGeoDbSpacesCookie(true);
+    mocks.pathname = `/space/${TRAVEL_SPACE_ID}`;
+    const main = renderMain();
+    for (const className of CHROME) expect(main).not.toHaveClass(className);
+
+    act(() => writeGeoDbSpacesCookie(false));
+    expect(main).toHaveClass(...CHROME);
+
+    act(() => writeGeoDbSpacesCookie(true));
+    for (const className of CHROME) expect(main).not.toHaveClass(className);
+  });
+
+  it('keeps the chrome on a Travel route by default outside previews and next dev', () => {
+    mocks.pathname = `/space/${TRAVEL_SPACE_ID}`;
+    expect(renderMain()).toHaveClass(...CHROME);
+  });
+
+  it('keeps the chrome on a Travel route when the GeoDB gate cookie is off', () => {
+    writeGeoDbSpacesCookie(false);
+    mocks.pathname = `/space/${TRAVEL_SPACE_ID}/entity-1`;
+    expect(renderMain()).toHaveClass(...CHROME);
+  });
+
   it('wraps an ordinary entity page in the page chrome', () => {
     expect(renderMain()).toHaveClass(...CHROME);
   });

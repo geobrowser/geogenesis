@@ -5,6 +5,8 @@ export default defineConfig({
   test: {
     alias: {
       '~': path.resolve(__dirname, './'),
+      // Next swaps `server-only` for this no-op in server code; tests run modules outside Next.
+      'server-only': 'next/dist/compiled/server-only/empty.js',
     },
     environment: 'jsdom',
     // Refuses network by default. See vitest.setup.ts — the endpoints below are unreachable on

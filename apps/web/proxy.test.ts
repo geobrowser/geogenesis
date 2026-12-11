@@ -323,3 +323,44 @@ describe('debate links opened from outside stay on geobrowser.io (GEO-3938)', ()
     );
   });
 });
+
+describe('gated GeoDB space sub-routes', () => {
+  const TRAVEL = '50c40aa5b7284f6ebcc3c643deaa30f2';
+  const PARIS = '61559f89ee4447c3ad1dda9799fb57e1';
+  const ON = { cookie: 'geo-geodb-spaces=1' };
+  const OFF = { cookie: 'geo-geodb-spaces=0' };
+
+  it.each([
+    `/space/${TRAVEL}/activity`,
+    `/space/${TRAVEL}/governance`,
+    `/space/${TRAVEL}/chat`,
+    `/space/${TRAVEL}/debates/x`,
+    `/space/${TRAVEL}/${VALID_ENTITY}/comments`,
+    `/space/${PARIS}/${VALID_ENTITY}/sources`,
+  ])('404s %s, uncached, while the gate is on', async path => {
+    const response = await proxy(request(path, { headers: ON }));
+    expect(response.status).toBe(404);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+
+    const navigation = await proxy(request(path, { headers: { ...ON, ...NAVIGATION } }));
+    expect(navigation.status).toBe(404);
+    expect(navigation.headers.get('x-middleware-rewrite')).toContain('/_not-found');
+  });
+
+  it.each([`/space/${TRAVEL}`, `/space/${TRAVEL}/${VALID_ENTITY}`, `/space/${PARIS}/${VALID_ENTITY}`])(
+    'serves the Travel page %s',
+    async path => {
+      expect((await proxy(request(path, { headers: ON }))).status).toBe(200);
+    }
+  );
+
+  it('leaves the legacy sub-routes alone while the gate is off', async () => {
+    expect((await proxy(request(`/space/${TRAVEL}/activity`, { headers: OFF }))).status).toBe(200);
+    expect((await proxy(request(`/space/${PARIS}/${VALID_ENTITY}/comments`, { headers: OFF }))).status).toBe(200);
+  });
+
+  it('leaves other spaces alone', async () => {
+    expect((await proxy(request(`/space/${VALID_SPACE}/activity`, { headers: ON }))).status).toBe(200);
+    expect((await proxy(request(`/space/${VALID_SPACE}/${VALID_ENTITY}/comments`, { headers: ON }))).status).toBe(200);
+  });
+});
