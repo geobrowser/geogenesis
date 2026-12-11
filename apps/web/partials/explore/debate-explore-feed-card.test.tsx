@@ -16,7 +16,7 @@ import { InsideMobileSheet } from '~/core/state/mobile-sheet-cover';
 import { lockMobileSheetDocumentOverscroll } from '~/core/utils/mobile-sheet-drag';
 import { NavUtils } from '~/core/utils/utils';
 
-import { DebateExploreFeedCard } from './debate-explore-feed-card';
+import { DebateExploreFeedCard, setFirstMediaPaintedForTests } from './debate-explore-feed-card';
 import { ExploreDebateClaimsPanelHost } from './explore-debate-claims-panel-host';
 import { entityCommentsPanelAtom, entitySidePanelAtom, openEntitySidePanelAtom } from '~/atoms';
 
@@ -274,6 +274,8 @@ function watchableDebate(): Debate {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // Past the page's first card media: its holds have their own tests (the moments suite).
+  setFirstMediaPaintedForTests(true);
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   observers = [];
   mocks.debateQuery = { data: undefined, isError: false };

@@ -495,6 +495,34 @@ describe("DebateExploreFeedCard's explore look on the moments reel", () => {
     expect(screen.getByTestId('reel')).toBeInTheDocument();
   });
 
+  it("holds a card's stills below the screen until the first card media paints, not on screen", () => {
+    setFirstMediaPaintedForTests(false);
+    const unsigned = { ...item, debatePosters: undefined };
+    const renderUnsigned = () =>
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <Provider>
+            <DebateFeedAutoplay>
+              <DebateExploreFeedCard item={unsigned} fallback={null} look="explore" />
+            </DebateFeedAutoplay>
+          </Provider>
+        </QueryClientProvider>
+      );
+    const posters = (container: HTMLElement) => container.querySelectorAll('img[data-debate-poster]').length;
+    const below = renderUnsigned();
+    expect(posters(below.container)).toBe(0);
+    act(() => setFirstMediaPaintedForTests(true));
+    expect(posters(below.container)).toBe(2);
+    cleanup();
+    observers = [];
+
+    setFirstMediaPaintedForTests(false);
+    const onScreen = renderUnsigned();
+    expect(posters(onScreen.container)).toBe(0);
+    intersect(0.1);
+    expect(posters(onScreen.container)).toBe(2);
+  });
+
   it('reads ahead anyway once the fallback passes with no still loaded', () => {
     vi.useFakeTimers();
     setFirstMediaPaintedForTests(false);

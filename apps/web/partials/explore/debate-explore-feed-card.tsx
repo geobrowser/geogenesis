@@ -193,6 +193,7 @@ export function setFirstMediaPaintedForTests(painted: boolean) {
   firstMediaPainted = painted;
   if (firstMediaTimer) clearTimeout(firstMediaTimer);
   firstMediaTimer = null;
+  for (const listener of firstMediaListeners) listener();
 }
 
 /**
@@ -439,6 +440,10 @@ export function DebateExploreFeedCard({
         : feedStills,
     [debateId, exploreLook, feedStills]
   );
+  // The explore look's other cards wait for the page's first card media: below the screen, their
+  // stills and moments reads would share the lead stills' connection.
+  const firstMediaPainted = useFirstMediaPainted();
+  const stillsHeld = exploreLook && !leadStills && !onScreen && !firstMediaPainted;
   // Fetched now, beside the debate read, and drawn once it knows which half is on top.
   if (leadStills && stills) {
     for (const src of [stills.slot1, stills.slot2]) if (src) preload(src, { as: 'image', fetchPriority: 'high' });
@@ -463,8 +468,6 @@ export function DebateExploreFeedCard({
   // uses: a card the viewer reaches would have read it anyway, so the only extra reads are the cards
   // inside this lead where the viewer stops.
   const momentsReadAhead = useReadAhead(container, exploreLook && !inlineUnavailable);
-  // The explore look's moments reads wait for the page's first card media.
-  const firstMediaPainted = useFirstMediaPainted();
   const momentsReadable = !exploreLook || firstMediaPainted;
   useDebateMoments(debateId, { enabled: momentsReadAhead && momentsReadable });
 
@@ -746,7 +749,7 @@ export function DebateExploreFeedCard({
               // Which half is on top is only known once the debate is read, so the stills wait for it
               // and never swap halves when the Agree speaker turns out to be slot 2. Explore's signed
               // lead is drawn from the server HTML, its largest paint, before the order is known.
-              posters={feedStills != null || slotOrderKnown ? stills : NO_STILLS}
+              posters={(feedStills != null || slotOrderKnown) && !stillsHeld ? stills : NO_STILLS}
               // The lead's stills are the page's largest paint; the ones filled in from the durable
               // route are every other card's, and wait for the viewport.
               lazy={!leadStills}
