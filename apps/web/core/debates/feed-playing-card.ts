@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 
-import { APP_NAVBAR_HEIGHT } from '~/partials/entity-page/entity-sticky-header-host';
+import { feedHeadHeightPx } from '~/partials/feed/feed-head-height';
 
 /**
  * The one feed card playing, app-wide (GEO-3867).
@@ -37,8 +37,8 @@ let frame = 0;
 
 function distanceFromMiddle(element: HTMLElement) {
   const rect = element.getBoundingClientRect();
-  // The middle of what the navbar leaves showing.
-  const middle = (APP_NAVBAR_HEIGHT + window.innerHeight) / 2;
+  // The middle of what the head over the feed leaves showing (`--app-head-height`, as the snap uses).
+  const middle = (feedHeadHeightPx(element) + window.innerHeight) / 2;
   return Math.abs(rect.top + rect.height / 2 - middle);
 }
 

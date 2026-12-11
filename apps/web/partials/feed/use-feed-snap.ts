@@ -4,7 +4,7 @@ import * as React from 'react';
 
 import { useMediaQuery } from '~/core/hooks/use-media-query';
 
-import { APP_NAVBAR_HEIGHT } from '~/partials/entity-page/entity-sticky-header-host';
+import { feedHeadHeightCss } from './feed-head-height';
 
 /** Touch screens: where a swipe that stops short of the next card should spring back to this one. */
 export const FEED_SNAP_POINTER_QUERY = '(pointer: coarse)';
@@ -45,8 +45,7 @@ export function useFeedSnap(enabled: boolean, anchor?: React.RefObject<HTMLEleme
     };
     root.style.scrollSnapType = 'y mandatory';
     const setPaddingTop = () => {
-      const head = anchor?.current ? getComputedStyle(anchor.current).getPropertyValue('--app-head-height').trim() : '';
-      root.style.scrollPaddingTop = head || `${APP_NAVBAR_HEIGHT}px`;
+      root.style.scrollPaddingTop = feedHeadHeightCss(anchor?.current);
     };
     setPaddingTop();
     window.addEventListener('resize', setPaddingTop);

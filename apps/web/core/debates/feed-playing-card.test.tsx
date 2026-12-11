@@ -15,13 +15,17 @@ function Card({
   offset,
   candidate,
   onScreen = true,
+  head,
 }: {
   id: string;
   offset: number;
   candidate: boolean;
   onScreen?: boolean;
+  /** The feed scope's `--app-head-height`. */
+  head?: string;
 }) {
   const [element, setElement] = React.useState<HTMLDivElement | null>(null);
+  if (element && head) element.style.setProperty('--app-head-height', head);
   if (element) {
     element.getBoundingClientRect = () =>
       ({ top: MIDDLE + offset - 100, height: 200, bottom: MIDDLE + offset + 100 }) as DOMRect;
@@ -60,6 +64,18 @@ describe('useFeedPlayingCard', () => {
     );
     expect(playing('arriving')).toBe('true');
     expect(playing('leaving')).toBe('false');
+  });
+
+  // Explore's redesign sets the head to its own (204px here): the middle moves down to 524.
+  it("finds the middle under the feed's head, as the snap does", () => {
+    render(
+      <>
+        <Card id="under-navbar" offset={0} candidate head="204px" />
+        <Card id="under-head" offset={70} candidate head="204px" />
+      </>
+    );
+    expect(playing('under-head')).toBe('true');
+    expect(playing('under-navbar')).toBe('false');
   });
 
   it('plays a lone candidate wherever it is, and nothing that is not one', () => {
