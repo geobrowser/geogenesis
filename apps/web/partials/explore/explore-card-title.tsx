@@ -9,6 +9,7 @@ import { useLineClampOverflow } from '~/core/debates/browse/line-clamp-overflow'
 import type { ExploreFeedItem } from '~/core/explore/fetch-explore-feed';
 
 import { ExploreCardEntityLink } from './explore-card-entity-link';
+import { ExploreClaimPageLink, type ExploreClaimPageTarget } from './explore-claim-page-link';
 
 /**
  * The type an Explore card's heading is set in, shared with the debate card's claim (GEO-3454) so a
@@ -68,6 +69,10 @@ export function ExploreCardTitle({
   clamped = false,
   showFullTextOnHover = false,
   debateClaimTitle = false,
+  as: HeadingTag = 'h2',
+  linked = true,
+  claimPage,
+  className,
 }: {
   item: ExploreFeedItem;
   opensSidePanel: boolean;
@@ -87,6 +92,17 @@ export function ExploreCardTitle({
   showFullTextOnHover?: boolean;
   /** The heading of a debate card, whose tap also starts or unmutes that debate (GEO-3602). */
   debateClaimTitle?: boolean;
+  /** `'h1'` where the card heads its page — the claim page's own claim (GEO-3974). */
+  as?: 'h2' | 'h1';
+  /** False to draw the heading without its link — on the page the heading would link to. */
+  linked?: boolean;
+  /**
+   * Link the heading to the claim page instead of the entity it names (the redesigned Explore cards,
+   * GEO-3963). It leaves the card, so a tap on it does not also start the debate.
+   */
+  claimPage?: ExploreClaimPageTarget;
+  /** Replaces the default heading type, for a card look with its own (GEO-3963). */
+  className?: string;
 }) {
   const { text, target } = exploreCardHeading(item);
   const [headingElement, setHeadingElement] = React.useState<HTMLHeadingElement | null>(null);
@@ -96,19 +112,27 @@ export function ExploreCardTitle({
     contentKey: text,
   });
 
+  const heading = (
+    <HeadingTag
+      ref={setHeadingElement}
+      title={showFullTextOnHover && isOverflowing ? text : undefined}
+      {...(debateClaimTitle && !linked ? { 'data-debate-claim-title': '' } : {})}
+      className={cx(className ?? EXPLORE_CARD_TITLE_CLASS_NAME, linked && 'hover:underline', clamped && 'line-clamp-2')}
+    >
+      {text}
+    </HeadingTag>
+  );
+
+  if (!linked) return heading;
+  if (claimPage) return <ExploreClaimPageLink claimPage={claimPage}>{heading}</ExploreClaimPageLink>;
+
   return (
     <ExploreCardEntityLink
       item={target}
       opensSidePanel={opensSidePanel}
       {...(debateClaimTitle ? { 'data-debate-claim-title': '' } : {})}
     >
-      <h2
-        ref={setHeadingElement}
-        title={showFullTextOnHover && isOverflowing ? text : undefined}
-        className={cx(EXPLORE_CARD_TITLE_CLASS_NAME, 'hover:underline', clamped && 'line-clamp-2')}
-      >
-        {text}
-      </h2>
+      {heading}
     </ExploreCardEntityLink>
   );
 }

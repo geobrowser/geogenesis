@@ -8,6 +8,7 @@ import { ActionSurfaceArticle } from '~/core/action-context-provider';
 import { CLAIM_TYPE_ID, TOPIC_TYPE_ID } from '~/core/claims/ontology';
 import { EVENT_SCHEMA } from '~/core/community-calls/constants';
 import { useRecordingSources } from '~/core/community-calls/use-recording-sources';
+import { EXPLORE_TITLE_CLASS_NAME as EXPLORE_DEBATE_CLAIM_CLASS_NAME } from '~/core/debates/browse/debate-claim-footer';
 import { isDebateEntity } from '~/core/debates/is-debate-entity';
 import type { ExploreFeedItem } from '~/core/explore/fetch-explore-feed';
 import { useNearViewport } from '~/core/hooks/use-near-viewport';
@@ -25,7 +26,14 @@ import {
   ExploreCardDefaultBody,
   ExploreCardSurface,
 } from './explore-card-chrome';
-import { ExploreCardTitle } from './explore-card-title';
+import { EXPLORE_CARD_TITLE_CLASS_NAME, ExploreCardTitle, exploreCardHeading } from './explore-card-title';
+import { EXPLORE_CARD_SHELL_CLASS, type ExploreCardLook } from './explore-card/explore-card-shell';
+import {
+  EXPLORE_DEBATE_BELOW_CLAIM_CLASS,
+  EXPLORE_DEBATE_CARD_STYLE,
+  EXPLORE_DEBATE_MEDIA_BOX_CLASS,
+} from './explore-card/explore-debate-card-size';
+import { DEBATE_ORDINAL_ATTRIBUTE } from './explore-debate-ordinal';
 import { ExploreMetaRow } from './explore-meta-row';
 import { RankingCardBody } from './explore-ranking-card-body';
 import { TopicExploreFeedCardArticle } from './topic-explore-feed-card';
@@ -34,6 +42,11 @@ type ExploreFeedCardProps = {
   itemPosition?: number;
   listId?: string;
   item: ExploreFeedItem;
+  /**
+   * GEO-3964. A debate on an Explore page that carried text cards: its analytics version reads
+   * `<version>+mix.1`. Tagged at emit time, so the item itself is never copied or changed.
+   */
+  mixed?: boolean;
   /** Hide the space thumbnail + space-name link in the meta row. Useful when the card is rendered inside the space it references (e.g. the activity tab). */
   hideSpaceLink?: boolean;
   /** Hide the Join button next to the space name. */
@@ -59,7 +72,29 @@ type ExploreFeedCardProps = {
    * `DeferredExploreFeedCard`.
    */
   deferUntilNearViewport?: boolean;
+  /**
+   * `'explore'` draws the Explore redesign's cards (GEO-3963) — only Explore passes it, and only with
+   * `exploreRedesign` on. Every other host keeps `'default'`, today's cards.
+   */
+  look?: ExploreCardLook;
+  /** See `ExploreCardTitle`'s `as`: `'h1'` where the card heads its page (the claim page). */
+  titleAs?: 'h2' | 'h1';
+  /** See `ExploreCardTitle`'s `linked`: false where the card's heading would link to the page it is on. */
+  titleLinked?: boolean;
+  /**
+   * A debate's 1-based position among the debates the feed draws, stamped on the card's root and on
+   * its placeholder for Explore's Save to Geo prompt (GEO-3972). Only set on debates.
+   */
+  debateOrdinal?: number;
+  /** A debate's opening second and arrival playback; see `DebateExploreFeedCard`. The claim page only. */
+  debateStartAtSec?: number | null;
+  debatePlayOnMount?: boolean;
+  /** The page's lead debate: its stills load first; see `DebateExploreFeedCard`. The claim page only. */
+  debateLead?: boolean;
 };
+
+/** The analytics surface's `variant` for the redesigned cards, so the two looks can be told apart. */
+export const EXPLORE_REDESIGN_CARD_VARIANT = 'explore_redesign';
 
 const COMMUNITY_CALL_EVENT_TYPE = normId(EVENT_SCHEMA.COMMUNITY_CALL_EVENT_TYPE);
 const CLAIM_TYPE = normId(CLAIM_TYPE_ID);
@@ -116,7 +151,9 @@ export function ExploreFeedCard(props: ExploreFeedCardProps) {
   if (showCard && !rendered) setRendered(true);
 
   if (!showCard) {
-    return <ExploreFeedCardPlaceholder ref={ref} types={props.item.types} />;
+    return (
+      <ExploreFeedCardPlaceholder ref={ref} item={props.item} look={props.look} debateOrdinal={props.debateOrdinal} />
+    );
   }
 
   return (
@@ -124,7 +161,9 @@ export function ExploreFeedCard(props: ExploreFeedCardProps) {
       item={props.item}
       itemPosition={props.itemPosition}
       listId={props.listId}
-      variant={props.claimCardVariant}
+      variant={props.look === 'explore' ? EXPLORE_REDESIGN_CARD_VARIANT : props.claimCardVariant}
+      mixed={props.mixed}
+      debateOrdinal={props.debateOrdinal}
     >
       <ExploreFeedCardBody {...props} />
     </ExploreCardSurface>
@@ -149,15 +188,63 @@ export function ExploreFeedCard(props: ExploreFeedCardProps) {
  */
 function ExploreFeedCardPlaceholder({
   ref,
-  types,
+  item,
+  look = 'default',
+  debateOrdinal,
 }: {
   ref: (element: HTMLDivElement | null) => void;
-  types: ExploreFeedItem['types'];
+  item: ExploreFeedItem;
+  look?: ExploreCardLook;
+  debateOrdinal?: number;
 }) {
+  const { types } = item;
+  if (look === 'explore') {
+    if (isDebateEntity(types)) {
+      // A debate is held at exactly the real card's height at every window size: the same shell, a
+      // media box sized by the same expression, its own claim laid out (unseen) in the card's claim
+      // type, so a claim of one or three lines takes the lines it will, and the row under it. The
+      // feed snaps to its debates, so a placeholder that changed height as it mounted moved the snap
+      // stops.
+      return (
+        <div
+          ref={ref}
+          data-testid="explore-feed-card-placeholder"
+          {...(debateOrdinal === undefined ? {} : { [DEBATE_ORDINAL_ATTRIBUTE]: debateOrdinal })}
+          className={cx(EXPLORE_CARD_SHELL_CLASS, 'max-w-full')}
+          style={EXPLORE_DEBATE_CARD_STYLE}
+        >
+          <div data-explore-placeholder-media="" className={EXPLORE_DEBATE_MEDIA_BOX_CLASS} />
+          <div
+            data-explore-placeholder-claim=""
+            aria-hidden
+            className={cx('invisible mt-[var(--card-pad,20px)]', EXPLORE_DEBATE_CLAIM_CLASS_NAME)}
+          >
+            <h2 className={EXPLORE_CARD_TITLE_CLASS_NAME}>{exploreCardHeading(item).text}</h2>
+          </div>
+          <div className={EXPLORE_DEBATE_BELOW_CLAIM_CLASS} />
+        </div>
+      );
+    }
+    // The other redesigned cards' rough heights: a claim is its header, two lines and its row; a topic
+    // adds a description and its footer.
+    const isClaim = types.some(type => normId(type.id) === CLAIM_TYPE);
+    const isTopic = types.some(type => normId(type.id) === TOPIC_TYPE);
+    return (
+      <div
+        ref={ref}
+        data-testid="explore-feed-card-placeholder"
+        className={cx(
+          EXPLORE_CARD_SHELL_CLASS,
+          isTopic ? 'min-h-[260px]' : isClaim ? 'min-h-[200px]' : 'min-h-[140px]'
+        )}
+      />
+    );
+  }
   return (
     <div
       ref={ref}
       data-testid="explore-feed-card-placeholder"
+      {...(debateOrdinal === undefined ? {} : { [DEBATE_ORDINAL_ATTRIBUTE]: debateOrdinal })}
       className={cx(EXPLORE_CARD_CLASS, isDebateEntity(types) ? 'min-h-[600px] lg:min-h-[820px]' : 'min-h-[140px]')}
     />
   );
@@ -176,6 +263,12 @@ function ExploreFeedCardBody(props: ExploreFeedCardProps) {
         fullWidth={props.fullWidthDebate}
         endSlot={props.debateEndSlot}
         fallback={<BaseExploreFeedCard {...props} />}
+        look={props.look}
+        titleAs={props.titleAs}
+        titleLinked={props.titleLinked}
+        startAtSec={props.debateStartAtSec}
+        playOnMount={props.debatePlayOnMount}
+        lead={props.debateLead}
       />
     );
   }
@@ -193,6 +286,9 @@ function ExploreFeedCardBody(props: ExploreFeedCardProps) {
         hideJoinButton={props.hideJoinButton}
         titleOpensSidePanel={props.titleOpensSidePanel}
         variant={props.claimCardVariant}
+        look={props.look}
+        titleAs={props.titleAs}
+        titleLinked={props.titleLinked}
       />
     );
   }
@@ -208,6 +304,9 @@ function ExploreFeedCardBody(props: ExploreFeedCardProps) {
         hideSpaceLink={props.hideSpaceLink}
         hideJoinButton={props.hideJoinButton}
         titleOpensSidePanel={props.titleOpensSidePanel}
+        look={props.look}
+        titleAs={props.titleAs}
+        titleLinked={props.titleLinked}
       />
     );
   }
@@ -222,6 +321,9 @@ function BaseExploreFeedCard({
   titleOpensSidePanel = false,
   compactDebateChrome = false,
   debateEndSlot,
+  look = 'default',
+  titleAs,
+  titleLinked,
 }: ExploreFeedCardProps) {
   const isCommunityCall = item.types.some(type => normId(type.id) === COMMUNITY_CALL_EVENT_TYPE);
   const isRanking = item.types.some(type => normId(type.id) === RANKING_BLOCK_TYPE);
@@ -230,7 +332,13 @@ function BaseExploreFeedCard({
   return (
     <ActionSurfaceArticle
       className={
-        compactDebateChrome ? 'flex flex-col gap-2 rounded-lg border border-grey-02 bg-white p-3' : EXPLORE_CARD_CLASS
+        // Under the explore look an unwatchable debate and a community call stand in the same frame as
+        // the cards around them; only the frame changes.
+        look === 'explore'
+          ? cx(EXPLORE_CARD_SHELL_CLASS, 'gap-2')
+          : compactDebateChrome
+            ? 'flex flex-col gap-2 rounded-lg border border-grey-02 bg-white p-3'
+            : EXPLORE_CARD_CLASS
       }
     >
       {compactDebateChrome ? (
@@ -260,6 +368,20 @@ function BaseExploreFeedCard({
           actions={cardActions}
           titleOpensSidePanel={titleOpensSidePanel}
           compactTitle={compactDebateChrome}
+          titleAs={titleAs}
+          titleLinked={titleLinked}
+          // An unwatchable debate is still headed by its claim, which opens the claim page as the
+          // watchable card's does (GEO-3963 C1); there is nothing playing to carry a second over.
+          claimPage={
+            look === 'explore' && item.debateClaim && isDebateEntity(item.types)
+              ? {
+                  claimId: item.debateClaim.entityId,
+                  spaceId: item.spaceId,
+                  debateId: item.entityId,
+                  sourceEntityId: item.entityId,
+                }
+              : undefined
+          }
         />
       )}
     </ActionSurfaceArticle>

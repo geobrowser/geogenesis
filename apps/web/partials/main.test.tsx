@@ -5,7 +5,7 @@ import { Provider, createStore } from 'jotai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Main } from './main';
-import { debateFullscreenActiveAtom, graphExplorerUnavailableAtom } from '~/atoms';
+import { claimPageOwnsHeadAtom, debateFullscreenActiveAtom, graphExplorerUnavailableAtom } from '~/atoms';
 
 const mocks = vi.hoisted(() => ({ pathname: '/space/space-1/entity-1' }));
 
@@ -51,6 +51,25 @@ describe('Main', () => {
 
     expect(main).toHaveClass('min-w-0', 'flex-1');
     for (const className of CHROME) expect(main).not.toHaveClass(className);
+  });
+
+  // The redesigned claim page draws its own full-width panel with its head at the very top, with
+  // no navbar above it (GEO-3974).
+  it('drops the chrome while the claim page owns the head', () => {
+    store.set(claimPageOwnsHeadAtom, true);
+    const main = renderMain();
+    expect(main).toHaveClass('min-w-0', 'flex-1');
+    for (const className of CHROME) expect(main).not.toHaveClass(className);
+  });
+
+  // The atom is set after hydration; the server HTML drops the chrome by the page's own marker.
+  it('drops the chrome for a claim page in the server HTML, before the atom is set', () => {
+    expect(renderMain()).toHaveClass(
+      'has-[[data-claim-page]]:mx-0',
+      'has-[[data-claim-page]]:max-w-none',
+      'has-[[data-claim-page]]:pt-0',
+      'has-[[data-claim-page]]:pb-0'
+    );
   });
 
   // By path, so the server render and every hydration order agree: the first paint is the explorer.

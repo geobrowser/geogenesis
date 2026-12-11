@@ -41,6 +41,7 @@ import {
   readClaimKind,
   readEntityRelations,
 } from '../ontology';
+import { claimTopicPill, claimTopicRelations, moreClaimsInTopic } from './claim-related-sections';
 import { debateParticipantsKey, toDebateGalleryModel } from './debate-gallery-model';
 import { sourcesIngestionLink } from './source-ingestion-links';
 import { useDebateParticipantsBatch } from './use-debate-participants-batch';
@@ -231,18 +232,7 @@ export function useLiveClaimTemplate({
   });
 
   // Deduplicated topic relations on this Claim
-  const topicRelations = React.useMemo(() => {
-    const seen = new Set<string>();
-    const out = [];
-    for (const relation of entity?.relations ?? []) {
-      if (relation.isDeleted === true || !ID.equals(relation.type.id, TOPICS_PROPERTY_ID)) continue;
-      const hex = ID.uuidToHex(relation.toEntity.id);
-      if (seen.has(hex)) continue;
-      seen.add(hex);
-      out.push(relation);
-    }
-    return out;
-  }, [entity?.relations]);
+  const topicRelations = React.useMemo(() => claimTopicRelations(entity?.relations), [entity?.relations]);
 
   const topicIds = React.useMemo(() => topicRelations.map(relation => relation.toEntity.id), [topicRelations]);
 
@@ -517,15 +507,9 @@ export function useLiveClaimTemplate({
 
     // Topic pills with circular images
     const topicMediaByHex = topicMediaQuery.data;
-    const topics: ClaimTopicPillModel[] = topicRelations.map(relation => {
-      const hex = ID.uuidToHex(relation.toEntity.id);
-      return {
-        id: relation.toEntity.id,
-        label: relation.toEntity.name ?? relation.toEntity.id,
-        imageUrl: topicMediaByHex?.get(hex) ?? null,
-        href: NavUtils.toEntity(relation.toSpaceId ?? spaceId, relation.toEntity.id),
-      };
-    });
+    const topics: ClaimTopicPillModel[] = topicRelations.map(relation =>
+      claimTopicPill(relation, spaceId, topicMediaByHex)
+    );
 
     const sections: EntityListSectionModel[] = [];
 
@@ -576,22 +560,14 @@ export function useLiveClaimTemplate({
     });
 
     // Filter out claims already displayed in Supporting / Opposing / Related subclaims.
-    const shownSubClaimHexIds = new Set(subClaimSeedList.map(c => ID.uuidToHex(c.id)));
-    const extraRelatedClaims = record.claimRows.filter(item => !shownSubClaimHexIds.has(ID.uuidToHex(item.entityId)));
-    if (extraRelatedClaims.length > 0) {
-      sections.push({
-        id: 'related-claims',
-        title: 'More claims in this topic',
-        items: extraRelatedClaims.slice(0, 6).map(item => ({
-          id: item.entityId,
-          kind: 'claim',
-          kindLabel: 'Claim',
-          title: item.title || item.entityId,
-          meta: item.description ?? undefined,
-          href: NavUtils.toEntity(item.spaceId || spaceId, item.entityId),
-        })),
-        // No "All related claims" link (Preston): the section shows its six and stops.
-      });
+    const moreClaims = moreClaimsInTopic(
+      record.claimRows,
+      subClaimSeedList.map(c => c.id),
+      spaceId
+    );
+    if (moreClaims.length > 0) {
+      // No "All related claims" link (Preston): the section shows its six and stops.
+      sections.push({ id: 'related-claims', title: 'More claims in this topic', items: moreClaims });
     }
 
     const graphConnections = extractGraphConnections(entity, spaceId, [

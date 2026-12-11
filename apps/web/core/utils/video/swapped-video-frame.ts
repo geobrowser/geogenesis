@@ -8,9 +8,21 @@
  * browser reports frames, else on each animation frame, at most 640px wide. Drawing a cross-origin
  * clip only taints the canvas, which is fine: nothing reads its pixels.
  *
+ * `fit` matches the element's `object-fit`: `contain` letterboxes, `cover` fills the canvas and
+ * crops the overflow evenly, as the Explore card's media box does (GEO-3963).
+ *
+ * A paused element is painted once its frame is on screen, not at `loadeddata`: Chrome reports a
+ * paused clip's first frame there (readyState 2+) before it can be drawn, so a draw then is empty and
+ * a card at rest stayed black under its swapped canvas until it played (round 8). The one frame
+ * callback a paused element still gets, for the frame it presents, paints it.
+ *
  * Returns a cleanup that stops painting and frees the backing stores.
  */
-export function renderSwappedVideo(video: HTMLVideoElement, canvas: HTMLCanvasElement): () => void {
+export function renderSwappedVideo(
+  video: HTMLVideoElement,
+  canvas: HTMLCanvasElement,
+  fit: 'contain' | 'cover' = 'contain'
+): () => void {
   const source = document.createElement('canvas');
   const input = source.getContext('2d', { alpha: false });
   const output = canvas.getContext('2d', { alpha: false });
@@ -28,8 +40,8 @@ export function renderSwappedVideo(video: HTMLVideoElement, canvas: HTMLCanvasEl
       source.width = canvas.width = w;
       source.height = canvas.height = h;
     }
-    // The element's own contain fit, letterboxing included, before the halves are exchanged.
-    const scale = Math.min(w / video.videoWidth, h / video.videoHeight);
+    // The element's own fit, letterboxing or cropping included, before the halves are exchanged.
+    const scale = (fit === 'cover' ? Math.max : Math.min)(w / video.videoWidth, h / video.videoHeight);
     input.fillStyle = '#151515';
     input.fillRect(0, 0, w, h);
     input.drawImage(
@@ -64,9 +76,28 @@ export function renderSwappedVideo(video: HTMLVideoElement, canvas: HTMLCanvasEl
       });
     }
   };
+  // Paused: no stream of frames, just the one it presents (the first, or the one a seek lands on).
+  const paintPresented = () => {
+    if (disposed || !video.paused || videoFrame !== undefined || animationFrame !== undefined) return;
+    if (typeof video.requestVideoFrameCallback === 'function') {
+      videoFrame = video.requestVideoFrameCallback(() => {
+        videoFrame = undefined;
+        paint();
+        // Played meanwhile: carry on frame by frame.
+        schedule();
+      });
+    } else {
+      animationFrame = requestAnimationFrame(() => {
+        animationFrame = undefined;
+        paint();
+        schedule();
+      });
+    }
+  };
   const update = () => {
     paint();
     schedule();
+    paintPresented();
   };
   const pause = () => {
     cancel();

@@ -4,7 +4,7 @@ import * as React from 'react';
 
 import { useMediaQuery } from '~/core/hooks/use-media-query';
 
-import { APP_NAVBAR_HEIGHT } from '~/partials/entity-page/entity-sticky-header-host';
+import { feedHeadHeightCss } from './feed-head-height';
 
 /** Touch screens: where a swipe that stops short of the next card should spring back to this one. */
 export const FEED_SNAP_POINTER_QUERY = '(pointer: coarse)';
@@ -25,8 +25,12 @@ export const FEED_SNAP_POINTER_QUERY = '(pointer: coarse)';
  * than half of that and the page feels stuck. There the page scrolls freely, and the feed's player
  * (`elect()` in `feed-playing-card.ts`) still plays only the card nearest the middle. The cards'
  * `snap-*` classes do nothing on a page with no snap type.
+ *
+ * The top padding is the head the cards rest under: `--app-head-height` where the feed is (`anchor`),
+ * which Explore's redesign sets to its own sticky head (60px under the frame's gutter on phones), and
+ * which is the navbar's 44px everywhere else. Read again when the window resizes, as the head does.
  */
-export function useFeedSnap(enabled: boolean) {
+export function useFeedSnap(enabled: boolean, anchor?: React.RefObject<HTMLElement | null>) {
   const coarsePointer = useMediaQuery(FEED_SNAP_POINTER_QUERY);
   const snap = enabled && coarsePointer;
   React.useEffect(() => {
@@ -40,17 +44,22 @@ export function useFeedSnap(enabled: boolean) {
       bodyAlign: body.style.scrollSnapAlign,
     };
     root.style.scrollSnapType = 'y mandatory';
-    root.style.scrollPaddingTop = `${APP_NAVBAR_HEIGHT}px`;
+    const setPaddingTop = () => {
+      root.style.scrollPaddingTop = feedHeadHeightCss(anchor?.current);
+    };
+    setPaddingTop();
+    window.addEventListener('resize', setPaddingTop);
     // Above the floating bars (the flow bar's pill, the upload banner); see `app-bottom-inset.ts`.
     root.style.scrollPaddingBottom = 'var(--app-bottom-inset, 0px)';
     body.style.scrollSnapAlign = 'start';
     return () => {
+      window.removeEventListener('resize', setPaddingTop);
       root.style.scrollSnapType = previous.type;
       root.style.scrollPaddingTop = previous.paddingTop;
       root.style.scrollPaddingBottom = previous.paddingBottom;
       body.style.scrollSnapAlign = previous.bodyAlign;
     };
-  }, [snap]);
+  }, [snap, anchor]);
 }
 
 /** On each card's slot: rest in the middle, and never be scrolled past in one gesture. */
@@ -58,3 +67,17 @@ export const FEED_SNAP_ITEM_CLASS_NAME = 'snap-center snap-always';
 
 /** On the end of the list, so what follows the last card can be scrolled to. */
 export const FEED_SNAP_END_CLASS_NAME = 'snap-end';
+
+/**
+ * On an explore-look debate's slot (GEO-3967): rest by its top, a column gap (24px, 18px on phones)
+ * under the navbar's scroll padding, and never be scrolled past in one gesture.
+ */
+export const EXPLORE_DEBATE_SNAP_CLASS_NAME = 'snap-start snap-always scroll-mt-6 md:scroll-mt-[18px]';
+
+/**
+ * On an explore-look claim, topic or past call (GEO-3967): rest by its top with the debate's gap under
+ * the navbar, but let a fast swipe pass it. Without a stop, a mandatory snap could never rest on a
+ * call that a tall debate above pushes mostly off screen on desktop; without the gap, a claim or topic
+ * rested flush under the head while a debate rested 24px below it.
+ */
+export const EXPLORE_INTERLEAVED_SNAP_CLASS_NAME = 'snap-start scroll-mt-6 md:scroll-mt-[18px]';

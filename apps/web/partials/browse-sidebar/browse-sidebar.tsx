@@ -1,32 +1,21 @@
 'use client';
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-
 import * as React from 'react';
 
 import cx from 'classnames';
-import { useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { useAtom, useAtomValue } from 'jotai';
 import { usePathname } from 'next/navigation';
 
 import { personalSpaceViewed } from '~/core/analytics';
 import { useBountiesEnabled } from '~/core/bounties/config';
 import { BROWSE_NAV_ICON } from '~/core/browse/browse-nav-icon-src';
-import { browseSidebarDataQueryKey } from '~/core/browse/browse-sidebar-query';
-import { browseSidebarQueryOptions } from '~/core/browse/browse-sidebar-query-options';
 import type { BrowseSpaceRow } from '~/core/browse/fetch-browse-sidebar-data';
 import { GEO_APPS_SIDEBAR_LINKS } from '~/core/browse/geo-apps-sidebar-src';
 import { DOCUMENTATION_SPACE_ENTITY_ID, DOCUMENTATION_SPACE_ID } from '~/core/constants';
 import { useGeoProfile } from '~/core/hooks/use-geo-profile';
-import { usePersonalSpaceId } from '~/core/hooks/use-personal-space-id';
 import { useSpaceId } from '~/core/hooks/use-space-id';
 import { browseSidebarShownAtom } from '~/core/state/browse-sidebar-state';
 import { usePendingPersonalSpace } from '~/core/state/pending-personal-space';
-import {
-  activeRequestedSpacesForOwner,
-  reconcileRequestedSpaces,
-  requestedMembershipSpacesAtom,
-} from '~/core/state/requested-membership';
-import { normId } from '~/core/utils/norm-id';
 import { NavUtils } from '~/core/utils/utils';
 import { useAccountAddress } from '~/core/wallet/account-readiness';
 
@@ -39,6 +28,8 @@ import { GeoLogoLarge } from '~/design-system/icons/geo-logo-large';
 import { PrefetchLink as Link } from '~/design-system/prefetch-link';
 
 import { avatarAtom } from '~/partials/onboarding/onboarding-atoms';
+
+import { useBrowseSidebarBackground } from './use-browse-sidebar-background';
 
 const SIDEBAR_WIDTH_PX = 200;
 
@@ -114,12 +105,59 @@ function GeoAppsSidebarLinks() {
   );
 }
 
-function BrowseNavPrimaryLinks({ personalSpaceId }: { personalSpaceId: string | null }) {
+/**
+ * "Personal space", with the profile's avatar. Shared with the redesigned `LeftNav` (GEO-3965).
+ * Optimistic: it links to the navigable `pending:` page until the real spaceId lands.
+ */
+export function PersonalSpaceNavLink({
+  personalSpaceId,
+  navigationSource = 'browse_sidebar_primary',
+}: {
+  personalSpaceId: string | null;
+  /** `navigation_source` on its `personalSpaceViewed`. */
+  navigationSource?: string;
+}) {
   const address = useAccountAddress() ?? undefined;
-  const isSignedIn = !!address;
   const { profile } = useGeoProfile(address);
   const { isPending, topicId } = usePendingPersonalSpace();
   const pendingAvatar = useAtomValue(avatarAtom);
+  const pathname = usePathname() ?? '';
+  const personalHref = personalSpaceId
+    ? NavUtils.toSpace(personalSpaceId)
+    : isPending && topicId
+      ? `/space/pending/${topicId}`
+      : null;
+  if (!personalHref) return null;
+  const personalAvatar = profile?.avatarUrl || (isPending ? pendingAvatar : '');
+
+  return (
+    <Link
+      href={personalHref}
+      className={pathname === personalHref ? navLinkActive : navLinkIdle}
+      onClick={() => {
+        if (personalSpaceId) {
+          personalSpaceViewed(personalSpaceId, {
+            navigation_source: navigationSource,
+            page_path: pathname,
+          });
+        }
+      }}
+    >
+      <span className="relative h-4 w-4 shrink-0 overflow-hidden rounded-[4px] bg-grey-01">
+        {personalAvatar ? (
+          <FallbackImage value={personalAvatar} sizes="32px" className="object-cover" />
+        ) : (
+          <Avatar size={16} avatarUrl={null} value={address ?? personalSpaceId ?? topicId ?? ''} square />
+        )}
+      </span>
+      <span>Personal space</span>
+    </Link>
+  );
+}
+
+function BrowseNavPrimaryLinks({ personalSpaceId }: { personalSpaceId: string | null }) {
+  const address = useAccountAddress() ?? undefined;
+  const isSignedIn = !!address;
   const pathname = usePathname() ?? '';
   const bountiesEnabled = useBountiesEnabled();
 
@@ -127,14 +165,6 @@ function BrowseNavPrimaryLinks({ personalSpaceId }: { personalSpaceId: string | 
   const isBounties = pathname === '/bounties' || pathname.startsWith('/bounties/');
   const isRoot = pathname === '/root';
   const isGovernance = pathname === '/home' || pathname.startsWith('/home/');
-  // Optimistic: link to the navigable `pending:` page until the real spaceId lands.
-  const personalHref = personalSpaceId
-    ? NavUtils.toSpace(personalSpaceId)
-    : isPending && topicId
-      ? `/space/pending/${topicId}`
-      : null;
-  const personalAvatar = profile?.avatarUrl || (isPending ? pendingAvatar : '');
-  const isPersonal = !!personalHref && pathname === personalHref;
   const docHref = NavUtils.toEntity(DOCUMENTATION_SPACE_ID, DOCUMENTATION_SPACE_ENTITY_ID);
   const isDoc = pathname.startsWith(`/space/${DOCUMENTATION_SPACE_ID}`);
 
@@ -148,29 +178,7 @@ function BrowseNavPrimaryLinks({ personalSpaceId }: { personalSpaceId: string | 
         />
         <span>Explore</span>
       </Link>
-      {personalHref ? (
-        <Link
-          href={personalHref}
-          className={isPersonal ? navLinkActive : navLinkIdle}
-          onClick={() => {
-            if (personalSpaceId) {
-              personalSpaceViewed(personalSpaceId, {
-                navigation_source: 'browse_sidebar_primary',
-                page_path: pathname,
-              });
-            }
-          }}
-        >
-          <span className="relative h-4 w-4 shrink-0 overflow-hidden rounded-[4px] bg-grey-01">
-            {personalAvatar ? (
-              <FallbackImage value={personalAvatar} sizes="32px" className="object-cover" />
-            ) : (
-              <Avatar size={16} avatarUrl={null} value={address ?? personalSpaceId ?? topicId ?? ''} square />
-            )}
-          </span>
-          <span>Personal space</span>
-        </Link>
-      ) : null}
+      <PersonalSpaceNavLink personalSpaceId={personalSpaceId} />
       {isSignedIn ? (
         <Link href={NavUtils.toHome()} prefetch className={isGovernance ? navLinkActive : navLinkIdle}>
           <BrowseNavIconSwap
@@ -219,12 +227,13 @@ function SpaceRowThumb({ row }: { row: BrowseSpaceRow }) {
   );
 }
 
-function SpaceRowLink({ row }: { row: BrowseSpaceRow }) {
+export function SpaceRowLink({ row, onClick }: { row: BrowseSpaceRow; onClick?: () => void }) {
   const activeSpaceId = useSpaceId();
   const isActive = activeSpaceId === row.id;
   return (
     <Link
       href={NavUtils.toSpace(row.id)}
+      onClick={onClick}
       className={cx(
         'flex items-center gap-3 rounded-lg p-2.5 text-browseMenu font-normal not-italic',
         isActive ? 'bg-divider text-text' : 'text-text hover:bg-grey-01'
@@ -241,7 +250,7 @@ function SpaceRowLink({ row }: { row: BrowseSpaceRow }) {
   );
 }
 
-function CollapsibleSection({
+export function CollapsibleSection({
   title,
   defaultOpen = true,
   children,
@@ -298,64 +307,7 @@ export function BrowseSidebar(props: BrowseSidebarProps = {}) {
   const [open, setOpen] = useAtom(browseSidebarShownAtom);
   const mobile = presentation === 'mobile';
   const onClose = props.presentation === 'mobile' ? props.onClose : undefined;
-  const { personalSpaceId: personalSpaceIdFromHook } = usePersonalSpaceId();
-  const walletAddress = useAccountAddress() ?? undefined;
-  const queryClient = useQueryClient();
-  const { data = null } = useQuery(
-    browseSidebarQueryOptions({ personalSpaceId: personalSpaceIdFromHook, walletAddress })
-  );
-  const personalSpaceId = data?.personalSpaceId ?? personalSpaceIdFromHook;
-
-  // Optimistic, persisted bridge: spaces requested this session (from anywhere)
-  // show under "Member of" as "Membership pending" until the server-fetched data
-  // reports them, which then wins via id dedup. Scoped to this account (never
-  // leaks across accounts) and expired entries drop out.
-  const allRequestedSpaces = useAtomValue(requestedMembershipSpacesAtom);
-  const setRequestedSpaces = useSetAtom(requestedMembershipSpacesAtom);
-  const requestedSpaces = React.useMemo(
-    () => activeRequestedSpacesForOwner(allRequestedSpaces, personalSpaceId, Date.now(), walletAddress),
-    [allRequestedSpaces, personalSpaceId, walletAddress]
-  );
-
-  const serverTrackedIds = React.useMemo(() => {
-    const ids = new Set<string>();
-    for (const row of data?.editorOf ?? []) ids.add(normId(row.id));
-    for (const row of data?.memberOf ?? []) ids.add(normId(row.id));
-    return ids;
-  }, [data?.editorOf, data?.memberOf]);
-
-  // Persist reconciliation: drop expired entries and this account's entries the
-  // server now tracks (pending row, member, or editor) so localStorage self-cleans.
-  React.useEffect(() => {
-    setRequestedSpaces(prev =>
-      reconcileRequestedSpaces(prev, personalSpaceId, serverTrackedIds, Date.now(), walletAddress)
-    );
-  }, [serverTrackedIds, setRequestedSpaces, personalSpaceId, walletAddress]);
-
-  const memberOfRows = React.useMemo<BrowseSpaceRow[]>(() => {
-    const base = data?.memberOf ?? [];
-    if (requestedSpaces.length === 0) return base;
-    const extras: BrowseSpaceRow[] = [];
-
-    const seen = new Set<string>();
-    for (const space of requestedSpaces) {
-      const key = normId(space.id);
-      if (serverTrackedIds.has(key) || seen.has(key)) continue;
-      seen.add(key);
-      extras.push({
-        id: space.id,
-        name: space.name ?? space.id.slice(0, 8),
-        image: space.image ?? null,
-        pendingLabel: 'Membership pending',
-      });
-    }
-    return [...base, ...extras];
-  }, [data?.memberOf, requestedSpaces, serverTrackedIds]);
-
-  React.useEffect(() => {
-    if (!data?.personalSpaceId) return;
-    queryClient.setQueryData(browseSidebarDataQueryKey(data.personalSpaceId), data);
-  }, [data, queryClient]);
+  const { data, personalSpaceId, memberOfRows } = useBrowseSidebarBackground();
 
   // Preload both idle and active variants of nav icons so the swap on click
   // is instant (otherwise the fresh SVG has to fetch and the icon updates a

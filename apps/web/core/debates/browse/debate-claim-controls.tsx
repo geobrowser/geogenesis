@@ -2,12 +2,19 @@
 
 import * as React from 'react';
 
-import { ClaimSummary } from '~/core/claims/browse/claim-summary';
+import { useAtomValue } from 'jotai';
+
+import { ClaimResultsRow, ClaimSummary } from '~/core/claims/browse/claim-summary';
 import { LocalVoteNote } from '~/core/claims/browse/local-vote-note';
 import type { DebateActionAnalyticsSurface } from '~/core/debates/matchmaking/hub-analytics';
 import { type PositionLook, PositionRow } from '~/core/debates/matchmaking/matchmaking-claim-card';
+import { pendingActionsAtom } from '~/core/state/pending-actions';
+import { normId } from '~/core/utils/norm-id';
 
 import { Text } from '~/design-system/text';
+
+import { ClaimResultsReveal } from '~/partials/explore/explore-card/claim-results-reveal';
+import { ExploreArguments, useExploreArguments } from '~/partials/explore/explore-card/explore-arguments';
 
 import type { useDebateClaimResponse } from './use-debate-claim-response';
 
@@ -23,7 +30,7 @@ import type { useDebateClaimResponse } from './use-debate-claim-response';
 export function DebateClaimControls({
   claimId,
   spaceId,
-  response: { responseKind, summary, control },
+  response,
   showParticipants,
   endSlot,
   wideEndSlot = false,
@@ -37,7 +44,8 @@ export function DebateClaimControls({
 }: {
   claimId: string;
   spaceId: string;
-  response: Pick<ReturnType<typeof useDebateClaimResponse>, 'responseKind' | 'summary' | 'control'>;
+  response: Pick<ReturnType<typeof useDebateClaimResponse>, 'responseKind' | 'summary' | 'control'> &
+    Partial<Pick<ReturnType<typeof useDebateClaimResponse>, 'isViewerResponseResolved'>>;
   /**
    * The `'results'` row reads as loading whatever the counts say. For a host whose claim is still
    * being read: until it lands the counts hook is held back and reports "not loading, no counts",
@@ -59,17 +67,35 @@ export function DebateClaimControls({
    *
    * `'results'` is the debates app's row (GEO-3833), drawn only once the viewer holds a side — the
    * app reveals the count as the answer to a vote, not before it.
+   *
+   * `'results-reveal'` is the Explore redesign's (GEO-3963): the same answer to a vote, in a band that
+   * stays mounted and slides open — see `ExploreResultsReveal` below for when it opens and closes.
    */
-  summaryLayout?: 'stacked' | 'inline' | 'results';
+  summaryLayout?: 'stacked' | 'inline' | 'results' | 'results-reveal';
   summaryClassName?: string;
   /** See `PositionRow`: `'solid'` only for the graph explorer's open claim. */
   outline?: 'dashed' | 'solid';
-  /** See `PositionRow`. The app looks also move "Not counted yet" under the results. */
+  /**
+   * See `PositionRow`. The app look moves "Not counted yet" under the results — and shows it whenever
+   * the vote is only on this device, whatever the total. The explore look draws no note at all: the
+   * save-your-votes toast that a device vote raises on its own is the ask there (round 8).
+   */
   look?: PositionLook;
 }) {
-  const appLook = look !== 'default';
+  const { responseKind, summary, control } = response;
   const holdsSide = control.viewerPosition !== null || control.localVoteSide != null;
   const results = summaryLayout === 'results';
+  const reveal = summaryLayout === 'results-reveal';
+  // Only a vote made here animates the reveal; see `ClaimResultsReveal`.
+  const [votedHere, setVotedHere] = React.useState(false);
+  const respond = React.useCallback(
+    (position: boolean) => {
+      setVotedHere(true);
+      control.respond(position);
+    },
+    [control]
+  );
+  const localNote = look === 'app' && control.localVoteSide != null ? <LocalVoteNote /> : null;
   return (
     <>
       <div className={className}>
@@ -77,7 +103,7 @@ export function DebateClaimControls({
           positions={control.optimisticPositions}
           responseKind={responseKind}
           viewerPosition={control.viewerPosition}
-          onRespond={control.respond}
+          onRespond={reveal ? respond : control.respond}
           disabled={!control.canRespond}
           pending={control.isResponseSubmitting}
           titleFor={control.actionTitle}
@@ -97,7 +123,15 @@ export function DebateClaimControls({
           </div>
         ) : null}
       </div>
-      {results ? (
+      {reveal ? (
+        <ExploreResultsReveal
+          claimId={claimId}
+          spaceId={spaceId}
+          response={response}
+          resultsPending={resultsPending}
+          animate={votedHere}
+        />
+      ) : results ? (
         holdsSide ? (
           <ClaimSummary
             entityId={claimId}
@@ -105,6 +139,7 @@ export function DebateClaimControls({
             responseKind={responseKind}
             summary={resultsPending ? { ...summary, isLoading: true } : summary}
             layout="results"
+            tone={look === 'viewer' ? 'dark' : 'light'}
             className={summaryClassName}
           />
         ) : null
@@ -118,7 +153,64 @@ export function DebateClaimControls({
           className={summaryClassName}
         />
       ) : null}
-      {appLook && control.localVoteSide != null ? <LocalVoteNote /> : null}
+      {localNote}
     </>
   );
+}
+
+/**
+ * The explore card's results band, and the rule for when it is open.
+ *
+ * Open while the viewer holds a side. The one hard case is signing in after a signed-out vote: the
+ * device vote (`localVoteSide`) clears the moment the account connects, before the server's answer
+ * (`viewerPosition`) is in, and a band that followed `holdsSide` literally would fold shut and spring
+ * back open under the reader. So once open it stays open — on the last side it showed — until the
+ * question is settled: the viewer's response has resolved, no vote is publishing or indexing, and no
+ * queued vote for this claim is waiting to run. Then it shows whatever is true: the saved side, the
+ * restored device vote (a declined or failed save), or — only if the vote is gone everywhere — it
+ * closes.
+ *
+ * Under the results, once open: "See more" (GEO-3975). `animate` doubles as its "voted here".
+ */
+function ExploreResultsReveal({
+  claimId,
+  spaceId,
+  response: { summary, control, isViewerResponseResolved = true },
+  resultsPending,
+  animate,
+}: {
+  claimId: string;
+  spaceId: string;
+  response: React.ComponentProps<typeof DebateClaimControls>['response'];
+  resultsPending: boolean;
+  animate: boolean;
+}) {
+  const side = control.viewerPosition ?? control.localVoteSide ?? null;
+  const queuedVote = useAtomValue(pendingActionsAtom).some(action => isPositionActionFor(action.id, claimId));
+  const settled =
+    isViewerResponseResolved && !control.isResponsePending && !control.isResponseSubmitting && !queuedVote;
+
+  const [shownSide, setShownSide] = React.useState<boolean | null>(side);
+  if (side !== null && side !== shownSide) setShownSide(side);
+  if (side === null && shownSide !== null && settled) setShownSide(null);
+
+  const open = shownSide !== null;
+  const argumentsRow = useExploreArguments({ claimId, spaceId, open, votedHere: animate });
+  return (
+    <ClaimResultsReveal open={open} animate={animate} flushBottom={argumentsRow.shown}>
+      <ClaimResultsRow
+        summary={resultsPending ? { ...summary, isLoading: true } : summary}
+        look="explore"
+        viewerSide={shownSide}
+        open={open}
+      />
+      <ExploreArguments claimId={claimId} spaceId={spaceId} state={argumentsRow} />
+    </ClaimResultsReveal>
+  );
+}
+
+/** Whether a queued action is a claim position for this claim — `useClaimPositionControl`'s id. */
+function isPositionActionFor(actionId: string, claimId: string) {
+  const [kind, id] = actionId.split(':');
+  return kind === 'claim-position' && id !== undefined && normId(id) === normId(claimId);
 }

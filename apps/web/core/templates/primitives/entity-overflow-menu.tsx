@@ -37,6 +37,7 @@ import {
   NetworkIcon,
   PlusIcon,
 } from './icons';
+import { useAddClaimDraft } from './use-add-claim-draft';
 
 export type EntityActionKind = 'flag' | 'add-context';
 
@@ -337,16 +338,17 @@ const stopPropagation = (event: React.SyntheticEvent) => event.stopPropagation()
 /**
  * A template "+" form's analytics names, from its (code-defined) label: `surface` is the `add_surface`
  * its publish records (`add_supporting_claim`), `label` the `data-geo-analytics-label` stem of its
- * trigger, form and buttons (`Template add supporting claim`).
+ * trigger, form and buttons (`Template add supporting claim`), or `labelStem` when a page outside
+ * the template reuses the form (the redesigned claim page's `Claim page add source`, GEO-3993).
  */
-export function addFormAnalytics(label: string): { surface: string; label: string } {
+export function addFormAnalytics(label: string, labelStem?: string): { surface: string; label: string } {
   const words = label.trim().toLowerCase();
   return {
     surface: words
       .replace(/[^a-z0-9]+/g, '_')
       .replace(/^_+|_+$/g, '')
       .slice(0, 64),
-    label: `Template ${words}`,
+    label: labelStem ?? `Template ${words}`,
   };
 }
 
@@ -373,10 +375,19 @@ export function AddFormSurface({
   onOpenChange,
   onClose,
   align = 'end',
+  triggerClassName,
+  analyticsLabel,
   children,
 }: {
   /** The trigger's accessible name and the surface's title. */
   label: string;
+  /**
+   * Draws the trigger as "+ {label}" with these classes instead of the bare "+" icon (the
+   * redesigned claim page's Sources, GEO-3993).
+   */
+  triggerClassName?: string;
+  /** The trigger's `data-geo-analytics-label`, when a page names itself (default `Template {label}`). */
+  analyticsLabel?: string;
   /** The visible title, when it is more than `label` (an icon beside it). */
   heading?: React.ReactNode;
   open: boolean;
@@ -388,7 +399,7 @@ export function AddFormSurface({
 }) {
   const phone = useIsPhoneLayout();
   const popoverContainer = useTemplatePopoverContainer();
-  const analytics = addFormAnalytics(label);
+  const analytics = addFormAnalytics(label, analyticsLabel);
 
   const trigger = (
     <button
@@ -398,12 +409,16 @@ export function AddFormSurface({
       data-geo-analytics-label={analytics.label}
       data-geo-analytics-intent="open_add_form"
       onClick={stopPropagation}
-      className={cx(
-        'inline-grid size-7 cursor-pointer place-items-center border-0 bg-transparent text-grey-04 transition-colors hover:text-text',
-        open && 'text-text'
-      )}
+      className={
+        triggerClassName ??
+        cx(
+          'inline-grid size-7 cursor-pointer place-items-center border-0 bg-transparent text-grey-04 transition-colors hover:text-text',
+          open && 'text-text'
+        )
+      }
     >
       <PlusIcon className="size-4" />
+      {triggerClassName ? <span>{label}</span> : null}
     </button>
   );
 
@@ -713,29 +728,13 @@ export function AddClaimPopover({
   holdDraft?: (restore: () => void, surface?: string) => void;
   align?: 'start' | 'center' | 'end';
 }) {
-  const [open, setOpen] = React.useState(false);
   const autoFocus = useAddFormAutoFocus();
-  const [title, setTitle] = React.useState('');
-  const [kind, setKind] = React.useState<ClaimKind>('fact');
-  const [note, setNote] = React.useState('');
   const analytics = addFormAnalytics(label);
-
-  const handleSubmit = (event: React.FormEvent) => {
-    event.preventDefault();
-    if (title.trim().length < 4) return;
-    const draft = { title, kind, note };
-    holdDraft?.(() => {
-      setTitle(draft.title);
-      setKind(draft.kind);
-      setNote(draft.note);
-      setOpen(true);
-    }, analytics.surface);
-    onSubmit({ title: title.trim(), kind, note: note.trim() || undefined });
-    setTitle('');
-    setKind('fact');
-    setNote('');
-    setOpen(false);
-  };
+  const { open, setOpen, title, setTitle, kind, setKind, note, setNote, canSubmit, submit, reset } = useAddClaimDraft({
+    onSubmit,
+    holdDraft,
+    surface: analytics.surface,
+  });
 
   return (
     <AddFormSurface
@@ -745,15 +744,11 @@ export function AddClaimPopover({
       onClose={() => setOpen(false)}
       onOpenChange={next => {
         setOpen(next);
-        if (!next) {
-          setTitle('');
-          setKind('fact');
-          setNote('');
-        }
+        if (!next) reset();
       }}
     >
       <form
-        onSubmit={handleSubmit}
+        onSubmit={submit}
         className="flex flex-col gap-2.5"
         data-geo-analytics-label={analytics.label}
         data-geo-analytics-intent="submit_add"
@@ -817,7 +812,7 @@ export function AddClaimPopover({
           </button>
           <button
             type="submit"
-            disabled={title.trim().length < 4}
+            disabled={!canSubmit}
             data-geo-analytics-label={`${analytics.label} submit`}
             data-geo-analytics-intent="submit_add"
             className="inline-flex h-8 cursor-pointer items-center rounded-full border border-text bg-text px-3.5 text-[13px] font-medium text-white disabled:opacity-40"

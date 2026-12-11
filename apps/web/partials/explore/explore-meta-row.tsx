@@ -216,18 +216,34 @@ export function useSpaceOffer(
     hidden = false,
     joinVariant = 'compact',
   }: { hidden?: boolean; joinVariant?: React.ComponentProps<typeof ExploreJoinSpaceButton>['variant'] } = {}
-): { shown: React.ReactNode; mounted: React.ReactNode } {
+): {
+  shown: React.ReactNode;
+  mounted: React.ReactNode;
+  /**
+   * Whether the answer to "is this a person's space" is in. Join draws before it on the older rows;
+   * the Explore header holds its pill's slot invisible until then, so Join never turns into Follow
+   * under the reader.
+   */
+  ready: boolean;
+} {
   const isPersonal = useIsPersonalSpace(item.spaceId, { enabled: !hidden });
   const { personalSpaceId } = usePersonalSpaceId();
-  if (hidden) return { shown: null, mounted: null };
+  if (hidden) return { shown: null, mounted: null, ready: true };
+  const ready = isPersonal !== undefined;
 
   if (isPersonal) {
-    const follow = <FollowButton target={{ kind: 'person', id: item.spaceId, name: item.spaceName }} />;
+    const follow = (
+      <FollowButton
+        target={{ kind: 'person', id: item.spaceId, name: item.spaceName }}
+        variant={joinVariant === 'explore-pill' ? 'pill' : undefined}
+      />
+    );
     const isOwn = Boolean(personalSpaceId) && normId(personalSpaceId ?? '') === normId(item.spaceId);
-    return isOwn ? { shown: null, mounted: follow } : { shown: follow, mounted: null };
+    return isOwn ? { shown: null, mounted: follow, ready } : { shown: follow, mounted: null, ready };
   }
-  if (item.isMemberOrEditor) return { shown: null, mounted: null };
+  if (item.isMemberOrEditor) return { shown: null, mounted: null, ready };
   return {
+    ready,
     shown: (
       <ExploreJoinSpaceButton
         spaceId={item.spaceId}

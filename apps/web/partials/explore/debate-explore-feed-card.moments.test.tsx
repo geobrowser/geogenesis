@@ -12,7 +12,11 @@ import { DebateFeedAutoplay } from '~/core/debates/debate-playback-gate';
 import type { DebateMomentsState } from '~/core/debates/moments-player/use-debate-moments';
 import type { ExploreFeedItem } from '~/core/explore/fetch-explore-feed';
 
-import { DebateExploreFeedCard } from './debate-explore-feed-card';
+import {
+  DebateExploreFeedCard,
+  MOMENTS_READ_AHEAD_MARGIN,
+  setFirstMediaPaintedForTests,
+} from './debate-explore-feed-card';
 
 /**
  * The card's video (GEO-3833): the moments read decides whether there is a reel, a reel starts on
@@ -31,12 +35,16 @@ vi.mock('~/core/state/pending-personal-space', () => ({
   PENDING_PERSONAL_SPACE_PREFIX: 'pending:',
 }));
 vi.mock('~/core/state/feature-flags', () => ({}));
-vi.mock('next/navigation', () => ({ usePathname: () => '/root/explore' }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/root/explore',
+  useRouter: () => ({ push: () => {}, back: () => {} }),
+}));
 
 const mocks = vi.hoisted(() => ({
   inlineUnavailable: false,
   moments: { status: 'loading', moments: [], slotNames: {} } as DebateMomentsState,
   momentsEnabled: [] as boolean[],
+  momentsPriority: [] as (RequestPriority | undefined)[],
   isMobileLayout: false,
 }));
 
@@ -45,9 +53,13 @@ vi.mock('~/core/debates/browse/inline-playback', async importOriginal => ({
   useInlinePlaybackUnavailable: () => mocks.inlineUnavailable,
 }));
 vi.mock('~/core/debates/moments-player/use-debate-moments', () => ({
-  useDebateMoments: (_id: string, { enabled }: { enabled?: boolean } = {}) => {
+  useDebateMoments: (_id: string, { enabled, priority }: { enabled?: boolean; priority?: RequestPriority } = {}) => {
     mocks.momentsEnabled.push(Boolean(enabled));
-    return enabled ? mocks.moments : { status: 'loading', moments: [], slotNames: {} };
+    if (enabled) mocks.momentsPriority.push(priority);
+    // As the query cache does: a read once made stays readable while the query is disabled.
+    return enabled || mocks.momentsEnabled.includes(true)
+      ? mocks.moments
+      : { status: 'loading', moments: [], slotNames: {} };
   },
 }));
 vi.mock('~/core/hooks/use-is-mobile-layout', () => ({ useIsMobileLayout: () => mocks.isMobileLayout }));
@@ -56,7 +68,12 @@ vi.mock('~/core/debates/hooks', () => ({
   useDebateMedia: () => ({ data: { artifacts: [{ kind: 'final_video' }], turn_segments: [] }, isError: false }),
 }));
 vi.mock('~/core/debates/browse/debate-claim-footer', () => ({
-  DebateClaimFooter: ({ meta }: { meta: React.ReactNode }) => <div data-testid="claim-footer">{meta}</div>,
+  DebateClaimFooter: ({ meta, title }: { meta: React.ReactNode; title: React.ReactNode }) => (
+    <div data-testid="claim-footer">
+      {meta}
+      {title}
+    </div>
+  ),
 }));
 vi.mock('~/core/debates/browse/debate-feed-player', () => ({
   DebateFeedPlayer: (props: {
@@ -85,6 +102,8 @@ vi.mock('~/core/debates/moments-player/moments-card-player', () => ({
     topSlot: number;
     onShowFullDebate: (start: unknown) => void;
     compact?: boolean;
+    exploreTools?: unknown;
+    onMomentChange?: (claim: string | null) => void;
   }) => (
     <div
       data-testid="reel"
@@ -95,7 +114,13 @@ vi.mock('~/core/debates/moments-player/moments-card-player', () => ({
       data-tap-to-play={String(props.tapToPlay)}
       data-top-slot={props.topSlot}
       data-compact={String(Boolean(props.compact))}
+      data-explore={String(props.exploreTools != null)}
     >
+      {/* Moves on a moment. The real reel no longer reports a moment's claim to its host (round 9);
+          this tripwire does, so a card that rewired its heading to the moments would show it. */}
+      <button type="button" onClick={() => props.onMomentChange?.('The second moment’s claim')}>
+        Next moment
+      </button>
       {/* The real reel draws the button; this stands in for its "Full debate" half. */}
       <button
         type="button"
@@ -180,7 +205,10 @@ const item: ExploreFeedItem = {
 
 const READY: DebateMomentsState = {
   status: 'ready',
-  moments: [{ id: 'clip-0' }, { id: 'clip-1' }] as unknown as DebateMomentsState['moments'],
+  moments: [
+    { id: 'clip-0', claimText: 'The first moment’s claim' },
+    { id: 'clip-1', claimText: 'The second moment’s claim, which runs long enough to take a second line' },
+  ] as unknown as DebateMomentsState['moments'],
   slotNames: {},
 };
 
@@ -188,9 +216,11 @@ type Record = { callback: IntersectionObserverCallback; elements: Set<Element>; 
 let observers: Record[] = [];
 
 beforeEach(() => {
+  setFirstMediaPaintedForTests(false);
   mocks.inlineUnavailable = false;
   mocks.moments = { status: 'loading', moments: [], slotNames: {} };
   mocks.momentsEnabled = [];
+  mocks.momentsPriority = [];
   mocks.isMobileLayout = false;
   observers = [];
   vi.stubGlobal(
@@ -241,7 +271,10 @@ function intersect(ratio: number, top = 0, filter: (record: Record) => boolean =
   });
 }
 
-function renderCard(feed = true, props: { compactChrome?: boolean } = {}) {
+function renderCard(
+  feed = true,
+  props: { compactChrome?: boolean; look?: 'default' | 'explore'; titleAs?: 'h2' | 'h1' } = {}
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const card = <DebateExploreFeedCard item={item} fallback={<div data-testid="fallback" />} {...props} />;
   const tree = (
@@ -413,5 +446,177 @@ describe('DebateExploreFeedCard moments reel gate', () => {
     expect(reel).toHaveAttribute('data-mount-media', 'true');
     intersect(0);
     expect(screen.queryByTestId('reel')?.getAttribute('data-mount-media') ?? 'false').toBe('false');
+  });
+});
+
+/** Asserts the heading is the debate's own claim, whole: its own words, unclamped, read as such. */
+function expectDebateClaimHeading(heading: HTMLElement) {
+  expect(heading).toHaveTextContent(/^X$/);
+  expect(heading).toHaveAccessibleName('X');
+  expect(heading).not.toHaveTextContent(/moment’s claim/);
+  expect(heading).not.toHaveClass('line-clamp-2');
+  expect(heading.querySelector('.line-clamp-2')).toBeNull();
+  expect(heading.getAttribute('style')).toBeNull();
+}
+
+// GEO-3963, Preston's round 9 (reverses round 5): the explore card is always headed by the debate's
+// own claim, in full, so it matches the claim page it opens. Moment claims show only in full screen
+// and in captions.
+describe("DebateExploreFeedCard's explore look on the moments reel", () => {
+  // The page's first card media has painted; the tests of the hold before it unset this.
+  beforeEach(() => setFirstMediaPaintedForTests(true));
+
+  it('keeps the debate claim, whole and unclamped, as the heading while the moments switch', () => {
+    mocks.moments = READY;
+    renderCard(true, { look: 'explore' });
+    intersect(0.7);
+    expect(screen.getByTestId('reel')).toHaveAttribute('data-explore', 'true');
+    const heading = () => screen.getByRole('heading', { level: 2 });
+    expectDebateClaimHeading(heading());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next moment' }));
+    expectDebateClaimHeading(heading());
+    fireEvent.click(screen.getByRole('button', { name: 'Next moment' }));
+    expectDebateClaimHeading(heading());
+
+    // The reel's own fallback to the full debate, and back out of the media window: still the claim.
+    fireEvent.click(screen.getByRole('button', { name: 'Full debate' }));
+    expect(screen.getByTestId('player')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Moments' })).toBeNull();
+    expectDebateClaimHeading(heading());
+    intersect(0);
+    expectDebateClaimHeading(heading());
+  });
+
+  // Below the screen, it waits for the page's first card media, whose stills it would share the
+  // connection with on a slow phone.
+  it('reads its moments a screen ahead once the first card media has painted', () => {
+    setFirstMediaPaintedForTests(false);
+    mocks.moments = READY;
+    const { container } = renderCard(true, { look: 'explore' });
+    const readAhead = (record: Record) => record.options?.rootMargin === MOMENTS_READ_AHEAD_MARGIN;
+    expect(observers.some(readAhead)).toBe(true);
+    intersect(0.1, 2000, readAhead);
+    expect(mocks.momentsEnabled.every(enabled => !enabled)).toBe(true);
+    // A still loads: the read starts, and no media mounts yet.
+    fireEvent.load(container.querySelector('img[data-debate-poster]')!);
+    expect(mocks.momentsEnabled).toContain(true);
+    expect(screen.queryByTestId('reel')).toBeNull();
+  });
+
+  it("reads an on-screen card's moments at once, at low priority until the first card media paints", () => {
+    setFirstMediaPaintedForTests(false);
+    mocks.moments = READY;
+    renderCard(true, { look: 'explore' });
+    expect(mocks.momentsEnabled.every(enabled => !enabled)).toBe(true);
+    intersect(0.7);
+    expect(screen.getByTestId('reel')).toBeInTheDocument();
+    expect(mocks.momentsPriority.length).toBeGreaterThan(0);
+    expect(mocks.momentsPriority.every(priority => priority === 'low')).toBe(true);
+    mocks.momentsPriority = [];
+    act(() => setFirstMediaPaintedForTests(true));
+    expect(mocks.momentsPriority.length).toBeGreaterThan(0);
+    expect(mocks.momentsPriority.every(priority => priority === undefined)).toBe(true);
+  });
+
+  it("holds a card's stills below the screen until the first card media paints, not on screen", () => {
+    setFirstMediaPaintedForTests(false);
+    const unsigned = { ...item, debatePosters: undefined };
+    const renderUnsigned = () =>
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <Provider>
+            <DebateFeedAutoplay>
+              <DebateExploreFeedCard item={unsigned} fallback={null} look="explore" />
+            </DebateFeedAutoplay>
+          </Provider>
+        </QueryClientProvider>
+      );
+    const posters = (container: HTMLElement) => container.querySelectorAll('img[data-debate-poster]').length;
+    const below = renderUnsigned();
+    expect(posters(below.container)).toBe(0);
+    act(() => setFirstMediaPaintedForTests(true));
+    expect(posters(below.container)).toBe(2);
+    cleanup();
+    observers = [];
+
+    setFirstMediaPaintedForTests(false);
+    const onScreen = renderUnsigned();
+    expect(posters(onScreen.container)).toBe(0);
+    intersect(0.1);
+    expect(posters(onScreen.container)).toBe(2);
+  });
+
+  it('reads no moments and shows no reel with NEXT_PUBLIC_DEBATE_CARD_MOMENTS_OFF=1', () => {
+    vi.stubEnv('NEXT_PUBLIC_DEBATE_CARD_MOMENTS_OFF', '1');
+    try {
+      mocks.moments = READY;
+      renderCard(true, { look: 'explore' });
+      intersect(0.7);
+      expect(mocks.momentsEnabled.every(enabled => !enabled)).toBe(true);
+      expect(screen.queryByTestId('reel')).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('reads ahead anyway once the fallback passes with no still loaded', () => {
+    vi.useFakeTimers();
+    setFirstMediaPaintedForTests(false);
+    try {
+      mocks.moments = READY;
+      renderCard(true, { look: 'explore' });
+      intersect(0.1, 2000, record => record.options?.rootMargin === MOMENTS_READ_AHEAD_MARGIN);
+      expect(mocks.momentsEnabled.every(enabled => !enabled)).toBe(true);
+      act(() => vi.advanceTimersByTime(3_000));
+      expect(mocks.momentsEnabled).toContain(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('plays one of two cards that are both active mid-scroll, the first until it gives up', () => {
+    mocks.moments = READY;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { container } = render(
+      <QueryClientProvider client={client}>
+        <Provider>
+          <DebateFeedAutoplay>
+            <DebateExploreFeedCard item={item} fallback={null} look="explore" />
+            <DebateExploreFeedCard item={item} fallback={null} look="explore" />
+          </DebateFeedAutoplay>
+        </Provider>
+      </QueryClientProvider>
+    );
+    const [first, second] = Array.from(container.querySelectorAll('article'));
+    const on = (card: Element | undefined) => (record: Record) => card != null && record.elements.has(card);
+    intersect(0.7, 0, on(first));
+    intersect(0.7, 0, on(second));
+    const reels = () => screen.getAllByTestId('reel').map(reel => reel.getAttribute('data-active'));
+    expect(reels()).toEqual(['true', 'false']);
+
+    // The first falls under 40%: the second takes over.
+    intersect(0.3, 0, on(first));
+    expect(reels()).toEqual(['false', 'true']);
+  });
+
+  // The claim page's card heads the page: its h1 is the page's own claim, in full, whatever plays.
+  it('keeps the page heading (h1) the debate claim, whole, while the moments play', () => {
+    mocks.moments = READY;
+    renderCard(true, { look: 'explore', titleAs: 'h1' });
+    intersect(0.7);
+    expect(screen.getByTestId('reel')).toBeInTheDocument();
+    const heading = () => screen.getByRole('heading', { level: 1 });
+    expectDebateClaimHeading(heading());
+    fireEvent.click(screen.getByRole('button', { name: 'Next moment' }));
+    expectDebateClaimHeading(heading());
+  });
+
+  it('keeps the default card headed by the debate claim', () => {
+    mocks.moments = READY;
+    renderCard();
+    intersect(0.7);
+    expect(screen.getByTestId('reel')).toHaveAttribute('data-explore', 'false');
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(/^X$/);
   });
 });

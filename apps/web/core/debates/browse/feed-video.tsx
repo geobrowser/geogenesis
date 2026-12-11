@@ -56,9 +56,8 @@ export function FeedVideo({ pooled, videoRef, className, preload, src, muted, ..
 }
 
 /**
- * The plain element. A detached `<video>` keeps its source, decoder and buffer until GC (GEO-3067), so
- * it drops the source once it has really left the page. A passive cleanup runs after React removes the
- * node; StrictMode's rehearsal unmount keeps the element connected and is skipped.
+ * The plain element. A detached `<video>` holds its decoder until GC (GEO-3067), so it drops its source
+ * once disconnected; StrictMode's rehearsal unmount leaves it connected.
  */
 function PlainVideo({ videoRef, className, preload, src, muted, ...handlers }: Omit<FeedVideoProps, 'pooled'>) {
   const ownRef = React.useRef<HTMLVideoElement | null>(null);

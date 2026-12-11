@@ -676,7 +676,8 @@ export async function fetchClaimRecordDebatesPage({
   after,
   signal,
 }: {
-  filters: ClaimRecordFilters;
+  /** Only the debate filters are read, so a caller with its own debate predicate can page through it. */
+  filters: Pick<ClaimRecordFilters, 'debates' | 'debateRelations'>;
   spaceIds: string[];
   sort: ClaimRecordSort;
   after: string | null;

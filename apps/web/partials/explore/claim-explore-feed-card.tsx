@@ -15,12 +15,17 @@ import {
   trustedIndexedPosition,
   useBackfillReadinessForHeldPosition,
 } from '~/core/debates/backfill-readiness-for-held-position';
+import { DebateClaimControls } from '~/core/debates/browse/debate-claim-controls';
+import { DebateInteractionBar } from '~/core/debates/browse/debate-interaction-bar';
+import { useDebateShareAction } from '~/core/debates/browse/use-debate-share-action';
 import { useDebateClaims } from '~/core/debates/hooks';
 import { useClaimPositionControl } from '~/core/debates/matchmaking/matchmaking-claim-card';
 import type { ExploreFeedItem } from '~/core/explore/fetch-explore-feed';
 import { useCommentCount } from '~/core/hooks/use-comment-count';
+import { useEntityCommentsPanel } from '~/core/hooks/use-entity-comments-panel';
 import { useNearViewport } from '~/core/hooks/use-near-viewport';
 import { CLAIM_RESPONSE_COPY, type ResponseKind } from '~/core/responses/entity-response';
+import { EntityShareDialog } from '~/core/sharing/lazy-entity-share-dialog';
 import { useQueryEntity } from '~/core/sync/use-store';
 
 import { Text } from '~/design-system/text';
@@ -29,8 +34,11 @@ import { ENTITY_COMMENTS_ANCHOR_ID } from '~/partials/comments/entity-comments-a
 
 import { ExploreCardEntityLink } from './explore-card-entity-link';
 import { EXPLORE_CARD_TITLE_CLASS_NAME } from './explore-card-title';
+import { ExploreCardHeader, ExploreOfferSlot, KindTag, SpaceBadge } from './explore-card/explore-card-header';
+import { EXPLORE_CARD_SHELL_CLASS, type ExploreCardLook } from './explore-card/explore-card-shell';
+import { ExploreClaimPageLink } from './explore-claim-page-link';
 import { ExploreCommentsIcon } from './explore-comments-icon';
-import { ExploreMetaRow } from './explore-meta-row';
+import { ExploreMetaRow, useSpaceOffer } from './explore-meta-row';
 
 /**
  * A Claim in the explore feed.
@@ -71,8 +79,20 @@ export function ClaimExploreFeedCard({
   titleOpensSidePanel = false,
   variant = 'feed',
   responseNote,
+  look = 'default',
+  titleAs: TitleTag = 'h2',
+  titleLinked = true,
 }: {
   item: ExploreFeedItem;
+  /**
+   * `'explore'` is the Explore redesign's card (GEO-3968): see `ExploreClaimCard`. The same reads,
+   * the same gating and the same vote control as today's card, in the prototype's anatomy.
+   */
+  look?: ExploreCardLook;
+  /** See `ExploreCardTitle`'s `as`: `'h1'` where this card heads its page. */
+  titleAs?: 'h2' | 'h1';
+  /** See `ExploreCardTitle`'s `linked`. */
+  titleLinked?: boolean;
   hideSpaceLink?: boolean;
   hideJoinButton?: boolean;
   /**
@@ -115,7 +135,13 @@ export function ClaimExploreFeedCard({
   // Off-screen this answers `null`, which leaves the pills disabled. That is the correct answer:
   // nothing has said which vocabulary the claim uses yet, and nobody can press a card they have
   // not scrolled to.
-  const { entity } = useQueryEntity({ id: item.entityId, spaceId: item.spaceId, enabled: nearViewport });
+  const exploreLook = look === 'explore';
+
+  const { entity, isLoading: isEntityLoading } = useQueryEntity({
+    id: item.entityId,
+    spaceId: item.spaceId,
+    enabled: nearViewport,
+  });
 
   const rowQuery = useDebateClaims(item.spaceId, [item.entityId], nearViewport);
   const row: DebateClaim | null = rowQuery.data?.claims.find(claim => claim.claim_entity_id === item.entityId) ?? null;
@@ -146,6 +172,9 @@ export function ClaimExploreFeedCard({
     answersReady: isResponseKindResolved && isViewerResponseResolved,
     responseBlockedReason,
     allowsSignedOutVotes: true,
+    // The explore card makes no debate offer (GEO-3968: the prototype has none), and the match this
+    // looks up is only there to agree with the offer — see `offersDebate`. So it skips the lookup.
+    offersDebate: !exploreLook,
   });
   // geo-chat's own row, not the merged `readiness` above — that one falls back to the graph, and
   // this repair is only for the gap where geo-chat holds the response and not the readiness.
@@ -174,7 +203,11 @@ export function ClaimExploreFeedCard({
   // comment count passes nothing and keeps the old behaviour, because there the list really is the
   // same measurement.
   const commentsInCount = item.activityCount != null ? item.activityCommentCount : undefined;
-  const liveCommentCount = useCommentCount(item.entityId, activityCount, { commentsInSeed: commentsInCount });
+  //
+  // The explore card's comments button opens the claim's own comments, so it counts only those.
+  const liveCommentCount = useCommentCount(item.entityId, exploreLook ? item.commentCount : activityCount, {
+    commentsInSeed: exploreLook ? undefined : commentsInCount,
+  });
 
   // Withheld while the counts are still out, so the column does not appear a beat after the card.
   // `hasCounts` as well as a non-zero total. The two are equivalent as the hook computes them —
@@ -206,10 +239,40 @@ export function ClaimExploreFeedCard({
    */
   const noteFor = React.useCallback((position: boolean) => responseNote?.(position), [responseNote]);
 
+  if (exploreLook) {
+    return (
+      <ExploreClaimCard
+        item={item}
+        containerRef={setContainer}
+        response={{ responseKind, summary, control, isViewerResponseResolved }}
+        // In flight only: until the claim's kind is known the counts are held back, which reads like
+        // a failed read. A read that settled without it says "Results unavailable".
+        resultsPending={!isResponseKindResolved && (!nearViewport || rowQuery.isLoading || isEntityLoading)}
+        commentCount={liveCommentCount}
+        hideSpaceLink={hideSpaceLink}
+        hideJoinButton={hideJoinButton}
+        titleOpensSidePanel={titleOpensSidePanel}
+        TitleTag={TitleTag}
+        titleLinked={titleLinked}
+      />
+    );
+  }
+
   const hasVerdict = !summary.isLoading && summary.hasCounts && summary.total > 0;
   const verdictPending = !nearViewport || !isResponseKindResolved || summary.isLoading;
   const reservesVerdict = hasVerdict || verdictPending;
   const matchesDebatePanelOnMobile = variant === 'debate-panel-mobile';
+  const linkedTitle = (
+    <TitleTag
+      className={cx(
+        EXPLORE_CARD_TITLE_CLASS_NAME,
+        'text-pretty group-hover/title:underline',
+        matchesDebatePanelOnMobile && 'md:claim-card-panel-title!'
+      )}
+    >
+      {item.title}
+    </TitleTag>
+  );
 
   return (
     // The `<ActionSurfaceArticle>` is the root and stays the root. Two things depend on that and neither is
@@ -295,21 +358,25 @@ export function ClaimExploreFeedCard({
         {/* No thumbnail: claims carry no image, so the generic card's 60px well is either an empty
             gutter or a placeholder that says nothing. The sentence gets the column instead — it
             runs to a median of 108 characters and needs it. */}
-        <ExploreCardEntityLink
-          item={item}
-          opensSidePanel={titleOpensSidePanel}
-          className="group/title col-start-1 row-start-2 min-w-0"
-        >
-          <h2
+        {titleLinked ? (
+          <ExploreCardEntityLink
+            item={item}
+            opensSidePanel={titleOpensSidePanel}
+            className="group/title col-start-1 row-start-2 min-w-0"
+          >
+            {linkedTitle}
+          </ExploreCardEntityLink>
+        ) : (
+          <TitleTag
             className={cx(
               EXPLORE_CARD_TITLE_CLASS_NAME,
-              'text-pretty group-hover/title:underline',
+              'col-start-1 row-start-2 min-w-0 text-pretty',
               matchesDebatePanelOnMobile && 'md:claim-card-panel-title!'
             )}
           >
             {item.title}
-          </h2>
-        </ExploreCardEntityLink>
+          </TitleTag>
+        )}
 
         <div
           className={cx(
@@ -377,6 +444,118 @@ export function ClaimExploreFeedCard({
     </ActionSurfaceArticle>
   );
 }
+
+/**
+ * The Explore redesign's claim card (GEO-3968, the prototype's `claimCard()`): the space's badge,
+ * "Claims" and "+ Join" in a header; the claim; the split Agree/Disagree pill with Share and Comments
+ * beside it; and the results band that slides open after a vote — the debate card's row, through the
+ * same `DebateClaimControls`.
+ *
+ * Drawn from the state `ClaimExploreFeedCard` already resolved, so every read, its near-viewport gate,
+ * the geo-chat row and the readiness backfill are the card's own, unchanged.
+ *
+ * Two things today's card has are left out, as the prototype leaves them out (Preston, 8 Dec): the
+ * debate offer that ends the meta row (`ClaimEndSlot`) and the comment box a vote opens
+ * (`ClaimPositionCommentControl`). The verdict column goes too — the results band is its answer.
+ * Comments open in the app's comments panel, as a debate card's do.
+ */
+function ExploreClaimCard({
+  item,
+  containerRef,
+  response,
+  resultsPending,
+  commentCount,
+  hideSpaceLink,
+  hideJoinButton,
+  titleOpensSidePanel,
+  TitleTag,
+  titleLinked,
+}: {
+  item: ExploreFeedItem;
+  containerRef: (element: HTMLElement | null) => void;
+  response: React.ComponentProps<typeof DebateClaimControls>['response'];
+  resultsPending: boolean;
+  commentCount: number;
+  hideSpaceLink: boolean;
+  hideJoinButton: boolean;
+  titleOpensSidePanel: boolean;
+  TitleTag: 'h2' | 'h1';
+  titleLinked: boolean;
+}) {
+  const offer = useSpaceOffer(item, { hidden: hideJoinButton, joinVariant: 'explore-pill' });
+  const { commentsTarget, openComments } = useEntityCommentsPanel();
+  const share = useDebateShareAction();
+
+  const title = (
+    <TitleTag className={cx(EXPLORE_CLAIM_TITLE_CLASS, titleLinked && 'group-hover/title:underline')}>
+      {item.title}
+    </TitleTag>
+  );
+
+  return (
+    <ActionSurfaceArticle ref={containerRef} className={EXPLORE_CARD_SHELL_CLASS} data-explore-claim-card="">
+      <ExploreCardHeader>
+        {hideSpaceLink ? null : (
+          <SpaceBadge spaceId={item.spaceId} spaceName={item.spaceName} spaceImage={item.spaceImage} />
+        )}
+        <KindTag>Claims</KindTag>
+        {offer.shown ? <ExploreOfferSlot ready={offer.ready}>{offer.shown}</ExploreOfferSlot> : null}
+        {offer.mounted}
+      </ExploreCardHeader>
+
+      {titleLinked ? (
+        // The redesign's claim titles open the claim page, never the side panel (GEO-3963 C1).
+        <ExploreClaimPageLink
+          claimPage={{ claimId: item.entityId, spaceId: item.spaceId, debateId: null, sourceEntityId: item.entityId }}
+          className="group/title min-w-0"
+        >
+          {title}
+        </ExploreClaimPageLink>
+      ) : (
+        title
+      )}
+
+      <DebateClaimControls
+        claimId={item.entityId}
+        spaceId={item.spaceId}
+        response={response}
+        resultsPending={resultsPending}
+        showParticipants={false}
+        look="explore"
+        summaryLayout="results-reveal"
+        endSlot={
+          <DebateInteractionBar
+            variant="explore"
+            entityKind="claim"
+            commentCount={commentCount}
+            commentsPanelOpen={commentsTarget?.entityId === item.entityId}
+            onComment={() => openComments(item.entityId, item.spaceId, 'claim')}
+            onShare={share.onOpen}
+            shareOpen={share.open}
+          />
+        }
+      />
+
+      <EntityShareDialog
+        open={share.open}
+        onOpenChange={share.onOpenChange}
+        kind="claim"
+        entityId={item.entityId}
+        spaceId={item.spaceId}
+        title={item.title}
+        openerRef={share.openerRef}
+      />
+    </ActionSurfaceArticle>
+  );
+}
+
+/**
+ * The prototype's `.claim-card h2`: 22/25 at 575, -0.38px, 20px under the header and 24px over the
+ * row; 19/23 on phones, 18px and 20px. Held to four lines, so a long claim cannot push its own vote
+ * out of a resting card.
+ */
+const EXPLORE_CLAIM_TITLE_CLASS =
+  'mt-5 mb-6 line-clamp-4 text-[22px] leading-[25px] font-[575] tracking-[-0.38px] text-pretty text-[#151515] md:mt-[18px] md:mb-5 md:text-[19px] md:leading-[23px]';
 
 function ClaimVerdictPlaceholder() {
   return (

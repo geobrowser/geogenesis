@@ -11,7 +11,7 @@ import { useGraphExplorerActive } from '~/core/graph-explorer/use-graph-explorer
 import { isSpaceCallPath } from '~/core/space-calls/routes';
 import { useDiff } from '~/core/state/diff-store';
 
-import { debateFullscreenActiveAtom } from '~/atoms';
+import { claimPageOwnsHeadAtom, debateFullscreenActiveAtom } from '~/atoms';
 
 type MainProps = {
   children: React.ReactNode;
@@ -26,9 +26,13 @@ export const Main = ({ children }: MainProps) => {
   // knows. Wrapping that takeover in the page chrome below makes the document taller than the
   // viewport, so the feed scrolls up under the sticky navbar.
   const debateFullscreenActive = useAtomValue(debateFullscreenActiveAtom);
+  // The redesigned claim page's own head and panel sit at the very top, full width, as Explore's do.
+  const claimPageOwnsHead = useAtomValue(claimPageOwnsHeadAtom);
   const graphExplorerActive = useGraphExplorerActive();
   const isFullWidth =
     debateFullscreenActive ||
+    // The redesigned claim page draws its own full-width panel, as Explore's sits in the app frame.
+    claimPageOwnsHead ||
     graphExplorerActive ||
     /^\/space\/[^/]+\/community\/call\/[^/]+$/.test(pathname) ||
     // Debates and claims are both full-bleed browse surfaces — see `SpaceChromeGate`, which strips
@@ -52,7 +56,10 @@ export const Main = ({ children }: MainProps) => {
           : cx(
               'mx-auto max-w-[1200px] min-w-0 flex-1',
               !fillsViewport && 'pb-16',
-              fillsViewport || pathname === '/explore' ? 'pt-0' : 'pt-8'
+              fillsViewport || pathname === '/explore' ? 'pt-0' : 'pt-8',
+              // The same before hydration, when the atom is still unset (server HTML): full width, no
+              // padding, as `isFullWidth` gives it once the atom is set.
+              'has-[[data-claim-page]]:mx-0 has-[[data-claim-page]]:max-w-none has-[[data-claim-page]]:pt-0 has-[[data-claim-page]]:pb-0'
             )
       }
     >

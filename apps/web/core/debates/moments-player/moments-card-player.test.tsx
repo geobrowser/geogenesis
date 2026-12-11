@@ -12,9 +12,11 @@ import { isGestureVideoUnlocked, resetGestureVideoPoolForTests } from '~/core/ut
 import type { Debate } from '../api';
 import type { DebateMoment } from './debate-moments';
 import { momentExpandSeconds } from './moment-expand-time';
-import { MomentsCardPlayer, type MomentsCardPlayerProps } from './moments-card-player';
+import { MomentsCardPlayer, type MomentsCardPlayerHandle, type MomentsCardPlayerProps } from './moments-card-player';
 
 const mocks = vi.hoisted(() => ({
+  /** Every speaker's byline, where a test wants one drawn. */
+  byline: null as string | null,
   capture: vi.fn(),
   push: vi.fn(),
   markDebateWatched: vi.fn(),
@@ -41,7 +43,9 @@ vi.mock('../watched-debates', () => ({ markDebateWatched: mocks.markDebateWatche
 vi.mock('../use-debate-playback', () => ({
   useFeedSoundPreference: () => ({ ...mocks.sound, setMuted: mocks.setMuted }),
 }));
-vi.mock('../participant-bylines', () => ({ useParticipantBylines: () => new Map() }));
+vi.mock('../participant-bylines', () => ({
+  useParticipantBylines: () => ({ get: () => mocks.byline ?? undefined }),
+}));
 vi.mock('../browse/use-open-debater-profile', () => ({ useOpenDebaterProfile: () => () => {} }));
 vi.mock('~/core/follows/follow-button', () => ({ FollowButton: () => null }));
 vi.mock('~/design-system/avatar', () => ({ Avatar: () => null }));
@@ -123,6 +127,7 @@ const events = (name: string) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.byline = null;
   mocks.sound = { muted: true, muteChosen: false };
   mocks.pooled = false;
   mocks.refuse = false;
@@ -253,6 +258,19 @@ describe('MomentsCardPlayer', () => {
     expect(screen.queryByTestId('moments-poster')).toBeNull();
   });
 
+  it('keeps master’s stills on a flag-off card: each half as it loads, cut on the first frame', () => {
+    renderPlayer({ active: false, upNext: true });
+    for (const img of Array.from(screen.getByTestId('moments-poster').querySelectorAll('img'))) {
+      expect(img).not.toHaveClass('opacity-0');
+    }
+    act(() => {
+      Object.defineProperty(videoIn(0), 'readyState', { configurable: true, value: 4 });
+      fireEvent.loadedData(videoIn(0));
+    });
+    expect(screen.queryByTestId('moments-poster')).toBeNull();
+    expect(screen.queryByTestId('moments-poster-leaving')).toBeNull();
+  });
+
   it('lets an up-next autoplay card’s stills go on its loaded frame, so none fade as it arrives', () => {
     renderPlayer({ active: false, upNext: true });
     act(() => {
@@ -332,11 +350,58 @@ describe('MomentsCardPlayer', () => {
     expect(videoIn(0).paused).toBe(false);
   });
 
+  it("tells the viewer's transport a refused reel would play on a press, without holding it up (GEO-3973)", async () => {
+    mocks.refuse = true;
+    const ref = React.createRef<MomentsCardPlayerHandle>();
+    const onTransportChange = vi.fn();
+    renderPlayer({ ref, viewer: { header: null, onTransportChange } });
+    await act(async () => {});
+    expect(screen.getByRole('button', { name: 'Tap to play' })).toBeInTheDocument();
+    expect(onTransportChange).toHaveBeenLastCalledWith({ paused: true, held: false });
+    mocks.refuse = false;
+    act(() => ref.current!.togglePause());
+    expect(videoIn(0).paused).toBe(false);
+  });
+
   it('puts the Agree speaker on top: a canvas over each element when Agree recorded in slot 2', () => {
     renderPlayer({ topSlot: 2 });
     expect(screen.getAllByTestId('moment-swap-canvas')).toHaveLength(2);
     const [top] = screen.getAllByTestId('reel-speaker');
     expect(top).toHaveTextContent('Blaise');
+  });
+
+  it("in the full-screen viewer: names alone on halves the viewer can lift, and its transport's pause and skip (GEO-3973)", () => {
+    const ref = React.createRef<MomentsCardPlayerHandle>();
+    const onTransportChange = vi.fn();
+    mocks.byline = 'Head of Product at Geo';
+    const space = (n: number) => String(n).repeat(32);
+    const debate = {
+      ...DEBATE,
+      participants: DEBATE.participants!.map((p, i) => ({ ...p, profile_space_id: space(i + 1) })),
+    } as Debate;
+    renderPlayer({ ref, debate, viewer: { header: null, onTransportChange } });
+    expect(screen.queryByText('Head of Product at Geo')).toBeNull();
+    const speakers = screen.getAllByTestId('reel-speaker');
+    expect(speakers.map(speaker => speaker.closest('[data-viewer-half]')?.getAttribute('data-viewer-half'))).toEqual([
+      'top',
+      'bottom',
+    ]);
+    expect(speakers[0]).toHaveAttribute('data-viewer-identity');
+    expect(speakers[0]).not.toHaveTextContent('Disagree');
+    expect(speakers[1]).not.toHaveTextContent('Agree');
+
+    act(() => playing(videoIn(0), 4));
+    act(() => ref.current!.skip(10));
+    expect(videoIn(0).currentTime).toBeCloseTo(9.9);
+    act(() => ref.current!.skip(-10));
+    expect(videoIn(0).currentTime).toBe(0);
+
+    expect(onTransportChange).toHaveBeenLastCalledWith({ paused: false, held: false });
+    act(() => ref.current!.togglePause());
+    expect(videoIn(0).paused).toBe(true);
+    expect(onTransportChange).toHaveBeenLastCalledWith({ paused: true, held: true });
+    // The viewer's transport says Play; the clip draws no second one.
+    expect(screen.queryByTestId('play-indicator')).toBeNull();
   });
 
   it('draws no canvas when slot 1 is already on top', () => {
@@ -512,5 +577,228 @@ describe('MomentsCardPlayer', () => {
       vi.advanceTimersByTime(1500);
     });
     expect(events('debate_exposed')).toHaveLength(1);
+  });
+});
+
+// GEO-3963: on the Explore redesign's card the reel is drawn as the prototype's feed card.
+describe('MomentsCardPlayer explore look', () => {
+  const exploreTools = {
+    fullScreen: (
+      <a href="/full" aria-label="Watch this debate full screen">
+        full
+      </a>
+    ),
+  };
+  /** The tools shown: a slot held for a tool that has not joined yet is laid out but not shown. */
+  const toolNames = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll('[data-explore-media-tools] [aria-label]'))
+      .filter(tool => tool.closest('[data-explore-tool-reserved]') === null)
+      .map(tool => tool.getAttribute('aria-label'));
+  /** Every tool laid out in the cluster, shown or held, in order. */
+  const laidOutTools = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll('[data-explore-media-tools] [aria-label]')).map(tool =>
+      tool.getAttribute('aria-label')
+    );
+
+  it('has no moments bar, and keeps the poster Play and only full screen until it plays', () => {
+    const { container } = renderPlayer({ exploreTools, active: false, upNext: true });
+
+    expect(screen.queryByTestId('moments-bar')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Moment \d of/ })).toBeNull();
+    // No frame yet: the stills cover the box rather than a black one.
+    expect(screen.getByTestId('moments-poster')).toBeInTheDocument();
+    // The card up next decodes its clip's first frame without playing: that frame takes over from the
+    // stills there and then, so the card scrolls in on the frame it starts from (no swap at rest).
+    Object.defineProperty(videoIn(0), 'readyState', { configurable: true, value: 2 });
+    fireEvent(videoIn(0), new Event('loadeddata'));
+    expect(screen.queryByTestId('moments-poster')).toBeNull();
+    const play = screen.getByRole('button', { name: 'Play debate' });
+    expect(play.hasAttribute('data-explore-poster-play')).toBe(true);
+    expect(toolNames(container)).toEqual(['Watch this debate full screen']);
+    expect(screen.queryByTestId('moment-tap-controls')).toBeNull();
+  });
+
+  it('holds the slot of sound from the start, hidden and out of reach, so full screen never moves', () => {
+    const { container, update } = renderPlayer({ exploreTools, active: false, upNext: true });
+    // No share among the tools: the card's action row has it (Preston's round 8). Full screen is last,
+    // in the corner, from the start.
+    const order = ['Unmute all videos', 'Watch this debate full screen'];
+    // Before it has played only full screen shows, but sound is laid out beside it.
+    expect(laidOutTools(container)).toEqual(order);
+    const reserved = Array.from(container.querySelectorAll('[data-explore-tool-reserved]'));
+    expect(reserved).toHaveLength(1);
+    for (const slot of reserved) {
+      // Hidden (out of the accessibility tree), out of the tab order and taking no taps.
+      expect(slot).toHaveClass('invisible', 'pointer-events-none!');
+      expect(slot.hasAttribute('inert')).toBe(true);
+    }
+    // The cluster's own box never takes a tap either: a tap on a held slot reaches the media.
+    expect(container.querySelector('[data-explore-media-tools]')).toHaveClass('pointer-events-none');
+
+    update({ active: true, upNext: false });
+    playing(videoIn(0), 2);
+    expect(laidOutTools(container)).toEqual(order);
+    expect(toolNames(container)).toEqual(order);
+    expect(container.querySelector('[data-explore-tool-reserved]')).toBeNull();
+    expect(container.querySelector('[inert]')).toBeNull();
+  });
+
+  it('fades the stills off the first frame over 200ms, a cut under reduced motion', () => {
+    vi.useFakeTimers();
+    renderPlayer({ exploreTools, active: false, upNext: true });
+    Object.defineProperty(videoIn(0), 'readyState', { configurable: true, value: 2 });
+    fireEvent(videoIn(0), new Event('loadeddata'));
+    // The stills stay over the frame, going transparent with a transition rather than at once.
+    expect(screen.queryByTestId('moments-poster')).toBeNull();
+    const leaving = screen.getByTestId('moments-poster-leaving');
+    expect(leaving).toHaveClass('opacity-0', 'transition-opacity', 'duration-200', 'motion-reduce:transition-none');
+    act(() => {
+      vi.advanceTimersByTime(199);
+    });
+    expect(screen.getByTestId('moments-poster-leaving')).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(screen.queryByTestId('moments-poster-leaving')).toBeNull();
+  });
+
+  it('brings the stills back at once, not fading in, when the media is let go', () => {
+    const { update } = renderPlayer({ exploreTools });
+    playing(videoIn(0), 2);
+    update({ active: false, mountMedia: false });
+    expect(screen.getByTestId('moments-poster')).not.toHaveClass('transition-opacity');
+    expect(screen.getByTestId('moments-poster')).not.toHaveClass('opacity-0');
+  });
+
+  it('shows the two speakers’ stills together, once both have loaded', () => {
+    renderPlayer({ exploreTools, active: false, mountMedia: false });
+    const [first, second] = Array.from(screen.getByTestId('moments-poster').querySelectorAll('img'));
+    // Grey until both are in, rather than the top half and then the bottom.
+    expect(first).toHaveClass('opacity-0');
+    expect(second).toHaveClass('opacity-0');
+    fireEvent.load(first!);
+    expect(first).toHaveClass('opacity-0');
+    expect(second).toHaveClass('opacity-0');
+    // A still that fails lets the other show rather than holding it back.
+    fireEvent.error(second!);
+    expect(first).not.toHaveClass('opacity-0');
+    expect(second).not.toHaveClass('opacity-0');
+  });
+
+  it('keeps the stills over a clip that fails before its first frame', () => {
+    const { unmount } = renderPlayer({ exploreTools, active: false, upNext: true });
+    // A load that never reaches a decoded frame leaves the stills up, not a black box.
+    Object.defineProperty(videoIn(0), 'readyState', { configurable: true, value: 1 });
+    fireEvent(videoIn(0), new Event('loadeddata'));
+    act(() => {
+      fireEvent.error(videoIn(0));
+    });
+    expect(screen.getByTestId('moments-poster')).toBeInTheDocument();
+    unmount();
+  });
+
+  it('brings the stills back over the box when the explore card lets its media go', () => {
+    const { update } = renderPlayer({ exploreTools });
+    playing(videoIn(0), 2);
+    expect(screen.queryByTestId('moments-poster')).toBeNull();
+    // Leaving the window drops the elements: the stills cover the box again until fresh ones paint.
+    update({ active: false, mountMedia: false });
+    expect(document.querySelector('video')).toBeNull();
+    expect(screen.getByTestId('moments-poster')).toBeInTheDocument();
+    update({ active: false, upNext: true, mountMedia: true });
+    expect(screen.getByTestId('moments-poster')).toBeInTheDocument();
+  });
+
+  it('once playing: stills down, sound and full screen, and the transport while paused', () => {
+    const { container } = renderPlayer({ exploreTools });
+    playing(videoIn(0), 4);
+
+    expect(screen.queryByTestId('moments-poster')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Play debate' })).toBeNull();
+    // The card's box is wider than the clip: filled, not pillarboxed.
+    expect(videoIn(0).className).toContain('object-cover');
+    expect(toolNames(container)).toEqual(['Unmute all videos', 'Watch this debate full screen']);
+    expect(container.querySelector('[data-explore-transport]')?.getAttribute('data-explore-transport')).toBe('playing');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pause video' }));
+    expect(container.querySelector('[data-explore-transport]')?.getAttribute('data-explore-transport')).toBe('paused');
+    expect(screen.queryByTestId('play-indicator')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rewind 10 seconds' }));
+    expect(videoIn(0).currentTime).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Forward 10 seconds' }));
+    // Held inside the clip: 10s long, so it stops short of the end.
+    expect(videoIn(0).currentTime).toBeCloseTo(9.9);
+  });
+
+  it('shows its transport as playing, not paused, while a clip it was asked to play is starting', () => {
+    const { container } = renderPlayer({ exploreTools });
+    playing(videoIn(0), 4);
+    const state = () => container.querySelector('[data-explore-transport]')?.getAttribute('data-explore-transport');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pause video' }));
+    fireEvent(videoIn(0), new Event('pause'));
+    expect(state()).toBe('paused');
+
+    // Play pressed; the element has not started yet (its play() still pending, no 'play' event), as
+    // when the card takes its elements back after scrolling away and the clip is loading again.
+    const play = mocks.play.getMockImplementation()!;
+    mocks.play.mockImplementation(() => new Promise<void>(() => {}));
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Play video' }));
+      expect(screen.getByTestId('moment-starting')).toBeInTheDocument();
+      expect(state()).toBe('playing');
+      // The spinner stands down under the transport while it is up, not beside it.
+      expect(screen.getByTestId('moment-starting')).toHaveClass(
+        'group-has-[[data-explore-transport-shown]]/stage:invisible'
+      );
+    } finally {
+      mocks.play.mockImplementation(play);
+    }
+
+    // It starts: the spinner goes, the transport stays as it was.
+    fireEvent(videoIn(0), new Event('play'));
+    expect(state()).toBe('playing');
+    expect(screen.queryByTestId('moment-starting')).toBeNull();
+  });
+
+  it('centers its transport on the whole media box, and stands the caption down under it', () => {
+    const { container } = renderPlayer({ exploreTools });
+    playing(videoIn(0), 2);
+
+    const transport = container.querySelector('[data-explore-transport]') as HTMLElement;
+    // Over both tiles, not the top one (Preston's round 8).
+    expect(transport).toHaveClass('top-1/2', '-translate-y-1/2');
+    expect(transport).not.toHaveClass('top-1/4');
+    // The caption sits on that line: it hides while the transport is up.
+    const caption = screen.getByText('Caption of moment 1').closest('p');
+    expect(caption).toHaveClass('group-has-[[data-explore-transport-shown]]/stage:invisible');
+    // One play control: no poster Play beside the transport.
+    expect(container.querySelector('[data-explore-poster-play]')).toBeNull();
+  });
+
+  it('keeps the default card’s caption as it was', () => {
+    renderPlayer();
+    expect(screen.getByText('Caption of moment 1').closest('p')?.className).not.toContain('group-has-');
+  });
+
+  it('labels each speaker with a face and a name only, and has no Moments / Full debate switch', () => {
+    renderPlayer({ exploreTools });
+
+    for (const speaker of screen.getAllByTestId('reel-speaker')) {
+      expect(speaker.textContent).not.toMatch(/Agree|Disagree/);
+    }
+    // The switch is full screen's (Preston, GEO-3967).
+    expect(screen.queryByRole('button', { name: 'Full debate' })).toBeNull();
+  });
+
+  it('keeps the default card as it was', () => {
+    renderPlayer();
+    expect(screen.getByTestId('moments-bar')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Unmute all videos' })).toBeInTheDocument();
+    expect(document.querySelector('[data-explore-media-tools]')).toBeNull();
+    expect(videoIn(0).className).toContain('object-contain');
+    expect(screen.getAllByTestId('reel-speaker')[0]!.textContent).toMatch(/Agree|Disagree/);
+    expect(screen.getByRole('button', { name: 'Full debate' })).toBeInTheDocument();
   });
 });

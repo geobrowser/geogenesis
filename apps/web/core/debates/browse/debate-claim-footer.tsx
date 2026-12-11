@@ -8,6 +8,7 @@ import { CLAIM_RESPONSE_KIND } from '~/core/responses/entity-response';
 import { useQueryEntities } from '~/core/sync/use-store';
 import { normId } from '~/core/utils/norm-id';
 
+import { APP_FONT_CLASS_NAME } from './app-font';
 import { DebateClaimControls } from './debate-claim-controls';
 import { useDebateClaimResponse } from './use-debate-claim-response';
 
@@ -36,6 +37,7 @@ export function DebateClaimFooter({
   title,
   actions,
   wideActions = false,
+  look = 'default',
   className,
 }: {
   /** The claim being debated, or null while the host has not resolved its debate. */
@@ -51,9 +53,49 @@ export function DebateClaimFooter({
   actions: React.ReactNode;
   /** `actions` carries a third control beside comments and share; see `PositionRow`'s `endSlotWraps`. */
   wideActions?: boolean;
+  /**
+   * `'explore'` is the Explore redesign's card (GEO-3963): the claim one card-padding under the media,
+   * then the split Agree/Disagree pill with the card's actions on the same line, then the results band
+   * that slides open after a vote. No "Not counted yet" note: the save-your-votes toast asks instead
+   * (round 8). `meta` is drawn above the claim if the host passes one. The host gives the padding,
+   * through `ExploreCardShell`. Every other host has the debates app's card (GEO-3833).
+   */
+  look?: 'default' | 'explore';
   /** On the footer's root. */
   className?: string;
 }) {
+  if (look === 'explore') {
+    return (
+      <div className={className}>
+        {meta != null ? <div className="mt-4">{meta}</div> : null}
+        <div className={`mt-[var(--card-pad,20px)] ${EXPLORE_TITLE_CLASS_NAME}`}>{title}</div>
+        <div className="mt-6 md:mt-5">
+          {claim ? (
+            <ClaimPositions
+              key={`${claim.space_id}:${claim.claim_entity_id}`}
+              claim={claim}
+              enabled={enabled}
+              actions={actions}
+              wideActions={wideActions}
+              look="explore"
+            />
+          ) : (
+            <PositionRow
+              positions={[]}
+              responseKind={CLAIM_RESPONSE_KIND}
+              viewerPosition={null}
+              onRespond={IGNORE_RESPONSE}
+              disabled
+              showParticipants={false}
+              endSlot={actions}
+              look="explore"
+            />
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={className ? `${APP_FONT_CLASS_NAME} ${className}` : APP_FONT_CLASS_NAME}>
       {meta != null ? <div className="mt-4">{meta}</div> : null}
@@ -99,24 +141,34 @@ const APP_TITLE_CLASS_NAME =
   "mb-5 [&_h2]:[font-family:'Helvetica_Neue',Arial,sans-serif]! [&_h2]:text-[23px]! [&_h2]:leading-[27px]! [&_h2]:font-medium! [&_h2]:tracking-[-0.65px]! [&_h2]:text-[#151515]!";
 
 /**
- * The debates app on the web has no font of its own: its text is React Native Web's system stack, and
- * its claim title is Helvetica Neue (`claimTitleLayout.web.ts`). The footer takes the same, over Geo's
- * Calibre, so the meta row, the vote pills and the results read as they do there.
+ * The prototype's debate-card claim (`.moment-card > .claim`): 23/25 at 550, -0.75px; 19/23 at -0.68px
+ * on phones. Over whichever heading the host passes (`h2`, or the claim page's `h1`), as the app look
+ * does. Exported for the Explore feed's debate placeholder, which lays out the same claim in it.
  */
-const APP_FONT_CLASS_NAME =
-  "[font-family:-apple-system,BlinkMacSystemFont,'Segoe_UI',Roboto,Helvetica,Arial,sans-serif]";
+export const EXPLORE_TITLE_CLASS_NAME =
+  '[&_:is(h1,h2)]:text-[23px]! [&_:is(h1,h2)]:leading-[25px]! [&_:is(h1,h2)]:font-[550]! [&_:is(h1,h2)]:tracking-[-0.75px]! [&_:is(h1,h2)]:text-[#151515]! md:[&_:is(h1,h2)]:text-[19px]! md:[&_:is(h1,h2)]:leading-[23px]! md:[&_:is(h1,h2)]:tracking-[-0.68px]!';
 
-function ClaimPositions({
+/**
+ * Agree/Disagree on a claim with the debate's actions at the end of the row, and the results once a
+ * side is held. The footer's own row, and the full-screen viewer's vote overlay (GEO-3973), which
+ * draws it in the `'viewer'` look and keeps itself up while the viewer holds a side.
+ */
+export function ClaimPositions({
   claim,
   enabled,
   actions,
   wideActions,
+  look = 'default',
+  onHoldsSideChange,
 }: {
   claim: Debate['claim'];
   enabled: boolean;
   actions: React.ReactNode;
   wideActions: boolean;
+  look?: 'default' | 'app' | 'viewer' | 'explore';
+  onHoldsSideChange?: (holdsSide: boolean) => void;
 }) {
+  const exploreLook = look === 'explore';
   const [live, setLive] = React.useState(enabled);
   if (enabled && !live) setLive(true);
 
@@ -133,6 +185,10 @@ function ClaimPositions({
     entity: live ? (entities[0] ?? null) : null,
     savePromptSurface: 'feed',
   });
+  const holdsSide = response.control.viewerPosition !== null || response.control.localVoteSide != null;
+  React.useEffect(() => {
+    onHoldsSideChange?.(holdsSide);
+  }, [holdsSide, onHoldsSideChange]);
 
   return (
     <DebateClaimControls
@@ -145,8 +201,8 @@ function ClaimPositions({
       endSlot={actions}
       wideEndSlot={wideActions}
       analyticsSurface="debate-card"
-      summaryLayout="results"
-      look="app"
+      summaryLayout={exploreLook ? 'results-reveal' : 'results'}
+      look={exploreLook ? 'explore' : look === 'viewer' ? 'viewer' : 'app'}
       // A card that has not asked yet, or whose read is in flight. Once the read settles without the
       // claim (an error, or nothing on the graph) the row says "Results unavailable".
       resultsPending={!response.isResponseKindResolved && (!live || claimRead.isLoading)}

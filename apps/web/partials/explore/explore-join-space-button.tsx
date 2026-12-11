@@ -3,7 +3,10 @@
 import { useJoinSpace } from '~/core/hooks/use-join-space';
 import { useIsMembershipPending } from '~/core/hooks/use-pending-memberships';
 
+import { CreateSmall } from '~/design-system/icons/create-small';
 import { Pending } from '~/design-system/pending';
+
+import { EXPLORE_OFFER_PILL_CLASS, EXPLORE_OFFER_PILL_PENDING_CLASS } from './explore-card/explore-card-header';
 
 type ExploreJoinSpaceButtonProps = {
   spaceId: string;
@@ -15,8 +18,9 @@ type ExploreJoinSpaceButtonProps = {
    * - 'text' (default): inline text CTA ("Join space")
    * - 'button': chip-styled button
    * - 'compact' / 'pill': small rounded pill next to a space badge on explore cards ("Join")
+   * - 'explore-pill': the Explore redesign's "+ Join" at the end of a card's header (GEO-3963)
    */
-  variant?: 'text' | 'button' | 'compact' | 'pill';
+  variant?: 'text' | 'button' | 'compact' | 'pill' | 'explore-pill';
   /** CTA label for the idle state. Defaults to 'Join space'; compact/pill use passes 'Join'. */
   label?: string;
 };
@@ -43,7 +47,23 @@ export function ExploreJoinSpaceButton({
 
   return (
     <Pending isPending={status === 'pending'} position="end">
-      {showPendingLabel ? (
+      {variant === 'explore-pill' ? (
+        showPendingLabel ? (
+          <span className={EXPLORE_OFFER_PILL_PENDING_CLASS}>Membership pending</span>
+        ) : (
+          <button
+            type="button"
+            className={EXPLORE_OFFER_PILL_CLASS}
+            disabled={status !== 'idle'}
+            onClick={handleJoin}
+            aria-label={spaceName ? `Join ${spaceName}` : undefined}
+            data-geo-analytics-label="Explore card join"
+          >
+            <CreateSmall size={12} strokeWidth={1.3} />
+            {label}
+          </button>
+        )
+      ) : showPendingLabel ? (
         <span className="text-smallButton text-grey-04">Membership pending</span>
       ) : variant === 'pill' ? (
         <button

@@ -12,14 +12,37 @@ import { browseSidebarVisibleSpaces } from '~/core/browse/fetch-browse-sidebar-d
 import { useCachedBrowseSidebarData } from '~/core/browse/use-browse-sidebar-cache';
 import { keepSelectableSpaces } from '~/core/debates/claim-space-allowlist';
 import { DebateFeedAutoplay } from '~/core/debates/debate-playback-gate';
+import { isDebateEntity } from '~/core/debates/is-debate-entity';
 import { type HubFilterOption, HubMultiFilterMenu, pickerLabel } from '~/core/debates/matchmaking/hub-filter-menu';
 import { keepSelectableTopics, orderFacetOptions, toggleId } from '~/core/debates/matchmaking/topic-facets';
 import { FEED_SESSION_GC_MS } from '~/core/explore/explore-constants';
+import { EXPLORE_SORT_LABELS, EXPLORE_TIME_OPTIONS } from '~/core/explore/explore-feed-labels';
 import { type ExplorePageSort, PUBLIC_FEED_PARAM } from '~/core/explore/explore-feed-params';
+import {
+  type FeedQueryParams,
+  buildFeedQuery,
+  exploreFeedQueryKey,
+  exploreFeedQueryOptions,
+  exploreMixApplies,
+  fetchFeedPage,
+} from '~/core/explore/explore-feed-query';
+import { type ExploreFormat, exploreFormatTypeIds } from '~/core/explore/explore-format';
+import { ExploreFormatContext } from '~/core/explore/explore-format-context';
+import { EXPLORE_INSERTS_REQUEST_TIMEOUT_MS, exploreInsertsQueryOptions } from '~/core/explore/explore-inserts-query';
+import { EXPLORE_FEED_COLUMN_CLASS } from '~/core/explore/explore-layout';
+import {
+  composeExploreRows,
+  emptyExploreRowLedger,
+  exploreDebateOrder,
+  exploreInsertsNeededPerPage,
+  isExploreDebate,
+  readExploreRowLedger,
+  writeExploreRowLedger,
+} from '~/core/explore/explore-rows';
 import type { ExploreFeedResult, ExploreTime } from '~/core/explore/fetch-explore-feed';
 import { composeSeenPages } from '~/core/explore/seen-demotion/hide-seen';
 import { readSeenDemotionPageConfig } from '~/core/explore/seen-demotion/seen-demotion-config';
-import { seenStore } from '~/core/explore/seen-demotion/seen-store';
+import { isSeenWithoutEngagement, seenStore } from '~/core/explore/seen-demotion/seen-store';
 import { useFeedViewer } from '~/core/hooks/use-awaited-smart-account';
 import { exploreMoreFiltersOpenAtom } from '~/core/state/explore-more-filters';
 import { normId } from '~/core/utils/norm-id';
@@ -29,11 +52,26 @@ import { Menu, MenuItem } from '~/design-system/menu';
 import { Skeleton } from '~/design-system/skeleton';
 
 import type { ClaimCardVariant } from '~/partials/explore/claim-explore-feed-card';
+import { ExploreCardColumn } from '~/partials/explore/explore-card/explore-card-column';
+import type { ExploreCardLook } from '~/partials/explore/explore-card/explore-card-shell';
 import { ExploreFeedCard } from '~/partials/explore/explore-feed-card';
+import { ExploreFeedEmpty } from '~/partials/explore/explore-feed-empty';
+import {
+  ExploreFullscreenQueueProvider,
+  type ExploreFullscreenQueueSnapshot,
+} from '~/partials/explore/explore-fullscreen-queue';
+import { ExploreTrendingTopics } from '~/partials/explore/explore-trending-topics';
 
 import { ExploreTypeFilterMenu } from './explore-type-filter-menu';
 import { feedEditionKey } from './feed-edition-key';
-import { FEED_SNAP_END_CLASS_NAME, FEED_SNAP_ITEM_CLASS_NAME, useFeedSnap } from './use-feed-snap';
+import {
+  EXPLORE_DEBATE_SNAP_CLASS_NAME,
+  EXPLORE_INTERLEAVED_SNAP_CLASS_NAME,
+  FEED_SNAP_END_CLASS_NAME,
+  FEED_SNAP_ITEM_CLASS_NAME,
+  useFeedSnap,
+} from './use-feed-snap';
+import { useFullscreenReturnScroll } from './use-fullscreen-return-scroll';
 
 /**
  * Cards drawn in full on the first render, whatever the viewport. The rest wait until they are near
@@ -42,6 +80,11 @@ import { FEED_SNAP_END_CLASS_NAME, FEED_SNAP_ITEM_CLASS_NAME, useFeedSnap } from
  * the page's largest paint — never pass through a placeholder.
  */
 const EAGER_CARD_COUNT = 4;
+
+const EMPTY_QUEUE_SNAPSHOT: ExploreFullscreenQueueSnapshot = { entries: [], feed: null, returnHref: '/explore' };
+
+/** GEO-3964. Inserts requests per debate page: the one that keeps the queue a page ahead, plus 3 top-ups. */
+const MAX_INSERT_FETCHES_PER_DEBATE_PAGE = 4;
 
 // A refetch rebuilds every loaded page from a re-ranked page one, so pages never go stale by age.
 // A failed first load has no data and stays stale, so focus and reconnect still retry it.
@@ -81,13 +124,6 @@ function LoadingSkeleton() {
   );
 }
 
-const SORT_LABELS: Record<ExplorePageSort, string> = {
-  'for-you': 'For you',
-  best: 'Best',
-  new: 'New',
-  top: 'Top',
-};
-
 const DEFAULT_SORT_OPTIONS: readonly ExplorePageSort[] = ['best', 'new', 'top'];
 
 /** GEO-3144. Read by the server too: Explore pages are interleaved for experiment groups only when set. */
@@ -107,14 +143,6 @@ const FEED_INTERLEAVING_ENABLED = process.env.NEXT_PUBLIC_FEED_INTERLEAVING_ENAB
  * `explore-debate-tag-filter` for the numbers.
  */
 const SORTS_WITH_TIME_RANGE: readonly ExplorePageSort[] = ['top'];
-
-const TIME_OPTIONS: { value: ExploreTime; label: string }[] = [
-  { value: 'today', label: 'Today' },
-  { value: 'week', label: 'This week' },
-  { value: 'month', label: 'Last month' },
-  { value: 'year', label: 'Last year' },
-  { value: 'all', label: 'All time' },
-];
 
 type EntityFeedProps = {
   /** REST endpoint this feed fetches from (e.g. `/api/explore/feed` or `/api/activity/feed`). */
@@ -179,6 +207,12 @@ type EntityFeedProps = {
   /** Presentation used for Claim rows; the main Explore route uses the mobile panel variant. */
   claimCardVariant?: ClaimCardVariant;
   /**
+   * Which rendition of the cards to draw (see `ExploreCardLook`). Explore passes `'explore'` while
+   * `exploreRedesign` is on (GEO-3963); the cards are then separate framed boxes in a column with a
+   * gap between them, rather than rows with a rule under each. Every other feed keeps `'default'`.
+   */
+  cardLook?: ExploreCardLook;
+  /**
    * Whether a card's entity name opens the side panel instead of navigating (GEO-2757). Explore
    * turns this on. Off for the space activity tab, which is a feed inside a space rather than the
    * cross-space browsing surface the panel was asked for.
@@ -204,8 +238,35 @@ type EntityFeedProps = {
   cdnFirstPage?: boolean;
   /** Extra cards between the feed's own (GEO-3421's past calls). Only on an unfiltered feed. */
   interleave?: FeedInterleave;
+  /**
+   * GEO-3964 (`exploreRedesign`). Place claims and topics from `/api/explore/feed/inserts` between the
+   * debates, never in their place, and hide the old topic, type and space menus (the new top bar
+   * replaces them). Off, the feed is exactly what it was.
+   */
+  mix?: boolean;
+  /**
+   * GEO-3966 (`exploreRedesign`). Explore's top bar owns the sort, Top's range, the tab's space and the
+   * format; the feed follows them and draws no filter row of its own. A null `time` is Top's default
+   * range (`initialTime`).
+   */
+  view?: ExploreFeedControlledView;
+  /** With `view`: the empty state's "See featured debates". */
+  onResetView?: () => void;
+  /**
+   * GEO-3973 (`exploreRedesign`, Explore only). A debate card's full-screen link records the debates
+   * this feed shows, in order, so full screen can step through them; coming back brings the card
+   * of the debate last watched into view. Off, the link opens the single debate as before.
+   */
+  fullscreenQueue?: boolean;
   /** Scroll a card at a time, each resting in the middle of the screen (Explore). See `useFeedSnap`. */
   snapCards?: boolean;
+};
+
+export type ExploreFeedControlledView = {
+  sort: ExplorePageSort;
+  time: ExploreTime | null;
+  spaceId: string | null;
+  format: ExploreFormat;
 };
 
 /**
@@ -217,77 +278,9 @@ export type FeedInterleave = (feedLength: number) => {
   replaces: ReadonlySet<string>;
 };
 
-/**
- * The query string of a feed request. `anonymous` adds the cacheable-URL marker, and only to the
- * plain first Best page: any cursor, filter or other sort stays on the uncached URL.
- */
-type FeedQueryParams = {
-  sort: ExplorePageSort;
-  time: ExploreTime | undefined;
-  spaceIds: readonly string[];
-  typeIds: readonly string[] | undefined;
-  topicIds: readonly string[];
-  followedTopicIds: readonly string[];
-  pendingTopicFollows?: boolean;
-  fixedParams: Record<string, string>;
-  cursor: string | undefined;
-  anonymous?: boolean;
-};
-
-export function buildFeedQuery(params: FeedQueryParams): string {
-  const sp = new URLSearchParams();
-  sp.set('sort', params.sort);
-  // Absent means "no time filter" — see the route's parseTime. Sending nothing is what keeps a
-  // hidden range out of the feed it isn't shown for.
-  if (params.time !== undefined) sp.set('time', params.time);
-  // Omitted rather than sent as `all` when nothing is ticked: the routes read an absent parameter
-  // as "no narrowing", which is the same answer with one fewer special string in it.
-  if (params.spaceIds.length > 0) sp.set('spaceIds', params.spaceIds.join(','));
-  if (params.typeIds !== undefined) sp.set('typeIds', params.typeIds.join(','));
-  if (params.topicIds.length > 0) sp.set('topicIds', params.topicIds.join(','));
-  if (params.followedTopicIds.length > 0) sp.set('followedTopicIds', params.followedTopicIds.join(','));
-  if (params.sort === 'for-you' && params.pendingTopicFollows) sp.set('pendingTopicFollows', '1');
-  for (const [key, value] of Object.entries(params.fixedParams)) sp.set(key, value);
-  if (params.cursor) sp.set('cursor', params.cursor);
-  if (params.anonymous && sp.toString() === 'sort=best') sp.set(PUBLIC_FEED_PARAM, '1');
-  return sp.toString();
-}
-
-/**
- * GEO-3703. The routes give up at 20s (`FEED_TIME_BUDGET_MS`) and answer 503, so a request still open
- * past this has been lost somewhere between, and nothing else would ever end it: the reader would sit
- * on skeletons. Aborting turns it into an ordinary failure, which is retried and then shown.
- */
-export const FEED_REQUEST_TIMEOUT_MS = 25_000;
-
-/**
- * React Query's own signal, bounded by the timeout. `AbortSignal.timeout` and `.any` are missing from
- * Safari before 17.4, where a feed that threw on them would never load at all, so there it falls back
- * to whichever of the two exists.
- */
-function feedRequestSignal(signal: AbortSignal | undefined): AbortSignal | undefined {
-  const timeout = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(FEED_REQUEST_TIMEOUT_MS) : undefined;
-  if (signal && timeout && typeof AbortSignal.any === 'function') return AbortSignal.any([signal, timeout]);
-  return signal ?? timeout;
-}
-
-async function fetchFeedPage(
-  apiEndpoint: string,
-  params: FeedQueryParams & {
-    identityToken?: string | null;
-    signal?: AbortSignal;
-  }
-): Promise<ExploreFeedResult> {
-  const res = await fetch(`${apiEndpoint}?${buildFeedQuery(params)}`, {
-    credentials: 'include',
-    signal: feedRequestSignal(params.signal),
-    ...(params.identityToken ? { headers: { authorization: `Bearer ${params.identityToken}` } } : {}),
-  });
-  if (!res.ok) {
-    throw new Error('Feed failed');
-  }
-  return res.json() as Promise<ExploreFeedResult>;
-}
+// Moved to `core/explore/explore-feed-query` (GEO-3964) so full screen can page the same query
+// without this component; re-exported for the callers and tests that import them from here.
+export { buildFeedQuery, FEED_REQUEST_TIMEOUT_MS } from '~/core/explore/explore-feed-query';
 
 /** GEO-3703. A feed that failed says so and can be asked again, rather than leaving the reader stuck. */
 function FeedRetry({
@@ -373,14 +366,14 @@ export function EntityFeed({
   showSortFilter = false,
   compactHeader = false,
   showTypeFilter = false,
-  showMoreFilters = false,
+  showMoreFilters: showMoreFiltersProp = false,
   initialTypeIds = [],
   typeOptions = [],
   typeCounts,
   typeCountsPending = false,
   selectTypesWithResultsByDefault = false,
-  topicFacetEndpoint,
-  showTopicFilter = false,
+  topicFacetEndpoint: topicFacetEndpointProp,
+  showTopicFilter: showTopicFilterProp = false,
   hideTopicCountsUnderTop = false,
   fixedParams = {},
   maxTopicSelections,
@@ -388,15 +381,27 @@ export function EntityFeed({
   dividerBeforeFeed = false,
   titleOpensSidePanel = false,
   claimCardVariant = 'feed',
+  cardLook = 'default',
   sendIdentityToken = false,
   walletAddress = null,
   cdnFirstPage = false,
   interleave,
   entryEntityId = null,
+  mix = false,
+  view,
+  onResetView,
   snapCards = false,
+  fullscreenQueue = false,
 }: EntityFeedProps) {
-  const [time, setTime] = React.useState<ExploreTime>(initialTime);
-  const [sort, setSort] = React.useState<ExplorePageSort>(initialSort);
+  const controlled = view !== undefined;
+  // With the mix on the old topic, type and space menus are hidden; the new top bar replaces them.
+  const showMoreFilters = showMoreFiltersProp && !mix;
+  const showTopicFilter = showTopicFilterProp && !mix;
+  const topicFacetEndpoint = mix ? undefined : topicFacetEndpointProp;
+  const [timeState, setTime] = React.useState<ExploreTime>(initialTime);
+  const [sortState, setSort] = React.useState<ExplorePageSort>(initialSort);
+  const time = view ? (view.time ?? initialTime) : timeState;
+  const sort = view ? view.sort : sortState;
   const [sortMenuOpen, setSortMenuOpen] = React.useState(false);
   const [timeMenuOpen, setTimeMenuOpen] = React.useState(false);
   const [selectedTypeIds, setSelectedTypeIds] = React.useState<string[]>([...initialTypeIds]);
@@ -414,9 +419,19 @@ export function EntityFeed({
   const [defaultTypeIds, setDefaultTypeIds] = React.useState<string[] | null>(null);
   // A locked space is the whole filter; otherwise whatever the revealed space menu has ticked, and
   // nothing ticked (or the menu put away) means every space the reader may see.
+  const viewSpaceId = view?.spaceId ?? null;
   const requestedSpaceIds = React.useMemo(
-    () => (lockedSpaceId ? [lockedSpaceId] : spaceFilterVisible ? selectedSpaceIds : []),
-    [lockedSpaceId, selectedSpaceIds, spaceFilterVisible]
+    () =>
+      lockedSpaceId
+        ? [lockedSpaceId]
+        : controlled
+          ? viewSpaceId
+            ? [viewSpaceId]
+            : []
+          : spaceFilterVisible
+            ? selectedSpaceIds
+            : [],
+    [controlled, lockedSpaceId, selectedSpaceIds, spaceFilterVisible, viewSpaceId]
   );
   const spaceIdsKey = requestedSpaceIds.join(',');
   const nonEmptyTypeIds = React.useMemo(() => {
@@ -455,13 +470,15 @@ export function EntityFeed({
   // Claim), so omitting it for "every type" would hand the reader two types after they ticked all
   // of them — there it is omitted only when the selection *is* the default, which keeps revealing
   // the menus from refetching a feed that has not changed.
-  const typeIds = showTypeFilter
-    ? selectsWholePopulation
-      ? undefined
-      : selectedTypeIds
-    : moreFiltersRevealed && selectedTypeIds.join(',') !== initialTypeIds.join(',')
-      ? selectedTypeIds
-      : undefined;
+  const typeIds = view
+    ? exploreFormatTypeIds(view.format)
+    : showTypeFilter
+      ? selectsWholePopulation
+        ? undefined
+        : selectedTypeIds
+      : moreFiltersRevealed && selectedTypeIds.join(',') !== initialTypeIds.join(',')
+        ? selectedTypeIds
+        : undefined;
   const typeIdsKey = typeIds?.join(',') ?? null;
   const topicIdsKey = selectedTopicIds.join(',');
   const fixedParamsKey = Object.entries(fixedParams)
@@ -530,7 +547,7 @@ export function EntityFeed({
     setSelectedTopicIds(current => keepSelectableTopics(current, topicFacets.data.topics, true));
   }, [topicFacetEndpoint, topicFacets.data, topicFacets.error, topicFacets.isPlaceholderData]);
 
-  const showFilterRow = showSortFilter || timeRangeApplies || typeFilterVisible || topicFilterVisible;
+  const showFilterRow = !controlled && (showSortFilter || timeRangeApplies || typeFilterVisible || topicFilterVisible);
 
   const toggleMoreFilters = React.useCallback(() => {
     // Putting the menus away puts their filters away too, so the feed never stays narrowed by a
@@ -642,20 +659,6 @@ export function EntityFeed({
     applyFollows();
   }
   const requestedFollowedTopicIds = isForYou ? (appliedFollows.ids ?? []) : [];
-  const queryKey = [
-    apiEndpoint,
-    sort,
-    requestedTime,
-    spaceIdsKey,
-    typeIdsKey,
-    topicIdsKey,
-    fixedParamsKey,
-    // Only on For you, so every other sort's key, and so its cache, is unchanged.
-    ...(isForYou ? [requestedFollowedTopicIds.join(','), appliedFollows.pending] : []),
-    // Last, so `placeholderData` below can tell a change of account from a change of filter.
-    viewerAddress,
-  ];
-
   const wantsIdentityToken = usesIdentityToken && viewerAddress !== null;
   const feedParams = {
     sort,
@@ -666,7 +669,15 @@ export function EntityFeed({
     followedTopicIds: requestedFollowedTopicIds,
     pendingTopicFollows: isForYou && appliedFollows.pending,
     fixedParams,
-  };
+  } satisfies Omit<FeedQueryParams, 'cursor'>;
+  // For you's follows only on For you, and `mix` only with the flag on, so every other feed's key,
+  // and so its cache, is unchanged. The viewer is last, so `placeholderData` below can tell a change
+  // of account from a change of filter.
+  const feedQueryInput = { apiEndpoint, ...feedParams, mix };
+  const queryKey = exploreFeedQueryKey(feedQueryInput, viewerAddress);
+  // GEO-3964. Text cards are mixed in from their own query, and the debate query then serves
+  // debates only (`exploreFeedQueryOptions` asks for them), so no claim comes from both.
+  const mixActive = exploreMixApplies(feedQueryInput);
 
   // A signed-in reader's plain first Best page is built for them, which takes most of a second
   // after Privy hands over a token. The CDN-cached public page is the same feed bar a few
@@ -677,10 +688,18 @@ export function EntityFeed({
     viewerAddress !== null &&
     buildFeedQuery({ ...feedParams, cursor: undefined, anonymous: true }).includes(`${PUBLIC_FEED_PARAM}=1`);
   // Only a placeholder until the reader's own page lands, so it is never refreshed automatically.
+  // The mixed feed's public page is debates only, a different URL, so it is cached apart.
   const publicFirstPage = useQuery({
     ...(preserveSession ? FEED_SESSION_OPTIONS : {}),
-    queryKey: [apiEndpoint, PUBLIC_FEED_PARAM],
-    queryFn: ({ signal }) => fetchFeedPage(apiEndpoint, { ...feedParams, cursor: undefined, anonymous: true, signal }),
+    queryKey: [apiEndpoint, PUBLIC_FEED_PARAM, ...(mixActive ? ['mix'] : [])],
+    queryFn: ({ signal }) =>
+      fetchFeedPage(apiEndpoint, {
+        ...feedParams,
+        cursor: undefined,
+        anonymous: true,
+        signal,
+        ...(mixActive ? { debatesOnly: true } : {}),
+      }),
     enabled: paintsFromPublicPage,
     retry: false,
   });
@@ -699,15 +718,11 @@ export function EntityFeed({
     refetch,
   } = useInfiniteQuery({
     ...(preserveSession ? FEED_PAGES_SESSION_OPTIONS : {}),
-    queryKey,
-    queryFn: async ({ pageParam, signal }) =>
-      fetchFeedPage(apiEndpoint, {
-        ...feedParams,
-        signal,
-        identityToken: wantsIdentityToken ? await getCachedIdentityToken() : null,
-        anonymous: cdnFirstPage && viewerAddress === null && !wantsIdentityToken,
-        cursor: pageParam as string | undefined,
-      }),
+    ...exploreFeedQueryOptions(feedQueryInput, {
+      viewerAddress,
+      identityToken: wantsIdentityToken ? getCachedIdentityToken : null,
+      anonymousFirstPage: cdnFirstPage && viewerAddress === null && !wantsIdentityToken,
+    }),
     enabled: !awaitingIdentityToken && (!isForYou || appliedFollows.ids !== null),
     // When only the account changed (signing in on the page, or an account that arrived after the
     // wait gave up), keep the cards up while the new page loads instead of dropping to skeletons.
@@ -716,8 +731,6 @@ export function EntityFeed({
       if (previousQuery && sameFeedOtherThanAccount(previousQuery.queryKey, queryKey)) return previous;
       return publicPlaceholder ? { pages: [publicPlaceholder], pageParams: [undefined] } : undefined;
     },
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: last => last.nextCursor ?? undefined,
     retry: 2,
     retryDelay: attemptIndex => Math.min(1000 * 2 ** attemptIndex, 8000),
   });
@@ -819,10 +832,205 @@ export function EntityFeed({
   // Slots follow the unfiltered list, so leaving a replaced card out cannot move them.
   const interleaved = unfiltered ? interleave?.(items.length) : undefined;
   // Only once there are cards to rest on: with none, mandatory snapping has nowhere but the top.
-  useFeedSnap(snapCards && items.length > 0);
+  // The end sentinel is inside Explore's head scope, so it reads the head the cards rest under.
+  useFeedSnap(snapCards && items.length > 0, sentinelRef);
 
-  const timeLabel = TIME_OPTIONS.find(o => o.value === time)?.label ?? time;
-  const sortLabel = SORT_LABELS[sort];
+  // GEO-3964. Text cards between the debates, from their own query: the debate rows never wait for
+  // them, and the debate query's refetches never touch them. Nothing is inserted into a feed narrowed
+  // by the old menus (`mixActive`, above).
+  const insertsOptions = exploreInsertsQueryOptions({
+    sort,
+    time: requestedTime,
+    spaceId: requestedSpaceIds[0] ?? null,
+  });
+  const inserts = useInfiniteQuery({ ...insertsOptions, enabled: mixActive });
+  // GEO-3970. The trending strip is the Featured tab's, on Best and For you with every format
+  // (decision A3); undefined tells the composer this view has none.
+  const showsTrending =
+    mixActive &&
+    (view?.format ?? 'all') === 'all' &&
+    requestedSpaceIds.length === 0 &&
+    (sort === 'best' || sort === 'for-you');
+  const trendingTopics = showsTrending ? (inserts.data?.pages[0]?.trending ?? null) : undefined;
+  const insertStreams = React.useMemo(
+    () => ({
+      claims: (inserts.data?.pages ?? []).flatMap(page => page.claims ?? []),
+      topics: (inserts.data?.pages ?? []).flatMap(page => page.topics ?? []),
+    }),
+    [inserts.data?.pages]
+  );
+  // The approved hold (rows 2+ of page 1 wait for the first inserts) ends at the client timeout
+  // whatever happens to the request: on its first failure (not after the retry), and on a timer for
+  // browsers without `AbortSignal.timeout`, where the request itself has no client deadline.
+  const insertsKey = JSON.stringify(insertsOptions.queryKey);
+  const [insertsHoldExpiredFor, setInsertsHoldExpiredFor] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    if (!mixActive) return;
+    const timer = setTimeout(() => setInsertsHoldExpiredFor(insertsKey), EXPLORE_INSERTS_REQUEST_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [mixActive, insertsKey]);
+  const insertsSettled =
+    inserts.status !== 'pending' || inserts.failureCount > 0 || insertsHoldExpiredFor === insertsKey;
+  // Rule (c): a card this browser has seen is skipped where seen demotion hides seen cards.
+  const seenDemotionConfig = readSeenDemotionPageConfig(data?.pages[0]?.seenDemotion);
+  const isSeenInsert = React.useMemo(() => {
+    const snapshot = seenDemotionConfig ? seenStore().snapshot() : null;
+    if (!seenDemotionConfig || !snapshot) return undefined;
+    return (entityId: string) => isSeenWithoutEngagement(snapshot, entityId, seenDemotionConfig, mountedAtSec);
+    // The config is rebuilt per render; what it says is keyed by its JSON.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(seenDemotionConfig), mountedAtSec]);
+  // The row ledger (A/C contract item 2): a gap decided once stays decided while the rows beside it
+  // are the ones it was decided on, so rendered rows never change or move. It belongs to one feed,
+  // whoever reads it: signing in or out keeps it, and the reader's own rows are checked against it
+  // (the composer decides again only from the first row that differs). Kept beside the query cache
+  // rather than in this component, so Back to Explore and a tab round trip find the same rows. The
+  // key is the feed's query key less the viewer, so whatever picks the request (sort, range, tab,
+  // the format's types, the mix) picks the ledger too. Not on the server: requests share modules.
+  const ledgerKey = feedKey;
+  // A past call sits after these rows; it counts as text, so no text card shares its gap.
+  const callGapsKey = interleaved ? [...interleaved.cards.keys()].join(',') : '';
+  const closedGaps = React.useMemo(() => {
+    if (!callGapsKey) return undefined;
+    const gaps = new Set(callGapsKey.split(',').map(Number));
+    return (index: number) => gaps.has(index);
+  }, [callGapsKey]);
+  const composed = React.useMemo(() => {
+    if (!mix) return null;
+    const onServer = typeof window === 'undefined';
+    const previous = (onServer ? null : readExploreRowLedger(ledgerKey)) ?? emptyExploreRowLedger(ledgerKey);
+    const result = composeExploreRows({
+      feed: items,
+      inserts: insertStreams,
+      // A placeholder (the public page, or another account's pages) is replaced by the reader's own
+      // rows: only the gap after the pinned lead is decided on it, the rest wait like the inserts hold.
+      insertsSettled: insertsSettled && !isPlaceholderData,
+      ledger: previous,
+      isSeen: isSeenInsert,
+      trending: trendingTopics,
+      // Nothing is decided on rows the reader can't see yet: an `?entry=` card still loading would
+      // shift every index under the decided gaps.
+      enabled: mixActive && !awaitingEntry,
+      closedGaps,
+    });
+    // Idempotent: composing the same inputs again decides nothing new, so a discarded render that
+    // wrote here leaves the next one the same rows.
+    if (!onServer) writeExploreRowLedger(result.ledger);
+    // Each row's item position: strips are not cards, so the cards keep the positions they had without them.
+    let position = 0;
+    const positions = result.rows.map(row => (row.kind === 'trending' ? position : position++));
+    return { ...result, positions };
+  }, [
+    mix,
+    ledgerKey,
+    items,
+    insertStreams,
+    insertsSettled,
+    isPlaceholderData,
+    isSeenInsert,
+    mixActive,
+    awaitingEntry,
+    trendingTopics,
+    closedGaps,
+  ]);
+
+  // Keep the queue one debate page ahead: once a page is composed, fetch more inserts while either
+  // stream has fewer unused cards than the next page needs. Bounded per debate page, so a stream that
+  // has run dry (or a returner who has seen it all) cannot loop.
+  const debatePageCount = data?.pages.length ?? 0;
+  const insertTopUps = React.useRef({ page: -1, count: 0 });
+  const remainingClaims = composed?.remaining.claims ?? 0;
+  const remainingTopics = composed?.remaining.topics ?? 0;
+  const {
+    isFetching: insertsFetching,
+    data: insertsData,
+    isError: insertsFailed,
+    hasNextPage: insertsHaveMore,
+    refetch: refetchInserts,
+    fetchNextPage: fetchMoreInserts,
+  } = inserts;
+  React.useEffect(() => {
+    if (!mixActive || debatePageCount === 0 || insertsFetching) return;
+    if (insertTopUps.current.page !== debatePageCount) insertTopUps.current = { page: debatePageCount, count: 0 };
+    if (insertTopUps.current.count >= MAX_INSERT_FETCHES_PER_DEBATE_PAGE) return;
+    if (!insertsData) {
+      // The first request failed: ask again once per debate page, so a later page can still mix.
+      if (!insertsFailed) return;
+      insertTopUps.current.count = MAX_INSERT_FETCHES_PER_DEBATE_PAGE;
+      void refetchInserts();
+      return;
+    }
+    const need = exploreInsertsNeededPerPage();
+    // A stream that has ended counts as enough: the composer fills its slots from the other one.
+    const ended = insertsData.pages.at(-1)?.ended;
+    const claimsEnough = remainingClaims >= need || ended?.claims === true;
+    const topicsEnough = remainingTopics >= need || ended?.topics === true;
+    if (!insertsHaveMore || (claimsEnough && topicsEnough)) return;
+    insertTopUps.current.count += 1;
+    void fetchMoreInserts();
+  }, [
+    mixActive,
+    debatePageCount,
+    insertsFetching,
+    insertsData,
+    insertsFailed,
+    insertsHaveMore,
+    refetchInserts,
+    fetchMoreInserts,
+    remainingClaims,
+    remainingTopics,
+  ]);
+
+  const timeLabel = EXPLORE_TIME_OPTIONS.find(o => o.value === time)?.label ?? time;
+  const sortLabel = EXPLORE_SORT_LABELS[sort];
+
+  // Each drawn debate's position among the drawn debates, which Explore's Save to Geo prompt reads
+  // off the cards (GEO-3972). A card an interleaved one stands in for is not drawn and not counted.
+  const debateOrdinals = React.useMemo(() => {
+    const ordinals = new Map<string, number>();
+    for (const item of items) {
+      if (!isDebateEntity(item.types)) continue;
+      const key = feedEditionKey(item.spaceId, item.entityId);
+      if (interleaved?.replaces.has(key)) continue;
+      ordinals.set(key, ordinals.size + 1);
+    }
+    return ordinals;
+  }, [items, interleaved?.replaces]);
+
+  // GEO-3973. Read when a card opens full screen, so it is what the reader saw at that moment: the
+  // rows on screen (a card an interleaved one stands in for is not), and the cursor after them. A
+  // placeholder page's cursor belongs to another feed, so full screen does not page on from it.
+  const fullscreenSnapshot = React.useRef<() => ExploreFullscreenQueueSnapshot>(() => EMPTY_QUEUE_SNAPSHOT);
+  React.useLayoutEffect(() => {
+    fullscreenSnapshot.current = () => {
+      const shown = interleaved
+        ? items.filter(item => !interleaved.replaces.has(feedEditionKey(item.spaceId, item.entityId)))
+        : items;
+      // The order the reader sees: the mixed feed's rows when it is composed, else the debates as drawn.
+      const entries = (composed ? exploreDebateOrder(composed.rows) : shown.filter(isExploreDebate)).map(item => ({
+        debateId: item.entityId,
+        spaceId: item.spaceId,
+      }));
+      const lastPage = data?.pages.at(-1);
+      return {
+        entries,
+        returnHref: `${window.location.pathname}${window.location.search}`,
+        feed:
+          isPlaceholderData || !data
+            ? null
+            : {
+                // With the mix: its cursor counts debates only, so the next page has to ask for them.
+                input: feedQueryInput,
+                viewerAddress,
+                sendIdentityToken: wantsIdentityToken,
+                nextPageParam: hasNextPage ? (lastPage?.nextCursor ?? null) : null,
+              },
+      };
+    };
+  });
+  const readFullscreenSnapshot = React.useCallback(() => fullscreenSnapshot.current(), []);
+  useFullscreenReturnScroll(fullscreenQueue, items);
+
   const filterTriggerClassName = cx(
     'flex items-center gap-1.5 text-metadata text-grey-04 transition-colors duration-150',
     compactHeader
@@ -845,188 +1053,303 @@ export function EntityFeed({
     count => `${count} topics`
   );
 
-  return (
-    <div className="mx-auto w-full max-w-[880px]">
-      {showFilterRow ? (
-        <div className="flex flex-wrap items-center gap-3">
-          {showSortFilter ? (
-            <Menu
-              asChild
-              open={sortMenuOpen}
-              onOpenChange={setSortMenuOpen}
-              sideOffset={8}
-              className="max-w-60 bg-white"
-              trigger={
-                <button type="button" aria-label={`Sort: ${sortLabel}`} className={filterTriggerClassName}>
-                  <span>{sortLabel}</span>
-                  <span className={cx('inline-flex transition-transform duration-200', sortMenuOpen && 'rotate-180')}>
-                    <ChevronDownSmall color="grey-04" />
-                  </span>
-                </button>
-              }
-            >
-              {sortOptions.map(option => (
-                <MenuItem
-                  key={option}
-                  active={option === sort}
-                  onClick={() => {
-                    setSort(option);
-                    setSortMenuOpen(false);
-                  }}
-                >
-                  {SORT_LABELS[option]}
-                </MenuItem>
-              ))}
-              {showMoreFilters ? (
-                <MenuItem
-                  className="border-t border-grey-02"
-                  onClick={() => {
-                    toggleMoreFilters();
-                    setSortMenuOpen(false);
-                  }}
-                >
-                  {moreFiltersOpen ? 'Hide filters' : 'More filters'}
-                </MenuItem>
-              ) : null}
-            </Menu>
-          ) : null}
-          {timeRangeApplies ? (
-            <Menu
-              asChild
-              open={timeMenuOpen}
-              onOpenChange={setTimeMenuOpen}
-              sideOffset={8}
-              className="max-w-60 bg-white"
-              trigger={
-                <button type="button" aria-label={`Time range: ${timeLabel}`} className={filterTriggerClassName}>
-                  <span>{timeLabel}</span>
-                  <span className={cx('inline-flex transition-transform duration-200', timeMenuOpen && 'rotate-180')}>
-                    <ChevronDownSmall color="grey-04" />
-                  </span>
-                </button>
-              }
-            >
-              {TIME_OPTIONS.map(o => (
-                <MenuItem
-                  key={o.value}
-                  active={o.value === time}
-                  onClick={() => {
-                    setTime(o.value);
-                    setTimeMenuOpen(false);
-                  }}
-                >
-                  {o.label}
-                </MenuItem>
-              ))}
-            </Menu>
-          ) : null}
-          {typeFilterVisible || spaceFilterVisible || topicFilterVisible ? (
-            <div className="ml-auto flex items-center gap-3">
-              {spaceFilterVisible ? (
-                <HubMultiFilterMenu
-                  label={spaceLabel}
-                  options={spaceOptions}
-                  values={selectedSpaceIds}
-                  onToggle={toggleSpace}
-                  onClear={() => setSelectedSpaceIds([])}
-                  clearLabel="Any space"
-                  showImages={false}
-                  searchPlaceholder="Search spaces"
-                  searchEmptyLabel="No spaces found"
-                />
-              ) : null}
-              {typeFilterVisible ? (
-                <ExploreTypeFilterMenu
-                  selectedTypeIds={visibleSelectedTypeIds}
-                  typeOptions={visibleTypeOptions}
-                  typeCounts={typeCounts}
-                  countsPending={typeCountsPending}
-                  onToggleType={toggleType}
-                  onToggleAll={toggleAllTypes}
-                />
-              ) : null}
-              {topicFilterVisible ? (
-                <HubMultiFilterMenu
-                  label={topicLabel}
-                  options={availableTopicOptions}
-                  values={selectedTopicIds}
-                  onToggle={toggleTopic}
-                  onClear={() => setSelectedTopicIds([])}
-                  clearLabel="Any topic"
-                  showImages={false}
-                  searchPlaceholder="Search topics"
-                  searchEmptyLabel="No topics found"
-                  emptyLabel={topicFacetFailed ? 'Couldn’t load topics' : undefined}
-                  countsPending={topicCountsPending}
-                />
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-
-      {dividerBeforeFeed ? <hr className={cx('border-t border-divider', compactHeader ? 'mt-2' : 'mt-5')} /> : null}
-      <div className={feedTopSpacingClassName ?? (showFilterRow ? 'mt-8' : '-mt-1')}>
-        {error && items.length === 0 ? (
-          <FeedRetry onRetry={() => void refetch()} retrying={isFetching}>
-            Could not load the feed.
-          </FeedRetry>
-        ) : awaitingEntry ||
-          (!entryItem && isLoading) ||
-          (!entryItem && awaitingIdentityToken) ||
-          (isForYou && appliedFollows.ids === null) ? (
-          <div className="space-y-4">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <LoadingSkeleton key={i} />
-            ))}
+  const feed = (
+    // Cards read the format from here: under Clips a debate opens in its Moments view (decision A7).
+    <ExploreFormatContext.Provider value={view?.format ?? 'all'}>
+      <div className={controlled ? EXPLORE_FEED_COLUMN_CLASS : 'mx-auto w-full max-w-[880px]'}>
+        {showFilterRow ? (
+          <div className="flex flex-wrap items-center gap-3">
+            {showSortFilter ? (
+              <Menu
+                asChild
+                open={sortMenuOpen}
+                onOpenChange={setSortMenuOpen}
+                sideOffset={8}
+                className="max-w-60 bg-white"
+                trigger={
+                  <button type="button" aria-label={`Sort: ${sortLabel}`} className={filterTriggerClassName}>
+                    <span>{sortLabel}</span>
+                    <span className={cx('inline-flex transition-transform duration-200', sortMenuOpen && 'rotate-180')}>
+                      <ChevronDownSmall color="grey-04" />
+                    </span>
+                  </button>
+                }
+              >
+                {sortOptions.map(option => (
+                  <MenuItem
+                    key={option}
+                    active={option === sort}
+                    onClick={() => {
+                      setSort(option);
+                      setSortMenuOpen(false);
+                    }}
+                  >
+                    {EXPLORE_SORT_LABELS[option]}
+                  </MenuItem>
+                ))}
+                {showMoreFilters ? (
+                  <MenuItem
+                    className="border-t border-grey-02"
+                    onClick={() => {
+                      toggleMoreFilters();
+                      setSortMenuOpen(false);
+                    }}
+                  >
+                    {moreFiltersOpen ? 'Hide filters' : 'More filters'}
+                  </MenuItem>
+                ) : null}
+              </Menu>
+            ) : null}
+            {timeRangeApplies ? (
+              <Menu
+                asChild
+                open={timeMenuOpen}
+                onOpenChange={setTimeMenuOpen}
+                sideOffset={8}
+                className="max-w-60 bg-white"
+                trigger={
+                  <button type="button" aria-label={`Time range: ${timeLabel}`} className={filterTriggerClassName}>
+                    <span>{timeLabel}</span>
+                    <span className={cx('inline-flex transition-transform duration-200', timeMenuOpen && 'rotate-180')}>
+                      <ChevronDownSmall color="grey-04" />
+                    </span>
+                  </button>
+                }
+              >
+                {EXPLORE_TIME_OPTIONS.map(o => (
+                  <MenuItem
+                    key={o.value}
+                    active={o.value === time}
+                    onClick={() => {
+                      setTime(o.value);
+                      setTimeMenuOpen(false);
+                    }}
+                  >
+                    {o.label}
+                  </MenuItem>
+                ))}
+              </Menu>
+            ) : null}
+            {typeFilterVisible || spaceFilterVisible || topicFilterVisible ? (
+              <div className="ml-auto flex items-center gap-3">
+                {spaceFilterVisible ? (
+                  <HubMultiFilterMenu
+                    label={spaceLabel}
+                    options={spaceOptions}
+                    values={selectedSpaceIds}
+                    onToggle={toggleSpace}
+                    onClear={() => setSelectedSpaceIds([])}
+                    clearLabel="Any space"
+                    showImages={false}
+                    searchPlaceholder="Search spaces"
+                    searchEmptyLabel="No spaces found"
+                  />
+                ) : null}
+                {typeFilterVisible ? (
+                  <ExploreTypeFilterMenu
+                    selectedTypeIds={visibleSelectedTypeIds}
+                    typeOptions={visibleTypeOptions}
+                    typeCounts={typeCounts}
+                    countsPending={typeCountsPending}
+                    onToggleType={toggleType}
+                    onToggleAll={toggleAllTypes}
+                  />
+                ) : null}
+                {topicFilterVisible ? (
+                  <HubMultiFilterMenu
+                    label={topicLabel}
+                    options={availableTopicOptions}
+                    values={selectedTopicIds}
+                    onToggle={toggleTopic}
+                    onClear={() => setSelectedTopicIds([])}
+                    clearLabel="Any topic"
+                    showImages={false}
+                    searchPlaceholder="Search topics"
+                    searchEmptyLabel="No topics found"
+                    emptyLabel={topicFacetFailed ? 'Couldn’t load topics' : undefined}
+                    countsPending={topicCountsPending}
+                  />
+                ) : null}
+              </div>
+            ) : null}
           </div>
-        ) : items.length === 0 ? (
-          <p className="text-browseMenu text-grey-04">No entities match these filters yet.</p>
-        ) : (
-          items.map((item, index) => (
-            <React.Fragment key={`${item.entityId}-${item.spaceId}`}>
-              {/* A feed, so its debates play as they come into view; nowhere else does (GEO-3812).
-                  Around the card only, not what is interleaved between them. */}
-              {interleaved?.replaces.has(feedEditionKey(item.spaceId, item.entityId)) ? null : (
-                <FeedSnapSlot snap={snapCards}>
-                  <DebateFeedAutoplay>
+        ) : null}
+
+        {dividerBeforeFeed && !controlled ? (
+          <hr className={cx('border-t border-divider', compactHeader ? 'mt-2' : 'mt-5')} />
+        ) : null}
+        <div className={feedTopSpacingClassName ?? (showFilterRow ? 'mt-8' : '-mt-1')}>
+          {error && items.length === 0 ? (
+            <FeedRetry onRetry={() => void refetch()} retrying={isFetching}>
+              Could not load the feed.
+            </FeedRetry>
+          ) : awaitingEntry ||
+            (!entryItem && isLoading) ||
+            (!entryItem && awaitingIdentityToken) ||
+            (isForYou && appliedFollows.ids === null) ? (
+            <div className="space-y-4">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <LoadingSkeleton key={i} />
+              ))}
+            </div>
+          ) : items.length === 0 ? (
+            onResetView ? (
+              <ExploreFeedEmpty onReset={onResetView} />
+            ) : (
+              <p className="text-browseMenu text-grey-04">No entities match these filters yet.</p>
+            )
+          ) : composed ? (
+            <ExploreCardColumn look={cardLook}>
+              {composed.rows.map((row, index) => {
+                // A strip is not a card: it takes no item position.
+                const rowIndex = composed.positions[index]!;
+                return row.kind === 'trending' ? (
+                  <FeedSnapSlot key={`trending-${row.afterIndex}`} snap={null}>
+                    <ExploreTrendingTopics topics={row.topics} />
+                  </FeedSnapSlot>
+                ) : row.kind === 'text' ? (
+                  <FeedSnapSlot
+                    key={`text-${row.item.entityId}`}
+                    snap={snapCards ? feedSnapFor(cardLook, false) : null}
+                  >
                     <ExploreFeedCard
-                      itemPosition={index + 1}
-                      item={item}
+                      itemPosition={rowIndex + 1}
+                      item={row.item}
                       hideSpaceLink={lockedSpaceId != null}
                       hideJoinButton={lockedSpaceId != null}
                       titleOpensSidePanel={titleOpensSidePanel}
                       claimCardVariant={claimCardVariant}
-                      deferUntilNearViewport={index >= EAGER_CARD_COUNT}
+                      deferUntilNearViewport={rowIndex >= EAGER_CARD_COUNT}
+                      look={cardLook}
                     />
-                  </DebateFeedAutoplay>
-                </FeedSnapSlot>
-              )}
-              {interleaved?.cards.has(index) ? (
-                <FeedSnapSlot snap={snapCards}>{interleaved.cards.get(index)}</FeedSnapSlot>
-              ) : null}
-            </React.Fragment>
-          ))
-        )}
-        <div ref={sentinelRef} className={cx('h-4 w-full', snapCards && FEED_SNAP_END_CLASS_NAME)} aria-hidden />
-        {isFetchNextPageError && !isFetchingNextPage && items.length > 0 ? (
-          <FeedRetry className="mt-4" onRetry={() => void fetchNextPage()} retrying={false}>
-            Could not load more.
-          </FeedRetry>
-        ) : null}
-        {isFetchingNextPage ? (
-          <div className="mt-4 space-y-4">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <LoadingSkeleton key={i} />
-            ))}
-          </div>
-        ) : null}
+                  </FeedSnapSlot>
+                ) : (
+                  <React.Fragment key={`${row.item.entityId}-${row.item.spaceId}`}>
+                    {fullscreenQueue ? <FeedAnchor entityId={row.item.entityId} look={cardLook} /> : null}
+                    {interleaved?.replaces.has(feedEditionKey(row.item.spaceId, row.item.entityId)) ? null : (
+                      <FeedSnapSlot snap={snapCards ? feedSnapFor(cardLook, isDebateEntity(row.item.types)) : null}>
+                        <DebateFeedAutoplay>
+                          <ExploreFeedCard
+                            itemPosition={rowIndex + 1}
+                            item={row.item}
+                            mixed={row.mixed}
+                            hideSpaceLink={lockedSpaceId != null}
+                            hideJoinButton={lockedSpaceId != null}
+                            titleOpensSidePanel={titleOpensSidePanel}
+                            claimCardVariant={claimCardVariant}
+                            deferUntilNearViewport={rowIndex >= EAGER_CARD_COUNT}
+                            look={cardLook}
+                            debateOrdinal={debateOrdinals.get(feedEditionKey(row.item.spaceId, row.item.entityId))}
+                          />
+                        </DebateFeedAutoplay>
+                      </FeedSnapSlot>
+                    )}
+                    {interleaved?.cards.has(row.index) ? (
+                      <FeedSnapSlot snap={snapCards ? feedSnapForInterleaved(cardLook) : null}>
+                        {interleaved.cards.get(row.index)}
+                      </FeedSnapSlot>
+                    ) : null}
+                  </React.Fragment>
+                );
+              })}
+            </ExploreCardColumn>
+          ) : (
+            <ExploreCardColumn look={cardLook}>
+              {items.map((item, index) => (
+                <React.Fragment key={`${item.entityId}-${item.spaceId}`}>
+                  {/* A feed, so its debates play as they come into view; nowhere else does (GEO-3812).
+                  Around the card only, not what is interleaved between them. */}
+                  {fullscreenQueue ? <FeedAnchor entityId={item.entityId} look={cardLook} /> : null}
+                  {interleaved?.replaces.has(feedEditionKey(item.spaceId, item.entityId)) ? null : (
+                    <FeedSnapSlot snap={snapCards ? feedSnapFor(cardLook, isDebateEntity(item.types)) : null}>
+                      <DebateFeedAutoplay>
+                        <ExploreFeedCard
+                          itemPosition={index + 1}
+                          item={item}
+                          hideSpaceLink={lockedSpaceId != null}
+                          hideJoinButton={lockedSpaceId != null}
+                          titleOpensSidePanel={titleOpensSidePanel}
+                          claimCardVariant={claimCardVariant}
+                          deferUntilNearViewport={index >= EAGER_CARD_COUNT}
+                          look={cardLook}
+                          debateOrdinal={debateOrdinals.get(feedEditionKey(item.spaceId, item.entityId))}
+                        />
+                      </DebateFeedAutoplay>
+                    </FeedSnapSlot>
+                  )}
+                  {interleaved?.cards.has(index) ? (
+                    <FeedSnapSlot snap={snapCards ? feedSnapForInterleaved(cardLook) : null}>
+                      {interleaved.cards.get(index)}
+                    </FeedSnapSlot>
+                  ) : null}
+                </React.Fragment>
+              ))}
+            </ExploreCardColumn>
+          )}
+          <div ref={sentinelRef} className={cx('h-4 w-full', snapCards && FEED_SNAP_END_CLASS_NAME)} aria-hidden />
+          {isFetchNextPageError && !isFetchingNextPage && items.length > 0 ? (
+            <FeedRetry className="mt-4" onRetry={() => void fetchNextPage()} retrying={false}>
+              Could not load more.
+            </FeedRetry>
+          ) : null}
+          {isFetchingNextPage ? (
+            <div className="mt-4 space-y-4">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <LoadingSkeleton key={i} />
+              ))}
+            </div>
+          ) : null}
+        </div>
       </div>
-    </div>
+    </ExploreFormatContext.Provider>
+  );
+
+  // Always the same tree: `fullscreenQueue` reads a flag that settles after mount.
+  return (
+    <ExploreFullscreenQueueProvider enabled={fullscreenQueue} snapshot={readFullscreenSnapshot}>
+      {feed}
+    </ExploreFullscreenQueueProvider>
   );
 }
 
-/** A card's place in the feed: a snap target where the feed snaps, and no element where it does not. */
-function FeedSnapSlot({ snap, children }: { snap: boolean; children: React.ReactNode }) {
-  return snap ? <div className={FEED_SNAP_ITEM_CLASS_NAME}>{children}</div> : <>{children}</>;
+/**
+ * Where Explore scrolls back to on returning from full screen (GEO-3973): the card itself may still be
+ * a placeholder then. In the explore look the column's gap sits either side of a zero-height item, so
+ * its margin takes one of them back.
+ */
+function FeedAnchor({ entityId, look }: { entityId: string; look: ExploreCardLook }) {
+  return (
+    <span
+      className={cx('block h-0 scroll-mt-20', look === 'explore' && '-mb-6 md:-mb-[18px]')}
+      data-feed-anchor={normId(entityId)}
+    />
+  );
+}
+
+/**
+ * Where a feed card rests when the feed snaps (GEO-3867). Today's look centers every card. The
+ * explore look rests a debate by its top, a column gap under the navbar, and never lets a swipe pass
+ * it, so the vote row that grows under it moves nothing above; claims and topics rest by their top
+ * with the same gap but are stops a fast swipe passes (GEO-3967, Preston's B2 snap decision).
+ */
+function feedSnapFor(look: ExploreCardLook, isDebate: boolean): string {
+  if (look !== 'explore') return FEED_SNAP_ITEM_CLASS_NAME;
+  return isDebate ? EXPLORE_DEBATE_SNAP_CLASS_NAME : EXPLORE_INTERLEAVED_SNAP_CLASS_NAME;
+}
+
+/**
+ * What the feed puts between its cards (past calls). The explore look treats it like a claim or
+ * topic: a stop by its top (with the debate's gap) that a fast swipe passes, so a slow scroll can rest
+ * on a call a tall debate above would otherwise keep off screen. Today's look keeps it a centered stop.
+ */
+function feedSnapForInterleaved(look: ExploreCardLook): string {
+  return look === 'explore' ? EXPLORE_INTERLEAVED_SNAP_CLASS_NAME : FEED_SNAP_ITEM_CLASS_NAME;
+}
+
+/**
+ * A card's place in the feed: a snap target (`snap` = its snap classes) where the feed snaps, and no
+ * element where it does not or where the item is not a stop.
+ */
+function FeedSnapSlot({ snap, children }: { snap: string | null; children: React.ReactNode }) {
+  return snap ? <div className={snap}>{children}</div> : <>{children}</>;
 }

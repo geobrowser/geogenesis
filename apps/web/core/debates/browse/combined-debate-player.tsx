@@ -11,6 +11,7 @@ import { hasMediaArtifact } from '~/core/debates/playback-utils';
 import { debateArtifactContentUrl, fallBackToDurableStill, speakerStillContentUrl } from '~/core/debates/speaker-still';
 import { markDebateWatched } from '~/core/debates/watched-debates';
 
+import { type ExploreMediaTools, ExploreToolsCluster } from './explore-media-tools';
 import { Play } from './icons';
 
 type CombinedDebatePlayerProps = {
@@ -29,6 +30,11 @@ type CombinedDebatePlayerProps = {
   stills?: { slot1: string | null; slot2: string | null };
   /** Mark the debate watched at its end; false in the moments editor (GEO-3773). */
   measure?: boolean;
+  /**
+   * The explore card's box and tools, as for `DebateFeedPlayer` (GEO-3967). One video carries its own
+   * sound, so the tools are full screen and, once it has played, share.
+   */
+  exploreTools?: ExploreMediaTools;
 };
 
 /**
@@ -46,6 +52,7 @@ export function CombinedDebatePlayer({
   reducedOverlays = false,
   stills,
   measure = true,
+  exploreTools,
 }: CombinedDebatePlayerProps) {
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
   const [playing, setPlaying] = React.useState(false);
@@ -83,7 +90,8 @@ export function CombinedDebatePlayer({
     <div
       data-debate-combined-player=""
       className={cx(
-        'relative flex flex-col overflow-hidden bg-black',
+        'group/stage relative flex flex-col overflow-hidden bg-black',
+        exploreTools && 'size-full',
         framed ? null : reducedOverlays ? 'rounded-lg' : 'rounded-xl'
       )}
     >
@@ -101,7 +109,11 @@ export function CombinedDebatePlayer({
       {([1, 2] as const).map(slot => (
         <div
           key={slot}
-          className={cx('relative aspect-480/289 w-full overflow-hidden bg-grey-01', playing && 'invisible')}
+          className={cx(
+            'relative w-full overflow-hidden bg-grey-01',
+            exploreTools ? 'min-h-0 flex-1 basis-0' : 'aspect-480/289',
+            playing && 'invisible'
+          )}
         >
           <img
             src={posters[slot - 1] ?? speakerStillContentUrl(debate.id, slot)}
@@ -127,6 +139,7 @@ export function CombinedDebatePlayer({
           </span>
         )}
       </button>
+      {exploreTools && <ExploreToolsCluster>{exploreTools.fullScreen}</ExploreToolsCluster>}
       {error && (
         <p className="absolute inset-x-3 bottom-3 z-20 rounded bg-black/70 px-3 py-2 text-center text-sm text-white">
           Could not play this debate. Tap to try again.

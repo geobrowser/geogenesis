@@ -73,9 +73,10 @@ export type FeedItemRanking = {
   explorationProbability?: number | null;
   /**
    * GEO-3221. `fresh` when the card filled Best's fresh slot rather than earning its rank; Best's
-   * version then reads `<BEST_FEED_VERSION>+fresh.<config revision>`.
+   * version then reads `<BEST_FEED_VERSION>+fresh.<config revision>`. GEO-3964: `claim` or `topic`
+   * when the card is a text card placed between Explore's debates (`/api/explore/feed/inserts`).
    */
-  slot?: 'fresh';
+  slot?: 'fresh' | 'claim' | 'topic';
   /**
    * GEO-3234. Set in the browser: how many already-seen cards were hidden from this card's page. The
    * page's cards' version then ends `+seen.<n>`.

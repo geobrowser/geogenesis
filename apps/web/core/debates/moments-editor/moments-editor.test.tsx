@@ -39,6 +39,9 @@ const playerMocks = vi.hoisted(() => ({
     livePositionMs: vi.fn((): number | null => null),
     endMs: vi.fn((): number | null => null),
     unmute: vi.fn(),
+    scrub: vi.fn(),
+    replay: vi.fn(),
+    togglePlayback: vi.fn(),
   },
 }));
 

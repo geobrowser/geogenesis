@@ -7,9 +7,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CLAIM_TYPE_ID } from '~/core/claims/ontology';
 import { DEBATE_TYPE_ID } from '~/core/debates/ontology';
 
+import { BEST_FEED_VERSION } from './for-you/feed-version';
 import { DEFAULT_FRESH_SLOT_CONFIG, type FreshSlotConfig } from './fresh-slot/fresh-slot-config';
 import { FRESH_SLOT_AS_OF_STEP_MS, decodeFreshSlotCursor } from './fresh-slot/fresh-slot-cursor';
-import { BEST_FEED_VERSION } from './for-you/feed-version';
 
 /**
  * GEO-3221. The fresh slot inside the real feed: Best's ranked windows from the by-type connection,
@@ -119,7 +119,8 @@ beforeEach(() => {
 
 async function scroll(
   freshSlot: { config: FreshSlotConfig; revision: number } | undefined,
-  first: string | null = null
+  first: string | null = null,
+  debatesOnly = false
 ) {
   const pages: Awaited<ReturnType<typeof fetchExploreFeed>>[] = [];
   let cursor = first;
@@ -135,6 +136,7 @@ async function scroll(
       memberOrEditorSpaceIds: [],
       typeIds: [DEBATE_TYPE_ID, CLAIM_TYPE_ID],
       freshSlot: freshSlot ? { ...freshSlot, now } : undefined,
+      ...(debatesOnly ? { debatesOnly } : {}),
     });
     pages.push(page);
     cursor = page.nextCursor;
@@ -168,7 +170,9 @@ describe('a whole scroll with the fresh slot on', () => {
     const [page] = await scroll({ config: ON, revision: 7 });
     expect(page?.feed).toEqual({ name: 'best', version: `${BEST_FEED_VERSION}+fresh.7` });
     const fresh = page!.items.filter(item => item.ranking?.slot === 'fresh');
-    expect(fresh.map(item => item.ranking)).toEqual(fresh.map(() => ({ version: `${BEST_FEED_VERSION}+fresh.7`, slot: 'fresh' })));
+    expect(fresh.map(item => item.ranking)).toEqual(
+      fresh.map(() => ({ version: `${BEST_FEED_VERSION}+fresh.7`, slot: 'fresh' }))
+    );
   });
 
   it('shows an item that is already in Best from Best', async () => {
@@ -208,6 +212,22 @@ describe('a whole scroll with the fresh slot on', () => {
 
 // GEO-3279. A new scroll starts from the newest Fresh list this instance holds, and the current
 // minute's list loads behind the response for the next one.
+describe('debates only, for the Explore mix (GEO-3964)', () => {
+  it('serves the debates of the whole scroll, fresh ones included, in the same order and in full pages', async () => {
+    const isDebate = (item: { types: readonly { id: string }[] }) => item.types.some(t => t.id === DEBATE_TYPE_ID);
+    const everything = (await scroll({ config: ON, revision: 7 })).flatMap(page => page.items);
+    const pages = await scroll({ config: ON, revision: 7 }, null, true);
+    const debates = pages.flatMap(page => page.items);
+
+    expect(everything.some(item => item.ranking?.slot === 'fresh' && isDebate(item))).toBe(true);
+    expect(debates.every(isDebate)).toBe(true);
+    expect(debates.map(item => [item.entityId, item.ranking?.slot])).toEqual(
+      everything.filter(isDebate).map(item => [item.entityId, item.ranking?.slot])
+    );
+    for (const page of pages.slice(0, -1)) expect(page.items).toHaveLength(22);
+  });
+});
+
 describe('a new scroll while an older Fresh list is held', () => {
   const minute = (at: number) => Math.floor(at / FRESH_SLOT_AS_OF_STEP_MS) * FRESH_SLOT_AS_OF_STEP_MS;
   const firstPage = (now: number) =>
