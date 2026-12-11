@@ -137,7 +137,7 @@ function MomentsCardReel({
   const [currentSlot, setCurrentSlot] = React.useState<SlotIndex>(0);
   /** The element drawn on top. It becomes `currentSlot` once that one has a frame to show. */
   const [visibleSlot, setVisibleSlot] = React.useState<SlotIndex>(0);
-  /** A clip has a frame up (a tap-to-play one, has played): the stills give way for good. */
+  /** A clip has a frame up (a tap-to-play one, has played): the stills give way until the elements go. */
   const [painted, setPainted] = React.useState(false);
   const [playing, setPlaying] = React.useState(false);
   const [userPaused, setUserPaused] = React.useState(false);
@@ -314,6 +314,8 @@ function MomentsCardReel({
     setSlots([index, null]);
     setCurrentSlot(0);
     setVisibleSlot(0);
+    // The fresh elements have no frame yet: the stills cover them until one does.
+    setPainted(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only on the release itself
   }, [mountMedia]);
 
