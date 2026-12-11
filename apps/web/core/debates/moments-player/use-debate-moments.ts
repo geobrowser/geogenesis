@@ -1,6 +1,6 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { getDebateExtractedClaims } from '../api';
 import { getGeoChatApiBaseUrl } from '../geo-chat-public-base-url';
@@ -34,6 +34,10 @@ const NO_NAMES: SlotNames = {};
  * A debate's moments (GEO-3687), read from geo-chat's `GET /debates/{id}/claims`, the source the
  * debates app plays its reels from.
  *
+ * The first read goes through `/api/debates/<id>/moments`, which serves that payload from a shared
+ * cache; a re-read of a debate already read (Retry, or the moments editor after a re-cut) goes to
+ * geo-chat directly, so it is never the cached copy.
+ *
  * Public and read unsigned, so every viewer shares one cache entry per debate. Read once and not
  * polled: the ranking compare view shows finished debates, whose reel does not change under the
  * viewer (a re-cut gives new clip URLs, picked up on the next visit). Not retried: a failed read
@@ -45,11 +49,16 @@ export function useDebateMoments(
   debateId: string,
   { enabled = true, priority }: { enabled?: boolean; priority?: RequestPriority } = {}
 ): DebateMomentsState {
+  const queryClient = useQueryClient();
+  const queryKey = debateMomentsQueryKey(debateId);
   const query = useQuery({
-    queryKey: debateMomentsQueryKey(debateId),
+    queryKey,
     queryFn: async ({ signal }) => {
+      const reread = (queryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0) > 0;
       const payload = await withDeadline(signal, DEBATE_MOMENTS_READ_DEADLINE_MS, deadline =>
-        getDebateExtractedClaims(debateId, undefined, null, deadline, priority)
+        reread
+          ? getDebateExtractedClaims(debateId, undefined, null, deadline, priority)
+          : readCachedMoments(debateId, deadline, priority)
       );
       return {
         moments: decodeDebateMoments(payload as DebateMomentsPayload, getGeoChatApiBaseUrl()),
@@ -66,6 +75,16 @@ export function useDebateMoments(
   if (query.isError) return { status: 'error', moments: NONE, slotNames: NO_NAMES };
   if (query.data) return { status: 'ready', moments: query.data.moments, slotNames: query.data.slotNames };
   return { status: 'loading', moments: NONE, slotNames: NO_NAMES };
+}
+
+/** The moments route's path: the dashless lowercase id, its only cache key. */
+export const debateMomentsRoutePath = (debateId: string) =>
+  `/api/debates/${debateId.replace(/-/g, '').toLowerCase()}/moments`;
+
+async function readCachedMoments(debateId: string, signal: AbortSignal, priority?: RequestPriority) {
+  const response = await fetch(debateMomentsRoutePath(debateId), { signal, priority });
+  if (!response.ok) throw new Error(`Moments read failed (${response.status})`);
+  return (await response.json()) as unknown;
 }
 
 /** Runs `read` with a signal that aborts with `signal` or after `ms`, and rejects at `ms` either way. */

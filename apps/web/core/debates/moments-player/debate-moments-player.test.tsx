@@ -83,8 +83,16 @@ function playToEnd(video: HTMLVideoElement) {
   fireEvent.ended(video);
 }
 
+// The first read goes through the cached moments route; it answers with what the claims read would.
+const routeFetch = vi.fn(async (_url: string, init?: RequestInit) => {
+  const payload = await mocks.getDebateExtractedClaims(DEBATE, undefined, null, init?.signal, init?.priority);
+  return Response.json(payload);
+});
+
 beforeEach(() => {
   mocks.getDebateExtractedClaims.mockReset();
+  routeFetch.mockClear();
+  vi.stubGlobal('fetch', routeFetch);
   mocks.play.mockClear();
   mocks.pause.mockClear();
   mocks.load.mockClear();
@@ -93,7 +101,10 @@ beforeEach(() => {
   Object.defineProperty(HTMLMediaElement.prototype, 'load', { configurable: true, value: mocks.load });
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe('DebateMomentsPlayer', () => {
   it('keeps both debaters in full colour, whoever is speaking', () => {
@@ -230,8 +241,9 @@ describe('DebateMomentsPlayer', () => {
     // No moments: it just plays the full debate, with no note about it and no moment bars.
     expect(screen.queryByText(/No moments/)).not.toBeInTheDocument();
     expect(screen.queryByTestId('moment-segments')).not.toBeInTheDocument();
-    // Read unsigned: the reel is public.
-    expect(mocks.getDebateExtractedClaims).toHaveBeenCalledWith(DEBATE, undefined, null, expect.anything(), undefined);
+    // Read through the shared, cached route, unsigned: the reel is public.
+    expect(routeFetch).toHaveBeenCalledWith(`/api/debates/${DEBATE.replace(/-/g, '')}/moments`, expect.anything());
+    expect(routeFetch.mock.calls[0]?.[1]?.headers).toBeUndefined();
   });
 
   it('falls back to the full debate when the moments read fails', async () => {
