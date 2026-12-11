@@ -22,7 +22,7 @@ import {
 import { useIsLobbyGuest } from './lobby-guest-hooks';
 import { LobbyClaimHostMenu } from './lobby-highlights';
 import { useLobbyHighlights } from './lobby-highlights-hooks';
-import { LobbyClaimRequest, roomPositions } from './lobby-room-claims';
+import { LobbyClaimRequest, lobbyRoomClaimFrom } from './lobby-room-claims';
 import {
   type LobbyRoomClaim,
   LobbyRoomClaimCard,
@@ -168,24 +168,28 @@ function sameBatches(a: string[][], b: string[][]) {
 }
 
 /**
- * An Explore row for the room card. GEO-4009: the pills show only people in the room, the viewer
- * counted on their own side as "In this room" counts them; a claim nobody in the room holds (or whose
- * room read hasn't answered) has empty sides, never Geo-wide ones. The entry's id is geo-chat's claim
- * row, which host actions need.
+ * An Explore row for the room card. GEO-4009: the pills show only people in the room. Where geo-chat
+ * has a room row, the card is the "In this room" card for it (`lobbyRoomClaimFrom`): its sides and
+ * the viewer's readiness come from that one row, so the viewer's side and the counts that include
+ * them can't disagree. A claim nobody in the room holds (or whose room read hasn't answered) keeps
+ * the Explore entry's readiness and gets empty sides, never Geo-wide ones. The entry's id is
+ * geo-chat's claim row, which host actions need.
  */
 export function exploreRoomClaim(entry: MatchmakingClaim, roomRow: DebateLobbyClaim | undefined): LobbyRoomClaim {
-  // The card takes a side matching `readiness.viewer_response` as already counting the viewer, so
-  // the viewer is counted back on that side, and the card is handed the same answer: the room row's
-  // where the Explore entry doesn't know the side yet.
-  const readiness =
-    entry.viewer_response || !roomRow?.viewer_response ? entry : { ...entry, viewer_response: roomRow.viewer_response };
-  const viewerSide = readiness.viewer_response?.position ?? null;
+  if (roomRow) {
+    return {
+      ...lobbyRoomClaimFrom(roomRow),
+      claim: { ...entry.claim, id: roomRow.claim.id },
+      activeDebate: entry.active_debate,
+      roomSides: roomRow.positions.map(roomSide),
+    };
+  }
   return {
-    claim: roomRow ? { ...entry.claim, id: roomRow.claim.id } : entry.claim,
-    readiness,
+    claim: entry.claim,
+    readiness: entry,
     activeDebate: entry.active_debate,
-    positions: roomRow ? roomPositions(roomRow.positions, viewerSide) : emptyRoomPositions(entry, viewerSide),
-    roomSides: roomRow ? roomRow.positions.map(roomSide) : null,
+    positions: emptyRoomPositions(entry, entry.viewer_response?.position ?? null),
+    roomSides: null,
   };
 }
 

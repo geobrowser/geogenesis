@@ -119,7 +119,7 @@ export function lobbyRoomClaimFrom(row: DebateLobbyClaim): LobbyRoomClaim {
  * The room's sides as a card's pills draw them: the others in the room, plus the viewer on the side
  * they hold. GEO-4009: every lobby claim tab draws these, never Geo-wide sides.
  */
-export function roomPositions(sides: DebateLobbyClaim['positions'], viewerSide: boolean | null): LobbyRoomSide[] {
+function roomPositions(sides: DebateLobbyClaim['positions'], viewerSide: boolean | null): LobbyRoomSide[] {
   return sides.map(side => {
     const total = side.total_in_room + (side.position === viewerSide ? 1 : 0);
     return {

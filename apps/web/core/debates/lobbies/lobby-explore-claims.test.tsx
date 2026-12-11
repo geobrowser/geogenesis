@@ -199,13 +199,22 @@ describe('exploreRoomClaim', () => {
     expect(claim.claim.id).toBe('row-1');
   });
 
-  it('counts the viewer on the side the room row knows when the Explore entry doesn’t know it yet', () => {
+  it('takes the viewer’s side and readiness from the room row, so the counts and the card agree', () => {
     const row = roomRow('row-1', ENTITY, 0);
     row.viewer_response = { position: false, position_label: 'Disagree' };
-    const claim = exploreRoomClaim({ ...exploreEntry(ENTITY, ENTITY), viewer_response: null }, row);
+    row.readiness_disabled_reason = null;
+    const claim = exploreRoomClaim(
+      { ...exploreEntry(ENTITY, ENTITY), viewer_response: null, readiness_disabled_reason: 'no_response' },
+      row
+    );
     expect(claim.positions.map(side => side.total_count)).toEqual([2, 3]);
-    // The card is told the same side, so it doesn't add the viewer again.
     expect(claim.readiness.viewer_response?.position).toBe(false);
+    expect(claim.readiness.readiness_disabled_reason).toBeNull();
+
+    // A withdrawn side the row no longer lists isn't brought back from the entry.
+    const withdrawn = exploreRoomClaim(exploreEntry(ENTITY, ENTITY), { ...row, viewer_response: null });
+    expect(withdrawn.positions.map(side => side.total_count)).toEqual([2, 2]);
+    expect(withdrawn.readiness.viewer_response).toBeNull();
   });
 
   it('draws the room’s people, not Geo-wide ones', () => {
