@@ -42,7 +42,8 @@ export type LobbyRoomClaim = {
   positions: LobbyRoomSide[];
   activeDebate?: Debate | boolean | null;
   /**
-   * Explore only, where `positions` are counted across Geo: the room's sides (others only), drawn as a
+   * Explore and the list tabs only, which draw graph-sourced claims (their `positions` are the room's
+   * too since GEO-4009, the viewer counted in): the room's sides (others only), drawn as a
    * line under the card with the offer, or null when nobody in the room holds a side.
    */
   roomSides?: LobbyRoomSide[] | null;

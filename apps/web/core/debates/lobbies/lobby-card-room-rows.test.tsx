@@ -16,13 +16,14 @@ const SPACE = 'cccccccccccccccccccccccccccccccc';
 
 const mocks = vi.hoisted(() => ({
   roomRows: [] as DebateLobbyClaim[],
+  roomSource: 'room' as 'room' | 'recent',
   readRows: [] as DebateLobbyClaim[],
   batches: [] as string[][],
   guest: false,
 }));
 
 vi.mock('./lobby-agenda-claims', () => ({
-  useLobbyRoomClaims: () => ({ data: { claims: mocks.roomRows } }),
+  useLobbyRoomClaims: () => ({ data: { source: mocks.roomSource, claims: mocks.roomRows } }),
 }));
 vi.mock('./lobby-guest-hooks', () => ({ useIsLobbyGuest: () => mocks.guest }));
 vi.mock('./lobby-explore-claims-hooks', async importOriginal => ({
@@ -35,6 +36,7 @@ vi.mock('./lobby-explore-claims-hooks', async importOriginal => ({
 
 afterEach(() => {
   mocks.roomRows = [];
+  mocks.roomSource = 'room';
   mocks.readRows = [];
   mocks.batches = [];
   mocks.guest = false;
@@ -101,5 +103,14 @@ describe('useLobbyClaimsRoomRows', () => {
       wrapper: inAgendaLobby,
     });
     expect(roomRowFor(result.current, claim(OFF_AGENDA))).toBe(mocks.roomRows[0]);
+  });
+
+  it('takes no rows from a recent list, whose sides are not the room’s', () => {
+    mocks.roomSource = 'recent';
+    mocks.roomRows = [row(ON_AGENDA)];
+    const { result } = renderHook(() => useLobbyClaimsRoomRows('lobby', [claim(ON_AGENDA)]), {
+      wrapper: inAgendaLobby,
+    });
+    expect(roomRowFor(result.current, claim(ON_AGENDA))).toBeUndefined();
   });
 });

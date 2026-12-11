@@ -3,6 +3,7 @@
 import * as React from 'react';
 
 import { useNearViewport } from '~/core/hooks/use-near-viewport';
+import { responsePositionLabel } from '~/core/responses/entity-response';
 
 import type { DebateLobbyClaim, MatchmakingClaim } from '../api';
 import { claimRowKey } from '../matchmaking/claim-row-key';
@@ -15,7 +16,7 @@ import { LOBBY_CLAIMS_CONTROLS_TOP_CLASS } from './lobby-claims-sticky';
 import { exploreRoomClaimBatches, useNearExploreBatches } from './lobby-explore-claims-hooks';
 import { LobbyClaimHostMenu, LobbyExploreHighlights } from './lobby-highlights';
 import { useLobbyHighlights } from './lobby-highlights-hooks';
-import { LobbyClaimRequest } from './lobby-room-claims';
+import { LobbyClaimRequest, lobbyRoomClaimFrom } from './lobby-room-claims';
 import {
   type LobbyRoomClaim,
   LobbyRoomClaimCard,
@@ -166,17 +167,46 @@ function sameBatches(a: string[][], b: string[][]) {
 }
 
 /**
- * An Explore row for the room card: Geo-wide sides, plus the room's where geo-chat has an entry.
- * The entry's id is geo-chat's claim row, which host actions need.
+ * An Explore row for the room card. GEO-4009: the pills show only people in the room. Where geo-chat
+ * has a room row, the card is the "In this room" card for it (`lobbyRoomClaimFrom`): its sides and
+ * the viewer's readiness come from that one row, so the viewer's side and the counts that include
+ * them can't disagree. A claim nobody in the room holds (or whose room read hasn't answered) keeps
+ * the Explore entry's readiness and gets empty sides, never Geo-wide ones. The entry's id is
+ * geo-chat's claim row, which host actions need.
  */
 export function exploreRoomClaim(entry: MatchmakingClaim, roomRow: DebateLobbyClaim | undefined): LobbyRoomClaim {
+  if (roomRow) {
+    return {
+      ...lobbyRoomClaimFrom(roomRow),
+      claim: { ...entry.claim, id: roomRow.claim.id },
+      activeDebate: entry.active_debate,
+      roomSides: roomRow.positions.map(roomSide),
+    };
+  }
   return {
-    claim: roomRow ? { ...entry.claim, id: roomRow.claim.id } : entry.claim,
+    claim: entry.claim,
     readiness: entry,
     activeDebate: entry.active_debate,
-    positions: entry.positions.map(side => ({ ...side, requestable_count: 0 })),
-    roomSides: roomRow ? roomRow.positions.map(roomSide) : null,
+    positions: emptyRoomPositions(entry, entry.viewer_response?.position ?? null),
+    roomSides: null,
   };
+}
+
+/** Both sides with nobody else in the room on them: just the viewer, on the side they hold. */
+function emptyRoomPositions(entry: MatchmakingClaim, viewerSide: boolean | null): LobbyRoomSide[] {
+  return [true, false].map(position => {
+    const count = position === viewerSide ? 1 : 0;
+    return {
+      position,
+      position_label:
+        entry.positions.find(side => side.position === position)?.position_label ?? responsePositionLabel(position),
+      total_count: count,
+      available_now_count: 0,
+      present_count: count,
+      participants: [],
+      requestable_count: 0,
+    };
+  });
 }
 
 /** One side as the room line counts it: the others in the room, without the viewer. */
