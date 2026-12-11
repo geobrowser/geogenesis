@@ -15,10 +15,14 @@ const mocks = vi.hoisted(() => ({
   indexing: { status: 'idle', pending: undefined as undefined | { expectedResponse: 'positive' | 'negative' | null } },
   matchmaking: vi.fn(),
   spaces: { spacesById: new Map<string, { type: 'DAO' | 'PERSONAL' }>(), isLoading: false },
+  restore: { mutate: vi.fn(), isPending: false, error: null as Error | null },
 }));
 vi.mock('next/navigation', () => ({ usePathname: () => mocks.pathname }));
 vi.mock('~/core/hooks/use-spaces-by-ids', () => ({ useSpacesByIds: () => mocks.spaces }));
-vi.mock('./hooks', () => ({ useDebateRematchClaims: () => ({ data: mocks.data }) }));
+vi.mock('./hooks', () => ({
+  useDebateRematchClaims: () => ({ data: mocks.data }),
+  useRestoreRematchClaim: () => mocks.restore,
+}));
 vi.mock('~/core/hooks/use-entity-vote', () => ({ useEntityResponseIndexingSnapshot: () => mocks.indexing }));
 vi.mock('~/core/claims/browse/use-claim-matchup', () => ({ useClaimMatchup: mocks.matchmaking }));
 
@@ -42,6 +46,7 @@ beforeEach(() => {
   mocks.spaces = { spacesById: new Map([['space-1', { type: 'DAO' }]]), isLoading: false };
   mocks.indexing = { status: 'idle', pending: undefined };
   mocks.matchmaking.mockReset().mockReturnValue({ match: null });
+  mocks.restore = { mutate: vi.fn(), isPending: false, error: null };
   mocks.data = {
     claims: [
       {
@@ -164,6 +169,47 @@ describe('claim side panel in a debate-again session', () => {
     mocks.data.excluded_claim_ids = ['claim-1'];
     view.rerender(<View />);
     expect(screen.queryByRole('button')).toBeNull();
+  });
+  describe('making a recently rejected claim available again (GEO-4007)', () => {
+    it('restores the claim as the session spells it', () => {
+      // The session holds the id hyphenated; the panel's claim is the graph's bare hex.
+      context.session!.recently_rejected_claim_ids = ['other', 'CLAIM-1'];
+      render(<View />);
+      expect(screen.getByRole('button', { name: 'Request debate' })).toBeDisabled();
+      expect(screen.getByText(/Recently rejected/)).toBeInTheDocument();
+      const button = screen.getByRole('button', { name: 'Make available' });
+      expect(button).toHaveAttribute('data-geo-analytics-label', 'Make rejected rematch claim available');
+      fireEvent.click(button);
+      expect(mocks.restore.mutate).toHaveBeenCalledWith({ sessionId: 'session-1', claimId: 'CLAIM-1' });
+    });
+    it('holds the button while a restore is in flight', () => {
+      context.session!.recently_rejected_claim_ids = ['claim-1'];
+      mocks.restore.isPending = true;
+      render(<View />);
+      const button = screen.getByRole('button', { name: 'Make available' });
+      expect(button).toBeDisabled();
+      fireEvent.click(button);
+      expect(mocks.restore.mutate).not.toHaveBeenCalled();
+    });
+    it('is not offered while a request is pending', () => {
+      context.session!.recently_rejected_claim_ids = ['claim-1'];
+      context.session!.status = 'request_pending';
+      render(<View />);
+      expect(screen.getByText('Recently rejected')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Make available' })).toBeNull();
+    });
+    it('reads the session over a claim batch fetched before the restore', () => {
+      mocks.data.claims[0]!.recently_rejected = true;
+      render(<View />);
+      expect(screen.queryByText(/Recently rejected/)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Request debate' })).toBeEnabled();
+    });
+    it('says why when geo-chat refuses the restore', () => {
+      context.session!.recently_rejected_claim_ids = ['claim-1'];
+      mocks.restore.error = new Error('The rematch is no longer open.');
+      render(<View />);
+      expect(screen.getByRole('alert')).toHaveTextContent('The rematch is no longer open.');
+    });
   });
   it('shares pending requests and reports failures on the originating claim', () => {
     context.createRequest.isPending = true;

@@ -27,6 +27,8 @@ export function RematchRequestControl({
   recentlyRejected = false,
   previouslyDebated = false,
   onRequest,
+  onRestore,
+  restoring = false,
   requestError,
   variant,
   className,
@@ -45,6 +47,12 @@ export function RematchRequestControl({
   recentlyRejected?: boolean;
   previouslyDebated?: boolean;
   onRequest: () => void;
+  /**
+   * Makes a "Recently rejected" claim available again (GEO-4007), given the id as the session's
+   * `recently_rejected_claim_ids` spells it. Offered only while the session is browsing.
+   */
+  onRestore?: (rejectedClaimId: string) => void;
+  restoring?: boolean;
   requestError?: string | null;
   variant?: React.ComponentProps<typeof RequestDebateControl>['variant'];
   className?: string;
@@ -67,6 +75,8 @@ export function RematchRequestControl({
     return null;
 
   const disabled = !gate.canRequest || busy || session.status === 'request_pending' || recentlyRejected;
+  const rejectedClaimId = recentlyRejected ? rematchRejectedClaimId(session, claimId) : null;
+  const canRestore = Boolean(onRestore) && session.status === 'browsing' && rejectedClaimId !== null;
   const note = recentlyRejected
     ? 'Recently rejected'
     : gate.awaitingOpponent
@@ -87,7 +97,27 @@ export function RematchRequestControl({
       note={
         note ? (
           <Text as="span" variant="footnote" color="grey-04">
-            {note}
+            {canRestore ? (
+              <>
+                <span>{note}</span>
+                <span aria-hidden> · </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!restoring && rejectedClaimId) onRestore?.(rejectedClaimId);
+                  }}
+                  disabled={restoring}
+                  aria-busy={restoring ? true : undefined}
+                  data-geo-analytics-label="Make rejected rematch claim available"
+                  data-geo-analytics-intent="debate_rematch_action"
+                  className="font-medium text-text underline-offset-2 hover:underline disabled:pointer-events-none disabled:opacity-50"
+                >
+                  Make available
+                </button>
+              </>
+            ) : (
+              note
+            )}
           </Text>
         ) : null
       }
@@ -96,4 +126,22 @@ export function RematchRequestControl({
       analytics={analytics}
     />
   );
+}
+
+/**
+ * Whether the session holds `claimId` as recently rejected, session first: the session is what a
+ * `debate.rematch_changed` updates, so a claim batch fetched before a restore must not keep the
+ * label up. A row's own flag counts only until the session has loaded.
+ */
+export function isRematchClaimRejected(
+  session: DebateRematchSession | null | undefined,
+  claimId: string,
+  rowRejected: boolean | undefined
+) {
+  return session ? rematchRejectedClaimId(session, claimId) !== null : Boolean(rowRejected);
+}
+
+/** The id as the session's `recently_rejected_claim_ids` spells it, which is what a restore sends. */
+export function rematchRejectedClaimId(session: DebateRematchSession, claimId: string) {
+  return session.recently_rejected_claim_ids.find(id => idEquals(id, claimId)) ?? null;
 }

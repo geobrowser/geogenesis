@@ -92,6 +92,7 @@ const mocks = vi.hoisted(() => ({
   forgetEndedRematch: vi.fn(),
   acceptMutate: vi.fn(),
   rejectMutate: vi.fn(),
+  restoreMutate: vi.fn(),
   /** The last rematch request error and its variables. */
   requestError: null as Error | null,
   requestVariables: undefined as { claim_id: string; source_space_id: string } | undefined,
@@ -417,6 +418,7 @@ vi.mock('~/core/debates/hooks', () => ({
   useLeaveDebateRematch: () => mutation(mocks.leaveMutate),
   useAcceptDebateRematchRequest: () => mutation(mocks.acceptMutate),
   useRejectDebateRematchRequest: () => mutation(mocks.rejectMutate),
+  useRestoreRematchClaim: () => ({ ...mutation(mocks.restoreMutate), variables: undefined }),
   // Mirrors the real key factory: `vi.mock` replaces the whole module, so every query key read
   // below this needs one here.
   debateQueryKeys: {
@@ -3590,6 +3592,23 @@ describe('DebateRematchPageClient', () => {
     for (const button of screen.getAllByRole('button', { name: /Request debate|your position/ })) {
       expect(button).toBeDisabled();
     }
+    // Either participant can take it back (GEO-4007), sending the id as the session spells it.
+    mocks.restoreMutate.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Make available' }));
+    expect(mocks.restoreMutate).toHaveBeenCalledWith({ sessionId: 'rematch-1', claimId: CLAIM_SHARED });
+  });
+
+  // GEO-4007. The session is what a restore's `debate.rematch_changed` reaches first; a geo-chat row
+  // fetched before it must not hold the label up for the other participant.
+  it('reads recently rejected from the session over a stale geo-chat row', async () => {
+    mocks.claims = [{ ...sharedClaim(), recently_rejected: true }];
+    mocks.session = session({ recently_rejected_claim_ids: [] });
+    render(<DebateRematchPageClient sessionId="rematch-1" />);
+    await showMatches();
+
+    expect(screen.getByText('A claim both participants chose')).toBeInTheDocument();
+    expect(screen.queryByText('Recently rejected')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Make available' })).toBeNull();
   });
 
   // On a phone the three tabs are wider than the screen. They were laid out in a row that could

@@ -10,10 +10,10 @@ import { CLAIM_RESPONSE_KIND } from '~/core/responses/entity-response';
 
 import { isDebatePublishableSpace } from './debate-publish-target';
 import { defaultDebateFormatId } from './formats';
-import { useDebateRematchClaims } from './hooks';
+import { useDebateRematchClaims, useRestoreRematchClaim } from './hooks';
 import { debateActionAnalyticsAttributes } from './matchmaking/hub-analytics';
 import type { RematchPanelContext } from './rematch-panel-context';
-import { RematchRequestControl } from './rematch-request-control';
+import { RematchRequestControl, isRematchClaimRejected } from './rematch-request-control';
 
 export function RematchClaimEndSlot({
   context,
@@ -54,14 +54,19 @@ export function RematchClaimEndSlot({
         ? null
         : pendingResponse === 'positive'
       : (chatPosition ?? null);
-  const rejected = row?.recently_rejected || session?.recently_rejected_claim_ids.some(id => idEquals(id, claimId));
+  const rejected = isRematchClaimRejected(session, claimId, row?.recently_rejected);
+  const restore = useRestoreRematchClaim();
   const isCurrentRequest = Boolean(
     createRequest.variables &&
     idEquals(createRequest.variables.claim_id, claimId) &&
     idEquals(createRequest.variables.source_space_id, spaceId)
   );
   const error =
-    isCurrentRequest && createRequest.error instanceof Error ? debatesErrorMessage(createRequest.error) : null;
+    isCurrentRequest && createRequest.error instanceof Error
+      ? debatesErrorMessage(createRequest.error)
+      : restore.error instanceof Error
+        ? debatesErrorMessage(restore.error)
+        : null;
 
   if (
     !enabled ||
@@ -87,7 +92,9 @@ export function RematchClaimEndSlot({
       opponentPresent={opponentPresent}
       indexingDelayed={indexing.status === 'delayed'}
       busy={createRequest.isPending}
-      recentlyRejected={Boolean(rejected)}
+      recentlyRejected={rejected}
+      onRestore={rejectedClaimId => restore.mutate({ sessionId, claimId: rejectedClaimId })}
+      restoring={restore.isPending}
       previouslyDebated={row.previously_debated}
       onRequest={() => {
         createRequest.mutate({ source_space_id: spaceId, claim_id: claimId, format_id: defaultDebateFormatId });

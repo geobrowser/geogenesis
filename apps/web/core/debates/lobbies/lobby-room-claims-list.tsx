@@ -20,6 +20,7 @@ import type {
   MatchmakingReadiness,
 } from '../api';
 import { trustedIndexedPosition, useBackfillReadinessForHeldPosition } from '../backfill-readiness-for-held-position';
+import { ClaimDebatesOffNotice } from '../claim-debates-off';
 import { DebateClaimCardSurface, type DebateClaimListId } from '../debate-claim-card-surface';
 import { HubCardList } from '../matchmaking/hub-motion';
 import { useHubScrollSelector } from '../matchmaking/hub-scroll';
@@ -157,6 +158,23 @@ export function LobbyRoomClaimCard({
     ) : null;
   // On Explore the offer rides on the room line.
   const action = explore ? watch : (offer ?? watch);
+  // GEO-4007. Drawn by the card rather than the offer, which isn't drawn when nobody on the other
+  // side is here and only tooltips a cooldown, so the way back on is always in reach. Only while the
+  // side on screen is the one geo-chat turned off: a newer vote clears the reason once it lands.
+  const debatesOff =
+    !guest &&
+    entry.readiness.readiness_disabled_reason === 'user_disabled' &&
+    viewerPosition !== null &&
+    viewerPosition === (entry.readiness.viewer_response?.position ?? null) ? (
+      <ClaimDebatesOffNotice spaceId={claim.space_id} claimId={claim.claim_entity_id} className="mt-3" />
+    ) : null;
+  const footer = explore ? (
+    entry.roomSides ? (
+      <RoomLine sides={entry.roomSides} viewerPosition={viewerPosition} offer={offer} />
+    ) : undefined
+  ) : opposing && opposing.participants.length > 0 ? (
+    <DisagreeingInRoom people={opposing.participants} />
+  ) : undefined;
 
   return (
     <MatchmakingClaimCard
@@ -184,13 +202,14 @@ export function LobbyRoomClaimCard({
         )
       }
       footer={
-        explore ? (
-          entry.roomSides ? (
-            <RoomLine sides={entry.roomSides} viewerPosition={viewerPosition} offer={offer} />
-          ) : undefined
-        ) : opposing && opposing.participants.length > 0 ? (
-          <DisagreeingInRoom people={opposing.participants} />
-        ) : undefined
+        debatesOff ? (
+          <>
+            {footer}
+            {debatesOff}
+          </>
+        ) : (
+          footer
+        )
       }
     />
   );

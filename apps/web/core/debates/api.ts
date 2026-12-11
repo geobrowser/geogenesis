@@ -2139,6 +2139,29 @@ export async function rejectDebateRematchRequest(
 }
 
 /**
+ * Takes back a claim's "Recently rejected" in a rematch session (GEO-4007), so either person can
+ * request it again. Either participant may, while the session is browsing. `claimId` is sent as the
+ * session's `recently_rejected_claim_ids` spells it; geo-chat matches it normalized besides, and
+ * answers 200 with the session even when nothing was rejected.
+ */
+export async function restoreRematchClaim(
+  sessionId: string,
+  claimId: string,
+  getPrivyIdentityToken: GetPrivyIdentityToken,
+  accountKey: string | null
+) {
+  return geoChatRequest<DebateRematchSession>(
+    `/debate-rematches/${sessionId}/claim-rejections/${encodeURIComponent(claimId)}`,
+    {
+      method: 'DELETE',
+      auth: true,
+      getPrivyIdentityToken,
+      accountKey,
+    }
+  );
+}
+
+/**
  * geo-chat accounts by profile space, in request order; spaces with no account are left out. At
  * most {@link DEBATE_PROFILE_LOOKUP_MAX} ids.
  */
