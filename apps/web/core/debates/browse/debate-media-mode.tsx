@@ -4,7 +4,9 @@ import * as React from 'react';
 
 import cx from 'classnames';
 
+import { useDebateMedia } from '../hooks';
 import type { DebateMoment } from '../moments-player/debate-moments';
+import { momentExpandSeconds } from '../moments-player/moment-expand-time';
 import { useDebateMoments } from '../moments-player/use-debate-moments';
 import { useInlinePlaybackUnavailable } from './inline-playback';
 
@@ -15,9 +17,12 @@ import { useInlinePlaybackUnavailable } from './inline-playback';
  */
 export type DebateMediaMode = 'moments' | 'full';
 
-type ModeChoice = { mode: DebateMediaMode; startSeconds: number | null };
+/** Where in the reel the viewer pressed Full debate: a moment and the position in its clip. */
+export type MomentPosition = { moment: DebateMoment; clipMs: number };
 
-const ON_MOMENTS: ModeChoice = { mode: 'moments', startSeconds: null };
+type ModeChoice = { mode: DebateMediaMode; start: MomentPosition | null };
+
+const ON_MOMENTS: ModeChoice = { mode: 'moments', start: null };
 
 /**
  * `NEXT_PUBLIC_DEBATE_CARD_MOMENTS_OFF=1` turns the cards' moments off everywhere: no read, no reel and
@@ -39,9 +44,14 @@ export type DebateMediaModeState = {
    * watching when they switched, or null for the beginning.
    */
   fullStartSeconds: number | null;
+  /**
+   * The full debate was chosen at a moment but the turns that place it on the recordings' clock
+   * are still being read: the full player waits rather than start at the wrong second.
+   */
+  fullStartPending: boolean;
   /** The viewer chose the full debate here, so it plays without waiting for a tap on a held card. */
   fullChosen: boolean;
-  showFull: (startSeconds: number | null) => void;
+  showFull: (start: MomentPosition | null) => void;
   showMoments: () => void;
 };
 
@@ -82,15 +92,23 @@ export function useDebateMediaMode(
   // Out of the media window: the next viewing starts where every card does.
   if (!enabled && choice !== null) setChoice(null);
 
-  const showFull = React.useCallback((startSeconds: number | null) => setChoice({ mode: 'full', startSeconds }), []);
+  const showFull = React.useCallback((start: MomentPosition | null) => setChoice({ mode: 'full', start }), []);
   const showMoments = React.useCallback(() => setChoice(ON_MOMENTS), []);
 
   const mode = reel ? (choice?.mode ?? initialMode) : 'full';
+  // Placed once the media read settles; a debate without turns (or whose read failed) keeps the
+  // rendered time. The same cached read the full player makes.
+  const start = reel && choice?.mode === 'full' ? choice.start : null;
+  const mediaRead = useDebateMedia(debateId, enabled && start !== null);
+  const turnsSettled = mediaRead.data !== undefined || mediaRead.isError;
+  const fullStartSeconds =
+    start && turnsSettled ? momentExpandSeconds(start.moment, start.clipMs, mediaRead.data?.turn_segments) : null;
   return {
     reel,
     pending,
     mode,
-    fullStartSeconds: reel && choice?.mode === 'full' ? choice.startSeconds : null,
+    fullStartSeconds,
+    fullStartPending: start !== null && !turnsSettled,
     fullChosen: reel !== null && choice?.mode === 'full',
     showFull,
     showMoments,

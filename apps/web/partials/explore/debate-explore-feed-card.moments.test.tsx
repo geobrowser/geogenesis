@@ -83,7 +83,7 @@ vi.mock('~/core/debates/moments-player/moments-card-player', () => ({
     upNext: boolean;
     tapToPlay: boolean;
     topSlot: number;
-    onShowFullDebate: (seconds: number | null) => void;
+    onShowFullDebate: (start: unknown) => void;
     compact?: boolean;
   }) => (
     <div
@@ -97,7 +97,24 @@ vi.mock('~/core/debates/moments-player/moments-card-player', () => ({
       data-compact={String(Boolean(props.compact))}
     >
       {/* The real reel draws the button; this stands in for its "Full debate" half. */}
-      <button type="button" onClick={() => props.onShowFullDebate(22)}>
+      <button
+        type="button"
+        onClick={() =>
+          // 2 s into a clip cut at 20 s: 22 s, on a debate whose two clocks agree.
+          props.onShowFullDebate({
+            moment: {
+              id: 'm1',
+              debateStartMs: 20_000,
+              debateEndMs: 30_000,
+              cutStartMs: 20_000,
+              cutEndMs: 30_000,
+              durationMs: 10_000,
+              captions: [],
+            },
+            clipMs: 2_000,
+          })
+        }
+      >
         Full debate
       </button>
     </div>

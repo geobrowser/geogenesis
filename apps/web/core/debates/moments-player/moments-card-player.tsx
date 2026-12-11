@@ -20,9 +20,9 @@ import { renderSwappedVideo } from '~/core/utils/video/swapped-video-frame';
 
 import { Avatar } from '~/design-system/avatar';
 
-import type { Debate, DebateMediaTurnSegment, DebateParticipant } from '../api';
+import type { Debate, DebateParticipant } from '../api';
 import { useBlockedPageTap } from '../browse/blocked-page-tap';
-import { DebateMediaModeToggle } from '../browse/debate-media-mode';
+import { DebateMediaModeToggle, type MomentPosition } from '../browse/debate-media-mode';
 import { FeedVideo } from '../browse/feed-video';
 import { Speaker, SpeakerMuted } from '../browse/icons';
 import { useOpenDebaterProfile } from '../browse/use-open-debater-profile';
@@ -33,7 +33,6 @@ import { markDebateWatched } from '../watched-debates';
 import { ClipPlaybackAnalytics, type ClipSurface, type MomentEndReason } from './clip-playback-analytics';
 import { type DebateMoment, momentCaptionAt } from './debate-moments';
 import { segmentFill } from './debate-moments-player';
-import { momentExpandSeconds } from './moment-expand-time';
 import { initialStoryState, storyReducer } from './story-state';
 import { debateMomentsQueryKey } from './use-debate-moments';
 
@@ -65,12 +64,10 @@ export type MomentsCardPlayerProps = {
   onPlaybackRequest?: () => void;
   /**
    * The viewer switched this card to the full debate, with the button at the top right or from a
-   * reel that could not play. Told where the moment on screen is on the recordings' clock, in
-   * seconds, so the full debate can start there; null when it has no place there.
+   * reel that could not play. Told the moment on screen and the place in its clip, so the full
+   * debate can start there (see `useDebateMediaMode`).
    */
-  onShowFullDebate: (startSeconds: number | null) => void;
-  /** The debate's turns on both clocks, to place the moment on screen on the recordings' clock. */
-  turns?: readonly DebateMediaTurnSegment[] | null;
+  onShowFullDebate: (start: MomentPosition | null) => void;
   /**
    * Draw the moments bar over the clip on every size, as on a phone, so the reel takes exactly the
    * two-tile player's height and switching between them moves nothing below (the full-screen feed,
@@ -122,7 +119,6 @@ function MomentsCardReel({
   tapToPlay,
   onPlaybackRequest,
   onShowFullDebate,
-  turns,
   barOverClip = false,
   framed = false,
   surface = 'explore',
@@ -607,7 +603,7 @@ function MomentsCardReel({
   /** To the full debate, at the moment on screen. This reel's media goes as it unmounts. */
   const showFullDebate = () => {
     analytics.end('switched_to_full');
-    onShowFullDebate(momentExpandSeconds(moment, clipMs, turns));
+    onShowFullDebate({ moment, clipMs });
   };
 
   // Remember the place as it plays, for when the card lets its elements go and takes them back.

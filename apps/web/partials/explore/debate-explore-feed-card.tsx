@@ -10,7 +10,7 @@ import type { Debate } from '~/core/debates/api';
 import { DebateClaimFooter } from '~/core/debates/browse/debate-claim-footer';
 import { DebateFeedPlayer } from '~/core/debates/browse/debate-feed-player';
 import { DebateInteractionBar } from '~/core/debates/browse/debate-interaction-bar';
-import { DebateMediaModeToggle, useDebateMediaMode } from '~/core/debates/browse/debate-media-mode';
+import { DebateMediaModeToggle, type MomentPosition, useDebateMediaMode } from '~/core/debates/browse/debate-media-mode';
 import { DEBATE_FEED_HOLDS_FULL_PLAYBACK } from '~/core/debates/browse/feed-full-playback';
 import { useInlinePlaybackUnavailable } from '~/core/debates/browse/inline-playback';
 import { DebateShareDialog } from '~/core/debates/browse/lazy-share-dialog';
@@ -368,8 +368,8 @@ export function DebateExploreFeedCard({
    */
   const { showFull, showMoments: showMomentsMode } = media;
   const showFullDebate = React.useCallback(
-    (startSeconds: number | null) => {
-      showFull(startSeconds);
+    (start: MomentPosition | null) => {
+      showFull(start);
       if (tapToPlay) tapToPlayNow();
     },
     [showFull, tapToPlay, tapToPlayNow]
@@ -476,10 +476,9 @@ export function DebateExploreFeedCard({
               tapToPlay={tapToPlay}
               onPlaybackRequest={tapToPlay ? tapToPlayNow : undefined}
               onShowFullDebate={showFullDebate}
-              turns={mediaQuery.data?.turn_segments}
               compact={compactChrome}
             />
-          ) : mediaMounted && !reelPending ? (
+          ) : mediaMounted && !reelPending && !media.fullStartPending ? (
             // The recordings resolve while the card is still approaching. Crossing back out of
             // that same window unmounts this subtree instead of retaining two paused videos forever.
             <DebateCardVideos

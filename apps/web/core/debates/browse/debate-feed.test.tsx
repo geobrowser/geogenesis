@@ -48,7 +48,23 @@ const mocks = vi.hoisted(() => ({
   search: '',
   /** Each debate's moments read, by id; a debate not listed has no moments (GEO-3833). */
   moments: {} as Record<string, { status: 'loading' | 'ready' | 'error'; moments: Array<{ id: string }> }>,
+  /** The debate's media read, which carries the turns that place a moment on the recordings. */
+  media: { data: undefined, isError: false } as { data: unknown; isError: boolean },
 }));
+
+/** 1 s into a clip cut at 40 s: 41 s on a debate whose two clocks agree. */
+const AT_41S = {
+  moment: {
+    id: 'm1',
+    debateStartMs: 40_000,
+    debateEndMs: 50_000,
+    cutStartMs: 40_000,
+    cutEndMs: 50_000,
+    durationMs: 10_000,
+    captions: [],
+  },
+  clipMs: 1_000,
+};
 
 vi.mock('../moments-player/use-debate-moments', () => ({
   useDebateMoments: (id: string, { enabled }: { enabled?: boolean } = {}) =>
@@ -70,7 +86,7 @@ vi.mock('~/core/debates/moments-player/moments-card-player', () => ({
     mountMedia: boolean;
     barOverClip?: boolean;
     surface?: string;
-    onShowFullDebate: (seconds: number | null) => void;
+    onShowFullDebate: (start: unknown) => void;
   }) => (
     <div
       data-testid={`reel-${debate.id}`}
@@ -79,7 +95,7 @@ vi.mock('~/core/debates/moments-player/moments-card-player', () => ({
       data-bar-over-clip={String(Boolean(barOverClip))}
       data-surface={surface}
     >
-      <button type="button" onClick={() => onShowFullDebate(41)}>
+      <button type="button" onClick={() => onShowFullDebate(AT_41S)}>
         Full debate
       </button>
     </div>
@@ -108,7 +124,7 @@ vi.mock('~/core/debates/hooks', () => ({
     isLoading: mocks.mediaLoading,
     hasError: mocks.mediaError,
   }),
-  useDebateMedia: () => ({ data: undefined, isError: false }),
+  useDebateMedia: () => mocks.media,
   useDebate: (_id: string, enabled: boolean) => {
     mocks.anchorEnabled = enabled;
     return { data: mocks.anchorDebate, isLoading: mocks.anchorLoading, error: mocks.anchorError };
@@ -286,6 +302,7 @@ beforeEach(() => {
   mocks.search = '';
   mocks.pathname = '/space/space-1/debate-1';
   mocks.moments = {};
+  mocks.media = { data: undefined, isError: false };
 
   class MockIntersectionObserver implements IntersectionObserver {
     readonly root = null;
@@ -1808,6 +1825,7 @@ describe('DebatesBrowseFeed — moments or the full debate', () => {
 
   it('switches to the full debate at the moment on screen and back', () => {
     mocks.moments = { 'debate-1': READY };
+    mocks.media = { data: { turn_segments: [] }, isError: false };
     render(<DebatesBrowseFeed spaceId="space-1" />);
     activateDebate('First claim');
     fireEvent.click(within(screen.getByTestId('reel-debate-1')).getByRole('button', { name: 'Full debate' }));
@@ -1820,6 +1838,20 @@ describe('DebatesBrowseFeed — moments or the full debate', () => {
     fireEvent.click(within(player).getByRole('button', { name: 'Moments' }));
     expect(screen.queryByTestId('player-debate-1')).toBeNull();
     expect(screen.getByTestId('reel-debate-1')).toBeInTheDocument();
+  });
+
+  it('holds Full debate pressed before the turns were read, then starts it at the moment', () => {
+    mocks.moments = { 'debate-1': READY };
+    const { rerender } = render(<DebatesBrowseFeed spaceId="space-1" />);
+    activateDebate('First claim');
+    fireEvent.click(within(screen.getByTestId('reel-debate-1')).getByRole('button', { name: 'Full debate' }));
+    const player = () => screen.getByTestId('player-debate-1');
+    expect(player()).toHaveAttribute('data-active', 'false');
+    expect(player()).toHaveAttribute('data-seek', 'null');
+    mocks.media = { data: { turn_segments: [] }, isError: false };
+    rerender(<DebatesBrowseFeed spaceId="space-1" />);
+    expect(player()).toHaveAttribute('data-active', 'true');
+    expect(player()).toHaveAttribute('data-seek', '41');
   });
 
   it('holds the full player on its stills, loading nothing, while the moments load', () => {
