@@ -473,7 +473,7 @@ describe("DebateExploreFeedCard's explore look on the moments reel", () => {
 
   // Below the screen, it waits for the page's first card media, whose stills it would share the
   // connection with on a slow phone.
-  it('reads its moments two screens ahead once the first card media has painted', () => {
+  it('reads its moments a screen ahead once the first card media has painted', () => {
     setFirstMediaPaintedForTests(false);
     mocks.moments = READY;
     const { container } = renderCard(true, { look: 'explore' });

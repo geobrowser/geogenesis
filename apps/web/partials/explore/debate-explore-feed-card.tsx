@@ -161,10 +161,10 @@ type DebateExploreFeedCardProps = {
   lead?: boolean;
 };
 
-/** How far below the screen the explore card starts its moments read: two screens. */
 export { setFirstMediaPaintedForTests } from './first-media-painted';
 
-export const MOMENTS_READ_AHEAD_MARGIN = '0px 0px 200% 0px';
+/** How far below the screen the explore card starts its moments read: one screen. */
+export const MOMENTS_READ_AHEAD_MARGIN = '0px 0px 100% 0px';
 
 /**
  * Whether the element has come within `MOMENTS_READ_AHEAD_MARGIN` below the screen (or onto it). Sticky,
@@ -432,11 +432,10 @@ export function DebateExploreFeedCard({
 
   const readyDebate = debate != null && watchable && processed ? debate : null;
 
-  // The explore card reads its moments further ahead than its media window, so its reel is known by
-  // the time the card reaches that window and its player mounts at once rather than waiting on the
-  // read (`useDebateMediaMode` holds the media until it settles). It is the same cached read the reel
-  // uses: a card the viewer reaches would have read it anyway, so the only extra reads are the cards
-  // inside this lead where the viewer stops.
+  // The explore card reads its moments a screen ahead, a little further than its 800px media window,
+  // so its reel is usually known by the time its player would mount (`useDebateMediaMode` holds the
+  // media until the read settles). It is the same cached read the reel uses, so the only extra reads
+  // are the cards inside this lead where the viewer stops.
   const momentsReadAhead = useReadAhead(container, exploreLook && !inlineUnavailable && !debateCardMomentsOff());
   // Below the screen the read waits for the first card media; on screen it starts at once, but at
   // low priority until that media paints so it doesn't slow the stills.
