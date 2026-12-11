@@ -2,7 +2,7 @@
 
 The redesign turns Explore into one centered, mixed feed: debates, with claim and topic cards spaced between them. It moves navigation into a left rail and replaces the claim page with "debate on the left, arguments on the right". The source is Valentin's prototype, release 20, agreed on the 8 Dec 2026 design call.
 
-Everything sits behind one feature flag, `exploreRedesign`, which is off by default. Testers turn it on at `/feature-flags`. Launching means flipping the default. There are no backend changes; everything uses existing gaia/geo-chat APIs.
+Everything sits behind one feature flag, `exploreRedesign`, which is off by default. Testers turn it on at `/feature-flags`. Launching means setting `NEXT_PUBLIC_EXPLORE_REDESIGN_DEFAULT=true` (see Environment variables). There are no backend changes; everything uses existing gaia/geo-chat APIs.
 
 | What | Where |
 |---|---|
@@ -54,12 +54,21 @@ The preview branch contains merge fixes that exist **only there**, where two PRs
 - **Welcome card:** "Welcome to geo!", the plain Geo mark (no globe), and portraits without Preston, Deeney or CptMoh. It keeps the old dismissal key.
 - **Video grain:** left for now (GEO-3994).
 
+## Environment variables
+
+Both are read at build time, so a change needs a redeploy.
+
+- `NEXT_PUBLIC_EXPLORE_REDESIGN_DEFAULT`: `true` or `1` makes the redesign the default for everyone; `false`, `0` or unset leaves it off. A tester's stored override at `/feature-flags` still wins. The server render, the pre-paint head script and the client all read this one value, so the first paint and hydration agree.
+- `NEXT_PUBLIC_DEBATE_CARD_MOMENTS_OFF`: `1` turns off the moments reel and its Moments/Full switch on every debate card (Explore, the claim page and the full-screen feed), and stops the cards' moments reads. Cards play the full debate. Unset keeps the reel. Use it if moments misbehave in production.
+
+Moments reads also give up after 3 s (`DEBATE_MOMENTS_READ_DEADLINE_MS`). That card then shows the full debate for the rest of the viewing, so a late answer never swaps a card into the reel.
+
 ## Known issues and follow-ups
 
 - GEO-3998: the first card's two speaker stills swap places about 4 s after load. This is pre-existing on master. It is the only remaining load layout shift; Explore and the claim page otherwise measure CLS 0.
 - GEO-3994: moment clips look grainy on the larger cards. They are encoded at 480×289 at about 128 kb/s in geo-chat `crates/media`.
 - GEO-3992: publish a first-frame image per moment.
-- GEO-3988: remove the old Explore and claim page code after launch. Flag-off JS is about 60–84 KB heavier until then.
+- GEO-3988: remove the old Explore and claim page code after launch. Until then every user loads both, measured at +80 KB gzip on /explore and +90 KB gzip on the entity route (debate and claim pages) against master. Most of the entity weight is the claim page tree and the immersive viewer.
 - The More menu's mouse-wheel scrolling in a window about 768 px tall was never confirmed with a real wheel or trackpad. It works with the keyboard.
 
 ## Appendix: cross-PR integration notes
