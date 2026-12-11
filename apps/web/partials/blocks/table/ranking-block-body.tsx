@@ -10,6 +10,7 @@ import { isPlaceholderRankingEntry } from '~/core/blocks/ranking/ranking-pending
 import { Button } from '~/design-system/button';
 import { RankingChart } from '~/design-system/icons/ranking-chart';
 import { XIcon } from '~/design-system/icons/x';
+import { revealFocusedTab } from '~/design-system/tab-group';
 
 import { RankingBallotReadError } from './ranking-ballot-read-error';
 import { RankingBlockGlobalPagination } from './ranking-block-global-pagination';
@@ -497,7 +498,10 @@ export function RankingBlockBody({ state, presentation = 'embedded' }: Props) {
               <>
                 <div className="relative mb-4 shrink-0">
                   <div className="flex w-full min-w-0 flex-nowrap items-end justify-between gap-3">
-                    <div className="relative -mx-1 -mt-1 min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto overflow-y-clip px-1 pt-1 pb-2 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+                    <div
+                      className="relative -mx-1 -mt-1 min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto overflow-y-clip px-1 pt-1 pb-2 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+                      onFocus={revealFocusedTab}
+                    >
                       <div className="flex w-max items-center gap-6">
                         <RankingTabButton
                           active={isGlobalTab}
