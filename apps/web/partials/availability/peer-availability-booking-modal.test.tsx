@@ -1012,6 +1012,18 @@ describe('the length of a new request', () => {
     expect(mocks.reset).toHaveBeenCalled();
   });
 
+  it('leaves a request that is sending alone when the length changes', async () => {
+    mocks.pending = true;
+    const { user } = setup();
+    mocks.reset.mockClear();
+
+    await user.click(screen.getByRole('button', { name: '1 hour' }));
+
+    // A reset would detach its onSuccess: no toast, the week left open, Send enabled for a second one.
+    expect(mocks.reset).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('length')).toHaveTextContent('60');
+  });
+
   it('opens the next week back at 30 min', async () => {
     const { user } = setup();
     await user.click(screen.getByRole('button', { name: '1 hour' }));

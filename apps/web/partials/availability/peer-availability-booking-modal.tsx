@@ -236,8 +236,10 @@ export function PeerAvailabilityBookingModal({
                 value: length,
                 onChange: next => {
                   setLength(next);
-                  // A refusal of the old length (a clash, say) is not about the new one.
-                  propose.reset();
+                  // A refusal of the old length (a clash, say) is not about the new one. Never while
+                  // one is sending: a reset detaches its onSuccess, losing the toast and the close
+                  // and letting Send go out twice.
+                  if (!propose.isPending) propose.reset();
                 },
               },
           // Kept while its refusal shows: the refetch it triggers can resolve the request, and the
