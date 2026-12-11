@@ -41,19 +41,19 @@ let requested: string | null = null;
 let scrollingByHand = false;
 let frame = 0;
 
-function distanceFromMiddle(element: HTMLElement) {
+// `head`: the height of the head over the feed (`--app-head-height`, as the snap uses).
+function distanceFromMiddle(element: HTMLElement, head: number) {
   const rect = element.getBoundingClientRect();
-  // The middle of what the head over the feed leaves showing (`--app-head-height`, as the snap uses).
-  const middle = (feedHeadHeightPx(element) + window.innerHeight) / 2;
+  // The middle of what the head leaves showing.
+  const middle = (head + window.innerHeight) / 2;
   return Math.abs(rect.top + rect.height / 2 - middle);
 }
 
 /** How much of the card's video shows under the feed's head, of as much as could. 1 where unmeasured. */
-function videoShowing(element: HTMLElement) {
+function videoShowing(element: HTMLElement, head: number) {
   const box = element.querySelector<HTMLElement>('[data-debate-card-media]') ?? element;
   const rect = box.getBoundingClientRect();
   if (rect.height <= 0) return 1;
-  const head = feedHeadHeightPx(element);
   const shown = Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, head);
   return Math.max(0, shown) / Math.min(rect.height, window.innerHeight - head);
 }
@@ -63,11 +63,12 @@ function elect() {
   let next: string | null = null;
   let nearest = Infinity;
   let nearestElement: HTMLElement | null = null;
-  let current: HTMLElement | undefined;
+  let currentDistance: number | null = null;
   for (const [owner, element] of candidates) {
-    if (videoShowing(element) < (owner === playing ? KEEP_RATIO : PLAY_RATIO)) continue;
-    if (owner === playing) current = element;
-    const distance = distanceFromMiddle(element);
+    const head = feedHeadHeightPx(element);
+    if (videoShowing(element, head) < (owner === playing ? KEEP_RATIO : PLAY_RATIO)) continue;
+    const distance = distanceFromMiddle(element, head);
+    if (owner === playing) currentDistance = distance;
     const tieGoesHere =
       distance === nearest &&
       nearestElement !== null &&
@@ -78,7 +79,7 @@ function elect() {
       nearestElement = element;
     }
   }
-  if (current && next !== playing && distanceFromMiddle(current) - nearest <= HANDOVER_PX) next = playing;
+  if (currentDistance !== null && next !== playing && currentDistance - nearest <= HANDOVER_PX) next = playing;
   if (requested !== null && candidates.has(requested)) next = requested;
   if (next === playing) return;
   playing = next;
