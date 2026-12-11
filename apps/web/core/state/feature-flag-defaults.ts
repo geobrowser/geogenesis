@@ -3,10 +3,19 @@
  * import of it gets a reference rather than the value; the definition there reads its default here.
  */
 
+/** `'true'`/`'1'` or `'false'`/`'0'` from an env var; anything else keeps the code default. */
+export function envFlagDefault(value: string | undefined, codeDefault: boolean): boolean {
+  if (value === 'true' || value === '1') return true;
+  if (value === 'false' || value === '0') return false;
+  return codeDefault;
+}
+
 /**
- * `exploreRedesign` (GEO-3963). The Explore document preloads the feed request the page will make,
- * which with the flag on asks for debates only (GEO-3964): the default picks which URL, so flipping
- * it at launch moves the preload with it. A browser that overrides the default gets a preload it
- * does not use, as before.
+ * `exploreRedesign` (GEO-3963): `NEXT_PUBLIC_EXPLORE_REDESIGN_DEFAULT`, else off, so launch and rollback
+ * are an env change and a redeploy. The flag definition, the head-script mark and the Explore
+ * document's preloads all read this one value.
  */
-export const EXPLORE_REDESIGN_ENABLED_BY_DEFAULT = false;
+export const EXPLORE_REDESIGN_ENABLED_BY_DEFAULT = envFlagDefault(
+  process.env.NEXT_PUBLIC_EXPLORE_REDESIGN_DEFAULT,
+  false
+);
