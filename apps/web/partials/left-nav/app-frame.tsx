@@ -67,11 +67,8 @@ export function appShellGutterClass({
 export const PAGE_OWNS_HEAD_NAVBAR_PENDING_CLASS = '[html[data-explore-redesign]_&_[data-app-navbar]]:hidden';
 export const APP_SHELL_GUTTER_PENDING_CLASS = '2xl:[html[data-explore-redesign]_&]:px-0';
 
-/**
- * A stored `exploreRedesign` that differs from the default (testers): the server drew the other
- * version, nav and page, which hydration swaps out. Until then the nav slot and the page column are
- * hidden, so the wrong one never shows. The head script sets the mark (app-frame-prepaint.ts).
- */
+// A stored override unlike the default: the server drew the other version, so the nav slot and
+// page column stay hidden until hydration (mark set by app-frame-prepaint.ts).
 export const EXPLORE_REDESIGN_SWAP_PENDING_CLASS = '[html[data-explore-redesign-swap]_&]:invisible';
 
 /**
