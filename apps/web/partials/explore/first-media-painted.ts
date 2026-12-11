@@ -3,9 +3,8 @@
 import * as React from 'react';
 
 /**
- * Whether the page's first card media (an Explore card's still) has painted. Until then the explore
- * look's other cards, and the welcome card's ring art, keep off the lead stills' connection. A
- * fallback timer releases them where no still ever loads.
+ * Whether the page's first Explore card still has painted; what waits on it keeps off the lead
+ * stills' connection. A fallback timer releases it where no still loads.
  */
 let firstMediaPainted = false;
 const firstMediaListeners = new Set<() => void>();
