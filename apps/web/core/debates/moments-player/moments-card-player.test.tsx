@@ -258,6 +258,19 @@ describe('MomentsCardPlayer', () => {
     expect(screen.queryByTestId('moments-poster')).toBeNull();
   });
 
+  it('keeps master’s stills on a flag-off card: each half as it loads, cut on the first frame', () => {
+    renderPlayer({ active: false, upNext: true });
+    for (const img of Array.from(screen.getByTestId('moments-poster').querySelectorAll('img'))) {
+      expect(img).not.toHaveClass('opacity-0');
+    }
+    act(() => {
+      Object.defineProperty(videoIn(0), 'readyState', { configurable: true, value: 4 });
+      fireEvent.loadedData(videoIn(0));
+    });
+    expect(screen.queryByTestId('moments-poster')).toBeNull();
+    expect(screen.queryByTestId('moments-poster-leaving')).toBeNull();
+  });
+
   it('lets an up-next autoplay card’s stills go on its loaded frame, so none fade as it arrives', () => {
     renderPlayer({ active: false, upNext: true });
     act(() => {

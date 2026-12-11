@@ -884,7 +884,24 @@ function MomentsCardReel({
         {/* The stills, in the order the clip is drawn, until the first frame. The explore card does
             not hold them till play: the clip's own first frame shows as soon as it is decoded, so
             the card up next scrolls in on the frame it starts from rather than swapping at rest. */}
-        <ReelStills top={posterTop ?? null} bottom={posterBottom ?? null} painted={painted} />
+        {exploreLook || viewer ? (
+          <ReelStills top={posterTop ?? null} bottom={posterBottom ?? null} painted={painted} />
+        ) : !painted ? (
+          // Master's stills for today's cards: each half as it loads, gone on the first frame.
+          <div
+            className="pointer-events-none absolute inset-0 z-[2] flex flex-col"
+            aria-hidden="true"
+            data-testid="moments-poster"
+          >
+            {[posterTop, posterBottom].map((src, i) => (
+              <div key={i} className="relative w-full flex-1 overflow-hidden bg-grey-01">
+                {src ? (
+                  <img src={src} alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
+                ) : null}
+              </div>
+            ))}
+          </div>
+        ) : null}
 
         <ReelSpeaker
           participant={top}
