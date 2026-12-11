@@ -93,6 +93,8 @@ const mocks = vi.hoisted(() => ({
   acceptMutate: vi.fn(),
   rejectMutate: vi.fn(),
   restoreMutate: vi.fn(),
+  /** The last restore's refusal, for the claim it was sent for. */
+  restoreError: null as Error | null,
   /** The last rematch request error and its variables. */
   requestError: null as Error | null,
   requestVariables: undefined as { claim_id: string; source_space_id: string } | undefined,
@@ -418,7 +420,11 @@ vi.mock('~/core/debates/hooks', () => ({
   useLeaveDebateRematch: () => mutation(mocks.leaveMutate),
   useAcceptDebateRematchRequest: () => mutation(mocks.acceptMutate),
   useRejectDebateRematchRequest: () => mutation(mocks.rejectMutate),
-  useRestoreRematchClaim: () => ({ ...mutation(mocks.restoreMutate), variables: undefined }),
+  useRestoreRematchClaim: () => ({
+    ...mutation(mocks.restoreMutate),
+    error: mocks.restoreError,
+    variables: mocks.restoreError ? { sessionId: 'rematch-1', claimId: CLAIM_SHARED } : undefined,
+  }),
   // Mirrors the real key factory: `vi.mock` replaces the whole module, so every query key read
   // below this needs one here.
   debateQueryKeys: {
@@ -1188,6 +1194,7 @@ beforeEach(() => {
   mocks.acceptMutate.mockReset();
   mocks.rejectMutate.mockReset();
   mocks.requestError = null;
+  mocks.restoreError = null;
   mocks.requestVariables = undefined;
   mocks.submitResponse.mockReset();
   mocks.optimisticResponses.clear();
@@ -3596,6 +3603,23 @@ describe('DebateRematchPageClient', () => {
     mocks.restoreMutate.mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Make available' }));
     expect(mocks.restoreMutate).toHaveBeenCalledWith({ sessionId: 'rematch-1', claimId: CLAIM_SHARED });
+  });
+
+  // GEO-4007. A refused restore says why while the claim is still rejected, and goes once it isn't:
+  // the other participant may have made it available since, and the retry button is gone with it.
+  it('drops a refused restore once the claim is no longer rejected', async () => {
+    mocks.claims = [];
+    mocks.session = session({ recently_rejected_claim_ids: [CLAIM_SHARED] });
+    mocks.restoreError = new Error('The rematch is no longer open.');
+    const { rerender } = render(<DebateRematchPageClient sessionId="rematch-1" />);
+    await showMatches();
+    expect(screen.getByText('The rematch is no longer open.')).toBeInTheDocument();
+
+    mocks.claims = [sharedClaim()];
+    mocks.session = session({ recently_rejected_claim_ids: [] });
+    rerender(<DebateRematchPageClient sessionId="rematch-1" />);
+    expect(screen.getByText('A claim both participants chose')).toBeInTheDocument();
+    expect(screen.queryByText('The rematch is no longer open.')).toBeNull();
   });
 
   // GEO-4007. The session is what a restore's `debate.rematch_changed` reaches first; a geo-chat row

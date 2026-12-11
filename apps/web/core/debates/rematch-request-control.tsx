@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 
-import { type DebateAnalyticsAttributes } from '~/core/debates/matchmaking/hub-analytics';
+import { type DebateAnalyticsAttributes, debateActionAnalyticsAttributes } from '~/core/debates/matchmaking/hub-analytics';
 import { equals as idEquals } from '~/core/id/normalize';
 
 import { Text } from '~/design-system/text';
@@ -116,8 +116,7 @@ export function RematchRequestControl({
                   }}
                   disabled={restoring}
                   aria-busy={restoring ? true : undefined}
-                  data-geo-analytics-label="Make rejected rematch claim available"
-                  data-geo-analytics-intent="debate_rematch_action"
+                  {...debateActionAnalyticsAttributes('rematch', 'Make claim available')}
                   className="font-medium text-text underline-offset-2 hover:underline disabled:pointer-events-none disabled:opacity-50"
                 >
                   Make available

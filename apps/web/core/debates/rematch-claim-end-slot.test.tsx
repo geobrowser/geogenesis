@@ -178,7 +178,8 @@ describe('claim side panel in a debate-again session', () => {
       expect(screen.getByRole('button', { name: 'Request debate' })).toBeDisabled();
       expect(screen.getByText(/Recently rejected/)).toBeInTheDocument();
       const button = screen.getByRole('button', { name: 'Make available' });
-      expect(button).toHaveAttribute('data-geo-analytics-label', 'Make rejected rematch claim available');
+      expect(button).toHaveAttribute('data-geo-analytics-label', 'Debate rematch Make claim available');
+      expect(button).toHaveAttribute('data-geo-analytics-intent', 'debate_rematch_action');
       fireEvent.click(button);
       expect(mocks.restore.mutate).toHaveBeenCalledWith({ sessionId: 'session-1', claimId: 'CLAIM-1' });
     });
@@ -228,6 +229,17 @@ describe('claim side panel in a debate-again session', () => {
       mocks.restore.error = new Error('The rematch is no longer open.');
       render(<View />);
       expect(screen.getByRole('alert')).toHaveTextContent('The rematch is no longer open.');
+    });
+    it('drops a refused restore once the claim is no longer rejected', () => {
+      context.session!.recently_rejected_claim_ids = ['claim-1'];
+      mocks.restore.error = new Error('The rematch is no longer open.');
+      const view = render(<View />);
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      // The other participant made it available; the refusal no longer describes anything here.
+      context.session!.recently_rejected_claim_ids = [];
+      view.rerender(<View />);
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Request debate' })).toBeEnabled();
     });
   });
   it('shares pending requests and reports failures on the originating claim', () => {

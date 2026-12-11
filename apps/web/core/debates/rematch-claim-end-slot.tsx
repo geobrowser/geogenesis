@@ -64,7 +64,9 @@ export function RematchClaimEndSlot({
   const error =
     isCurrentRequest && createRequest.error instanceof Error
       ? debatesErrorMessage(createRequest.error)
-      : restore.error instanceof Error
+      : // Only while the claim is still rejected: once it isn't, the button that would retry is gone
+        // and the refusal no longer describes anything on screen.
+        rejected && restore.error instanceof Error
         ? debatesErrorMessage(restore.error)
         : null;
 

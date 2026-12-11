@@ -3089,8 +3089,10 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
 
   /** The last request failure, and whether the claim it was sent for is still on screen. */
   const requestError = createRequest.error instanceof Error ? createRequest.error.message : null;
+  // Only while the claim is still rejected, as in the panel's end slot.
   const restoreErrorFor = (claim: DebateRematchClaim) =>
     restoreClaim.error instanceof Error &&
+    isRematchClaimRejected(session, claim.claim.claim_entity_id, claim.recently_rejected) &&
     restoreClaim.variables &&
     idEquals(restoreClaim.variables.claimId, claim.claim.claim_entity_id)
       ? restoreClaim.error.message
