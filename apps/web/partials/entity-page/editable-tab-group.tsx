@@ -47,6 +47,7 @@ import {
   type TabGroupTab,
   TabPendingMarker,
   isRepeatTabClick,
+  revealFocusedTab,
   tabGroupTabLinkStyles,
   useActiveTabIndicator,
 } from '~/design-system/tab-group';
@@ -357,6 +358,7 @@ export function EditableTabGroup({
             '[scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden',
             className
           )}
+          onFocus={revealFocusedTab}
         >
           <div className="relative z-10 flex w-max items-center gap-6 pb-2">
             {systemTabsBefore.map(renderSystemTab)}

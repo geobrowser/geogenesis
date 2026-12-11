@@ -264,3 +264,48 @@ describe('TabGroup with a content skeleton on the page', () => {
     expect(screen.getByText('loading')).toBeInTheDocument();
   });
 });
+
+function focusTabAt(tab: HTMLElement, { left, right }: { left: number; right: number }, keyboard: boolean) {
+  const row = tab.closest<HTMLElement>('.overflow-x-auto')!;
+  vi.spyOn(row, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 300 } as DOMRect);
+  vi.spyOn(tab, 'getBoundingClientRect').mockReturnValue({ left, right } as DOMRect);
+  vi.spyOn(tab, 'matches').mockImplementation(selector => selector === ':focus-visible' && keyboard);
+  tab.focus();
+  return row;
+}
+
+describe('TabGroup keyboard focus', () => {
+  it('scrolls a tab cut off at the end just far enough to show it and its ring', () => {
+    render(<TabGroup tabs={TABS} />);
+
+    const row = focusTabAt(screen.getByRole('link', { name: 'Activity' }), { left: 280, right: 340 }, true);
+
+    expect(row.scrollLeft).toBe(44);
+  });
+
+  it('scrolls back for a tab cut off at the start', () => {
+    render(<TabGroup tabs={TABS} />);
+    const tab = screen.getByRole('link', { name: 'Overview' });
+    tab.closest<HTMLElement>('.overflow-x-auto')!.scrollLeft = 100;
+
+    const row = focusTabAt(tab, { left: -20, right: 40 }, true);
+
+    expect(row.scrollLeft).toBe(76);
+  });
+
+  it('leaves a fully visible tab where it is', () => {
+    render(<TabGroup tabs={TABS} />);
+
+    const row = focusTabAt(screen.getByRole('link', { name: 'Community' }), { left: 100, right: 180 }, true);
+
+    expect(row.scrollLeft).toBe(0);
+  });
+
+  it('does not scroll for a mouse focus', () => {
+    render(<TabGroup tabs={TABS} />);
+
+    const row = focusTabAt(screen.getByRole('link', { name: 'Activity' }), { left: 280, right: 340 }, false);
+
+    expect(row.scrollLeft).toBe(0);
+  });
+});
