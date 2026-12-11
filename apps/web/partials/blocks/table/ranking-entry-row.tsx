@@ -139,7 +139,7 @@ export function RankingEntryRow({
   ) : null;
 
   return (
-    <div className="flex w-full min-w-0 items-center gap-4 overflow-hidden">
+    <div className="-m-1 flex w-[calc(100%+8px)] min-w-0 items-center gap-4 overflow-hidden p-1">
       {showLeadingRank ? (
         <span className="w-5 shrink-0 text-center text-button font-medium text-text tabular-nums">{rank}</span>
       ) : null}
