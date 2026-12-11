@@ -1,5 +1,7 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+
+import * as React from 'react';
 
 import { compile } from 'tailwindcss';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,13 +16,29 @@ const mocks = vi.hoisted(() => ({
   supported: true as boolean | undefined,
   search: '',
   roomsEnabled: [] as boolean[],
+  /** While set, the lazy chat suspends on it. */
+  chatPending: null as Promise<void> | null,
+  chatTabImported: false,
 }));
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/space/50c40aa5b7284f6ebcc3c643deaa30f2',
   useSearchParams: () => new URLSearchParams(mocks.search),
 }));
-vi.mock('next/dynamic', () => ({ default: () => () => <div data-testid="space-chat" /> }));
+vi.mock('next/dynamic', async () => {
+  const { use } = await import('react');
+  return {
+    default: () =>
+      function LazyChat() {
+        if (mocks.chatPending) use(mocks.chatPending);
+        return <div data-testid="space-chat" />;
+      },
+  };
+});
+vi.mock('~/partials/space-chat/space-chat-tab', () => {
+  mocks.chatTabImported = true;
+  return { SpaceChatTab: () => null };
+});
 vi.mock('~/core/state/feature-flags', () => ({ useFeatureFlag: () => mocks.flag }));
 vi.mock('~/core/space-chat/hooks', () => ({
   useSpaceChatRooms: (_: string, enabled: boolean) => {
@@ -35,7 +53,7 @@ vi.mock('~/core/space-chat/hooks', () => ({
 }));
 vi.mock('./space-share-dialog', () => ({ SpaceShareButton: () => null }));
 
-const { CLOSE_TIMEOUT_MS, SpaceAppChatProvider, createSpaceAppChatControls, spaceAppChatHref } =
+const { CLOSE_TIMEOUT_MS, SpaceAppChatProvider, SpaceAppChatSection, createSpaceAppChatControls, spaceAppChatHref } =
   await import('./space-app-chat');
 const { SpaceAppHeader } = await import('./space-app-header');
 
@@ -154,6 +172,32 @@ describe('space app Chat tab', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Discover' }));
     await waitFor(() => expect(onSelectTab).toHaveBeenCalledWith('discover'));
     expect(seen).toEqual([`${APP}?tab=map`]);
+  });
+});
+
+describe('space app chat loading', () => {
+  it('waits for the chat code inside the chat, not the route boundary that holds the whole space', async () => {
+    let done!: () => void;
+    mocks.chatPending = new Promise<void>(resolve => (done = resolve));
+    await act(async () => {
+      render(
+        <React.Suspense fallback={<div data-testid="route-loading" />}>
+          <SpaceAppChatSection gaiaSpaceId={GAIA} />
+          <main data-testid="app-main" />
+        </React.Suspense>
+      );
+    });
+    expect(await screen.findByLabelText('Loading chat')).toBeInTheDocument();
+    expect(screen.queryByTestId('route-loading')).not.toBeInTheDocument();
+    expect(screen.getByTestId('app-main')).toBeInTheDocument();
+    mocks.chatPending = null;
+    await act(async () => done());
+    expect(await screen.findByTestId('space-chat')).toBeInTheDocument();
+  });
+
+  it('fetches the chat code once the Chat tab shows', async () => {
+    renderHeader();
+    await waitFor(() => expect(mocks.chatTabImported).toBe(true));
   });
 });
 

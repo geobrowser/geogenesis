@@ -16,7 +16,8 @@ import {
 } from '~/core/space-chat/navigation';
 import { useFeatureFlag } from '~/core/state/feature-flags';
 
-const SpaceChatTab = dynamic(() => import('~/partials/space-chat/space-chat-tab').then(m => m.SpaceChatTab));
+const loadSpaceChatTab = () => import('~/partials/space-chat/space-chat-tab');
+const SpaceChatTab = dynamic(() => loadSpaceChatTab().then(m => m.SpaceChatTab));
 
 /** The `?tab=` value of a space app's Chat tab. */
 export const SPACE_APP_CHAT_TAB = 'chat';
@@ -109,6 +110,10 @@ export function SpaceAppChatProvider({ gaiaSpaceId, children }: { gaiaSpaceId: s
   const badge = rooms.data?.channelsEnabled ? unreadLabel(spaceUnreadCount(rooms.data.rooms)) : null;
   const [controls] = React.useState(createSpaceAppChatControls);
   React.useEffect(() => controls.dispose, [controls]);
+  // Fetch the chat's code once its tab shows, so opening it rarely waits.
+  React.useEffect(() => {
+    if (shown) void loadSpaceChatTab();
+  }, [shown]);
 
   const value = React.useMemo<SpaceAppChat | null>(
     () =>
@@ -146,8 +151,23 @@ export function SpaceAppChatSection({ gaiaSpaceId }: { gaiaSpaceId: string }) {
       className="mx-auto max-w-[1200px] px-6 pt-7 mobile:px-4 [&~main]:hidden"
     >
       <SpaceChatNavigationProvider paths={paths}>
-        <SpaceChatTab spaceId={gaiaSpaceId} />
+        {/* Its own boundary: without it the lazy chunk suspends to the route's loading.tsx, which
+            swaps the whole space for its skeleton. */}
+        <React.Suspense fallback={<SpaceAppChatLoading />}>
+          <SpaceChatTab spaceId={gaiaSpaceId} />
+        </React.Suspense>
       </SpaceChatNavigationProvider>
     </section>
+  );
+}
+
+/** The chat's frame while its code loads, sized as the channels view. */
+function SpaceAppChatLoading() {
+  return (
+    <div
+      aria-busy="true"
+      aria-label="Loading chat"
+      className="h-[min(70dvh,720px)] min-h-80 rounded-lg border border-grey-02 bg-white"
+    />
   );
 }
