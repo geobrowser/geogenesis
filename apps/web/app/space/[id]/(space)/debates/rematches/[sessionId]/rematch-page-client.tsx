@@ -60,6 +60,7 @@ import {
   useLeaveDebateRematch,
   useNotInterestedClaimIds,
   useRejectDebateRematchRequest,
+  useRestoreRematchClaim,
 } from '~/core/debates/hooks';
 import { useDebateLobbyGuestView } from '~/core/debates/lobbies/lobby-guest-hooks';
 import { useDebateReturnNavigation } from '~/core/debates/lobbies/lobby-return';
@@ -115,7 +116,7 @@ import {
 import { useRecommendedClaimSections } from '~/core/debates/recommended-claims';
 import { carryJoinIntentIntoDebate } from '~/core/debates/rematch-join-intent';
 import { useRegisterRematchPanelContext } from '~/core/debates/rematch-panel-context';
-import { RematchRequestControl } from '~/core/debates/rematch-request-control';
+import { RematchRequestControl, isRematchClaimRejected } from '~/core/debates/rematch-request-control';
 import { useDebateRoomContext, useInDebateRoom, useRoomOpponentPresent } from '~/core/debates/rooms/room-context';
 import { UNNAMED_OPPONENT } from '~/core/debates/rooms/room-copy';
 import { RoomLeaveDialog } from '~/core/debates/rooms/room-leave-dialog';
@@ -459,6 +460,7 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
   const forgetEndedRematch = useForgetEndedRematch();
   const acceptRequest = useAcceptDebateRematchRequest();
   const rejectRequest = useRejectDebateRematchRequest();
+  const restoreClaim = useRestoreRematchClaim();
   const session = sessionQuery.data ?? null;
   const participants = React.useMemo(() => session?.participants ?? NO_PARTICIPANTS, [session?.participants]);
   // A session opened from a profile challenge has no source debate, so nothing to exclude.
@@ -1099,6 +1101,7 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
     () => new Set((session?.recently_rejected_claim_ids ?? []).map(claimId => normId(claimId))),
     [session?.recently_rejected_claim_ids]
   );
+  const hasSession = session !== null;
 
   // Whether geo-chat's rows carry readiness at all. When they do, a claim its settled batch has no
   // row for has no readiness row either: not ready is the truth, not a guess to send per space.
@@ -1388,14 +1391,18 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
         response_kind: responseKind,
         participants: sidesOf(entity.id, sessionRow?.claim.space_id ?? homeSpaceId),
         shared_preference: sessionRow?.shared_preference ?? false,
-        recently_rejected: sessionRow?.recently_rejected ?? recentlyRejectedClaimIds.has(normId(entity.id)),
+        // Session first (GEO-4007): a restore reaches the session by push before a batch refetches,
+        // and a row fetched before it must not hold "Recently rejected" up.
+        recently_rejected: hasSession
+          ? recentlyRejectedClaimIds.has(normId(entity.id))
+          : (sessionRow?.recently_rejected ?? false),
         previously_debated: sessionRow?.previously_debated ?? false,
         // These rows only list once their geo-chat batch has settled (see `sessionCarriesReadiness`).
         viewer_debate_ready: sessionRow ? sessionRow.viewer_debate_ready : sessionCarriesReadiness ? false : undefined,
         readiness_disabled_reason: sessionRow ? sessionRow.readiness_disabled_reason : null,
       };
     },
-    [canPublishDebateIn, recentlyRejectedClaimIds, sessionCarriesReadiness, sessionRowFor, sidesOf]
+    [canPublishDebateIn, hasSession, recentlyRejectedClaimIds, sessionCarriesReadiness, sessionRowFor, sidesOf]
   );
 
   // Topics live on the KG claim entity, so resolve them here to label each card and drive the
@@ -3238,6 +3245,14 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
 
   /** The last request failure, and whether the claim it was sent for is still on screen. */
   const requestError = createRequest.error instanceof Error ? createRequest.error.message : null;
+  // Only while the claim is still rejected, as in the panel's end slot.
+  const restoreErrorFor = (claim: DebateRematchClaim) =>
+    restoreClaim.error instanceof Error &&
+    isRematchClaimRejected(session, claim.claim.claim_entity_id, claim.recently_rejected) &&
+    restoreClaim.variables &&
+    idEquals(restoreClaim.variables.claimId, claim.claim.claim_entity_id)
+      ? restoreClaim.error.message
+      : null;
   const requestErrorTarget = requestError ? createRequest.variables : undefined;
   // Compared canonically: the error carries whichever spelling the failed request used, and the row
   // carries this page's.
@@ -3472,7 +3487,11 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
           }}
           busy={createRequest.isPending || session?.status === 'request_pending'}
           // Associate the shared mutation error with the claim that initiated it.
-          requestError={hasRequestTarget(claim) ? requestError : null}
+          requestError={hasRequestTarget(claim) ? requestError : restoreErrorFor(claim)}
+          onRestore={rejectedClaimId => {
+            if (session) restoreClaim.mutate({ sessionId: session.id, claimId: rejectedClaimId });
+          }}
+          restoring={restoreClaim.isPending}
         />
       </DebateClaimCardSurface>
     );
@@ -4250,6 +4269,8 @@ function RematchClaimCard({
   chatPosition,
   readiness: claimReadiness,
   onRequest,
+  onRestore,
+  restoring = false,
   busy,
   requestError,
   previouslyDebated = false,
@@ -4267,6 +4288,9 @@ function RematchClaimCard({
   readiness: ClaimReadinessState | null;
   /** True while any readiness lookup is still running or has failed. */
   onRequest: () => void;
+  /** Makes a "Recently rejected" claim available again (GEO-4007). */
+  onRestore?: (rejectedClaimId: string) => void;
+  restoring?: boolean;
   busy: boolean;
   /** The last request error for this claim. */
   requestError?: string | null;
@@ -4399,9 +4423,12 @@ function RematchClaimCard({
           opponentPresent={roomOpponentPresent}
           indexingDelayed={responseIndexing.status === 'delayed'}
           busy={busy}
-          recentlyRejected={claim.recently_rejected}
+          // Session first, for rows that came straight from a batch fetched before a restore.
+          recentlyRejected={isRematchClaimRejected(session, claim.claim.claim_entity_id, claim.recently_rejected)}
           previouslyDebated={previouslyDebated}
           onRequest={onRequest}
+          onRestore={onRestore}
+          restoring={restoring}
           analytics={debateActionAnalyticsAttributes('rematch', 'Request debate')}
         />
       }
