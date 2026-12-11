@@ -14,6 +14,7 @@ import {
   rememberLobbyReturnDestination,
 } from '~/core/debates/debate-return-navigation';
 import type { DebateRoomTakeoverContext } from '~/core/debates/debate-room-ownership';
+import { formatTurnDuration } from '~/core/debates/formats';
 import {
   carryLobbyJoinChoice,
   clearCarriedLobbyChoice,
@@ -4227,6 +4228,30 @@ describe('DebateRoomPageClient', () => {
     expectDebateVideoTileInColor('remote');
   });
 
+  it('labels each timed turn in the debug panel as the room does', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-07-02T00:00:20.000Z'));
+    mocks.featureFlags.debateDebugging = true;
+    mocks.debate = {
+      ...completedDebate(),
+      status: 'in_progress',
+      first_participant_slot: 2,
+      current_turn_index: 0,
+      current_speaker_slot: 2,
+      turn_durations_ms: [60_000, 90_000, 120_000],
+      turn_started_at: '2026-07-02T00:00:10.000Z',
+      turn_ends_at: '2026-07-02T00:01:10.000Z',
+      completed_at: null,
+    };
+
+    render(<DebateRoomPageClient spaceId="space-1" debateId="debate-1" />);
+
+    await screen.findByRole('list', { name: 'Debate phases' });
+    [60_000, 90_000, 120_000].forEach((durationMs, index) => {
+      const turn = screen.getByText(`Timed turn ${index + 1}`).closest('li')!;
+      expect(within(turn).getByText(formatTurnDuration(durationMs))).toBeInTheDocument();
+    });
+  });
+
   // The pill is driven by the recorder's own `start` event rather than by the debate status, so
   // what it claims and what is being written to disk cannot drift apart.
   it('flips the recording pill when the recorder actually starts', async () => {
@@ -5367,6 +5392,61 @@ describe('DebateRoomPageClient', () => {
     expect(yieldedTimer).toHaveAttribute('data-muted-timer', 'true');
     expect(yieldedTimer.querySelector('[data-countdown-progress]')).toHaveAttribute('stroke', 'rgba(190,190,190,0.92)');
     expect(screen.queryByRole('button', { name: 'End turn' })).not.toBeInTheDocument();
+  });
+
+  describe('when the other debater ends their turn early', () => {
+    const bobYielded = (): Debate => ({
+      ...completedDebate(),
+      status: 'in_progress',
+      first_participant_slot: 2,
+      current_turn_index: 0,
+      current_speaker_slot: 2,
+      started_at: '2026-07-02T00:00:00.000Z',
+      turn_started_at: '2026-07-02T00:00:00.000Z',
+      turn_ends_at: '2026-07-02T00:00:25.000Z',
+      completed_at: null,
+      turn_yields: [
+        {
+          turn_index: 0,
+          user_id: 'user-b',
+          participant_slot: 2,
+          yielded_at: '2026-07-02T00:00:20.000Z',
+          accepted_at: '2026-07-02T00:00:20.000Z',
+          handoff_deadline_at: '2026-07-02T00:00:25.000Z',
+        },
+      ],
+    });
+
+    it('tells the incoming debater who ended it, then counts them in under it', async () => {
+      mocks.getServerTime.mockRejectedValue(new Error('Clock endpoint unavailable'));
+      vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-07-02T00:00:20.500Z'));
+      mocks.debate = bobYielded();
+
+      const view = render(<DebateRoomPageClient spaceId="space-1" debateId="debate-1" />);
+
+      const cue = await screen.findByText("Bri ended their turn, you're up");
+      expect(debateVideoTile('local')).toContainElement(cue);
+      expect(screen.queryByText('Your turn in')).not.toBeInTheDocument();
+      expect(within(debateVideoTile('remote')).getByText('Ending turn…')).toBeInTheDocument();
+
+      vi.mocked(Date.now).mockReturnValue(Date.parse('2026-07-02T00:00:22.500Z'));
+      view.rerender(<DebateRoomPageClient spaceId="space-1" debateId="debate-1" />);
+      await waitFor(() => expect(within(debateVideoTile('local')).getByText('Your turn in')).toBeInTheDocument());
+      expect(within(debateVideoTile('local')).getByText('3')).toBeInTheDocument();
+      expect(within(debateVideoTile('local')).getByText("Bri ended their turn, you're up")).toBeInTheDocument();
+    });
+
+    it('leaves the debater who ended it with "Ending turn…" and no cue', async () => {
+      joinAsBob();
+      vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-07-02T00:00:20.500Z'));
+      mocks.debate = bobYielded();
+
+      render(<DebateRoomPageClient spaceId="space-1" debateId="debate-1" />);
+
+      const ending = await screen.findByText('Ending turn…');
+      expect(debateVideoTile('local')).toContainElement(ending);
+      expect(screen.queryByText(/ended their turn/)).not.toBeInTheDocument();
+    });
   });
 
   it('preserves the normal incoming count-in when a turn is yielded inside its final five seconds', async () => {
@@ -7948,6 +8028,54 @@ describe('DebateRoomPageClient', () => {
       expect(pill('local', 'ended')).toHaveClass('border-dashed');
       expect(debateVideoTile('local')).toHaveAttribute('data-active-speaker', 'false');
       expect(debateVideoTile('local').querySelector('[data-room-speaker-outline]')).toBeNull();
+    });
+
+    describe('when the other debater ends their turn early', () => {
+      /** Alice ends round one's opening at 20:02:20; the handoff runs to 20:02:25. */
+      const aliceYielded = (): Debate => ({
+        ...openRoundsRoundOneSpeaking(),
+        turn_yields: [
+          {
+            turn_index: 2,
+            user_id: 'user-a',
+            participant_slot: 1,
+            yielded_at: '2026-10-06T20:02:20.000Z',
+            accepted_at: '2026-10-06T20:02:20.000Z',
+            handoff_deadline_at: '2026-10-06T20:02:25.000Z',
+          },
+        ],
+      });
+
+      it('names them from the start of the handoff, then counts in under it, so the tile is never empty', async () => {
+        joinAsBob();
+        vi.spyOn(Date, 'now').mockReturnValue(openRoundsAt('20:02:20.500'));
+        const view = await renderLiveDebate(aliceYielded());
+
+        // 4.5 s to go, before the 3 s count-in.
+        await waitFor(() =>
+          expect(phrase('local', 'handed-over')).toHaveTextContent('Alice ended their turn, you’re up')
+        );
+        expect(debateVideoTile('local').querySelector('[data-room-count-in]')).toBeNull();
+        expect(phrase('local', 'count-in')).toBeNull();
+        expect(debateVideoTile('local').querySelector('[data-room-dim]')).toHaveAttribute('data-room-dim', 'on');
+        expect(pill('remote', 'ended')).toHaveTextContent('Turn ended');
+
+        rerenderAt(view, '20:02:22.500', aliceYielded());
+        await waitFor(() =>
+          expect(debateVideoTile('local').querySelector('[data-room-count-in]')).toHaveTextContent('3')
+        );
+        expect(phrase('local', 'handed-over')).toHaveTextContent('Alice ended their turn, you’re up');
+        expect(phrase('local', 'count-in')).toHaveTextContent('Your turn in');
+      });
+
+      it('leaves the debater who ended it with "Turn ended" and the other\'s turn', async () => {
+        vi.spyOn(Date, 'now').mockReturnValue(openRoundsAt('20:02:20.500'));
+        await renderLiveDebate(aliceYielded());
+
+        await waitFor(() => expect(pill('local', 'ended')).toHaveTextContent('Turn ended'));
+        expect(pill('remote', 'turn')).toHaveTextContent('Bob’s turn');
+        expect(document.querySelector('[data-room-phrase="handed-over"]')).toBeNull();
+      });
     });
 
     // GEO-3347. geo-chat closes a round-ending yield the moment it accepts it, so a pill there lasted

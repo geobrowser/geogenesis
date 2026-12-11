@@ -6,11 +6,13 @@ import * as React from 'react';
 
 import { useEntityResponseIndexingSnapshot } from '~/core/hooks/use-entity-vote';
 import { CLAIM_RESPONSE_KIND } from '~/core/responses/entity-response';
+import { normId } from '~/core/utils/norm-id';
 
 import {
   type DebateLobbyGuestView,
   type DebateLobbyHighlights,
   type DebateLobbyRoomVote,
+  addDebateLobbyHighlight,
   dashlessId,
   endDebateLobbyRoomVote,
   getDebateLobbyHighlights,
@@ -23,6 +25,7 @@ import { viewerReadRetryOptions } from '../matchmaking/hooks';
 import { lobbyRoomVoteSeen, lobbyRoomVoteStarted } from './lobby-analytics';
 import { useDebateLobbyGuestView, useIsLobbyGuest } from './lobby-guest-hooks';
 import {
+  type LobbyHighlightMove,
   type LobbyHighlightsState,
   createRoomVoteHintSender,
   lobbyHighlightsFromResponse,
@@ -99,6 +102,45 @@ export function useSetLobbyHighlight(lobbyId: string) {
     mutationFn: ({ claimId, highlighted }: { claimId: string; highlighted: boolean }) =>
       setDebateLobbyHighlight(dashlessId(lobbyId), claimId, highlighted, getPrivyIdentityToken, accountKey),
     onSuccess: store,
+  });
+}
+
+/**
+ * GEO-3995. Highlight a claim by its graph ids, for a card geo-chat has no claim row for yet. The
+ * answer's `debate_claim_id` names the row for whatever comes next (a vote). Host only.
+ */
+export function useAddLobbyHighlight(lobbyId: string) {
+  const { accountKey, getPrivyIdentityToken } = useGeoChatAuth();
+  const store = useStoreLobbyHighlights(lobbyId);
+
+  return useMutation({
+    mutationFn: ({ spaceId, claimEntityId }: { spaceId: string; claimEntityId: string }) =>
+      addDebateLobbyHighlight(
+        dashlessId(lobbyId),
+        { space_id: normId(spaceId), claim_entity_id: normId(claimEntityId) },
+        getPrivyIdentityToken,
+        accountKey
+      ),
+    onSuccess: store,
+  });
+}
+
+/**
+ * GEO-3995. Move a highlight, by anchor: right after another highlight, or to the top. Host only. A
+ * refusal (the anchor removed meanwhile, the host stepped out) reads the highlights again, so the
+ * list goes back to what geo-chat holds.
+ */
+export function useMoveLobbyHighlight(lobbyId: string) {
+  const queryClient = useQueryClient();
+  const { accountKey, getPrivyIdentityToken } = useGeoChatAuth();
+  const store = useStoreLobbyHighlights(lobbyId);
+
+  return useMutation({
+    mutationFn: ({ claimId, after }: LobbyHighlightMove) =>
+      setDebateLobbyHighlight(dashlessId(lobbyId), claimId, true, getPrivyIdentityToken, accountKey, { after }),
+    onSuccess: store,
+    onError: () =>
+      void queryClient.invalidateQueries({ queryKey: debateQueryKeys.lobbyHighlights(accountKey, lobbyId) }),
   });
 }
 

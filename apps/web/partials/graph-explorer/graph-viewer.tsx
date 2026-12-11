@@ -41,6 +41,7 @@ export function GraphViewer({
   onNavigate,
   scope,
   overrides,
+  topicId = null,
   topicName = null,
   close = null,
 }: {
@@ -49,6 +50,7 @@ export function GraphViewer({
   onNavigate: (next: GraphHistory) => void;
   scope: GraphScope | null;
   overrides?: GraphFilterOverrides;
+  topicId?: string | null;
   /** For copy only; the topic's id and space are in `scope`. */
   topicName?: string | null;
   /** Where the close button goes: the topic's page. */
@@ -200,7 +202,10 @@ export function GraphViewer({
     : null;
   // Each step keeps its place in the back stack, so a step whose name isn't known yet can drop out
   // of the path without the others jumping to the wrong centre.
-  const trail = [...history.back, centreId].flatMap((id, index) => (names[id] ? [{ name: names[id], index }] : []));
+  const trail = [...history.back, centreId].flatMap((id, index) => {
+    const name = names[id] ?? (id === topicId ? topicName : null);
+    return name ? [{ name, index }] : [];
+  });
   const jumpTo = (index: number) => {
     const target = history.back[index];
     if (!target) return;
@@ -212,7 +217,8 @@ export function GraphViewer({
   const topBar = (
     <GraphTopBar
       back={back}
-      trail={trail.length ? trail : topicName ? [{ name: topicName, index: history.back.length }] : []}
+      trail={trail}
+      centreIndex={history.back.length}
       onStep={jumpTo}
       search={
         <GraphSearch

@@ -462,17 +462,14 @@ describe('DebateLobbyPage agenda-only', () => {
     expect(screen.getByTestId('claims').getAttribute('data-agenda-key')).toBe('entity-a');
   });
 
-  it('does not mark Claims for a vote on a claim no agenda lists', () => {
+  it('marks Claims for a vote on a claim no agenda lists (GEO-3995: hosts bring in any claim)', () => {
     mocks.phone = true;
     mocks.agendaFilter = agendaFilterFixture({ ids: ['entity-a'] });
     const { rerender } = render(<DebateLobbyPage lobbyId="lobby1" />);
     const claimsTab = () => screen.getByRole('tab', { name: /Claims/ });
-
-    mocks.highlights = vote('entity-elsewhere');
-    act(() => rerender(<DebateLobbyPage lobbyId="lobby1" />));
     expect(within(claimsTab()).queryByRole('img', { name: 'New' })).toBeNull();
 
-    mocks.highlights = vote('entity-a');
+    mocks.highlights = vote('entity-elsewhere');
     act(() => rerender(<DebateLobbyPage lobbyId="lobby1" />));
     expect(within(claimsTab()).getByRole('img', { name: 'New' })).toBeInTheDocument();
   });

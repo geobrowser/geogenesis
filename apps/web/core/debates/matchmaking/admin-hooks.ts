@@ -21,7 +21,7 @@ import {
   useGeoChatAuth,
   usePeerSchedule,
 } from '../hooks';
-import { slotPayload } from '../rooms/scheduling-hooks';
+import { type ScheduledDebateMinutes, slotPayload } from '../rooms/scheduling-hooks';
 
 /**
  * Where the list stops paging. Far past today's debater count; past it, the dialog still finds
@@ -33,7 +33,7 @@ const MAX_ADMIN_DEBATERS = 1000;
 export const ADMIN_MATCH_DAYS = 14;
 
 /** How long a match New match books (GEO-3544): the usual half-hour, or a whole hour. */
-export type AdminMatchMinutes = 30 | 60;
+export type AdminMatchMinutes = ScheduledDebateMinutes;
 
 const adminKeys = {
   debaters: (accountKey: string | null) => ['debates', 'admin-debaters', accountKey] as const,

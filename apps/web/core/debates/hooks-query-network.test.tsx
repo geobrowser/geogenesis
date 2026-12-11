@@ -1,6 +1,6 @@
 import { renderHook } from '@testing-library/react';
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GeoChatRequestError } from './api';
 import {
@@ -16,11 +16,16 @@ import {
   useDebateSharePrompts,
   useDebateTranscript,
   useRematchLiveKitJoin,
+  useRequestDebateMomentExport,
   useSaveDebateSchedule,
   useSpaceDebates,
 } from './hooks';
 
 type QueryOptions = { queryKey: readonly unknown[] };
+type IntervalFn = (query: { state: { data: unknown } }) => number | false;
+const mediaQuery = (status: string | null) => ({
+  state: { data: { artifacts: [], ...(status === null ? {} : { moment_export: { status } }) } },
+});
 
 const mocks = vi.hoisted(() => ({
   authenticated: true,
@@ -34,6 +39,7 @@ const mocks = vi.hoisted(() => ({
     invalidateQueries: vi.fn(),
     setQueryData: vi.fn(),
     getQueryData: vi.fn(),
+    cancelQueries: vi.fn(async () => undefined),
   },
   debateScheduleSaved: vi.fn(),
   queryRefetch: vi.fn(),
@@ -123,8 +129,78 @@ describe('debate query network ownership', () => {
     expect(mocks.useQuery).toHaveBeenCalledTimes(7);
     for (const [options] of mocks.useQuery.mock.calls) {
       expect(options).toMatchObject({ retry: false, refetchOnReconnect: false, refetchOnWindowFocus: false });
-      expect(options).not.toHaveProperty('refetchInterval');
+      const { queryKey, refetchInterval } = options as QueryOptions & { refetchInterval?: IntervalFn };
+      if (JSON.stringify(queryKey) === JSON.stringify(debateQueryKeys.media('debate-1'))) {
+        // The media read polls only when a caller asks it to (GEO-3925); this one did not.
+        expect(refetchInterval?.(mediaQuery('preparing'))).toBe(false);
+      } else {
+        expect(options).not.toHaveProperty('refetchInterval');
+      }
     }
+  });
+
+  // GEO-3925. The download step polls while the moments files are being made, for at most 15 min.
+  describe('moments export poll', () => {
+    const lastInterval = () =>
+      (mocks.useQuery.mock.calls.at(-1)?.[0] as { refetchInterval: IntervalFn }).refetchInterval;
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('polls every 10 s while preparing with the flag on, and not once ready', () => {
+      renderHook(() => useDebateMedia('debate-1', true, { pollMomentExport: true }));
+      expect(lastInterval()(mediaQuery('preparing'))).toBe(10_000);
+      expect(lastInterval()(mediaQuery('ready'))).toBe(false);
+      expect(lastInterval()(mediaQuery('unavailable'))).toBe(false);
+      expect(lastInterval()(mediaQuery(null))).toBe(false);
+      expect(lastInterval()({ state: { data: undefined } })).toBe(false);
+    });
+
+    it('stops when the step closes, and starts again when it reopens', () => {
+      let poll = true;
+      const { rerender } = renderHook(() => useDebateMedia('debate-1', true, { pollMomentExport: poll }));
+      expect(lastInterval()(mediaQuery('preparing'))).toBe(10_000);
+      poll = false;
+      rerender();
+      expect(lastInterval()(mediaQuery('preparing'))).toBe(false);
+      poll = true;
+      rerender();
+      expect(lastInterval()(mediaQuery('preparing'))).toBe(10_000);
+    });
+
+    it('shows the answer to a moments request at once', async () => {
+      const { result } = renderHook(() => useRequestDebateMomentExport());
+      const media = { artifacts: [], moment_export: { status: 'preparing', moment_count: 5, reduced_clips: 0 } };
+      await (result.current as unknown as { onSuccess: (media: unknown, id: string) => Promise<void> }).onSuccess(
+        media,
+        'debate-1'
+      );
+      expect(mocks.queryClient.setQueryData).toHaveBeenCalledWith(debateQueryKeys.media('debate-1'), media);
+    });
+
+    it('does not poll a disabled read', () => {
+      renderHook(() => useDebateMedia('debate-1', false, { pollMomentExport: true }));
+      expect(lastInterval()(mediaQuery('preparing'))).toBe(false);
+    });
+
+    it('gives up 15 minutes after polling began, and a reopened step gets its own 15', () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-08T12:00:00Z'));
+      let poll = true;
+      const { rerender } = renderHook(() => useDebateMedia('debate-1', true, { pollMomentExport: poll }));
+      vi.setSystemTime(new Date('2026-12-08T12:14:59Z'));
+      expect(lastInterval()(mediaQuery('preparing'))).toBe(10_000);
+      vi.setSystemTime(new Date('2026-12-08T12:15:00Z'));
+      expect(lastInterval()(mediaQuery('preparing'))).toBe(false);
+
+      poll = false;
+      rerender();
+      poll = true;
+      rerender();
+      vi.setSystemTime(new Date('2026-12-08T12:29:00Z'));
+      expect(lastInterval()(mediaQuery('preparing'))).toBe(10_000);
+    });
   });
 
   // GEO-2650. The rematch session had no polling at all, so a push that never arrived meant the
