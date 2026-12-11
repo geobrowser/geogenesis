@@ -66,6 +66,12 @@ describe('PersonalSpaceNavLink', () => {
     });
   });
 
+  it('logs the visit under the source it is given', async () => {
+    render(<PersonalSpaceNavLink personalSpaceId="p1" navigationSource="left_nav_primary" />);
+    await userEvent.setup().click(screen.getByRole('link', { name: 'Personal space' }));
+    expect(mocks.viewed).toHaveBeenCalledWith('p1', { navigation_source: 'left_nav_primary', page_path: '/explore' });
+  });
+
   it('marks the link active on the personal space page', () => {
     mocks.pathname = '/space/p1';
     render(<PersonalSpaceNavLink personalSpaceId="p1" />);

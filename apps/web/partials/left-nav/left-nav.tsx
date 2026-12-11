@@ -438,7 +438,7 @@ export function LeftNav({
         {/* The spaces moved into More (round 8 item 1); the personal space stays out here. */}
         {signedIn && !rail ? (
           <div className="mt-4">
-            <PersonalSpaceNavLink personalSpaceId={personalSpaceId} />
+            <PersonalSpaceNavLink personalSpaceId={personalSpaceId} navigationSource="left_nav_primary" />
           </div>
         ) : null}
       </div>

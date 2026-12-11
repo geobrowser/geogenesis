@@ -42,8 +42,18 @@ vi.mock('~/partials/browse-sidebar/browse-sidebar', () => ({
       {row.name}
     </a>
   ),
-  PersonalSpaceNavLink: ({ personalSpaceId }: { personalSpaceId: string | null }) =>
-    personalSpaceId ? <a href={`/space/${personalSpaceId}`}>Personal space</a> : null,
+  PersonalSpaceNavLink: ({
+    personalSpaceId,
+    navigationSource,
+  }: {
+    personalSpaceId: string | null;
+    navigationSource?: string;
+  }) =>
+    personalSpaceId ? (
+      <a href={`/space/${personalSpaceId}`} data-navigation-source={navigationSource}>
+        Personal space
+      </a>
+    ) : null,
 }));
 vi.mock('~/partials/navbar/mobile-navbar-brand', () => ({
   MobileNavbarBrand: ({ size }: { size?: string }) => (
@@ -128,6 +138,10 @@ describe('LeftNav', () => {
     mocks.background = { data: null, personalSpaceId: 'p1', memberOfRows: [] };
     renderNav();
     expect(screen.getByRole('link', { name: 'Personal space' })).toHaveAttribute('href', '/space/p1');
+    expect(screen.getByRole('link', { name: 'Personal space' })).toHaveAttribute(
+      'data-navigation-source',
+      'left_nav_primary'
+    );
   });
 
   it('opens search from Search and the debates hub from Debate (decision A8)', async () => {

@@ -109,7 +109,14 @@ function GeoAppsSidebarLinks() {
  * "Personal space", with the profile's avatar. Shared with the redesigned `LeftNav` (GEO-3965).
  * Optimistic: it links to the navigable `pending:` page until the real spaceId lands.
  */
-export function PersonalSpaceNavLink({ personalSpaceId }: { personalSpaceId: string | null }) {
+export function PersonalSpaceNavLink({
+  personalSpaceId,
+  navigationSource = 'browse_sidebar_primary',
+}: {
+  personalSpaceId: string | null;
+  /** `navigation_source` on its `personalSpaceViewed`. */
+  navigationSource?: string;
+}) {
   const address = useAccountAddress() ?? undefined;
   const { profile } = useGeoProfile(address);
   const { isPending, topicId } = usePendingPersonalSpace();
@@ -130,7 +137,7 @@ export function PersonalSpaceNavLink({ personalSpaceId }: { personalSpaceId: str
       onClick={() => {
         if (personalSpaceId) {
           personalSpaceViewed(personalSpaceId, {
-            navigation_source: 'browse_sidebar_primary',
+            navigation_source: navigationSource,
             page_path: pathname,
           });
         }
