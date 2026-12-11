@@ -160,6 +160,47 @@ describe('the Undo toast after Dismiss forever (GEO-4007)', () => {
     await act(async () => vi.advanceTimersByTime(CLAIM_DEBATES_OFF_TOAST_MS));
     expect(screen.getByTestId('toast-state')).toHaveTextContent('none');
   });
+
+  describe('a second Dismiss forever while the first toast is up', () => {
+    const second = {
+      ...dismissed,
+      request: { ...dismissed.request, id: 'request-2', claim: { ...dismissed.request.claim, claim_entity_id: 'claim-2' } },
+    } as unknown as DebateRequestActionResponse;
+
+    it('gets a working Undo of its own, even while the first Undo is in flight', async () => {
+      vi.spyOn(api, 'dismissDebateRequest').mockResolvedValueOnce(dismissed).mockResolvedValueOnce(second);
+      const first = deferred<JoinDebateQueueResponse>();
+      const join = vi
+        .spyOn(api, 'joinDebateQueue')
+        .mockReturnValueOnce(first.promise)
+        .mockResolvedValueOnce(enabled);
+      setup();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss forever' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled());
+
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss forever' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled());
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      await waitFor(() => expect(join).toHaveBeenCalledTimes(2));
+      expect(join.mock.calls[1]?.slice(0, 2)).toEqual(['chat-space', 'claim-2']);
+    });
+
+    it('stays up its own full time, not what was left of the first', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      vi.spyOn(api, 'dismissDebateRequest').mockResolvedValueOnce(dismissed).mockResolvedValueOnce(second);
+      setup();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss forever' }));
+      await screen.findByRole('button', { name: 'Undo' });
+      await act(async () => vi.advanceTimersByTime(8_000));
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss forever' }));
+      await act(async () => {});
+      await act(async () => vi.advanceTimersByTime(5_000));
+      expect(screen.getByTestId('toast-state')).toHaveTextContent('set');
+    });
+  });
 });
 
 describe('ClaimDebatesOffNotice', () => {

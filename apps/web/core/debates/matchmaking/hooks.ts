@@ -444,7 +444,11 @@ export function useDismissDebateRequest() {
       // it. React Query drops a per-call callback whose observer has gone; this one still runs.
       if (removeIntent) {
         const { space_id: spaceId, claim_entity_id: claimId } = result.request.claim;
-        setToast(React.createElement(ClaimDebatesOffToast, { spaceId, claimId }), { persistent: true });
+        // Keyed by request: `<Toast/>` swaps content in place, so a second dismiss would otherwise
+        // inherit the first toast's timer, pressed state and in-flight Undo.
+        setToast(React.createElement(ClaimDebatesOffToast, { key: result.request.id, spaceId, claimId }), {
+          persistent: true,
+        });
       }
     },
   });

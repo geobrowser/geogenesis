@@ -191,6 +191,25 @@ describe('claim side panel in a debate-again session', () => {
       fireEvent.click(button);
       expect(mocks.restore.mutate).not.toHaveBeenCalled();
     });
+    it('sends one restore for a double press that lands before the pending render', () => {
+      context.session!.recently_rejected_claim_ids = ['claim-1'];
+      render(<View />);
+      const button = screen.getByRole('button', { name: 'Make available' });
+      fireEvent.click(button);
+      fireEvent.click(button);
+      expect(mocks.restore.mutate).toHaveBeenCalledTimes(1);
+    });
+    it('can be pressed again once a refused restore settles', () => {
+      context.session!.recently_rejected_claim_ids = ['claim-1'];
+      const view = render(<View />);
+      fireEvent.click(screen.getByRole('button', { name: 'Make available' }));
+      mocks.restore = { ...mocks.restore, isPending: true };
+      view.rerender(<View />);
+      mocks.restore = { ...mocks.restore, isPending: false, error: new Error('The rematch is no longer open.') };
+      view.rerender(<View />);
+      fireEvent.click(screen.getByRole('button', { name: 'Make available' }));
+      expect(mocks.restore.mutate).toHaveBeenCalledTimes(2);
+    });
     it('is not offered while a request is pending', () => {
       context.session!.recently_rejected_claim_ids = ['claim-1'];
       context.session!.status = 'request_pending';

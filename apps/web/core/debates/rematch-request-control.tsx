@@ -58,6 +58,12 @@ export function RematchRequestControl({
   className?: string;
   analytics?: DebateAnalyticsAttributes;
 }) {
+  // A second press can land before `restoring` reaches this render. Released once the restore
+  // settles, so a refusal can be tried again.
+  const restorePressed = React.useRef(false);
+  React.useEffect(() => {
+    if (!restoring) restorePressed.current = false;
+  }, [restoring]);
   const gate = debateRequestGate({
     chatPosition,
     localPosition,
@@ -104,7 +110,9 @@ export function RematchRequestControl({
                 <button
                   type="button"
                   onClick={() => {
-                    if (!restoring && rejectedClaimId) onRestore?.(rejectedClaimId);
+                    if (restoring || restorePressed.current || !rejectedClaimId) return;
+                    restorePressed.current = true;
+                    onRestore?.(rejectedClaimId);
                   }}
                   disabled={restoring}
                   aria-busy={restoring ? true : undefined}
