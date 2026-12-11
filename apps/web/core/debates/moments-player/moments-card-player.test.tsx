@@ -253,6 +253,15 @@ describe('MomentsCardPlayer', () => {
     expect(screen.queryByTestId('moments-poster')).toBeNull();
   });
 
+  it('lets an up-next autoplay card’s stills go on its loaded frame, so none fade as it arrives', () => {
+    renderPlayer({ active: false, upNext: true });
+    act(() => {
+      Object.defineProperty(videoIn(0), 'readyState', { configurable: true, value: 4 });
+      fireEvent.loadedData(videoIn(0));
+    });
+    expect(screen.queryByTestId('moments-poster')).toBeNull();
+  });
+
   it('loads the up-next card’s first moment ahead without playing it', () => {
     renderPlayer({ active: false, upNext: true });
     expect(videoIn(0).preload).toBe('auto');

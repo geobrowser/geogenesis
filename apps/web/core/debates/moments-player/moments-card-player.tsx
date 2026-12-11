@@ -280,8 +280,8 @@ function MomentsCardReel({
     const present = () => {
       if (video.readyState < 2) return;
       setVisibleSlot(currentSlot);
-      // A held clip's loaded first frame is often black: the stills stay until one plays.
-      if (!video.paused) setPainted(true);
+      // A clip waiting for a tap may hold a black first frame: its stills stay until it plays.
+      if (!tapToPlay || !video.paused) setPainted(true);
     };
     present();
     const events = ['loadeddata', 'playing', 'seeked'] as const;
@@ -289,7 +289,7 @@ function MomentsCardReel({
     return () => {
       for (const event of events) video.removeEventListener(event, present);
     };
-  }, [currentSlot, currentSrc, mountMedia, refs]);
+  }, [currentSlot, currentSrc, mountMedia, refs, tapToPlay]);
 
   // Once the moment on screen is showing and playing, the spare loads the next one.
   const spare: SlotIndex = currentSlot === 0 ? 1 : 0;
