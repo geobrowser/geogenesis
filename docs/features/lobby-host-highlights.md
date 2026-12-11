@@ -183,7 +183,7 @@ There is no runtime feature flag on either side. Rollout is controlled by merge 
 
 ## Analytics
 
-- `feature_exposed` with `feature_id: 'debate-rematch-landing-tab'` sends `feature_version: 'geo-3995-v1'` and `from_the_lobby_count` whenever the session has a `lobby_id`. That includes a lobby that has already closed (count 0) and every debate-again in a lobby streak. Sessions without a lobby keep `geo-3733-v1` and send exactly what they sent before. So the version splits the landing cohort by "came from a lobby", not by release date.
+- `feature_exposed` with `feature_id: 'debate-rematch-landing-tab'` sends `feature_version: 'geo-3995-v1'` for every session (it was `geo-3733-v1`), so the landing cohorts split by release date. `from_the_lobby_count` is added whenever the session has a `lobby_id`, including a lobby that has already closed (count 0) and every debate-again in a lobby streak; its presence is what marks a pair from a lobby. GEO-3943 plans to bump the same event to `geo-3915-v1`; it should keep sending `from_the_lobby_count`.
 - GEO-3943 plans to set the same event to `geo-3915-v1`. Whichever ships second must choose which version wins, or keep both (for example `geo-3915-v1` plus a separate `from_the_lobby_count`).
 - New list ids: `rematch_from_the_lobby` (the picker tab) and `lobby_explore_highlighted` (the highlights block above lobby Explore). A claim can be impressed twice on lobby Explore, once per list id, because Explore doesn't dedupe the highlights.
 - New click labels: `Lobby claims scope all`, `Lobby claims scope agenda`, `Lobby reorder highlight`. Existing labels are unchanged (`analyticsLabel` is opt-in).
