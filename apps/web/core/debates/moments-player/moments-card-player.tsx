@@ -28,6 +28,7 @@ import { Speaker, SpeakerMuted } from '../browse/icons';
 import { useOpenDebaterProfile } from '../browse/use-open-debater-profile';
 import { speakerShortLabel } from '../debater-name';
 import { useParticipantBylines } from '../participant-bylines';
+import { speakerStillContentUrl } from '../speaker-still';
 import { useFeedSoundPreference } from '../use-debate-playback';
 import { markDebateWatched } from '../watched-debates';
 import { ClipPlaybackAnalytics, type ClipSurface, type MomentEndReason } from './clip-playback-analytics';
@@ -136,7 +137,7 @@ function MomentsCardReel({
   const [currentSlot, setCurrentSlot] = React.useState<SlotIndex>(0);
   /** The element drawn on top. It becomes `currentSlot` once that one has a frame to show. */
   const [visibleSlot, setVisibleSlot] = React.useState<SlotIndex>(0);
-  /** Some clip has shown a frame: the stills give way, and never come back for a later moment. */
+  /** Some clip has played: the stills give way, and never come back for a later moment. */
   const [painted, setPainted] = React.useState(false);
   const [playing, setPlaying] = React.useState(false);
   const [userPaused, setUserPaused] = React.useState(false);
@@ -279,7 +280,8 @@ function MomentsCardReel({
     const present = () => {
       if (video.readyState < 2) return;
       setVisibleSlot(currentSlot);
-      setPainted(true);
+      // A held clip's loaded first frame is often black: the stills stay until one plays.
+      if (!video.paused) setPainted(true);
     };
     present();
     const events = ['loadeddata', 'playing', 'seeked'] as const;
@@ -626,8 +628,11 @@ function MomentsCardReel({
     return id ? (bylines.get(id) ?? null) : null;
   };
 
-  const posterTop = topSlot === 2 ? stills?.slot2 : stills?.slot1;
-  const posterBottom = topSlot === 2 ? stills?.slot1 : stills?.slot2;
+  // A host without the feed's stills (a profile's or a claim's tab) gets the durable ones.
+  const stillOf = (slot: 1 | 2) =>
+    (slot === 1 ? stills?.slot1 : stills?.slot2) ?? speakerStillContentUrl(debate.id, slot);
+  const posterTop = stillOf(topSlot === 2 ? 2 : 1);
+  const posterBottom = stillOf(topSlot === 2 ? 1 : 2);
 
   return (
     <div className="relative w-full" data-moments-card-player="" data-debate-slot={topSlot}>

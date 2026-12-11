@@ -234,6 +234,25 @@ describe('MomentsCardPlayer', () => {
     expect(videoIn(0).getAttribute('src')).toBe(MOMENTS[0]!.clipUrl);
   });
 
+  it("keeps a held card's stills over a loaded first frame until it plays, the durable ones where the host has none", () => {
+    renderPlayer({ active: false, tapToPlay: true, mountMedia: true, stills: null });
+    const video = videoIn(0);
+    act(() => {
+      Object.defineProperty(video, 'readyState', { configurable: true, value: 4 });
+      Object.defineProperty(video, 'paused', { configurable: true, value: true });
+      fireEvent.loadedData(video);
+    });
+    const poster = screen.getByTestId('moments-poster');
+    const srcs = Array.from(poster.querySelectorAll('img')).map(img => img.getAttribute('src'));
+    expect(srcs).toHaveLength(2);
+    for (const src of srcs) expect(src).toMatch(/\/media\/artifacts\/speaker_still_slot_[12]\/content$/);
+    act(() => {
+      Object.defineProperty(video, 'paused', { configurable: true, value: false });
+      playing(video);
+    });
+    expect(screen.queryByTestId('moments-poster')).toBeNull();
+  });
+
   it('loads the up-next card’s first moment ahead without playing it', () => {
     renderPlayer({ active: false, upNext: true });
     expect(videoIn(0).preload).toBe('auto');
