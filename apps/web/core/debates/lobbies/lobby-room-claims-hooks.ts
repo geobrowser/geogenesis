@@ -14,6 +14,7 @@ import {
 } from '../api';
 import { debateQueryKeys, debateQueryNetworkOptions, useGeoChatAuth } from '../hooks';
 import { viewerReadRetryOptions } from '../matchmaking/hooks';
+import { CLAIM_DEBATES_OFF_COPY } from '../use-enable-claim-debates';
 import { roomClaimIdBatches, useNamedRoomClaimsQuery } from './lobby-explore-claims-hooks';
 import { useDebateLobbyGuestView, useIsLobbyGuest } from './lobby-guest-hooks';
 
@@ -142,6 +143,10 @@ export function readinessDisabledMessage(reason: string | null) {
     case 'claim_response_withdrawn':
     case 'claim_response_kind_changed':
       return 'Choose Agree or Disagree again to debate this claim.';
+    // "Dismiss forever" on a request (GEO-4007). The card also draws `ClaimDebatesOffNotice` with the
+    // way back on, so this only words the disabled control's tooltip.
+    case 'user_disabled':
+      return CLAIM_DEBATES_OFF_COPY;
     default:
       return 'You can’t request a debate on this claim right now.';
   }
