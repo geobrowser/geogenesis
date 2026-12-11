@@ -1847,11 +1847,11 @@ describe("DebateExploreFeedCard's explore look (GEO-3967)", () => {
 
     const classes = media(container).className.split(/\s+/);
     expect(classes).toContain('aspect-[970/1044]');
-    // Desktop under 704px of height: the card's full width, as the prototype's (480 at 1080x639).
+    // Desktop under 653px of height: the card's full width, as the prototype's.
     expect(classes.filter(c => !c.includes(':') && c.startsWith('w-'))).toEqual(['w-full']);
-    // Desktop from 704px: fitted so a resting card's vote row stays in the window (1280x720).
+    // Desktop from 653px: fitted so a resting card's vote row stays in the window.
     expect(classes).toContain(
-      '[@media(min-width:768px)_and_(min-height:704px)]:w-[var(--explore-desktop-media-width)]'
+      '[@media(min-width:768px)_and_(min-height:653px)]:w-[var(--explore-desktop-media-width)]'
     );
     // Phones: held so the card fits the window under the sticky head.
     expect(classes).toContain('md:w-[var(--explore-media-width)]');
@@ -1860,18 +1860,19 @@ describe("DebateExploreFeedCard's explore look (GEO-3967)", () => {
       'clamp(240px, calc((100svh - var(--app-head-height,44px) - 32px - 160px) * 970 / 1044), 100%)'
     );
     expect(surface.style.getPropertyValue('--explore-desktop-media-width')).toBe(
-      'clamp(420px, calc((100svh - 68px - 184px) * 970 / 1044), 100%)'
+      'clamp(420px, calc((100svh - var(--app-head-height,44px) - 184px) * 970 / 1044), 100%)'
     );
   });
 
-  // The desktop band's numbers: the vote row of a card resting 68px down fits from 704px of window
-  // height (where the fit is 420 wide) through 1280x720, and the band hands over to 480 by 768.
+  // The desktop band's numbers: a pressed card rests under the 16px head (the frame's gutter). Its
+  // vote row fits from 653px of window height (where the fit is 420 wide), and the band is 480 by 717.
   it("keeps a resting card's vote row in the window through the desktop band", () => {
-    const fit = (vh: number) => Math.min(480, Math.max(420, ((vh - 68 - 184) * 970) / 1044));
-    const voteRowBottom = (vh: number) => 68 + 20 + (fit(vh) * 1044) / 970 + 20 + 50 + 24 + 50;
-    for (const vh of [704, 720, 768]) expect(voteRowBottom(vh), `${vh}`).toBeLessThanOrEqual(vh);
-    expect(Math.round(((704 - 68 - 184) * 970) / 1044)).toBeGreaterThanOrEqual(420);
-    expect(((768 - 68 - 184) * 970) / 1044).toBeGreaterThanOrEqual(479);
+    const head = 16;
+    const fit = (vh: number) => Math.min(480, Math.max(420, ((vh - head - 184) * 970) / 1044));
+    const voteRowBottom = (vh: number) => head + 20 + (fit(vh) * 1044) / 970 + 20 + 50 + 24 + 50;
+    for (const vh of [653, 720, 768]) expect(voteRowBottom(vh), `${vh}`).toBeLessThanOrEqual(vh);
+    expect(((653 - head - 184) * 970) / 1044).toBeGreaterThanOrEqual(420);
+    expect(((717 - head - 184) * 970) / 1044).toBeGreaterThanOrEqual(479.5);
   });
 
   it('keeps the stills in the same box while the debate loads', () => {

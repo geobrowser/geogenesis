@@ -10,16 +10,16 @@ import type * as React from 'react';
  *
  * Desktop: the card's full width (480 in the 520 column), as the prototype's at every window height,
  * except in a band of heights where a little less video keeps the vote row of a resting card in the
- * window (the 1280×720 case). A card rests 68px down (the 44px snap padding plus its 24px scroll
- * margin) and its chrome is 184px (40 of shell padding, 20 above the claim, its two 25px lines, 24, the
- * 50px row), so it fits when the media is
+ * window. A pressed card rests under the head (`--app-head-height`, the frame's 16px gutter on
+ * desktop) and its chrome is 184px (40 of shell padding, 20 above the claim, its two 25px lines, 24,
+ * the 50px row), so it fits when the media is
  *
- *   `(100svh − 68px − 184px) × 970/1044` wide
+ *   `(100svh − head − 184px) × 970/1044` wide
  *
- * That is applied only from 704px of window height, where it is at least 420px; below that, fitting
- * would take the video under 420 (317 at 1080×639), so the card keeps the prototype's 480 and the
- * window scrolls to the vote row, as the prototype's does. At 1280×720 the media is 435 wide and the
- * row ends at 700; from 768px up it is the full 480.
+ * That is applied only from 653px of window height, where it is at least 420px; below that, fitting
+ * would take the video under 420, so the card keeps the prototype's 480 and the window scrolls to the
+ * vote row, as the prototype's does. From 717px up it is the full 480 (at 1280×720 the row ends at
+ * about 717).
  *
  * Phones (`md:` and below): held so the whole card fits the window it is watched in:
  *
@@ -36,16 +36,17 @@ import type * as React from 'react';
 export const EXPLORE_DEBATE_MEDIA_WIDTH =
   'clamp(240px, calc((100svh - var(--app-head-height,44px) - 32px - 160px) * 970 / 1044), 100%)';
 
-/** See {@link EXPLORE_DEBATE_MEDIA_WIDTH}: desktop, from 704px of window height. */
-export const EXPLORE_DEBATE_DESKTOP_FIT_WIDTH = 'clamp(420px, calc((100svh - 68px - 184px) * 970 / 1044), 100%)';
+/** See {@link EXPLORE_DEBATE_MEDIA_WIDTH}: desktop, from 653px of window height. */
+export const EXPLORE_DEBATE_DESKTOP_FIT_WIDTH =
+  'clamp(420px, calc((100svh - var(--app-head-height,44px) - 184px) * 970 / 1044), 100%)';
 
 /**
- * The media's width classes. The desktop band is its own media query (768px and wider, 704px and
+ * The media's width classes. The desktop band is its own media query (768px and wider, 653px and
  * taller) so it never overlaps `md:`, and the two never depend on stylesheet order. They read the
  * variables {@link EXPLORE_DEBATE_CARD_STYLE} sets on the card.
  */
 export const EXPLORE_DEBATE_MEDIA_WIDTH_CLASS =
-  'w-full [@media(min-width:768px)_and_(min-height:704px)]:w-[var(--explore-desktop-media-width)] md:w-[var(--explore-media-width)]';
+  'w-full [@media(min-width:768px)_and_(min-height:653px)]:w-[var(--explore-desktop-media-width)] md:w-[var(--explore-media-width)]';
 
 /** The media frame's box: centered, the prototype's aspect, at the width above. */
 export const EXPLORE_DEBATE_MEDIA_BOX_CLASS = `mx-auto aspect-[970/1044] max-w-full ${EXPLORE_DEBATE_MEDIA_WIDTH_CLASS}`;
