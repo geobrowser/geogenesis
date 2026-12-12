@@ -25,6 +25,8 @@ const eslintConfig = defineConfig([
     // its own `/* eslint-disable */` header, which the linter then reports as an unused directive —
     // and there is no point editing a file that `bun codegen` rewrites.
     'core/gql/**',
+    // Copied-in GeoDB and Relay packages, kept byte-close to their source (see vendor/README.md).
+    'vendor/**',
   ]),
   {
     // `eslint-config-next/typescript` is the TypeScript subset and carries no react-hooks rules, so
@@ -68,7 +70,10 @@ const eslintConfig = defineConfig([
       // component (`<Textarea>`, `<Checkbox>`) the rule cannot see through to the input inside.
       // Naming them turns six false positives into zero and leaves the eight real ones, which are
       // fixed in this change.
-      'jsx-a11y/label-has-associated-control': ['error', { controlComponents: ['Textarea', 'Checkbox', 'Input', 'Select'] }],
+      'jsx-a11y/label-has-associated-control': [
+        'error',
+        { controlComponents: ['Textarea', 'Checkbox', 'Input', 'Select'] },
+      ],
     },
   },
   {
@@ -84,14 +89,21 @@ const eslintConfig = defineConfig([
   },
   {
     // Space template `*.server` modules import `server-only`; only server entries may import them.
+    // So do the Relay modules and the trips workspace code, which only API routes use.
     files: ['core/templates/spaces/**/*.ts', 'core/templates/spaces/**/*.tsx'],
-    ignores: ['**/*-entry.tsx', '**/*.server.ts'],
+    ignores: ['**/*-entry.tsx', '**/*.server.ts', 'core/templates/spaces/travel/trips/workspace/**'],
     rules: {
       'no-restricted-imports': [
         'error',
         {
           paths: [COOKIES_IMPORT],
-          patterns: [{ group: ['*.server'], message: 'Server-only module: import it from a *-entry.tsx server entry.' }],
+          patterns: [
+            { group: ['*.server'], message: 'Server-only module: import it from a *-entry.tsx server entry.' },
+            {
+              group: ['~/core/relay/*', '**/trips/workspace/*', './workspace/*'],
+              message: 'Server-only Relay code: reach it through /api/travel/trips or /api/geodb-auth.',
+            },
+          ],
         },
       ],
     },
@@ -103,6 +115,11 @@ const eslintConfig = defineConfig([
   {
     // A display gate, not identity: reads only the GeoDB spaces tester cookie.
     files: ['core/templates/geodb-spaces-gate.server.ts'],
+    rules: { 'no-restricted-imports': 'off' },
+  },
+  {
+    // The Relay session cookie (private trips); identity still comes from readWalletSessionFrom.
+    files: ['core/relay/next-cookies.ts'],
     rules: { 'no-restricted-imports': 'off' },
   },
   {

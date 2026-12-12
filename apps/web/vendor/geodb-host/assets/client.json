@@ -1,0 +1,8 @@
+{
+  "source": "https://github.com/geobrowser/geo-db",
+  "commit": "291cf662b67e026e08a4cf2addedbdb563a385e7",
+  "buildCommand": "zig build client-wasm",
+  "sha256": "1b62290e427e2c265d0a660104dd039e066258b86a47873a6408fbc9f4640ab3",
+  "bytes": 545654,
+  "wireFingerprint": "e547773a0a4b7791f8f7115cfe408be00646a5e185155f9a19d073f39f06c66c"
+}

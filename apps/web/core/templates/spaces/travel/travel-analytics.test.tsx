@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render, renderHook, waitFor } from '@testing-library/react';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -12,10 +13,14 @@ import {
   travelPlaceKind,
   useTravelPlaceOpened,
 } from './travel-analytics';
-import { type TravelTripItem, createTravelTrip, resetTravelTripsForTests, toggleItemInTravelTrip } from './trips-store';
+import { type TravelTripItem, resetTravelTripsForTests, useTripActions } from './trips-store';
 
 const captureExperimental = vi.hoisted(() => vi.fn());
 vi.mock('~/core/analytics', () => ({ captureExperimental }));
+vi.mock('~/core/wallet/auth-hooks', () => ({
+  usePrivy: () => ({ ready: true, authenticated: false, user: null }),
+  useWallets: () => ({ ready: true, wallets: [] }),
+}));
 
 const ITEM: TravelTripItem = {
   id: 'jiro-1',
@@ -51,6 +56,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 const PLAIN_CLICK = { button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false };
@@ -160,17 +166,27 @@ describe('travel analytics', () => {
     expect(captureExperimental).toHaveBeenCalledWith('experimental.travel_trip_shared', { method: 'copy_text' });
   });
 
-  it('tracks trip creation and places added, not removed', () => {
-    const trip = createTravelTrip({ name: 'Tokyo', initialItem: ITEM })!;
+  it('tracks trip creation and places added, not removed', async () => {
+    // Signed out, with Relay off: trips stay on this device.
+    vi.stubGlobal('fetch', async () => Response.json({ enabled: false, signedIn: false, chains: [] }));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { result } = renderHook(() => useTripActions(), {
+      wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+    });
+    await waitFor(() => expect(queryClient.getQueryData(['travel-trips', 'relay-session', null])).toBeDefined());
+    let trip = null as ReturnType<typeof result.current.createTrip>;
+    act(() => {
+      trip = result.current.createTrip({ name: 'Tokyo', initialItem: ITEM });
+    });
     expect(captureExperimental.mock.calls).toEqual([
       ['experimental.travel_trip_created', { with_place: true }],
       ['experimental.travel_place_added_to_trip', { place_kind: 'restaurant' }],
     ]);
     captureExperimental.mockClear();
 
-    toggleItemInTravelTrip(trip.id, ITEM);
+    act(() => result.current.toggleItem(trip!, ITEM));
     expect(captureExperimental).not.toHaveBeenCalled();
-    toggleItemInTravelTrip(trip.id, ITEM);
+    act(() => result.current.toggleItem({ ...trip!, items: [] }, ITEM));
     expect(captureExperimental).toHaveBeenCalledWith('experimental.travel_place_added_to_trip', {
       place_kind: 'restaurant',
     });

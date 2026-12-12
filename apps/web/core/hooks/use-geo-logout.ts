@@ -10,6 +10,7 @@ import { resetGeoChatSession } from '~/core/debates/api';
 import { usePersonalSpaceId } from '~/core/hooks/use-personal-space-id';
 import { useEditable } from '~/core/state/editable-store';
 import { pendingPersonalSpaceAtom } from '~/core/state/pending-personal-space';
+import { signOutOfRelay } from '~/core/templates/spaces/travel/trips/relay-sign-in';
 import { NavUtils } from '~/core/utils/utils';
 import { useLogout } from '~/core/wallet/auth-hooks';
 
@@ -64,6 +65,8 @@ export function useGeoLogoutCleanup() {
       // sign-out ModeToggle unmounts and can no longer reset `editable` itself.
       setEditable(false);
       resetGeoChatSession();
+      // The Relay session (private trips) belongs to this account; keepalive outlives the reload.
+      void signOutOfRelay();
       queryClient.clear();
       try {
         await clearWalletSession();

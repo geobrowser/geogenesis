@@ -1,16 +1,13 @@
 'use client';
 
-import cx from 'classnames';
 import * as React from 'react';
+
+import cx from 'classnames';
 
 import { TEMPLATE_CARD_SURFACE } from '~/core/templates/primitives/template-shell';
 
-import {
-  createTravelTrip,
-  updateTravelTrip,
-  type TravelTrip,
-  type TravelTripItem,
-} from '../trips-store';
+import { type TravelTrip, type TravelTripItem, useTripActions } from '../trips-store';
+import { TRIP_NAME_MAX } from './trip-model';
 
 export interface CreateTripDialogProps {
   open: boolean;
@@ -22,12 +19,7 @@ export interface CreateTripDialogProps {
   onSaved?: (trip: TravelTrip) => void;
 }
 
-const SUGGESTED_NAMES = [
-  'Summer in Italy',
-  'Tokyo Food & Design Week',
-  'Long Weekend in Paris',
-  'European Grand Tour',
-];
+const SUGGESTED_NAMES = ['Summer in Italy', 'Tokyo Food & Design Week', 'Long Weekend in Paris', 'European Grand Tour'];
 
 /**
  * Consumer-friendly modal for naming a new Travel trip (or editing an existing trip).
@@ -40,21 +32,12 @@ export function CreateTripDialog({
   onSaved,
 }: CreateTripDialogProps) {
   const [name, setName] = React.useState('');
-  const [dates, setDates] = React.useState('');
-  const [notes, setNotes] = React.useState('');
+  const { createTrip, renameTrip, error } = useTripActions();
   const inputRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
     if (!open) return;
-    if (editingTrip) {
-      setName(editingTrip.name);
-      setDates(editingTrip.dates ?? '');
-      setNotes(editingTrip.notes ?? '');
-    } else {
-      setName('');
-      setDates('');
-      setNotes('');
-    }
+    setName(editingTrip ? editingTrip.name : '');
     const timer = setTimeout(() => inputRef.current?.focus(), 20);
     return () => clearTimeout(timer);
   }, [open, editingTrip]);
@@ -78,27 +61,13 @@ export function CreateTripDialog({
     if (!trimmed) return;
 
     if (editingTrip) {
-      updateTravelTrip(editingTrip.id, {
-        name: trimmed,
-        dates: dates.trim() || null,
-        notes: notes.trim() || null,
-      });
-      onSaved?.({
-        ...editingTrip,
-        name: trimmed,
-        dates: dates.trim() || null,
-        notes: notes.trim() || null,
-      });
+      renameTrip(editingTrip.id, trimmed);
+      onSaved?.({ ...editingTrip, name: trimmed });
       onClose();
       return;
     }
 
-    const created = createTravelTrip({
-      name: trimmed,
-      dates: dates.trim() || undefined,
-      notes: notes.trim() || undefined,
-      initialItem: initialItem ?? undefined,
-    });
+    const created = createTrip({ name: trimmed, initialItem: initialItem ?? undefined });
     if (created) {
       onSaved?.(created);
       onClose();
@@ -147,11 +116,11 @@ export function CreateTripDialog({
               id="travel-trip-name"
               type="text"
               required
-              maxLength={80}
+              maxLength={TRIP_NAME_MAX}
               value={name}
               onChange={event => setName(event.target.value)}
               placeholder="e.g. Summer in Italy"
-              className="mt-1.5 h-10 w-full rounded-lg border border-grey-02 bg-white px-3.5 text-[14px] text-text outline-none transition-colors focus:border-ctaPrimary focus:ring-2 focus:ring-ctaPrimary/15"
+              className="mt-1.5 h-10 w-full rounded-lg border border-grey-02 bg-white px-3.5 text-[14px] text-text transition-colors outline-none focus:border-ctaPrimary focus:ring-2 focus:ring-ctaPrimary/15"
             />
 
             {!isEditing && !name && (
@@ -170,35 +139,11 @@ export function CreateTripDialog({
             )}
           </div>
 
-          <div>
-            <label htmlFor="travel-trip-dates" className="block text-[12.5px] font-semibold text-text">
-              Dates or season <span className="font-normal text-grey-04">(optional)</span>
-            </label>
-            <input
-              id="travel-trip-dates"
-              type="text"
-              maxLength={60}
-              value={dates}
-              onChange={event => setDates(event.target.value)}
-              placeholder="e.g. May 12–19 or Autumn 2026"
-              className="mt-1.5 h-10 w-full rounded-lg border border-grey-02 bg-white px-3.5 text-[14px] text-text outline-none transition-colors focus:border-ctaPrimary focus:ring-2 focus:ring-ctaPrimary/15"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="travel-trip-notes" className="block text-[12.5px] font-semibold text-text">
-              Notes <span className="font-normal text-grey-04">(optional)</span>
-            </label>
-            <textarea
-              id="travel-trip-notes"
-              rows={2}
-              maxLength={240}
-              value={notes}
-              onChange={event => setNotes(event.target.value)}
-              placeholder="Pace, neighborhood vibe, or must-book reservations…"
-              className="mt-1.5 w-full resize-none rounded-lg border border-grey-02 bg-white px-3.5 py-2 text-[14px] text-text outline-none transition-colors focus:border-ctaPrimary focus:ring-2 focus:ring-ctaPrimary/15"
-            />
-          </div>
+          {error && (
+            <p role="alert" className="m-0 text-[12.5px] text-red-01">
+              {error.message}
+            </p>
+          )}
 
           <div className="flex items-center justify-end gap-2 pt-2">
             <button

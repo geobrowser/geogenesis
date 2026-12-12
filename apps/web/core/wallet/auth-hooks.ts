@@ -113,23 +113,35 @@ const PENDING_WALLET_CLIENT = { data: undefined, isLoading: true } as unknown as
  * session, the signed-out value stays — a visitor who clicked "Log in" must not see the page flip to
  * "loading" under their cursor.
  */
+function authSlice<K extends Slice>(
+  slice: K,
+  signedOut: NonNullable<ReturnType<typeof getState>[K]>,
+  pending: NonNullable<ReturnType<typeof getState>[K]>
+): NonNullable<ReturnType<typeof getState>[K]> {
+  const state = getState();
+  const real = state[slice];
+  const detected = sessionDetected();
+  if (real && (state.privy?.ready || detected)) return real;
+  return detected ? pending : signedOut;
+}
+
 function useAuthSlice<K extends Slice>(
   slice: K,
   signedOut: NonNullable<ReturnType<typeof getState>[K]>,
   pending: NonNullable<ReturnType<typeof getState>[K]>
 ): NonNullable<ReturnType<typeof getState>[K]> {
-  const getSnapshot = () => {
-    const state = getState();
-    const real = state[slice];
-    const detected = sessionDetected();
-    if (real && (state.privy?.ready || detected)) return real;
-    return detected ? pending : signedOut;
-  };
   // The server renders what Privy rendered there before: not ready.
-  return React.useSyncExternalStore(subscribe, getSnapshot, () => pending) as NonNullable<
-    ReturnType<typeof getState>[K]
-  >;
+  return React.useSyncExternalStore(
+    subscribe,
+    () => authSlice(slice, signedOut, pending),
+    () => pending
+  );
 }
+
+/** What `usePrivy` and `useWallets` give now, outside React, and their change signal: for work that outlives a component. */
+export const readPrivy = (): PrivyValue => authSlice('privy', SIGNED_OUT_PRIVY, PENDING_PRIVY);
+export const readWallets = (): WalletsValue => authSlice('wallets', SIGNED_OUT_WALLETS, PENDING_WALLETS);
+export { subscribe as subscribeAuth };
 
 export function usePrivy(): PrivyValue {
   return useAuthSlice('privy', SIGNED_OUT_PRIVY, PENDING_PRIVY);

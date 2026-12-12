@@ -134,6 +134,10 @@ const nextConfig: NextConfig = {
   reactCompiler: process.env.DISABLE_REACT_COMPILER !== '1',
   agentRules: false,
   allowedDevOrigins: ['localhost', '127.0.0.1'],
+  // The GeoDB WASM client is read from disk at run time, so tracing cannot find it on its own.
+  outputFileTracingIncludes: {
+    '/api/travel/trips': ['./vendor/geodb-host/assets/**'],
+  },
   turbopack: isDev
     ? {
         resolveAlias: {

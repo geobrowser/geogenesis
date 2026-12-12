@@ -28,6 +28,13 @@ vi.mock('~/core/templates/primitives/geo-map-canvas', () => ({
   ),
 }));
 
+// Trips have their own tests; here they are an empty list.
+vi.mock('../trips-store', async importOriginal => ({
+  ...(await importOriginal<typeof import('../trips-store')>()),
+  useTravelTrips: () => [],
+  useTripActions: () => ({ createTrip: () => null, toggleItem: () => {}, error: null, dismissError: () => {} }),
+}));
+
 vi.mock('../queries.client', () => ({
   fetchCityAttractionsClient: vi.fn(async () => [
     {

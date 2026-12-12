@@ -1,18 +1,15 @@
 'use client';
 
-import cx from 'classnames';
 import * as React from 'react';
+
+import cx from 'classnames';
 import { createPortal } from 'react-dom';
 
 import { TEMPLATE_CARD_SURFACE } from '~/core/templates/primitives/template-shell';
 import { OverlayCheckIcon, OverlayIconButton, OverlayPlusIcon } from '~/core/templates/space-app';
 
-import {
-  createTravelTrip,
-  toggleItemInTravelTrip,
-  useTravelTrips,
-  type TravelTripItem,
-} from '../trips-store';
+import { type TravelTripItem, useTravelTrips, useTripActions } from '../trips-store';
+import { TRIP_NAME_MAX } from './trip-model';
 
 export interface AddToTripControlProps {
   item: TravelTripItem;
@@ -28,6 +25,7 @@ const POPOVER_WIDTH = 264;
  */
 export function AddToTripControl({ item, variant = 'card', align = 'right' }: AddToTripControlProps) {
   const trips = useTravelTrips();
+  const { createTrip, toggleItem, error, dismissError } = useTripActions();
   const [open, setOpen] = React.useState(false);
   const [quickName, setQuickName] = React.useState('');
   const [coords, setCoords] = React.useState<{ top?: number; bottom?: number; left: number } | null>(null);
@@ -87,8 +85,7 @@ export function AddToTripControl({ item, variant = 'card', align = 'right' }: Ad
     event.preventDefault();
     const trimmed = quickName.trim();
     if (!trimmed) return;
-    createTravelTrip({ name: trimmed, initialItem: item });
-    setQuickName('');
+    if (createTrip({ name: trimmed, initialItem: item })) setQuickName('');
   }
 
   const triggerLabel =
@@ -121,9 +118,7 @@ export function AddToTripControl({ item, variant = 'card', align = 'right' }: Ad
             <p className="m-0 px-1.5 pb-1.5 text-[12px] font-semibold text-grey-04">Save to trip</p>
 
             {trips.length === 0 ? (
-              <p className="m-0 px-1.5 pb-2 text-[12.5px] text-grey-04">
-                Name a trip below to start saving places.
-              </p>
+              <p className="m-0 px-1.5 pb-2 text-[12.5px] text-grey-04">Name a trip below to start saving places.</p>
             ) : (
               <ul className="m-0 mb-2 max-h-[180px] list-none space-y-0.5 overflow-y-auto p-0">
                 {trips.map(trip => {
@@ -132,7 +127,7 @@ export function AddToTripControl({ item, variant = 'card', align = 'right' }: Ad
                     <li key={trip.id}>
                       <button
                         type="button"
-                        onClick={() => toggleItemInTravelTrip(trip.id, item)}
+                        onClick={() => toggleItem(trip, item)}
                         className={cx(
                           'flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] transition-colors',
                           checked ? 'bg-ctaTertiary font-medium text-ctaPrimary' : 'text-text hover:bg-grey-01'
@@ -160,6 +155,23 @@ export function AddToTripControl({ item, variant = 'card', align = 'right' }: Ad
               </ul>
             )}
 
+            {error && (
+              <p
+                role="alert"
+                className="m-0 flex items-start justify-between gap-2 px-1.5 pb-2 text-[12px] text-red-01"
+              >
+                <span>{error.message}</span>
+                <button
+                  type="button"
+                  onClick={dismissError}
+                  aria-label="Dismiss"
+                  className="cursor-pointer text-grey-04"
+                >
+                  ×
+                </button>
+              </p>
+            )}
+
             <form onSubmit={handleQuickCreate} className="flex items-center gap-1.5 border-t border-divider pt-2">
               <input
                 type="text"
@@ -167,7 +179,7 @@ export function AddToTripControl({ item, variant = 'card', align = 'right' }: Ad
                 onChange={event => setQuickName(event.target.value)}
                 placeholder="New trip name…"
                 aria-label="New trip name"
-                maxLength={80}
+                maxLength={TRIP_NAME_MAX}
                 className="h-8 min-w-0 flex-1 rounded-lg border border-grey-02 bg-white px-2.5 text-[12.5px] text-text outline-none focus:border-ctaPrimary"
               />
               <button
