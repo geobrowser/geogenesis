@@ -194,8 +194,10 @@ The plan: the browser app takes `geobrowser.io` and `www.geobrowser.io`, this bu
    WalletConnect's allowed domains, and for calendar connections' return URL. Sign in, connect a
    calendar and connect a wallet there once.
 2. The forwarding table above live on `geobrowser.io`, tested with a real link of each kind.
-3. New links created at the new address: geo-chat's `DEBATE_EMAIL_ACTION_URL_BASE` set to
-   `https://debates.geobrowser.io`. geo-notifications builds every link from one
+3. New links created at the new address: geo-chat's `DEBATE_EMAIL_ACTION_URL_BASE` (email links) and
+   `DEBATE_INVITE_JOIN_URL_BASE` (the join link in calendar invites), both set to
+   `https://debates.geobrowser.io`. Neither is in geo-chat's `infra/` manifests today, so they need
+   wiring into the deployment as well as a value; unset, both default to `https://www.geobrowser.io`. geo-notifications builds every link from one
    `GEOBROWSER_BASE_URL`, for debates and for settings and governance pages alike, so it moves
    only once the paths below have an owner, or after the two are split there.
    `UNSUBSCRIBE_PAGE_URL` is set separately.
