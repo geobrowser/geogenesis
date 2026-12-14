@@ -13,7 +13,7 @@ export function FlagStancePill({ stance }: { stance: Flag['stance'] }) {
       title={stance === 'Dispute' ? 'Disputes a passage on a page' : 'Adds context to a passage on a page'}
       className={cx(
         'inline-flex shrink-0 items-center rounded-xs px-1 py-px text-[0.6875rem] font-medium text-text',
-        stance === 'Dispute' ? 'bg-errorTertiary' : 'bg-grey-01'
+        stance === 'Dispute' ? 'bg-orange/15' : 'bg-grey-01'
       )}
     >
       {stance}

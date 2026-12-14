@@ -77,6 +77,8 @@ describe('CommentItem flags', () => {
     renderSection();
 
     expect(screen.getByText('Dispute')).toBeInTheDocument();
+    // Amber, not the red of the Disagree badge.
+    expect(screen.getByText('Dispute')).toHaveClass('bg-orange/15');
     expect(screen.getByText('wages rose 10% last year').tagName).toBe('BLOCKQUOTE');
     const link = screen.getByRole('link', { name: 'Wages rose last year' });
     expect(link).toHaveAttribute('href', 'https://news.example.com/story?id=7');
@@ -93,6 +95,7 @@ describe('CommentItem flags', () => {
     renderSection();
 
     expect(screen.getByText('Context')).toBeInTheDocument();
+    expect(screen.getByText('Context')).toHaveClass('bg-grey-01');
     expect(screen.getByRole('link', { name: 'news.example.com' })).toHaveAttribute(
       'href',
       'https://www.news.example.com/a'
