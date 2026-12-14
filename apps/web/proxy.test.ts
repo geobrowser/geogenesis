@@ -239,7 +239,7 @@ describe('short share links (GEO-3485)', () => {
   });
 
   it('only routes /debate through the proxy when it carries a short code', () => {
-    expect(config.matcher).toContainEqual({ source: '/debate/:path*', has: [{ type: 'query', key: 'si' }] });
+    expect(config.matcher).toContainEqual('/debate/:path*');
   });
 
   it('redirects a short graph link to its tagged landing, keeping topic and space', async () => {

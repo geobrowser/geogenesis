@@ -203,8 +203,14 @@ const nextConfig: NextConfig = {
         { source: '/lobbies', destination: '/explore?modal=debates&modalTarget=lobby', permanent: false },
         { source: '/dashboard', destination: '/explore?modal=debates', permanent: false },
         { source: '/join', destination: '/explore?modal=signin', permanent: false },
-        { source: '/terms', destination: 'https://www.geobrowser.io/terms', permanent: false },
-        { source: '/www/:path*', destination: 'https://www.geobrowser.io/www/:path*', permanent: false },
+        // The app this one replaced opened a debate's full view at `/live?debate=<id>&time=<seconds>`.
+        {
+          source: '/live',
+          has: [{ type: 'query', key: 'debate', value: '(?<debate>[0-9A-Fa-f-]{32,36})' }],
+          destination: '/debate/:debate?fullscreen=true',
+          permanent: false,
+        },
+        { source: '/live', destination: '/explore', permanent: false },
       ];
     }
     return [
@@ -283,7 +289,17 @@ const nextConfig: NextConfig = {
       : [];
 
     if (IS_DEBATES_APP) {
-      return { beforeFiles: geoChatProxyRewrites, afterFiles: [], fallback: [] };
+      // The terms and the site's other pages come from the marketing deployment itself, so they don't
+      // depend on which app serves geobrowser.io. The rest of the marketing paths stay out.
+      const sitePages = ['/terms', '/www/:path*', '/_marketing/:path*', '/hero/:path*'];
+      return {
+        beforeFiles: [
+          ...geoChatProxyRewrites,
+          ...sitePages.map(source => ({ source, destination: `${marketingOrigin}${source}` })),
+        ],
+        afterFiles: [],
+        fallback: [],
+      };
     }
 
     return {

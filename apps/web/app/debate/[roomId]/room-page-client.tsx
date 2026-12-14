@@ -42,6 +42,8 @@ import { opponentName } from '~/core/debates/rooms/room-opponent';
 import { noticeFrom, roomPerson, sameId } from '~/core/debates/rooms/room-presence';
 import { debateRoomPath } from '~/core/debates/rooms/room-routes';
 import { useCurrentGeoChatUserId } from '~/core/debates/use-current-geo-chat-user-id';
+import { IS_DEBATES_APP } from '~/core/environment/app-variant';
+import { uuidToHex } from '~/core/id/normalize';
 import { useSpaceCallRedirect } from '~/core/space-calls/space-call-page';
 import { NavUtils } from '~/core/utils/utils';
 
@@ -80,11 +82,12 @@ export function DebateRoomPageClient({ roomId }: { roomId: string }) {
           ? roomAccessDenialForStatus(roomQuery.error.status)
           : null;
 
+  const missingRoomId = room ? null : roomId;
   React.useEffect(() => {
     if (!denial) return;
     // `replace`, so the back button does not walk them into the refusal again.
-    router.replace(toRoomAccess(denial));
-  }, [denial, router]);
+    router.replace(withLinkedDebate(toRoomAccess(denial), missingRoomId));
+  }, [denial, missingRoomId, router]);
 
   const admitted = room?.access.status === 'admitted';
   const { rejoin, refusal: joinRefusal } = useRoomPresence(roomId, admitted, room?.starts_at ?? null);
@@ -211,6 +214,14 @@ export function DebateRoomPageClient({ roomId }: { roomId: string }) {
       <DebateRematchPageClient sessionId={room.rematch_session_id} />
     </DebateRoomProvider>
   );
+}
+
+/**
+ * geo-chat has no such room. In the debates app the id may be an old recording share the graph was too
+ * slow to identify (`debateLinkPath`), so Explore is asked to open on it; it ignores an id it can't find.
+ */
+function withLinkedDebate(href: string, missingRoomId: string | null): string {
+  return IS_DEBATES_APP && missingRoomId ? `${href}&entry=${uuidToHex(missingRoomId)}` : href;
 }
 
 /**

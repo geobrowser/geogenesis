@@ -56,7 +56,15 @@ describe('debates deployment', () => {
     const config = await debatesConfig();
     expect(await config.redirects!()).toContainEqual({ source: '/', destination: '/explore', permanent: false });
     const rewrites = await config.rewrites!();
-    expect(rewrites).toMatchObject({ beforeFiles: [], afterFiles: [], fallback: [] });
+    expect(rewrites).toMatchObject({ afterFiles: [], fallback: [] });
+    const { beforeFiles } = rewrites as { beforeFiles: { source: string }[] };
+    // The terms and the site's own pages only, with the assets they load.
+    expect(beforeFiles.map(rule => rule.source)).toEqual([
+      '/terms',
+      '/www/:path*',
+      '/_marketing/:path*',
+      '/hero/:path*',
+    ]);
   });
 
   it('sends only plural /spaces paths to the browser, preserving ids and query strings', async () => {
@@ -128,6 +136,83 @@ describe('debates deployment', () => {
     expect(debatesAppDebateUrl('01A13B2C-93B4-7023-84DA-0926A56C265A')).toBe(
       'https://debates.geobrowser.io/explore?entry=01a13b2c93b4702384da0926a56c265a'
     );
+  });
+
+  it('keeps its links with links to the browser app, whichever origin that has', async () => {
+    const uuid = '01A13B2C-93B4-7023-84DA-0926A56C265A';
+    const hex = uuid.replaceAll('-', '').toLowerCase();
+    const space = '4582fbbee28a16589154f7e36f1ee3c5';
+    for (const origin of ['https://browser.geobrowser.io', 'https://www.geobrowser.io']) {
+      vi.stubEnv('NEXT_PUBLIC_BROWSER_ORIGIN', origin);
+      const config = await debatesConfig();
+      const redirects = await config.redirects!();
+      /** The destination of the first redirect that takes `path`, as Next picks it. */
+      const redirected = (path: string) => {
+        const url = new URL(path, 'https://debates.geobrowser.io');
+        for (const rule of redirects) {
+          const params = getPathMatch(rule.source)(url.pathname);
+          const has = (rule.has ?? []).map(condition =>
+            condition.type === 'query'
+              ? new RegExp(`^${condition.value}$`).exec(url.searchParams.get(condition.key!) ?? '')
+              : null
+          );
+          if (!params || has.some(match => !match)) continue;
+          const values: Record<string, string | string[]> = { ...(params as object) };
+          for (const match of has) Object.assign(values, match!.groups);
+          return rule.destination.replace(/:(\w+)\*?/g, (whole, key) => [values[key] ?? whole].flat().join('/'));
+        }
+        return null;
+      };
+
+      // Links from geo-chat, emails and shares: served here, so none can bounce between the two sites.
+      for (const path of [
+        `/debate/${hex}`,
+        `/debate/${uuid}?via=lobby`,
+        '/explore?modal=debates&modalTarget=people',
+        '/explore?modal=debates&modalTarget=lobby',
+        '/explore?modal=debates&modalTarget=requests',
+        `/explore?modal=debates&modalTarget=requests:${uuid}`,
+        `/explore?modal=running-late&modalTarget=${uuid}`,
+        `/explore?modal=cant-make-it&modalTarget=${uuid}`,
+        '/explore?modal=room-access&modalTarget=ended',
+        `/explore?entry=${uuid}&utm_campaign=geo_share`,
+        `/explore?debate=${uuid}`,
+        `/space/${space}?modal=availability`,
+        `/space/${space}?modal=availability&modalTarget=2026-12-14`,
+        `/space/${space}/calls/${uuid}`,
+        `/api/community-call/ics/${space}/${uuid}`,
+        `/space/${space}/${uuid}?si=cdAAAAAAAAAAAAAAAAAAAAAA`,
+        `/space/${space}/debates/${uuid}/recording`,
+      ]) {
+        expect(redirected(path), path).toBeNull();
+      }
+      // The old debates app's, and the footer link in every email.
+      expect(redirected(`/?debate=${uuid}`)).toBe('/explore');
+      expect(redirected('/?modal=email-settings')).toBe('/explore');
+      expect(redirected(`/live?debate=${uuid}&time=12`)).toBe(`/debate/${uuid}?fullscreen=true`);
+      expect(redirected('/live')).toBe('/explore');
+      expect(redirected('/live?debate=nonsense')).toBe('/explore');
+
+      // Only the browser app's own namespace leaves, and only for its origin.
+      const leaving = redirects.filter(rule => !rule.destination.startsWith('/'));
+      expect(leaving.map(rule => [rule.source, rule.destination])).toEqual([
+        ['/spaces/:path*', `${origin}/spaces/:path*`],
+      ]);
+
+      const { BROWSER_LINKS, FEATURED_SPACES, browserSpaceHref } =
+        await import('./partials/debates-panel/browser-links');
+      const hrefs = [
+        ...Object.values(BROWSER_LINKS),
+        ...FEATURED_SPACES.map(item => item.href),
+        browserSpaceHref(space),
+      ];
+      for (const href of hrefs) {
+        expect(new URL(href).origin).toBe(origin);
+        // Nothing the panel opens there is on the forwarding list.
+        expect(new URL(href).pathname).not.toMatch(/^\/(debate|space|api)\//);
+        expect(new URL(href).search).toBe('');
+      }
+    }
   });
 
   it.each(['https://debates.geobrowser.io', 'https://browser.example/spaces', 'javascript:alert(1)'])(
