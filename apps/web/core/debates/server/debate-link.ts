@@ -26,7 +26,7 @@ const fetchLinkedEntity = async (entityId: string, signal: AbortSignal): Promise
 
 /**
  * Where `/debate/<id>` goes in the debates app, or null to open the room. A published Debate is an old
- * recording share: it opens first in Explore, or full screen for `fullscreen=true` or a `time` in seconds.
+ * recording share: it opens first in Explore, or on its own page for `fullscreen=true` or a `time` in seconds.
  * Other query parameters are carried over.
  */
 export async function debateLinkPath(

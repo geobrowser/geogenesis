@@ -40,11 +40,11 @@ New recording shares point straight to `/explore?entry=:debateId`, which unfurls
 debate's own title, description and image. The old app's links keep working, with dashed or
 compact ids and with every campaign and share tag carried over:
 
-| Old link                                                       | Opens                                       |
-| -------------------------------------------------------------- | ------------------------------------------- |
-| `/debate/:id`, `/debates/:id`, `/explore?debate=`, `/?debate=` | Explore, with that debate first             |
-| `/debate/:id?fullscreen=true`, `&time=`, `/live?debate=&time=` | The debate's full-screen page, at that time |
-| Any of them with an id that is not one                         | Explore                                     |
+| Old link                                                       | Opens                                         |
+| -------------------------------------------------------------- | --------------------------------------------- |
+| `/debate/:id`, `/debates/:id`, `/explore?debate=`, `/?debate=` | Explore, with that debate first               |
+| `/debate/:id?fullscreen=true`, `&time=`, `/live?debate=&time=` | The debate's own page, playing from that time |
+| Any of them with an id that is not one                         | Explore                                       |
 
 `/debate/:id` is ambiguous: it is also a live room's link. `proxy.ts` asks the graph whether the
 id is a published, visible Debate, for at most 800 ms, and answers old shares with a 307 so
