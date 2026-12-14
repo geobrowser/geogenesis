@@ -46,6 +46,9 @@ compact ids and with every campaign and share tag carried over:
 | `/debate/:id?fullscreen=true`, `&time=`, `/live?debate=&time=` | The debate's own page, playing from that time |
 | Any of them with an id that is not one                         | Explore                                       |
 
+A debate in a space the reader's Explore doesn't cover has no card there, so its link goes on to the
+debate's own page. If that lookup fails, the reader stays on Explore.
+
 `/debate/:id` is ambiguous: it is also a live room's link. `proxy.ts` asks the graph whether the
 id is a published, visible Debate, for at most 800 ms, and answers old shares with a 307 so
 preview crawlers follow it. Everything else opens the room, as do `?via=lobby` links, without
@@ -197,9 +200,10 @@ The plan: the browser app takes `geobrowser.io` and `www.geobrowser.io`, this bu
 3. New links created at the new address: geo-chat's `DEBATE_EMAIL_ACTION_URL_BASE` (email links) and
    `DEBATE_INVITE_JOIN_URL_BASE` (the join link in calendar invites), both set to
    `https://debates.geobrowser.io`. Neither is in geo-chat's `infra/` manifests today, so they need
-   wiring into the deployment as well as a value; unset, both default to `https://www.geobrowser.io`. geo-notifications builds every link from one
-   `GEOBROWSER_BASE_URL`, for debates and for settings and governance pages alike, so it moves
-   only once the paths below have an owner, or after the two are split there.
+   wiring into the deployment as well as a value; unset, both default to `https://www.geobrowser.io`.
+   geo-notifications builds every link from one `GEOBROWSER_BASE_URL`, for debates and for settings
+   and governance pages alike, so it moves only once the paths below have an owner, or after the two
+   are split there.
    `UNSUBSCRIBE_PAGE_URL` is set separately.
 4. The paths in the next table served by their new owner.
 5. The domain moved to the browser app. Then `NEXT_PUBLIC_BROWSER_ORIGIN=https://www.geobrowser.io`
