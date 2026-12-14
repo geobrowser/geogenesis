@@ -53,7 +53,9 @@ test('keeps calls and chat reachable within a topic space', async ({ page }, tes
   await expect(page).toHaveURL(`${testInfo.project.use.baseURL ?? 'http://127.0.0.1:4319'}${spacePath}/chat`);
 });
 
-test('opens the continuous feed and exposes debates and lobbies navigation', async ({ page }, testInfo) => {
+test("opens the feed in the browser app's navigation", async ({ page }, testInfo) => {
+  const mobile = testInfo.project.name === 'mobile';
+  const browser = process.env.NEXT_PUBLIC_BROWSER_ORIGIN ?? 'https://browser.geobrowser.io';
   await page.goto('/');
   await expect(page).toHaveURL(/\/explore$/);
   await expect(page).toHaveTitle('Geo Debates');
@@ -61,19 +63,24 @@ test('opens the continuous feed and exposes debates and lobbies navigation', asy
   await expect(page.getByRole('article').first()).toBeVisible();
   await expect(page.getByText('Something went wrong', { exact: true })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('debates-feed.png'), fullPage: false });
-  if (testInfo.project.name === 'mobile') {
-    await page.getByRole('button', { name: 'Open browse menu' }).click();
+
+  const nav = page.getByRole('navigation', { name: mobile ? 'Tabs' : 'Primary', exact: true });
+  for (const [name, path] of [
+    ['Explore', '/explore'],
+    ['Collections', '/me'],
+    ['Bounties', '/requests'],
+    ...(mobile ? [] : [['Curators', '/curators']]),
+  ]) {
+    await expect(nav.getByRole('link', { name, exact: true })).toHaveAttribute('href', `${browser}${path}`);
   }
-  await expect(page.getByRole('link', { name: 'Debates', exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Lobbies', exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Browser', exact: true })).toHaveAttribute('href', '/spaces/');
+  await expect(nav.getByRole('link', { name: 'Debates', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('button', { name: /^Lobbies/ }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: mobile ? 'Log in' : 'Sign up or login' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open browse menu' })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.screenshot({ path: testInfo.outputPath('debates-navigation.png'), fullPage: false });
-  await page.getByRole('link', { name: 'Debates', exact: true }).click();
-  const hub = page.getByRole(testInfo.project.name === 'mobile' ? 'dialog' : 'complementary', {
-    name: 'Debates',
-    exact: true,
-  });
+
+  await page.getByRole('button', { name: 'Find a debate' }).first().click();
+  const hub = page.getByRole(mobile ? 'dialog' : 'complementary', { name: 'Debates', exact: true });
   await expect(hub).toBeVisible();
   await expect(hub.getByRole('heading', { name: 'Debates', exact: true })).toBeVisible();
 });

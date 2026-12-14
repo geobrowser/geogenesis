@@ -7,15 +7,15 @@ of truth for this build. Do not import that database or generate replacement IDs
 
 ## Product and routes
 
-| Surface | Destination |
-| --- | --- |
-| Home | `/explore`, the redesigned feed (`docs/features/explore-redesign.md`) |
-| Debate discovery and matchmaking | `/debates`, opening the existing debates panel |
-| Lobbies | `/lobbies`, opening the lobby tab; live rooms remain `/debate/:roomId` |
-| Community calls | `/space/:id/calls` and the existing Community tab |
-| Space chat | `/space/:id/chat`, including channels and in-call chat |
-| Topics, claims, voting, editing | Existing `/space/:id` and `/space/:id/:entityId` pages |
-| Separate browser | `/spaces/:path*` forwards to `NEXT_PUBLIC_BROWSER_ORIGIN/spaces/:path*` |
+| Surface                          | Destination                                                             |
+| -------------------------------- | ----------------------------------------------------------------------- |
+| Home                             | `/explore`, the redesigned feed (`docs/features/explore-redesign.md`)   |
+| Debate discovery and matchmaking | `/debates`, opening the existing debates panel                          |
+| Lobbies                          | `/lobbies`, opening the lobby tab; live rooms remain `/debate/:roomId`  |
+| Community calls                  | `/space/:id/calls` and the existing Community tab                       |
+| Space chat                       | `/space/:id/chat`, including channels and in-call chat                  |
+| Topics, claims, voting, editing  | Existing `/space/:id` and `/space/:id/:entityId` pages                  |
+| Separate browser                 | `/spaces/:path*` forwards to `NEXT_PUBLIC_BROWSER_ORIGIN/spaces/:path*` |
 
 The singular `/space/` namespace stays in this app. IDs and query parameters are
 preserved. The browser origin defaults to `https://browser.geobrowser.io`, the main Geo app
@@ -26,8 +26,15 @@ Topic templates, claim voting, publishing, and editing keep their existing
 behavior and permission checks. Editors and auxiliary dialogs still load on
 demand. The Explore redesign (`exploreRedesign`) is on by default in this build, in
 the server's first paint too; `NEXT_PUBLIC_EXPLORE_REDESIGN_DEFAULT=false` turns it
-off. Bounties, global governance, Root, and unrelated Geo app links are
-omitted from the primary navigation. Space-specific governance remains available.
+off. Governance, Docs, Root and the spaces menu of the redesign's own nav are not in
+the primary navigation. Space-specific governance remains available.
+
+The navigation copies the browser app's, so the two read as one product: its side panel
+from 900px and its tab bar below (`partials/debates-panel`, used by `DebatesShell` in place
+of `AppChrome`'s nav when the redesign is on). Explore, Collections, Bounties, Curators and
+the spaces open the browser app in the same tab; Debates is this app's feed. The page beside
+the panel is plain white, without the redesign's frame. Anything pinned to the bottom edge
+must clear `--app-tab-bar-height`, which is 0 wherever the bar is not shown.
 
 New recording shares point straight to `/explore?entry=:debateId`. Existing
 `/debates/:debateId` links redirect there. The old `/debate/:id` shape is ambiguous:
@@ -74,20 +81,20 @@ existing project on its usual build command with that variable unset.
 
 Copy the intended Genesis deployment's service settings rather than mixing networks.
 
-| Setting | Debates deployment value |
-| --- | --- |
-| `NEXT_PUBLIC_APP_VARIANT` | `debates` |
-| `ENV_URL` | `https://debates.geobrowser.io` (preview URL on previews) |
-| `NEXT_PUBLIC_GEO_WEB_ORIGIN` | `https://debates.geobrowser.io` |
-| `NEXT_PUBLIC_BROWSER_ORIGIN` | Browser app origin, default `https://browser.geobrowser.io` |
-| Chain, graph API, RPC, contracts, sponsorship | Same as the Genesis deployment being replaced |
-| Privy app and WalletConnect project | Same identity configuration; allow the debates origin |
-| `NEXT_PUBLIC_GEO_CHAT_API_BASE_URL` | Same browser-reachable geo-chat service as Genesis |
-| `GEO_CHAT_API_BASE_URL` | Same server-side geo-chat service |
-| `NEXT_PUBLIC_DEBATE_MEDIA_BASE_URL` | Public media origin, especially when using a local proxy |
-| `CURATOR_BACKEND_URL` | Existing community-call backend |
-| `WALLET_SESSION_SECRET` | Production signing secret, required for authenticated SSR |
-| Publisher, cron, Redis, newsletter, storage, AI/chat secrets | Retain the corresponding Genesis settings |
+| Setting                                                      | Debates deployment value                                    |
+| ------------------------------------------------------------ | ----------------------------------------------------------- |
+| `NEXT_PUBLIC_APP_VARIANT`                                    | `debates`                                                   |
+| `ENV_URL`                                                    | `https://debates.geobrowser.io` (preview URL on previews)   |
+| `NEXT_PUBLIC_GEO_WEB_ORIGIN`                                 | `https://debates.geobrowser.io`                             |
+| `NEXT_PUBLIC_BROWSER_ORIGIN`                                 | Browser app origin, default `https://browser.geobrowser.io` |
+| Chain, graph API, RPC, contracts, sponsorship                | Same as the Genesis deployment being replaced               |
+| Privy app and WalletConnect project                          | Same identity configuration; allow the debates origin       |
+| `NEXT_PUBLIC_GEO_CHAT_API_BASE_URL`                          | Same browser-reachable geo-chat service as Genesis          |
+| `GEO_CHAT_API_BASE_URL`                                      | Same server-side geo-chat service                           |
+| `NEXT_PUBLIC_DEBATE_MEDIA_BASE_URL`                          | Public media origin, especially when using a local proxy    |
+| `CURATOR_BACKEND_URL`                                        | Existing community-call backend                             |
+| `WALLET_SESSION_SECRET`                                      | Production signing secret, required for authenticated SSR   |
+| Publisher, cron, Redis, newsletter, storage, AI/chat secrets | Retain the corresponding Genesis settings                   |
 
 The companion geo-chat branch `feat/debates-web-origin` adds the exact HTTPS origin
 to the default, production, testnet, and smoke CORS allowlists and tests preflights.

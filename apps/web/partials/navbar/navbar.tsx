@@ -32,6 +32,9 @@ interface Props {
    * Explore's feed head (GEO-3966) takes its place, ☰ included.
    */
   redesign?: boolean;
+  className?: string;
+  /** On the mark, where `className` is on the bar. */
+  logoClassName?: string;
 }
 
 export function Navbar({
@@ -43,6 +46,8 @@ export function Navbar({
   hideLogo = false,
   showBrowseButton = true,
   redesign = false,
+  className,
+  logoClassName,
 }: Props) {
   const isExplore = usePathname() === '/explore' && !redesign;
   const isPhone = useIsPhoneLayout();
@@ -73,7 +78,8 @@ export function Navbar({
         'sticky z-60 flex h-11 w-full items-center justify-between gap-1 border-b border-divider bg-white px-4 py-1 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text',
         isExplore ? 'md:gap-0 md:border-0 md:py-0' : 'max-[359px]:gap-0 max-[359px]:px-2',
         // The account cluster sits over the bar's right end on a phone (GEO-3965).
-        redesign && 'mobile:pr-[calc(var(--account-cluster-width,0px)+8px)]'
+        redesign && 'mobile:pr-[calc(var(--account-cluster-width,0px)+8px)]',
+        className
       )}
     >
       {isExplore ? (
@@ -99,7 +105,7 @@ export function Navbar({
             <Link
               href={NavUtils.toExplore()}
               aria-label="Geo"
-              className={showBrowseButton ? 'shrink-0 mobile:hidden' : 'shrink-0'}
+              className={cx('shrink-0', showBrowseButton && 'mobile:hidden', logoClassName)}
             >
               <GeoLogoLarge />
             </Link>

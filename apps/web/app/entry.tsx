@@ -18,6 +18,7 @@ import { PlaybackDiagnostics } from '~/core/debates/playback-diagnostics';
 import { DebateRecordingUploadCoordinator } from '~/core/debates/recording-upload-coordinator';
 import { requestsAnyModal } from '~/core/deep-links/modal-deep-link';
 import { noteEmailArrival } from '~/core/deep-links/ref-email';
+import { IS_DEBATES_APP } from '~/core/environment/app-variant';
 import { useGraphExplorerActive } from '~/core/graph-explorer/use-graph-explorer-active';
 import { useEntityCommentsPanel } from '~/core/hooks/use-entity-comments-panel';
 import { useEntitySidePanel } from '~/core/hooks/use-entity-side-panel';
@@ -48,6 +49,7 @@ import { BrowseSidebar } from '~/partials/browse-sidebar/browse-sidebar';
 import { MobileBrowseDrawer } from '~/partials/browse-sidebar/mobile-browse-drawer';
 import { ChatLauncher } from '~/partials/chat/chat-launcher';
 import { createSpaceDialogOpenAtom } from '~/partials/create-space/create-space-state';
+import { DebatesShell } from '~/partials/debates-panel/debates-shell';
 import { EntityStickyHeaderHost } from '~/partials/entity-page/entity-sticky-header-host';
 import { PersonalProfileCreatePostSidePanelSync } from '~/partials/entity-page/personal-profile-create-post-side-panel-sync';
 import { GovernanceReopenEditLoadingBar } from '~/partials/governance/governance-reopen-edit-loading-bar';
@@ -465,6 +467,13 @@ function AppChrome({
   );
 }
 
+/** The debates build's chrome under the redesign is its own (`DebatesShell`); everything else is `AppChrome`. */
+function Chrome(props: React.ComponentProps<typeof AppChrome>) {
+  const redesign = useFeatureFlag('exploreRedesign');
+  const lensWindow = useLensWindowActive();
+  return IS_DEBATES_APP && redesign && !lensWindow ? <DebatesShell {...props} /> : <AppChrome {...props} />;
+}
+
 export function App({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = React.useState(false);
   const [mobileBrowseOpen, setMobileBrowseOpen] = React.useState(false);
@@ -500,14 +509,14 @@ export function App({ children }: { children: React.ReactNode }) {
           <PageViewTracker />
           <LastPageOutsideDebatesTracker />
         </React.Suspense>
-        <AppChrome
+        <Chrome
           openSearch={() => setOpen(true)}
           search={open && <SearchDialog open onDone={() => setOpen(false)} typingPrompt={redesign} />}
           mobileBrowseOpen={mobileBrowseOpen}
           setMobileBrowseOpen={setMobileBrowseOpen}
         >
           {children}
-        </AppChrome>
+        </Chrome>
         <SlideUpBodyState />
         <EntitySidePanelGate />
         <PlaybackDiagnostics />
