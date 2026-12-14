@@ -43,6 +43,7 @@ export function useFeedSnap(enabled: boolean, anchor?: React.RefObject<HTMLEleme
       paddingBottom: root.style.scrollPaddingBottom,
       bodyAlign: body.style.scrollSnapAlign,
     };
+    const atTop = window.scrollY === 0;
     root.style.scrollSnapType = 'y mandatory';
     const setPaddingTop = () => {
       root.style.scrollPaddingTop = feedHeadHeightCss(anchor?.current);
@@ -52,6 +53,8 @@ export function useFeedSnap(enabled: boolean, anchor?: React.RefObject<HTMLEleme
     // Above the floating bars (the flow bar's pill, the upload banner); see `app-bottom-inset.ts`.
     root.style.scrollPaddingBottom = 'var(--app-bottom-inset, 0px)';
     body.style.scrollSnapAlign = 'start';
+    // Chrome answers a new snap type by jumping to the first card, past whatever is above it.
+    if (atTop) window.scrollTo(0, 0);
     return () => {
       window.removeEventListener('resize', setPaddingTop);
       root.style.scrollSnapType = previous.type;

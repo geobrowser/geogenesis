@@ -24,11 +24,18 @@ function stubPointer(coarse: boolean) {
   };
 }
 
-beforeEach(() => stubPointer(true));
+const scrollTo = vi.fn();
+
+beforeEach(() => {
+  stubPointer(true);
+  scrollTo.mockReset();
+  vi.stubGlobal('scrollTo', scrollTo);
+});
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('useFeedSnap', () => {
@@ -62,6 +69,22 @@ describe('useFeedSnap', () => {
     expect(root.style.scrollPaddingTop).toBe('16px');
     unmount();
     anchor.remove();
+  });
+
+  // Chrome jumps to the first card when the snap turns on, hiding the welcome card above it.
+  it('keeps a page that is at the top there when the snap turns on', () => {
+    const snapAtScroll: string[] = [];
+    scrollTo.mockImplementation(() => snapAtScroll.push(document.documentElement.style.scrollSnapType));
+    renderHook(() => useFeedSnap(true));
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0);
+    expect(snapAtScroll).toEqual(['y mandatory']);
+  });
+
+  it('leaves a page that is already scrolled where it is', () => {
+    vi.spyOn(window, 'scrollY', 'get').mockReturnValue(500);
+    renderHook(() => useFeedSnap(true));
+    expect(document.documentElement.style.scrollSnapType).toBe('y mandatory');
+    expect(scrollTo).not.toHaveBeenCalled();
   });
 
   it('leaves the page alone until it is enabled', () => {
