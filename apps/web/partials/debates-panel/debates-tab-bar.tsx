@@ -21,13 +21,15 @@ import { debateFullscreenActiveAtom, rankingFullscreenActiveAtom } from '~/atoms
 
 /**
  * Pages that fill the phone's screen with something live: a debate, a rematch, a lobby or a room,
- * and a call. The hub keeps off the first four by the same rule.
+ * and a call. The hub keeps off the first four by the same rule. Power tools fills it too, below the
+ * navbar, with table controls on the bottom edge.
  */
 export function tabBarHiddenAt(pathname: string) {
   return (
     hubClosesOnArrivalAt(pathname) ||
     isSpaceCallPath(pathname) ||
-    /^\/space\/[^/]+\/community\/call\/[^/]+\/?$/.test(pathname)
+    /^\/space\/[^/]+\/community\/call\/[^/]+\/?$/.test(pathname) ||
+    /^\/space\/[^/]+\/[^/]+\/power-tools\/?$/.test(pathname)
   );
 }
 
