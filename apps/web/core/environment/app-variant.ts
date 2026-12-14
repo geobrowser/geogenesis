@@ -10,7 +10,7 @@ export const APP_DESCRIPTION = IS_DEBATES_APP
   : "Browse and organize the world's public knowledge and information in a decentralized way.";
 
 function browserOrigin() {
-  const value = process.env.NEXT_PUBLIC_BROWSER_ORIGIN || 'https://www.geobrowser.io';
+  const value = process.env.NEXT_PUBLIC_BROWSER_ORIGIN || 'https://browser.geobrowser.io';
   const url = new URL(value);
   if (
     !['https:', 'http:'].includes(url.protocol) ||

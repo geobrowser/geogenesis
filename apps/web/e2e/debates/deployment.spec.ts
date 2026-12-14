@@ -4,7 +4,7 @@ test('keeps the singular and plural space namespaces separate', async ({ request
   const response = await request.get('/spaces/123/entity?tab=claims&tag=a&tag=b', { maxRedirects: 0 });
   expect(response.status()).toBe(307);
   const location = new URL(response.headers().location);
-  expect(location.origin).toBe(process.env.NEXT_PUBLIC_BROWSER_ORIGIN ?? 'https://www.geobrowser.io');
+  expect(location.origin).toBe(process.env.NEXT_PUBLIC_BROWSER_ORIGIN ?? 'https://browser.geobrowser.io');
   expect(location.pathname).toBe('/spaces/123/entity');
   expect(location.searchParams.getAll('tag')).toEqual(['a', 'b']);
   expect(location.searchParams.get('tab')).toBe('claims');

@@ -48,6 +48,7 @@ describe('debates deployment', () => {
       spaceCalls: false,
       spaceChat: false,
       bountiesTab: true,
+      exploreRedesign: false,
     });
   });
 
@@ -62,7 +63,7 @@ describe('debates deployment', () => {
     const config = await debatesConfig();
     const redirects = await config.redirects!();
     const rule = redirects.find(r => r.source === '/spaces/:path*');
-    expect(rule).toMatchObject({ destination: 'https://www.geobrowser.io/spaces/:path*', permanent: false });
+    expect(rule).toMatchObject({ destination: 'https://browser.geobrowser.io/spaces/:path*', permanent: false });
     expect(getPathMatch(rule!.source)('/spaces/123/entity')).toEqual({ path: ['123', 'entity'] });
     for (const path of ['/space/123', '/space/123/chat', '/space/123/calls', '/space/123/entity', '/api/chat']) {
       expect(redirects.some(r => getPathMatch(r.source)(path))).toBe(false);
@@ -96,10 +97,22 @@ describe('debates deployment', () => {
       spaceCalls: true,
       spaceChat: true,
       entityTemplatesV2: true,
-      exploreRedesign: false,
+      exploreRedesign: true,
       debateDebugging: false,
       bountiesTab: false,
     });
+  });
+
+  it('draws the redesign from the first paint, with the env var as the way back', async () => {
+    vi.stubEnv('NEXT_PUBLIC_EXPLORE_REDESIGN_DEFAULT', '');
+    await debatesConfig();
+    expect((await import('./core/state/feature-flag-defaults')).EXPLORE_REDESIGN_ENABLED_BY_DEFAULT).toBe(true);
+    const { EXPLORE_REDESIGN_PREPAINT_SCRIPT } = await import('./partials/left-nav/app-frame-prepaint');
+    expect(EXPLORE_REDESIGN_PREPAINT_SCRIPT).toContain('v.exploreRedesign===true:true');
+
+    vi.stubEnv('NEXT_PUBLIC_EXPLORE_REDESIGN_DEFAULT', 'false');
+    await debatesConfig();
+    expect((await import('./core/state/feature-flag-defaults')).EXPLORE_REDESIGN_ENABLED_BY_DEFAULT).toBe(false);
   });
 
   it('advertises only debates-owned pages in its sitemap and robots file', async () => {

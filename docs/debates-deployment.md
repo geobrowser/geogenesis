@@ -9,7 +9,7 @@ of truth for this build. Do not import that database or generate replacement IDs
 
 | Surface | Destination |
 | --- | --- |
-| Home | `/explore`, the Genesis feed with continuous scrolling |
+| Home | `/explore`, the redesigned feed (`docs/features/explore-redesign.md`) |
 | Debate discovery and matchmaking | `/debates`, opening the existing debates panel |
 | Lobbies | `/lobbies`, opening the lobby tab; live rooms remain `/debate/:roomId` |
 | Community calls | `/space/:id/calls` and the existing Community tab |
@@ -18,15 +18,15 @@ of truth for this build. Do not import that database or generate replacement IDs
 | Separate browser | `/spaces/:path*` forwards to `NEXT_PUBLIC_BROWSER_ORIGIN/spaces/:path*` |
 
 The singular `/space/` namespace stays in this app. IDs and query parameters are
-preserved. The browser origin defaults to `https://www.geobrowser.io`; override it
-if the other app uses a different hostname. Configure the main site's router to
-serve its browser at `/spaces/`; that other app is outside this deployment.
+preserved. The browser origin defaults to `https://browser.geobrowser.io`, the main Geo app
+(`geobrowser/browser`); override it to point a preview at another deployment of it.
 
 The debates build enables lobby hosting, space calls, and space chat by default.
 Topic templates, claim voting, publishing, and editing keep their existing
 behavior and permission checks. Editors and auxiliary dialogs still load on
-demand. The unfinished Explore redesign stays off; this build uses the working
-Genesis feed. Bounties, global governance, Root, and unrelated Geo app links are
+demand. The Explore redesign (`exploreRedesign`) is on by default in this build, in
+the server's first paint too; `NEXT_PUBLIC_EXPLORE_REDESIGN_DEFAULT=false` turns it
+off. Bounties, global governance, Root, and unrelated Geo app links are
 omitted from the primary navigation. Space-specific governance remains available.
 
 New recording shares point straight to `/explore?entry=:debateId`. Existing
@@ -79,7 +79,7 @@ Copy the intended Genesis deployment's service settings rather than mixing netwo
 | `NEXT_PUBLIC_APP_VARIANT` | `debates` |
 | `ENV_URL` | `https://debates.geobrowser.io` (preview URL on previews) |
 | `NEXT_PUBLIC_GEO_WEB_ORIGIN` | `https://debates.geobrowser.io` |
-| `NEXT_PUBLIC_BROWSER_ORIGIN` | Browser app origin, default `https://www.geobrowser.io` |
+| `NEXT_PUBLIC_BROWSER_ORIGIN` | Browser app origin, default `https://browser.geobrowser.io` |
 | Chain, graph API, RPC, contracts, sponsorship | Same as the Genesis deployment being replaced |
 | Privy app and WalletConnect project | Same identity configuration; allow the debates origin |
 | `NEXT_PUBLIC_GEO_CHAT_API_BASE_URL` | Same browser-reachable geo-chat service as Genesis |
