@@ -1,14 +1,11 @@
 import type { Metadata } from 'next';
 
-import { Effect } from 'effect';
-
 import { originOfHost } from '~/core/graph-explorer/topic-card-metadata';
-import { getEntityPage } from '~/core/io/queries';
 import { firstLine } from '~/core/opengraph';
 import { Entities } from '~/core/utils/entity';
 
+import { fetchLinkedDebate } from './debate-link';
 import { fetchDebateVisibility } from './debate-visibility';
-import { isVisibleDebate } from './published-debate-path';
 
 const METADATA_TIMEOUT_MS = 2_500;
 
@@ -17,12 +14,8 @@ const METADATA_TIMEOUT_MS = 2_500;
  * app's own preview, for anything that page would not show (a claim, a hidden or removed debate).
  */
 export async function debateLinkMetadata(debateId: string, host: string | null): Promise<Metadata> {
-  const signal = AbortSignal.timeout(METADATA_TIMEOUT_MS);
-  const entity = await Effect.runPromise(getEntityPage(debateId, undefined, signal), { signal }).then(
-    page => page?.entity ?? null,
-    () => null
-  );
-  if (!entity || !isVisibleDebate(entity) || !entity.spaces[0]) return {};
+  const entity = await fetchLinkedDebate(debateId, AbortSignal.timeout(METADATA_TIMEOUT_MS)).catch(() => null);
+  if (!entity?.spaces[0]) return {};
   if ((await fetchDebateVisibility(debateId)) === 'removed') return {};
 
   const title = entity.name ?? 'Debate';

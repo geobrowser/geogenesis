@@ -1,11 +1,16 @@
 import { NextResponse } from 'next/server';
 
 import { isDebateEntity } from '~/core/debates/is-debate-entity';
+import { fetchLinkedDebate } from '~/core/debates/server/debate-link';
+import { IS_DEBATES_APP } from '~/core/environment/app-variant';
 import { fetchExploreEntryIds } from '~/core/explore/fetch-explore-entry-ids';
 import { debateHasProcessedVideo, exploreBrowseSpaceIds, fetchExploreFeed } from '~/core/explore/fetch-explore-feed';
 import { leadWithPlayableDebate } from '~/core/explore/lead-with-playable-debate';
 import { resolveExploreFeedRequestContext } from '~/core/explore/resolve-explore-feed-request-context';
 import { normId } from '~/core/utils/norm-id';
+import { NavUtils } from '~/core/utils/utils';
+
+const DEBATE_PAGE_TIMEOUT_MS = 2_500;
 
 /** An explicit marketing selection, independent of ranking, paging and seen demotion. */
 export async function GET(request: Request) {
@@ -45,6 +50,12 @@ export async function GET(request: Request) {
       // Newer related debates can push the selected claim beyond this page.
       const selected = await fetchExploreFeed({ ...feedOptions, entityFilter: { id: { is: id } } });
       item = selected.items.find(item => normId(item.entityId) === id) ?? null;
+    }
+    // A debate in a space this reader's Explore doesn't cover has no card here, but its link still opens it.
+    if (IS_DEBATES_APP && !item) {
+      const debate = await fetchLinkedDebate(id, AbortSignal.timeout(DEBATE_PAGE_TIMEOUT_MS));
+      const page = debate?.spaces[0] ? NavUtils.toEntity(debate.spaces[0], id) : undefined;
+      return NextResponse.json({ item, page }, { headers });
     }
     return NextResponse.json({ item }, { headers });
   } catch (error) {

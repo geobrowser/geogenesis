@@ -13,7 +13,7 @@ import { isVisibleDebate } from './published-debate-path';
 // `LOBBY_LINK_VIA`, spelled out: its module brings the analytics client into the proxy.
 const LOBBY_VIA = 'lobby';
 
-type LinkedEntity = Pick<Entity, 'types' | 'values' | 'spaces'>;
+type LinkedEntity = Pick<Entity, 'name' | 'types' | 'values' | 'spaces'>;
 
 /**
  * The most a room's link waits to learn it isn't a published debate. Past this the room opens, and an
@@ -23,6 +23,16 @@ export const DEBATE_LINK_LOOKUP_TIMEOUT_MS = 800;
 
 const fetchLinkedEntity = async (entityId: string, signal: AbortSignal): Promise<LinkedEntity | null> =>
   (await Effect.runPromise(getEntityPage(entityId, undefined, signal), { signal }))?.entity ?? null;
+
+/** The published, visible Debate with this id, or null. Throws when the graph fails. */
+export async function fetchLinkedDebate(
+  entityId: string,
+  signal: AbortSignal,
+  fetchEntity = fetchLinkedEntity
+): Promise<LinkedEntity | null> {
+  const entity = await fetchEntity(entityId, signal);
+  return isVisibleDebate(entity) ? entity : null;
+}
 
 /**
  * Where `/debate/<id>` goes in the debates app, or null to open the room. A published Debate is an old
@@ -50,11 +60,11 @@ export async function debateLinkPath(
   const id = uuidToHex(rawId);
   let entity: LinkedEntity | null;
   try {
-    entity = await fetchEntity(id, AbortSignal.timeout(timeoutMs));
+    entity = await fetchLinkedDebate(id, AbortSignal.timeout(timeoutMs), fetchEntity);
   } catch {
     return null;
   }
-  if (!entity || !isVisibleDebate(entity)) return null;
+  if (!entity) return null;
 
   const time = searchParams.get('time');
   const spaceId = entity.spaces[0];

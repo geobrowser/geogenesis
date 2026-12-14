@@ -4,7 +4,15 @@ import { DEBATE_TYPE_ID } from '~/core/debates/ontology';
 
 import { GET } from './route';
 
-const mocks = vi.hoisted(() => ({ context: vi.fn(), feed: vi.fn(), playable: vi.fn(), spaces: vi.fn(), ids: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  debatesApp: false,
+  linkedDebate: vi.fn(),
+  context: vi.fn(),
+  feed: vi.fn(),
+  playable: vi.fn(),
+  spaces: vi.fn(),
+  ids: vi.fn(),
+}));
 vi.mock('~/core/explore/resolve-explore-feed-request-context', () => ({
   resolveExploreFeedRequestContext: mocks.context,
 }));
@@ -15,6 +23,13 @@ vi.mock('~/core/explore/fetch-explore-feed', () => ({
 }));
 
 vi.mock('~/core/explore/fetch-explore-entry-ids', () => ({ fetchExploreEntryIds: mocks.ids }));
+vi.mock('~/core/debates/server/debate-link', () => ({ fetchLinkedDebate: mocks.linkedDebate }));
+vi.mock('~/core/environment/app-variant', async importOriginal => ({
+  ...(await importOriginal<object>()),
+  get IS_DEBATES_APP() {
+    return mocks.debatesApp;
+  },
+}));
 
 const ID = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const DEBATE = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
@@ -24,6 +39,7 @@ const debate = { entityId: DEBATE, types: [{ id: DEBATE_TYPE_ID }] };
 const request = (id = ID) => new Request(`https://www.geobrowser.io/api/explore/entry?entityId=${id}`);
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.debatesApp = false;
   mocks.context.mockResolvedValue({
     browse: { featured: [] },
     memberOrEditorSpaceIds: ['member'],
@@ -96,6 +112,43 @@ describe('selected Explore entry', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     mocks.feed.mockRejectedValue(new Error('unavailable'));
     expect((await GET(request())).status).toBe(503);
+    log.mockRestore();
+  });
+});
+
+describe('a debate this reader’s Explore has no card for', () => {
+  beforeEach(() => {
+    mocks.feed.mockResolvedValue({ items: [] });
+    mocks.linkedDebate.mockResolvedValue({ spaces: [SPACE] });
+  });
+
+  it('names the debate’s own page in the debates app, and changes nothing in Genesis', async () => {
+    expect(await (await GET(request())).json()).toEqual({ item: null });
+    expect(mocks.linkedDebate).not.toHaveBeenCalled();
+    mocks.debatesApp = true;
+    expect(await (await GET(request())).json()).toEqual({ item: null, page: `/space/${SPACE}/${ID}` });
+  });
+  it('asks nothing more when there is a card', async () => {
+    mocks.debatesApp = true;
+    mocks.feed.mockResolvedValue({ items: [claim] });
+    mocks.playable.mockResolvedValue(false);
+    expect(await (await GET(request())).json()).toEqual({ item: claim });
+    expect(mocks.linkedDebate).not.toHaveBeenCalled();
+  });
+  it('names no page for an id that is not a visible debate, or has no space', async () => {
+    mocks.debatesApp = true;
+    for (const debate of [null, { spaces: [] }]) {
+      mocks.linkedDebate.mockResolvedValue(debate);
+      expect(await (await GET(request())).json()).toEqual({ item: null });
+    }
+  });
+  it('answers a retryable failure, with no page, when the lookup fails', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.debatesApp = true;
+    mocks.linkedDebate.mockRejectedValue(new Error('offline'));
+    const response = await GET(request());
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ item: null });
     log.mockRestore();
   });
 });
