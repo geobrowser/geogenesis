@@ -183,7 +183,7 @@ function SaveToGeoPrompt({ url }: { url: string }) {
       }}
       // `z-1101` like the email card, one above the chat launcher that shares this corner. Desktop
       // only: phones can't install extensions.
-      className="fixed right-4 bottom-[max(22px,env(safe-area-inset-bottom))] z-1101 w-[320px] max-w-[calc(100%-24px)] animate-rise-in rounded-[24px] border border-[#e1e1e1] bg-white px-[18px] py-5 text-text shadow-[0_4px_12px_#00000008,0_12px_32px_#0000000e] motion-reduce:animate-fade-in md:hidden"
+      className="fixed right-4 bottom-[max(calc(22px+var(--app-tab-bar-height,0px)),env(safe-area-inset-bottom))] z-1101 w-[320px] max-w-[calc(100%-24px)] animate-rise-in rounded-[24px] border border-[#e1e1e1] bg-white px-[18px] py-5 text-text shadow-[0_4px_12px_#00000008,0_12px_32px_#0000000e] motion-reduce:animate-fade-in md:hidden"
     >
       <img src={`${ASSET}/mark.svg`} alt="" width={20} height={20} className="block size-5" />
       <h2

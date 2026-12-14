@@ -93,7 +93,7 @@ const DEACTIVATE_RATIO = 0.4;
  * clamp, the vote row or the meta line moves the chrome, and nothing else will notice.
  */
 const DEBATE_CARD_MEDIA_WIDTH =
-  'clamp(280px, calc((100svh - var(--app-head-height, 44px) - 32px - var(--debate-card-chrome)) * 480 / 578), 100%)';
+  'clamp(280px, calc((100svh - var(--app-head-height, 44px) - var(--app-tab-bar-height, 0px) - 32px - var(--debate-card-chrome)) * 480 / 578), 100%)';
 
 const DEBATE_CARD_STYLE = { '--debate-card-media-width': DEBATE_CARD_MEDIA_WIDTH } as React.CSSProperties;
 
