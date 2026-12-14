@@ -154,12 +154,15 @@ export function debateScheduledRequestSent({
   mode,
   requestId,
   startsAt,
+  minutes,
   analytics,
   now = Date.now(),
 }: {
   mode: RequestMode;
   requestId: string;
   startsAt: Date;
+  /** How long the debate was asked for (GEO-4008): 30 or 60 for a request, the booked length for a move. */
+  minutes: number;
   analytics?: ScheduledRequestAnalytics;
   now?: number;
 }) {
@@ -169,6 +172,7 @@ export function debateScheduledRequestSent({
     request_id: requestId,
     viewer_is_free: analytics?.viewerIsFree ?? null,
     lead_time_minutes: Math.max(0, Math.round((startsAt.getTime() - now) / 60_000)),
+    duration_minutes: minutes,
   });
 }
 

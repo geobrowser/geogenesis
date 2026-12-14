@@ -88,6 +88,33 @@ export function useAgendaClaimFilter(enabled: boolean): AgendaClaimFilter {
   }, [enabled, error, failed, ids, pending, refetch, scopes, spaceIds]);
 }
 
+/**
+ * GEO-3995. `base` that also lets `entityIds` through: the claims an open lobby's hosts highlighted, on
+ * the debate picker's tabs. Written against the shared filter, not the agenda read, so it holds
+ * whatever `useAgendaClaimFilter` comes to read (GEO-3943's Featured switch). An inactive base already
+ * lets everything through, and no ids leave the base as it is. `ids` gains them only once the base
+ * has settled (pending and failed keep their empty list, which callers hold their queries on), and
+ * `key` names the sorted set, so reordering the same claims changes nothing downstream.
+ */
+export function withAdmittedClaims(base: AgendaClaimFilter, entityIds: readonly string[]): AgendaClaimFilter {
+  if (!base.active || entityIds.length === 0) return base;
+  const admitted = [...new Set(entityIds.map(normId))].sort();
+  const admittedSet = new Set(admitted);
+  const settled = !base.pending && !base.error;
+  return {
+    ...base,
+    ids: settled && base.ids ? [...new Set([...base.ids, ...admitted])].sort() : base.ids,
+    key: `${base.key}+${admitted.join(',')}`,
+    has: (claimId: string) => base.has(claimId) || admittedSet.has(normId(claimId)),
+  };
+}
+
+/** `withAdmittedClaims`, kept the same object while the base and the set of ids are. */
+export function useWithAdmittedClaims(base: AgendaClaimFilter, entityIds: readonly string[]): AgendaClaimFilter {
+  const idsKey = [...new Set(entityIds.map(normId))].sort().join(',');
+  return React.useMemo(() => withAdmittedClaims(base, idsKey ? idsKey.split(',') : []), [base, idsKey]);
+}
+
 /** The matches on a claim the filter admits: every one when inactive, none while pending or failed. */
 export function agendaMatches<T extends { claim: { claim_entity_id: string } }>(
   filter: AgendaClaimFilter,

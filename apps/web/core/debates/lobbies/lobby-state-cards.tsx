@@ -13,6 +13,7 @@ import type { DebateLobbySummary } from '../api';
 import { HubPillButton, hubPillClassName } from '../matchmaking/hub-pill-button';
 import { debateRoomPath } from '../rooms/room-routes';
 import { markLobbyEntry } from './lobby-analytics';
+import { LOBBY_BEFORE_OPEN_COPY, useLobbyBeforeOpen } from './lobby-before-open';
 import { nextLobbyTimeLabel, personName, rsvpLabel } from './lobby-format';
 import { nextLobbyByHost, useListedLobbies } from './lobby-host-lobbies';
 import { LobbyReminderError, useLobbyReminderPress } from './lobby-reminder-press';
@@ -206,8 +207,23 @@ export function LobbyEmptyRoom({
   signedIn: boolean;
 }) {
   const { noun, debates, nextLobby } = useRoomCapabilities();
-  const listed = useListedLobbies(nextLobby);
+  // A host in before it opens (GEO-4010): others are coming, so no next lobby and no come-back line.
+  const beforeOpen = useLobbyBeforeOpen() !== null;
+  const listed = useListedLobbies(nextLobby && !beforeOpen);
   const next = nextLobby ? nextLobbyByHost(listed, lobby.created_by, lobby.lobby_id) : null;
+
+  if (beforeOpen) {
+    return (
+      <div
+        className="mx-auto flex w-full max-w-md flex-col items-center py-10 text-center"
+        data-testid="lobby-empty-room"
+      >
+        <Text as="p" variant="metadata" color="grey-04">
+          {LOBBY_BEFORE_OPEN_COPY.aloneBeforeOpen}
+        </Text>
+      </div>
+    );
+  }
 
   return (
     <div

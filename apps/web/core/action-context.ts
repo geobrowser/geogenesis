@@ -86,7 +86,14 @@ export type ActionKind =
    * `mutation_kind` says whether the grade was published (`published`) or only set in the ranking
    * screen's draft (`draft`); grades per ranker per day count the published ones.
    */
-  | 'grade_debate';
+  | 'grade_debate'
+  /**
+   * GEO-4007. Undoing a mistaken "Dismiss forever" (turning the viewer's debates on a claim back on,
+   * from the Undo toast or the "Turn back on" notice), and making a rejected claim available again
+   * in a rematch picker. Canonical `action_completed` values, so no registry change upstream.
+   */
+  | 'turn_on_claim_debates'
+  | 'restore_rematch_claim';
 export type ActionContext = {
   component: ActionComponent;
   page_path: string;

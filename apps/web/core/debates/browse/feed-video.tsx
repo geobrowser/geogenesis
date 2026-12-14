@@ -3,6 +3,7 @@
 import * as React from 'react';
 
 import { acquireGestureVideo, releaseGestureVideo } from '~/core/utils/video/gesture-media-pool';
+import { releaseVideo } from '~/core/utils/video/release-video';
 
 type FeedVideoHandlers = {
   onEmptied?: () => void;
@@ -39,21 +40,7 @@ export type FeedVideoProps = FeedVideoHandlers & {
 export function FeedVideo({ pooled, videoRef, className, preload, src, muted, ...handlers }: FeedVideoProps) {
   if (!pooled) {
     return (
-      <video
-        ref={videoRef}
-        className={className}
-        playsInline
-        preload={preload}
-        src={src}
-        muted={muted}
-        onEmptied={handlers.onEmptied}
-        onEnded={handlers.onEnded}
-        onError={handlers.onError}
-        onLoadedMetadata={handlers.onLoadedMetadata}
-        onPause={handlers.onPause}
-        onPlay={handlers.onPlay}
-        onTimeUpdate={handlers.onTimeUpdate}
-      />
+      <PlainVideo videoRef={videoRef} className={className} preload={preload} src={src} muted={muted} {...handlers} />
     );
   }
   return (
@@ -64,6 +51,46 @@ export function FeedVideo({ pooled, videoRef, className, preload, src, muted, ..
       src={src}
       muted={muted}
       handlers={handlers}
+    />
+  );
+}
+
+/**
+ * The plain element. A detached `<video>` keeps its source, decoder and buffer until GC (GEO-3067), so
+ * it drops the source once it has really left the page. A passive cleanup runs after React removes the
+ * node; StrictMode's rehearsal unmount keeps the element connected and is skipped.
+ */
+function PlainVideo({ videoRef, className, preload, src, muted, ...handlers }: Omit<FeedVideoProps, 'pooled'>) {
+  const ownRef = React.useRef<HTMLVideoElement | null>(null);
+  React.useEffect(() => {
+    const video = ownRef.current;
+    return () => {
+      // A player that releases its own elements (DebateFeedPlayer) has already dropped the source.
+      if (video && !video.isConnected && video.hasAttribute('src')) releaseVideo(video);
+    };
+  }, []);
+  const setRef = React.useCallback(
+    (element: HTMLVideoElement | null) => {
+      ownRef.current = element;
+      videoRef.current = element;
+    },
+    [videoRef]
+  );
+  return (
+    <video
+      ref={setRef}
+      className={className}
+      playsInline
+      preload={preload}
+      src={src}
+      muted={muted}
+      onEmptied={handlers.onEmptied}
+      onEnded={handlers.onEnded}
+      onError={handlers.onError}
+      onLoadedMetadata={handlers.onLoadedMetadata}
+      onPause={handlers.onPause}
+      onPlay={handlers.onPlay}
+      onTimeUpdate={handlers.onTimeUpdate}
     />
   );
 }

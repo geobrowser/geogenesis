@@ -121,4 +121,21 @@ describe('FeedVideo (GEO-3594)', () => {
     expect(getByTestId('tile').querySelector('[data-feed-video-host]')).toBeNull();
     expect(getByTestId('tile').querySelector('video')).not.toBeNull();
   });
+
+  it('drops a plain element\'s source once it leaves the page, so its decoder goes (GEO-3067)', () => {
+    let ref: React.RefObject<HTMLVideoElement | null> | undefined;
+    const { unmount } = render(<Tile pooled={false} refOut={r => (ref = r)} />);
+    const video = ref!.current!;
+    expect(video.getAttribute('src')).toBe('https://cdn.test/a.webm');
+    unmount();
+    expect(video.isConnected).toBe(false);
+    expect(video.hasAttribute('src')).toBe(false);
+    expect(HTMLMediaElement.prototype.load).toHaveBeenCalled();
+  });
+
+  it('keeps the source through a StrictMode rehearsal unmount', () => {
+    let ref: React.RefObject<HTMLVideoElement | null> | undefined;
+    render(<Tile pooled={false} refOut={r => (ref = r)} />, { reactStrictMode: true });
+    expect(ref?.current?.getAttribute('src')).toBe('https://cdn.test/a.webm');
+  });
 });

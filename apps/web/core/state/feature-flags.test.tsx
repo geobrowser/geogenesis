@@ -29,6 +29,8 @@ describe('feature flags', () => {
     expect(defaultFeatureFlags.exploreSidePanel).toBe(false);
     // GEO-3908 hid the space homepage side panel the same way.
     expect(defaultFeatureFlags.spaceHomepageSidePanel).toBe(false);
+    // GEO-3963: the Explore redesign stays off on preview and prod until launch flips it.
+    expect(defaultFeatureFlags.exploreRedesign).toBe(false);
     expect(defaultFeatureFlags.previousDebateClaims).toBe(false);
     expect(defaultFeatureFlags.lobbyHosting).toBe(false);
     expect(defaultFeatureFlags.spaceCalls).toBe(false);
@@ -47,6 +49,7 @@ describe('feature flags', () => {
       spaceHomepageSidePanel: false,
       previousDebateClaims: false,
       forYouFeed: false,
+      exploreRedesign: false,
       lobbyHosting: false,
       spaceCalls: false,
       spaceChat: false,
@@ -87,6 +90,7 @@ describe('feature flags', () => {
       spaceHomepageSidePanel: false,
       previousDebateClaims: false,
       forYouFeed: false,
+      exploreRedesign: false,
       lobbyHosting: false,
       spaceCalls: false,
       spaceChat: false,

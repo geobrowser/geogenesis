@@ -23,6 +23,12 @@ import { entityCommentsPanelAtom, entitySidePanelAtom, openEntitySidePanelAtom }
 // jsdom's with an object that has no getItem — that import takes the suite down before a test runs.
 // The meta row's Join/Follow offer reads the space type and the viewer (GEO-3236); both have their
 // own suites.
+// These cards' debates have no moments here, so they play the two-tile player (GEO-3833); the
+// moments reel and its Moments / Full debate button are covered by their own suites.
+vi.mock('~/core/debates/moments-player/use-debate-moments', () => ({
+  useDebateMoments: () => ({ status: 'ready', moments: [], slotNames: {} }),
+  debateMomentsQueryKey: (id: string) => ['debate-moments', id],
+}));
 vi.mock('~/core/hooks/use-is-personal-space', () => ({ useIsPersonalSpace: () => undefined }));
 vi.mock('~/core/hooks/use-personal-space-id', () => ({
   usePersonalSpaceId: () => ({ personalSpaceId: null, isRegistered: false, isLoading: false }),
@@ -447,7 +453,9 @@ describe('DebateExploreFeedCard', () => {
     expect(container.querySelector('img[data-debate-poster]')).toBeNull();
   });
 
-  it('keeps compact Activity chrome to one metadata row and two title lines', async () => {
+  // GEO-3833: a profile's Activity gallery shows the same card as every other surface, fitted to
+  // its ~300px tile.
+  it('gives the compact Activity card the app card, fitted to the tile, with one meta row and two title lines', async () => {
     mocks.debateQuery = { data: watchableDebate(), isError: false };
     mocks.mediaQuery = { data: { artifacts: [{ kind: 'final_video' }] }, isError: false };
     const { container } = renderCard({ compactChrome: true });
@@ -466,17 +474,24 @@ describe('DebateExploreFeedCard', () => {
 
     expect(screen.getByText('Fashion').closest('div')).toHaveClass('flex-nowrap', 'overflow-hidden');
     expect(screen.getByTestId('player')).toHaveAttribute('data-reduced-overlays', 'true');
-    // Gallery cards own one frame, flush with the row, and follow the gallery's width.
+    // The app's card surface, flush with the row and at the gallery's width: tighter padding, no
+    // shadow for the rail to clip, and the media at the tile's width, not the viewport's height.
     expect(container.querySelector('article')).not.toHaveClass('py-2');
     expect(container.querySelector('article')).not.toHaveClass('border-b');
     const frame = screen.getByTestId('claim-footer').parentElement;
-    expect(frame).toHaveClass('border', 'rounded-lg', 'max-w-full');
-    expect(frame?.style.getPropertyValue('--debate-card-media-width')).toBe('');
     expect(frame).toHaveAttribute('data-debate-card-surface', 'compact');
-    expect(frame).not.toHaveClass('rounded-[26px]', 'p-4');
-    // Gallery cards leave comments and sharing to the full-screen debate.
-    expect(screen.queryByRole('button', { name: /^Open comments/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Share claim' })).toBeNull();
+    expect(frame).toHaveClass('rounded-[26px]', 'border', 'border-[#e5e5e5]', 'p-3', 'max-w-full');
+    expect(frame).not.toHaveClass('p-4');
+    expect(frame?.className).not.toContain('shadow-');
+    expect(frame?.style.getPropertyValue('--debate-card-media-width')).toBe('');
+    // The player's top-left controls leave room for the compact Moments / Full debate button.
+    expect(frame?.className).toContain('[--debate-top-right-width:5.75rem]');
+    const media = screen.getByTestId('player').closest('[data-debate-card-media]');
+    expect(media).toHaveClass('w-full', 'rounded-[20px]', 'overflow-hidden');
+    expect(media?.className).not.toContain('--debate-card-media-width');
+    // The app's comment and share circles, as on every other card.
+    expect(screen.getByRole('button', { name: /^Open comments/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Share claim' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Watch this debate full screen' })).toHaveAttribute(
       'href',
       '/space/space-1/fd51f9352063461780397b672b23364c'
@@ -591,7 +606,7 @@ describe('DebateExploreFeedCard', () => {
       Object.defineProperty(player().closest('article'), 'scrollIntoView', { value: scrollIntoView });
       expect(player()).toHaveAttribute('data-active', 'false');
       fireEvent.click(player());
-      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center', inline: 'center' });
       expect(player()).toHaveAttribute('data-active', 'false');
       // The player keeps the tap, but visibility decides when it may start.
       expect(mocks.playerToggle).toHaveBeenCalledOnce();
@@ -635,7 +650,7 @@ describe('DebateExploreFeedCard', () => {
     expect(secondPlayer).toHaveAttribute('data-active', 'false');
 
     fireEvent.click(secondPlayer);
-    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center', inline: 'center' });
     expect(firstPlayer).toHaveAttribute('data-active', 'true');
     expect(secondPlayer).toHaveAttribute('data-active', 'false');
     expect(mocks.playerToggle).toHaveBeenCalledOnce();
@@ -644,6 +659,48 @@ describe('DebateExploreFeedCard', () => {
     intersectOnScreen(0.6, secondCard);
     expect(firstPlayer).toHaveAttribute('data-active', 'false');
     expect(secondPlayer).toHaveAttribute('data-active', 'true');
+  });
+
+  // GEO-3867: the card leaving still holds between its thresholds when the next reaches its own, so
+  // both qualified at once and, with sound on, played over each other.
+  it('plays only the card nearer the middle when two Explore cards are both in view enough', async () => {
+    mocks.debateQuery = { data: watchableDebate(), isError: false };
+    mocks.mediaQuery = { data: { artifacts: [{ kind: 'final_video' }] }, isError: false };
+    const { container } = render(
+      <QueryClientProvider client={client}>
+        <Provider>
+          <DebateFeedAutoplay>
+            <DebateExploreFeedCard item={item} fallback={<div />} />
+            <DebateExploreFeedCard item={{ ...item, entityId: 'debate-two' }} fallback={<div />} />
+          </DebateFeedAutoplay>
+        </Provider>
+      </QueryClientProvider>
+    );
+    intersectAll(0.1);
+    const [firstCard, secondCard] = container.querySelectorAll('article');
+    const [firstPlayer, secondPlayer] = screen.getAllByTestId('player');
+    const at = (card: Element, top: number) =>
+      Object.defineProperty(card, 'getBoundingClientRect', {
+        configurable: true,
+        value: () => ({ top, height: 600, bottom: top + 600 }) as DOMRect,
+      });
+
+    at(firstCard!, 44);
+    at(secondCard!, 700);
+    intersectOnScreen(0.7, firstCard);
+    expect(firstPlayer).toHaveAttribute('data-active', 'true');
+
+    // Scrolled on: the first is half out and still holding, the second most of the way in.
+    at(firstCard!, -300);
+    at(secondCard!, 320);
+    intersectOnScreen(0.5, firstCard);
+    intersectOnScreen(0.7, secondCard);
+    act(() => {
+      fireEvent.scroll(window);
+    });
+    await act(async () => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+    expect(secondPlayer).toHaveAttribute('data-active', 'true');
+    expect(firstPlayer).toHaveAttribute('data-active', 'false');
   });
 
   // The lead card used to stream both full recordings on arrival: 76.5 MB of an idle visit's 84 MB.

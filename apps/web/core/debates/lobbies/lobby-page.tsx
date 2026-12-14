@@ -38,13 +38,9 @@ import {
   useEndDebateLobby,
   useLobbyPresence,
 } from './hooks';
-import {
-  agendaHighlightsState,
-  hostAgendaFilter,
-  useLobbyAgendaFilter,
-  useLobbyRoomClaims,
-} from './lobby-agenda-claims';
+import { useLobbyAgendaFilter, useLobbyRoomClaims } from './lobby-agenda-claims';
 import { markLobbyEntry } from './lobby-analytics';
+import { LOBBY_BEFORE_OPEN_COPY, LobbyBeforeOpenContext } from './lobby-before-open';
 import { LobbyClaimsArea } from './lobby-claims-area';
 import { useClaimsTabMark } from './lobby-claims-mark';
 import { useExitLobbyWhenOut, useLobbyExitHref } from './lobby-exit';
@@ -78,7 +74,14 @@ import {
   LobbyCardFrame,
   LobbyClosedCard,
 } from './lobby-state-cards';
-import { type LobbyPageView, isMemberView, lobbyViewForGuest, lobbyViewForMember } from './lobby-view';
+import {
+  type LobbyPageView,
+  asOpenForHost,
+  enteredEarly,
+  isMemberView,
+  lobbyViewForGuest,
+  lobbyViewForMember,
+} from './lobby-view';
 import { type LobbyRoomNoun, useRoomCapabilities } from './room-capabilities';
 import { useMinuteNow } from './use-minute-now';
 
@@ -126,6 +129,30 @@ export function DebateLobbyPage({ lobbyId }: { lobbyId: string }) {
   const lobby: LobbyPageView | null = guest ? guestLobby : memberLobby;
   const memberViewer = lobby && isMemberView(lobby) ? lobby.viewer : null;
   const admitted = lobby?.access.status === 'admitted';
+  // A host let in before it opens (GEO-4010): in the room while `access` still says not yet open.
+  const [enteringEarly, setEnteringEarly] = React.useState(false);
+  // A join under early entry that didn't get in: back to the waiting card, with what went wrong.
+  // Otherwise `admitted` would hold and presence join again, or leave the host on a failed room.
+  const [earlyError, setEarlyError] = React.useState<string | null>(null);
+  // Set by a refusal before open and cleared only by Enter now: it keeps the host out even when the
+  // cached view still says `connected` or `stepped_out`, which would otherwise put them back in.
+  const [refusedEarly, setRefusedEarly] = React.useState(false);
+  const earlyRefused = React.useCallback((message: string | null) => {
+    setEnteringEarly(false);
+    setRefusedEarly(true);
+    setEarlyError(message ?? LOBBY_BEFORE_OPEN_COPY.enterRefused);
+  }, []);
+  // A scheduled call shows its pre-call page until it opens, so nobody is in it early.
+  const { space } = useRoomCapabilities();
+  const spaceCalls = useFeatureFlag('spaceCalls');
+  const preCallPage = space !== null && spaceCalls;
+  const earlyEntryAllowed = !preCallPage && lobby?.purpose !== 'call';
+  const early = lobby !== null && earlyEntryAllowed && !refusedEarly && enteredEarly(lobby, enteringEarly);
+  // Memoized, so the room's effects keyed on the view don't run on every render.
+  const roomLobby = React.useMemo(() => (lobby && early ? asOpenForHost(lobby) : lobby), [lobby, early]);
+  // From the server's view only: the room reads as open when the view does (refetched at
+  // `opens_at`), never from this browser's clock, which can run ahead of geo-chat's.
+  const beforeOpen = early && lobby?.access.status === 'not_yet_open' ? lobby.access.opens_at : null;
   const currentUserId = useCurrentGeoChatUserId();
   // The member roster, for a page stepped out by a debate in another tab to read how it went.
   const members = guest ? undefined : memberData?.members;
@@ -133,14 +160,25 @@ export function DebateLobbyPage({ lobbyId }: { lobbyId: string }) {
     () => (members && currentUserId ? { members, viewerId: currentUserId } : undefined),
     [members, currentUserId]
   );
+  // Set once this early entry's join got in, and cleared by Enter now. Only the join that gets a
+  // host in hands a refusal back to the card: a later one, such as the heartbeat's rejoin after a
+  // lapsed lease, fails in the room with Try again, as any member's does, rather than throw them out.
+  const [earlyJoined, setEarlyJoined] = React.useState(false);
   const presence = useLobbyPresence(
     lobbyId,
-    admitted && !guest,
+    // At `opens_at` the view flips to admitted as `early` goes false: still true, so no rejoin.
+    (admitted || early) && !guest,
     memberViewer?.stepped_out ?? false,
     memberViewer?.connected ?? false,
     memberViewer?.removed ?? false,
-    roster
+    roster,
+    // Only before open: from the opening, a failed join is a failed join, as for any member.
+    lobby?.access.status === 'not_yet_open' && !earlyJoined ? earlyRefused : undefined
   );
+  const presenceJoined = presence.state.status === 'joined';
+  React.useEffect(() => {
+    if (early && presenceJoined) setEarlyJoined(true);
+  }, [early, presenceJoined]);
   const guestSession = useLobbyGuestSession(lobbyId, {
     listen: signedOut && admitted,
     signedIn: authenticated,
@@ -153,9 +191,6 @@ export function DebateLobbyPage({ lobbyId }: { lobbyId: string }) {
   useMatchmakingScope(waitingOutside);
   // Only where the page shows the guest banner, which is how a closed prompt is opened again. A
   // scheduled call's pre-call page has none: it asks on Remind me, or once the call is open.
-  const { space } = useRoomCapabilities();
-  const spaceCalls = useFeatureFlag('spaceCalls');
-  const preCallPage = space !== null && spaceCalls;
   const notYetOpen = lobby?.access.status === 'not_yet_open';
   useLobbySignInPrompt(lobbyId, signedOut && (admitted || (notYetOpen && !preCallPage)));
   const exitHref = useLobbyExitHref();
@@ -178,16 +213,35 @@ export function DebateLobbyPage({ lobbyId }: { lobbyId: string }) {
 
   return (
     <LobbyGuestProvider value={guest}>
-      <LobbyAccess
-        lobby={lobby}
-        failed={(guest ? guestQuery : lobbyQuery).isError}
-        missing={isLobbyNotFound((guest ? guestQuery : lobbyQuery).error)}
-        onRetry={() => void (guest ? guestQuery : lobbyQuery).refetch()}
-        presence={presence}
-        guestSession={guestSession}
-        exitHref={exitHref}
-        onEdit={() => setEditing(true)}
-      />
+      {/* Always provided, so the room keeps its tree (and voice) when the door opens under it. */}
+      <LobbyBeforeOpenContext.Provider value={beforeOpen}>
+        <LobbyAccess
+          lobby={lobby}
+          roomLobby={roomLobby}
+          early={early}
+          onEnterEarly={
+            earlyEntryAllowed
+              ? () => {
+                  setEarlyError(null);
+                  setRefusedEarly(false);
+                  setEarlyJoined(false);
+                  setEnteringEarly(true);
+                  // After a failed try, presence waits on a retry rather than joining by itself.
+                  const status = presence.state.status;
+                  if (status !== 'idle' && status !== 'joining' && status !== 'joined') void presence.join(false);
+                }
+              : undefined
+          }
+          earlyError={earlyError}
+          failed={(guest ? guestQuery : lobbyQuery).isError}
+          missing={isLobbyNotFound((guest ? guestQuery : lobbyQuery).error)}
+          onRetry={() => void (guest ? guestQuery : lobbyQuery).refetch()}
+          presence={presence}
+          guestSession={guestSession}
+          exitHref={exitHref}
+          onEdit={() => setEditing(true)}
+        />
+      </LobbyBeforeOpenContext.Provider>
       {editing && lobby ? <EditLobbyDialog lobby={lobby} onClose={() => setEditing(false)} /> : null}
     </LobbyGuestProvider>
   );
@@ -219,6 +273,10 @@ export function memberPath(
 
 function LobbyAccess({
   lobby,
+  roomLobby,
+  early,
+  onEnterEarly,
+  earlyError,
   failed,
   missing,
   onRetry,
@@ -228,6 +286,14 @@ function LobbyAccess({
   onEdit,
 }: {
   lobby: LobbyPageView | null;
+  /** `lobby` as the room draws it: open, for a host let in early. */
+  roomLobby: LobbyPageView | null;
+  /** A host in, or going in, before it opens (GEO-4010). */
+  early: boolean;
+  /** A host's Enter now on the waiting card; absent where nobody goes in early: a call. */
+  onEnterEarly: (() => void) | undefined;
+  /** Why the last Enter now didn't get in, if it said. */
+  earlyError: string | null;
   failed: boolean;
   /** The last read was a 404: whatever is cached is gone. */
   missing: boolean;
@@ -316,7 +382,13 @@ function LobbyAccess({
       );
     }
     case 'not_yet_open':
-      return space && spaceCalls ? <CallPreOpen lobby={lobby} /> : <NotYetOpen lobby={lobby} onEdit={onEdit} />;
+      if (space && spaceCalls) return <CallPreOpen lobby={lobby} />;
+      // Returned at the same place as the open lobby's room, with nothing around it, so the room
+      // and its voice carry on as the view flips to admitted at `opens_at`.
+      if (early && roomLobby) {
+        return <AdmittedLobby lobby={roomLobby} presence={presence} guestSession={guestSession} exitHref={exitHref} />;
+      }
+      return <NotYetOpen lobby={lobby} onEdit={onEdit} onEnterEarly={onEnterEarly} enterError={earlyError} />;
     case 'admitted':
       if (guest && guestSession.state.status === 'removed') {
         return (
@@ -336,14 +408,29 @@ function LobbyAccess({
   }
 }
 
-function NotYetOpen({ lobby, onEdit }: { lobby: LobbyPageView; onEdit: () => void }) {
+function NotYetOpen({
+  lobby,
+  onEdit,
+  onEnterEarly,
+  enterError,
+}: {
+  lobby: LobbyPageView;
+  onEdit: () => void;
+  /** Absent where nobody goes in early: a call. */
+  onEnterEarly: (() => void) | undefined;
+  enterError: string | null;
+}) {
   const guest = useIsLobbyGuest();
   const reminder = useDebateLobbyReminder();
   const end = useEndDebateLobby(lobby.lobby_id);
   const [confirmingCancel, setConfirmingCancel] = React.useState(false);
   const reminded = lobby.viewer.reminded;
-  // Nobody is connected before it opens, so `viewer.hosting` is false; a stored host may still cancel.
+  // Out here on the card the viewer isn't connected, so `viewer.hosting` is false; a stored host may
+  // still cancel.
   const canCancel = lobby.viewer.role === 'host';
+  // A host may go in before it opens (GEO-4010); a geo-chat that predates it never says so.
+  const canEnterEarly =
+    onEnterEarly !== undefined && !guest && isMemberView(lobby) && lobby.viewer.can_enter_early === true;
 
   // Ticks so the countdown moves; passed in so the compiler sees it change.
   const now = useMinuteNow();
@@ -375,9 +462,14 @@ function NotYetOpen({ lobby, onEdit }: { lobby: LobbyPageView; onEdit: () => voi
       />
       <LobbyClaimListNames lists={lobby.claim_lists} />
       <div className="flex flex-wrap gap-2">
+        {canEnterEarly ? (
+          <HubPillButton variant="primary" analyticsLabel="Lobby enter early" onClick={onEnterEarly}>
+            {LOBBY_BEFORE_OPEN_COPY.enterNow}
+          </HubPillButton>
+        ) : null}
         {guest ? null : (
           <HubPillButton
-            variant={reminded ? 'secondary' : 'primary'}
+            variant={reminded || canEnterEarly ? 'secondary' : 'primary'}
             analyticsLabel={reminded ? 'Lobby reminded' : 'Lobby remind me'}
             aria-pressed={reminded}
             pending={reminder.isPending}
@@ -395,7 +487,7 @@ function NotYetOpen({ lobby, onEdit }: { lobby: LobbyPageView; onEdit: () => voi
                 variant="primary"
                 analyticsLabel="Lobby cancel confirm"
                 pending={end.isPending}
-                pendingLabel="Cancelling…"
+                pendingLabel="Canceling…"
                 onClick={() => end.mutate()}
               >
                 Cancel for everyone
@@ -411,6 +503,11 @@ function NotYetOpen({ lobby, onEdit }: { lobby: LobbyPageView; onEdit: () => voi
           )
         ) : null}
       </div>
+      {enterError ? (
+        <Text as="p" variant="footnote" color="red-01">
+          {enterError}
+        </Text>
+      ) : null}
       {end.isError ? (
         <Text as="p" variant="footnote" color="red-01">
           {lobbyErrorMessage(end.error, 'Could not cancel the lobby. Try again.')}
@@ -611,11 +708,7 @@ function LobbyRoom({
   const highlights = useLobbyHighlights(lobby.lobby_id, phone && showClaims).data;
   // The desktop panel always shows the claims, so what arrives there is seen; only a phone on
   // People builds up a mark.
-  const claimsMark = useClaimsTabMark(
-    agendaHighlightsState(highlights, hostAgendaFilter(agendaFilter)),
-    !phone || tab === 'aside',
-    lobby.claim_lists
-  );
+  const claimsMark = useClaimsTabMark(highlights, !phone || tab === 'aside', lobby.claim_lists);
   const availability = guest ? null : <HubHeaderControls analyticsSurface="lobby" />;
 
   return (

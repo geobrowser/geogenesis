@@ -7,10 +7,12 @@ import { useAtomValue, useSetAtom, useStore } from 'jotai';
 
 import { capture } from '~/core/analytics';
 import { type Debate, GeoChatRequestError } from '~/core/debates/api';
+import { compositeTopSlot } from '~/core/debates/composite-top-slot';
 import type { DebatePageFeedState, DebatePagePlayerState } from '~/core/debates/debate-page-outcome';
 import { clickAsksToPlay, useFeedPlaybackYield } from '~/core/debates/debate-playback-gate';
 import { isRemovedDebateAnswer } from '~/core/debates/debate-removal';
 import { useDebate, useProcessedVideoDebateIds, useSpaceDebates } from '~/core/debates/hooks';
+import { MomentsCardPlayer } from '~/core/debates/moments-player/moments-card-player';
 import { isWatchableDebate } from '~/core/debates/playback-utils';
 import { type DebatePageOutcome, useDebatePageOutcome } from '~/core/debates/use-debate-page-outcome';
 import { DEEP_LINK_MODALS } from '~/core/deep-links/modal-deep-link';
@@ -43,6 +45,7 @@ import { DebateFeedMobileBar } from './debate-feed-mobile-bar';
 import { DebateFeedPlayer } from './debate-feed-player';
 import { type DebateFeedSurface, debateFeedHref } from './debate-feed-url';
 import { DebateInteractionBar } from './debate-interaction-bar';
+import { DebateMediaModeToggle, useDebateMediaMode } from './debate-media-mode';
 import { DebateOverflowMenu, useCanRemoveDebate } from './debate-overflow-menu';
 import { DebateScrollHint, scrollHintBounceProps, useDebateScrollHint } from './debate-scroll-hint';
 import { DEBATE_FEED_HOLDS_FULL_PLAYBACK } from './feed-full-playback';
@@ -556,6 +559,7 @@ export function DebatesBrowseFeed({
           // The debate's own page is already in its space, so the line naming it says nothing there.
           showSpace={surface !== 'debate-page'}
           active={activeId === debate.id && (!linkedOnly || linkedInView)}
+          linked={initialDebateId != null && ID.equals(debate.id, initialDebateId)}
           initialSeekSeconds={
             initialDebateId != null && ID.equals(debate.id, initialDebateId) ? initialSeekSeconds : null
           }
@@ -668,6 +672,7 @@ function DebateFeedItem({
   spaceImage,
   showSpace,
   active,
+  linked,
   initialSeekSeconds,
   preload,
   buffer,
@@ -691,6 +696,12 @@ function DebateFeedItem({
   /** Draw the space's line above the claim. Off on the debate's own page. */
   showSpace: boolean;
   active: boolean;
+  /**
+   * The debate the page's link opened. It starts on the full debate, as the link asked (with its
+   * `t`, if any), and its full player is the one the page's outcome follows; the button still
+   * switches it to its moments.
+   */
+  linked: boolean;
   initialSeekSeconds: number | null;
   preload: boolean;
   /** Buffer the recordings too — the card after the active one. See `DebateFeedPlayer`. */
@@ -731,6 +742,15 @@ function DebateFeedItem({
   // One player in the app (GEO-3812): a debate tapped in the side panel over this feed plays in
   // place of this one, and a click asking this one to play takes playback back.
   const { yielding, reclaim } = useFeedPlaybackYield();
+
+  // Moments or the full debate, as on an Explore card (GEO-3833): moments first, the button at the
+  // video's top right to switch, back on the moments once the card leaves the preload window.
+  const media = useDebateMediaMode(debate.id, { enabled: !releaseMedia, initialMode: linked ? 'full' : 'moments' });
+  const showReel = media.reel !== null && media.mode === 'moments';
+  // The linked debate starts on the full debate whatever the read says, so it never waits on it.
+  const waitingForMoments = media.pending && !releaseMedia && !linked;
+  // Chosen at a moment, the full debate waits for the turns that place it (`useDebateMediaMode`).
+  const waitingForStart = media.fullStartPending && !releaseMedia;
 
   React.useEffect(() => {
     const element = itemRef.current;
@@ -790,19 +810,45 @@ function DebateFeedItem({
                 : undefined
             }
           >
-            <DebateFeedPlayer
-              debate={debate}
-              active={active && !yielding}
-              preload={preload}
-              buffer={buffer}
-              holdFullPlayback={holdFullPlayback}
-              releaseMedia={releaseMedia}
-              initialSeekSeconds={initialSeekSeconds}
-              framed
-              onOpenClaims={onOpenClaims}
-              onPlaybackRequest={onPlaybackRequest}
-              onPlaybackState={onPlaybackState}
-            />
+            {showReel ? (
+              <MomentsCardPlayer
+                debate={debate}
+                moments={media.reel!}
+                topSlot={compositeTopSlot(debate.participants)}
+                active={active && !yielding}
+                mountMedia={!releaseMedia}
+                upNext={buffer && !active}
+                tapToPlay={false}
+                onPlaybackRequest={onPlaybackRequest}
+                onShowFullDebate={media.showFull}
+                barOverClip
+                framed
+                surface="debate_feed"
+              />
+            ) : (
+              <DebateFeedPlayer
+                debate={debate}
+                // While the moments read is out, the player shows its stills and loads nothing, so
+                // the card does not sign two recordings and then swap them for clips.
+                active={active && !yielding && !waitingForMoments && !waitingForStart}
+                preload={preload && !waitingForMoments && !waitingForStart}
+                buffer={buffer && !waitingForMoments && !waitingForStart}
+                // Chosen with the button, the full debate plays at once and from the moment the
+                // viewer was on: they asked for it.
+                holdFullPlayback={holdFullPlayback && !media.fullChosen}
+                releaseMedia={releaseMedia || waitingForMoments || waitingForStart}
+                initialSeekSeconds={media.fullChosen ? media.fullStartSeconds : initialSeekSeconds}
+                framed
+                onOpenClaims={onOpenClaims}
+                onPlaybackRequest={onPlaybackRequest}
+                onPlaybackState={onPlaybackState}
+                topRight={
+                  media.reel ? (
+                    <DebateMediaModeToggle mode="full" onChange={mode => mode === 'moments' && media.showMoments()} />
+                  ) : undefined
+                }
+              />
+            )}
           </div>
           <DebateClaimFooter
             claim={debate.claim}
@@ -828,7 +874,6 @@ function DebateFeedItem({
               />
             }
             wideActions={hasMenu}
-            look="app"
             className="px-4 pb-4"
           />
         </div>

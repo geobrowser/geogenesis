@@ -15,6 +15,7 @@ import {
   trustedIndexedPosition,
   useBackfillReadinessForHeldPosition,
 } from '~/core/debates/backfill-readiness-for-held-position';
+import { ClaimDebatesOffNotice } from '~/core/debates/claim-debates-off';
 import { useDebateClaims } from '~/core/debates/hooks';
 import { useClaimPositionControl } from '~/core/debates/matchmaking/matchmaking-claim-card';
 import { useComments } from '~/core/hooks/use-comments';
@@ -737,6 +738,14 @@ function ClaimPositionSection({
         indexedViewerPosition={indexedPosition}
         className="mt-2"
       />
+      {/* GEO-4007. Beside the offer rather than in it: a cooldown or away state owns the offer's
+          tooltip, and the way back on has to stay in reach through both. geo-chat's space, not the
+          page's, since that is where the readiness lives. */}
+      {row?.readiness_disabled_reason === 'user_disabled' &&
+      control.viewerPosition !== null &&
+      control.viewerPosition === (row.viewer_response?.position ?? null) ? (
+        <ClaimDebatesOffNotice spaceId={row.space_id} claimId={row.claim_entity_id} className="mt-2" />
+      ) : null}
     </section>
   );
 }
