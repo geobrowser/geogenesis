@@ -26,6 +26,43 @@ test('preserves recording shares and email settings at the new home', async ({ r
   expect(location.searchParams.get('utm_source')).toBe('x');
 });
 
+test("keeps the old debates app's links", async ({ request }) => {
+  const id = '01a13b2c93b4702384da0926a56c265a';
+  const dashed = '01A13B2C-93B4-7023-84DA-0926A56C265A';
+  const landing = async (path: string) => {
+    const url = new URL((await request.get(path)).url());
+    return { path: url.pathname, query: Object.fromEntries(url.searchParams) };
+  };
+  for (const path of [`/debate/${id}?utm_source=x`, `/debate/${dashed}?utm_source=x`]) {
+    expect(await landing(path)).toEqual({ path: '/explore', query: { utm_source: 'x', entry: id } });
+  }
+  expect((await landing(`/?debate=${dashed}`)).path).toBe('/explore');
+  for (const path of [`/live?debate=${dashed}&time=30`, `/debate/${id}?fullscreen=true&time=30`]) {
+    const full = await landing(path);
+    expect(full.path).toMatch(new RegExp(`^/space/[0-9a-f]{32}/${id}$`));
+    expect(full.query).toEqual({ t: '30' });
+  }
+  for (const path of ['/debate/nope', '/live']) expect((await landing(path)).path).toBe('/explore');
+  // A room stays at its address.
+  expect((await landing(`/debate/${id}?via=lobby`)).path).toBe(`/debate/${id}`);
+
+  // A preview crawler gets the debate's own card from either form of its link.
+  for (const path of [`/debate/${id}`, `/explore?entry=${id}`]) {
+    const html = await (await request.get(path, { headers: { 'user-agent': 'facebookexternalhit/1.1' } })).text();
+    expect(html).not.toContain('<title>Geo Debates</title>');
+    const image = /property="og:image" content="([^"]+)"/.exec(html)?.[1] ?? '';
+    expect(image).toContain(`/${id}`);
+    const response = await request.get(new URL(image).pathname);
+    expect(response.headers()['content-type']).toBe('image/jpeg');
+  }
+});
+
+test('serves the terms itself', async ({ request }) => {
+  const response = await request.get('/terms', { maxRedirects: 0 });
+  expect(response.status()).toBe(200);
+  expect(await response.text()).toContain('<title>Terms');
+});
+
 test('serves debates discovery metadata and no marketing fallback', async ({ request }) => {
   const sitemap = await request.get('/sitemap.xml');
   expect(sitemap.ok()).toBe(true);
