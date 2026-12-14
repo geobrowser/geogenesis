@@ -54,6 +54,7 @@ import {
   threadArmCenterPx,
   threadSpineOffsetPx,
 } from './comment-density';
+import { FlagQuote, FlagStancePill } from './comment-flag';
 import { getRelativeTime } from './comment-time';
 import { ENTITY_COMMENTS_ANCHOR_ID } from './entity-comments-anchor';
 import { holdCommentsInView } from './hold-comments-in-view';
@@ -1268,6 +1269,7 @@ function CommentItem({
           <span className={cx(density.nameClass, 'text-text')}>{comment.author.name ?? 'Anonymous'}</span>
         </a>
         <ClaimCommentPositionBadge authorSpaceId={comment.author.spaceId} />
+        {comment.flag && <FlagStancePill stance={comment.flag.stance} />}
         {/* While publishing, this stands in for the timestamp — a just-posted
             comment has no meaningful age yet, and showing both read as noise. */}
         <span className={cx(density.metaClass, 'shrink-0 whitespace-nowrap text-grey-04')}>
@@ -1332,14 +1334,19 @@ function CommentItem({
           initialValue={comment.markdownContent}
         />
       ) : (
-        <div
-          className={cx(
-            'prose prose-sm max-w-none text-text [&_a]:text-ctaPrimary [&_h1]:text-mediumTitle [&_h2]:text-smallTitle [&_h3]:font-semibold [&_p]:my-1',
-            density.bodyClass
+        <>
+          {comment.flag && (
+            <FlagQuote flag={comment.flag} quoteClass={density.bodyClass} metaClass={density.metaClass} />
           )}
-        >
-          {renderedContent}
-        </div>
+          <div
+            className={cx(
+              'prose prose-sm max-w-none text-text [&_a]:text-ctaPrimary [&_h1]:text-mediumTitle [&_h2]:text-smallTitle [&_h3]:font-semibold [&_p]:my-1',
+              density.bodyClass
+            )}
+          >
+            {renderedContent}
+          </div>
+        </>
       )}
 
       {!isEditing && (

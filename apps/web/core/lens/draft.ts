@@ -1,7 +1,8 @@
-import { MAX_SOURCE_URL_CHARS, cleanSourceUrl } from '~/core/templates/source-add/source-url';
+import { MAX_SOURCE_URL_CHARS } from '~/core/templates/source-add/source-url';
 
 import { lensEntityId } from './ids';
 import type { FlagStance } from './ontology';
+import { lensPageAddress } from './page-address';
 
 // The draft Geo Lens hands the window; nothing from the extension is drawn or published unparsed.
 // Limits match the extension's (src/flags/draft.ts, src/anchoring/stored.ts).
@@ -34,7 +35,7 @@ export type FlagDraft = {
   label: FlagStance;
   /** The comment's text. */
   note: string;
-  /** The address is shown and published as sent; canonical form is the extension's (GEO-3902). */
+  /** The address as sent, shown in the window; the flag publishes it normalised (`normaliseLink`). */
   page: { url: string; title: string };
   anchor: StoredAnchor;
   /** Normalised links, one per source. */
@@ -54,8 +55,8 @@ const isObject = (raw: unknown): raw is Record<string, unknown> =>
 const isId = (raw: unknown): raw is string => typeof raw === 'string' && GEO_ID.test(raw);
 const isText = (raw: unknown, max: number): raw is string => typeof raw === 'string' && raw.length <= max;
 
-/** A link as Lens keys and publishes it: tracking parameters and anchors dropped, as Sources "+" does. Null if it can't be. */
-export const normaliseLink = (url: string): string | null => cleanSourceUrl(url);
+/** A link as Lens keys and publishes it, page or source: {@link lensPageAddress}. Null if it can't be. */
+export const normaliseLink = (url: string): string | null => lensPageAddress(url);
 
 export function isWebUrl(raw: unknown): raw is string {
   if (!isText(raw, DRAFT_LIMITS.url) || raw.length === 0) return false;
