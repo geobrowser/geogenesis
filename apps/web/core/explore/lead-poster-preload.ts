@@ -18,6 +18,18 @@ export const LEAD_POSTER_PRELOAD_MAX_AGE_MS = 11 * 60 * 1000;
 
 type PublicFeedBody = { items?: readonly ExploreFeedItem[]; reserve?: readonly ExploreFeedItem[] };
 
+/** Relative media already uses this connection; malformed cached URLs must not crash Explore. */
+export function leadPosterPreconnectOrigins(hrefs: readonly string[]): string[] {
+  return [
+    ...new Set(
+      hrefs.flatMap(href => {
+        const url = URL.parse(href);
+        return url && (url.protocol === 'https:' || url.protocol === 'http:') ? [url.origin] : [];
+      })
+    ),
+  ];
+}
+
 /**
  * The stills the server attached to the debate a first visit opens on, slot order, exactly as the
  * card's `<img>`s spell them. The server attaches them to that one debate only, which may sit in the

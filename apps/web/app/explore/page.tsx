@@ -4,7 +4,7 @@ import { preload } from 'react-dom';
 
 import { readWalletSession } from '~/core/auth/server/wallet-session';
 import { PUBLIC_BEST_FEED_PATH } from '~/core/explore/explore-feed-params';
-import { readLeadPosterUrls } from '~/core/explore/lead-poster-preload';
+import { leadPosterPreconnectOrigins, readLeadPosterUrls } from '~/core/explore/lead-poster-preload';
 
 import { ExplorePage } from '~/partials/explore/explore-page';
 import { ExploreSidePanelContainer } from '~/partials/explore/explore-side-panel-container';
@@ -34,7 +34,7 @@ async function LeadPosterPreload() {
   // Stills the server resolved sit on the storage origin, which the page has not talked to yet; the
   // handshake overlaps the document's remaining parse. The `<img>`s are not CORS requests, so the
   // connection is the anonymous-less pool, which a bare preconnect warms.
-  const origins = [...new Set(hrefs.map(href => new URL(href).origin))];
+  const origins = leadPosterPreconnectOrigins(hrefs);
   return (
     <>
       {origins.map(origin => (
