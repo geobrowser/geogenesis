@@ -36,12 +36,26 @@ the spaces open the browser app in the same tab; Debates is this app's feed. The
 the panel is plain white, without the redesign's frame. Anything pinned to the bottom edge
 must clear `--app-tab-bar-height`, which is 0 wherever the bar is not shown.
 
-New recording shares point straight to `/explore?entry=:debateId`. Existing
-`/debates/:debateId` links redirect there. The old `/debate/:id` shape is ambiguous:
-published Debate entities open in Explore; other IDs keep their live-room behavior.
-Explicit `?via=lobby` links skip the graph lookup. A bounded graph failure leaves
-room access available. Historical records that exist only in the old Neo4j app
-need a separate migration/mapping before they can appear in the shared graph.
+New recording shares point straight to `/explore?entry=:debateId`, which unfurls with the
+debate's own title, description and image. The old app's links keep working, with dashed or
+compact ids and with every campaign and share tag carried over:
+
+| Old link                                                       | Opens                                       |
+| -------------------------------------------------------------- | ------------------------------------------- |
+| `/debate/:id`, `/debates/:id`, `/explore?debate=`, `/?debate=` | Explore, with that debate first             |
+| `/debate/:id?fullscreen=true`, `&time=`, `/live?debate=&time=` | The debate's full-screen page, at that time |
+| Any of them with an id that is not one                         | Explore                                     |
+
+`/debate/:id` is ambiguous: it is also a live room's link. `proxy.ts` asks the graph whether the
+id is a published, visible Debate, for at most 800 ms, and answers old shares with a 307 so
+preview crawlers follow it. Everything else opens the room, as do `?via=lobby` links, without
+asking. Navigation inside the app never waits on it. An id geo-chat has no room for goes to
+Explore, which opens on that debate if it is one the graph was too slow to identify. Historical
+records that exist only in the old Neo4j app need a separate migration/mapping before they can
+appear in the shared graph.
+
+The terms and the site's other pages (`/terms`, `/www/*`) are served from the marketing
+deployment directly, so they don't depend on which app answers at geobrowser.io.
 
 ## Build and run
 
@@ -141,6 +155,77 @@ and recording/upload failures. Healthy signals are successful preflights, restor
 sessions, loaded feeds, confirmed votes, and playable recordings. If sign-in,
 voting, or calls fail broadly, restore the prior frontend domain assignment while
 retaining the backend origin addition. No data/schema rollback is needed.
+
+## Links to forward from geobrowser.io
+
+Emails, calendar events and shares already sent name these paths on `www.geobrowser.io`. Whatever
+serves that host must redirect them to the same path on `https://debates.geobrowser.io` with the
+query string intact (a 307, so a later change is not cached). This build never sends any of them
+back, so they cannot loop.
+
+| Path on geobrowser.io                                                                 | Forward when                                   |
+| ------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `/debate/:roomId`                                                                     | Always, with or without `?via=lobby`           |
+| `/explore?modal=debates` (`modalTarget=people`, `lobby`, `requests`, `requests:<id>`) | Always                                         |
+| `/explore?modal=running-late`, `cant-make-it`, `room-access`                          | Always                                         |
+| `/explore?entry=:id` (also with `si=` or `utm_*`)                                     | Always                                         |
+| `/space/:id?modal=availability` (also with `modalTarget`)                             | Only with that `modal`; other space pages stay |
+| `/space/:id/calls` and `/space/:id/calls/:callId`                                     | Always                                         |
+| `/api/community-call/ics/:spaceId/:callId`                                            | Always                                         |
+| `/space/:spaceId/debates`, `/space/:spaceId/debates/:debateId/recording`              | Always; the debate-ready emails use both       |
+| `/space/:spaceId/:debateId` (also with `si=` or `utm_*`)                              | When the entity is a debate, see below         |
+
+**`/space/:spaceId/:debateId` cannot be told from any other entity by its URL alone.** What the
+URL does give:
+
+- A share says what it is. In `si=`, the second letter is the kind: `d` is a debate (`c` a claim,
+  `t` a topic). The long form has `utm_content=v1:debate:…`.
+- geo-chat mints debate ids as version 7 UUIDs (the 13th hex digit is `7`), so any other version is
+  not a debate. Version 7 alone is not proof: other records can have such an id.
+- A bare link with a version 7 id needs one lookup: the entity's types on the graph include Debate.
+
+## Domain switch
+
+The plan: the browser app takes `geobrowser.io` and `www.geobrowser.io`, this build stays at
+`debates.geobrowser.io`, and the Genesis deployment is switched off. In this order:
+
+1. Origins allowed first, while nothing has moved: `https://debates.geobrowser.io` in geo-chat's
+   `CHAT_ALLOWED_ORIGINS` and geo-notifications' `CORS_ALLOWED_ORIGINS`, in Privy's and
+   WalletConnect's allowed domains, and for calendar connections' return URL. Sign in, connect a
+   calendar and connect a wallet there once.
+2. The forwarding table above live on `geobrowser.io`, tested with a real link of each kind.
+3. New links created at the new address: geo-chat's `DEBATE_EMAIL_ACTION_URL_BASE` set to
+   `https://debates.geobrowser.io`. geo-notifications builds every link from one
+   `GEOBROWSER_BASE_URL`, for debates and for settings and governance pages alike, so it moves
+   only once the paths below have an owner, or after the two are split there.
+   `UNSUBSCRIBE_PAGE_URL` is set separately.
+4. The paths in the next table served by their new owner.
+5. The domain moved to the browser app. Then `NEXT_PUBLIC_BROWSER_ORIGIN=https://www.geobrowser.io`
+   here, and a redeploy: it is inlined at build time.
+6. Scheduled jobs: turn them off on the Genesis deployment, then set
+   `GEO_DEBATES_RUN_CRON_JOBS=true` here and redeploy. Never both at once.
+7. Genesis switched off, once its logs show no traffic the table above and the one below don't cover.
+
+### Other geobrowser.io paths in use today
+
+Genesis answers these too. Each needs an owner before step 5, because sent emails and other
+services keep asking for them. The owners are proposals.
+
+| Path                                                                                          | Used by                                                           | Proposed owner                                                                                           |
+| --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `/static/*` (`geo-email-logo.png`, `favicon-64x64.png`)                                       | Images in every email sent; the URL is fixed in geo-notifications | Browser app, same files at the same paths                                                                |
+| `/api/email/debate-still/:debateId`                                                           | Debate images in emails                                           | Debates; redirect or rewrite, mail clients follow both                                                   |
+| `/unsubscribe`                                                                                | Email unsubscribe links, with a token                             | Debates (works in this build); forward with the query                                                    |
+| `/settings/notifications`, `/?modal=email-settings`                                           | Every email's footer                                              | Debates (both work in this build); forward                                                               |
+| `/space/:id/governance?proposalId=`                                                           | Governance notifications                                          | Browser app                                                                                              |
+| `/space/:id`, `/space/:id/:entityId`                                                          | Profiles, claims and spaces in emails and shares                  | Browser app, mapped to its `/spaces/` pages                                                              |
+| `/r/:id`, `/r/g/:id`                                                                          | Shared rankings and their images                                  | Debates until the browser app has rankings                                                               |
+| `/explore/graph/:id`                                                                          | Shared graph views                                                | Debates until the browser app has them                                                                   |
+| `/lens/publish`                                                                               | The Geo Lens extension, which accepts only `www.geobrowser.io`    | Debates, with `NEXT_PUBLIC_GEO_LENS_PUBLISH_ENABLED=true` and an extension release that accepts the new origin; a redirect alone breaks its origin check |
+| `/api/subscribe`                                                                              | The marketing site's signup form                                  | Marketing site                                                                                           |
+| `/`, `/terms`, `/www/*` and the marketing assets                                              | The marketing site, rewritten by Genesis                          | Browser app, with the same rewrites                                                                      |
+| `/early-access`, `/curator-program`, `/curator-registration`, `/ending-homelessness`, `/blog` | Campaign pages, rewritten by Genesis                              | Whoever owns each campaign, or retire them                                                               |
+| `/sitemap.xml`, `/robots.txt`                                                                 | Search engines                                                    | Browser app                                                                                              |
 
 This change prepares code and build output. Domain assignment, hosted secrets,
 identity-provider settings, and production deployment are separate cutover actions.
