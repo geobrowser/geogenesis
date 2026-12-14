@@ -935,6 +935,7 @@ export function isProductionGenesisHost(hostname: string) {
   return (
     hostname === 'geobrowser.io' ||
     hostname === 'www.geobrowser.io' ||
+    hostname === 'debates.geobrowser.io' ||
     hostname === 'app.geobrowser.io' ||
     hostname === 'genesis.geobrowser.io' ||
     hostname === 'geogenesis.geobrowser.io'

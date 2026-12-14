@@ -7,6 +7,8 @@
   "scripts": {
     "test": "turbo run test",
     "build": "turbo run build",
+    "build:debates": "bun run --cwd apps/web build:debates",
+    "dev:debates": "bun run --cwd apps/web dev:debates",
     "codegen": "turbo run codegen",
     "lint": "turbo run lint",
     "format": "turbo run format",

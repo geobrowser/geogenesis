@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { rememberPublicFeedPage, resetLastGoodPublicFeedForTests } from './last-good-public-feed';
-import { LEAD_POSTER_PRELOAD_MAX_AGE_MS, leadPosterUrls, readLeadPosterUrls } from './lead-poster-preload';
+import {
+  LEAD_POSTER_PRELOAD_MAX_AGE_MS,
+  leadPosterPreconnectOrigins,
+  leadPosterUrls,
+  readLeadPosterUrls,
+} from './lead-poster-preload';
 
 const S1 = 'https://chat.example/debates/d1/media/artifacts/speaker_still_slot_1/content';
 const S2 = 'https://chat.example/debates/d1/media/artifacts/speaker_still_slot_2/content';
@@ -21,6 +26,11 @@ afterEach(() => {
 });
 
 describe('leadPosterUrls', () => {
+  it('preconnects only absolute HTTP origins, without crashing on same-origin media URLs', () => {
+    expect(leadPosterPreconnectOrigins([S1, S2, '/api/geo-chat/still', 'invalid', 'data:image/png;base64,x'])).toEqual([
+      'https://chat.example',
+    ]);
+  });
   it('names the stills of the one debate that carries them, slot 1 first', () => {
     expect(leadPosterUrls({ items: [row('a'), row('d1', { slot1: S1, slot2: S2 })] })).toEqual([S1, S2]);
   });

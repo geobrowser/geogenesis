@@ -157,6 +157,8 @@ describe('analytics', () => {
     expect(shouldUseAnalyticsCollector('www.geobrowser.io')).toBe(true);
     expect(isProductionGenesisHost('www.geobrowser.io')).toBe(true);
     expect(analyticsEnvironment('www.geobrowser.io')).toBe('production');
+    expect(isProductionGenesisHost('debates.geobrowser.io')).toBe(true);
+    expect(analyticsEnvironment('debates.geobrowser.io')).toBe('production');
   });
 
   it('tracks new Privy users as signups with reviewed email and no raw account data', async () => {

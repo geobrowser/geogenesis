@@ -608,7 +608,11 @@ export const isRenderableImageSrc = (src: string) => {
  * class of image that renders unoptimized forever with nobody noticing.
  */
 const OPTIMIZABLE_HOSTS = new Set(
-  IPFS_GATEWAYS.map(gateway => new URL(gateway).hostname).concat(['geobrowser.io', 'www.geobrowser.io'])
+  IPFS_GATEWAYS.map(gateway => new URL(gateway).hostname).concat([
+    'geobrowser.io',
+    'www.geobrowser.io',
+    'debates.geobrowser.io',
+  ])
 );
 
 /**

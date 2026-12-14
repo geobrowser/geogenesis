@@ -12,6 +12,7 @@ import { BROWSE_NAV_ICON } from '~/core/browse/browse-nav-icon-src';
 import type { BrowseSpaceRow } from '~/core/browse/fetch-browse-sidebar-data';
 import { GEO_APPS_SIDEBAR_LINKS } from '~/core/browse/geo-apps-sidebar-src';
 import { DOCUMENTATION_SPACE_ENTITY_ID, DOCUMENTATION_SPACE_ID } from '~/core/constants';
+import { IS_DEBATES_APP } from '~/core/environment/app-variant';
 import { useGeoProfile } from '~/core/hooks/use-geo-profile';
 import { useSpaceId } from '~/core/hooks/use-space-id';
 import { browseSidebarShownAtom } from '~/core/state/browse-sidebar-state';
@@ -178,8 +179,24 @@ function BrowseNavPrimaryLinks({ personalSpaceId }: { personalSpaceId: string | 
         />
         <span>Explore</span>
       </Link>
+      {IS_DEBATES_APP ? (
+        <>
+          <Link href="/debates" className={navLinkIdle}>
+            <BrowseNavIcon src={BROWSE_NAV_ICON.governance} />
+            <span>Debates</span>
+          </Link>
+          <Link href="/lobbies" className={navLinkIdle}>
+            <BrowseNavIcon src={BROWSE_NAV_ICON.governanceFilled} />
+            <span>Lobbies</span>
+          </Link>
+          <a href="/spaces/" className={navLinkIdle}>
+            <BrowseNavIcon src={BROWSE_NAV_ICON.root} />
+            <span>Browser</span>
+          </a>
+        </>
+      ) : null}
       <PersonalSpaceNavLink personalSpaceId={personalSpaceId} />
-      {isSignedIn ? (
+      {isSignedIn && !IS_DEBATES_APP ? (
         <Link href={NavUtils.toHome()} prefetch className={isGovernance ? navLinkActive : navLinkIdle}>
           <BrowseNavIconSwap
             idleSrc={BROWSE_NAV_ICON.governance}
@@ -199,10 +216,12 @@ function BrowseNavPrimaryLinks({ personalSpaceId }: { personalSpaceId: string | 
           <span>Bounties</span>
         </Link>
       ) : null}
-      <Link href={NavUtils.toRoot()} className={isRoot ? navLinkActive : navLinkIdle}>
-        <BrowseNavIcon src={BROWSE_NAV_ICON.root} />
-        <span>Root</span>
-      </Link>
+      {!IS_DEBATES_APP ? (
+        <Link href={NavUtils.toRoot()} className={isRoot ? navLinkActive : navLinkIdle}>
+          <BrowseNavIcon src={BROWSE_NAV_ICON.root} />
+          <span>Root</span>
+        </Link>
+      ) : null}
       <Link href={docHref} className={isDoc ? navLinkActive : navLinkIdle}>
         <BrowseNavIconSwap idleSrc={BROWSE_NAV_ICON.docs} activeSrc={BROWSE_NAV_ICON.docsFilled} isActive={isDoc} />
         <span>Docs</span>
@@ -356,11 +375,12 @@ export function BrowseSidebar(props: BrowseSidebarProps = {}) {
       >
         <Link
           href={NavUtils.toExplore()}
-          aria-label="Geo"
+          aria-label={IS_DEBATES_APP ? 'Geo Debates' : 'Geo'}
           className={mobile ? cx('-ml-3', mobileHeaderActionClass) : undefined}
         >
           <GeoLogoLarge />
         </Link>
+        {IS_DEBATES_APP ? <span className="ml-2 text-browseMenu font-medium">Debates</span> : null}
         {mobile ? (
           <button
             type="button"
@@ -391,9 +411,11 @@ export function BrowseSidebar(props: BrowseSidebarProps = {}) {
           <BrowseNavPrimaryLinks personalSpaceId={personalSpaceId} />
         </nav>
 
-        <CollapsibleSection title="Geo Apps">
-          <GeoAppsSidebarLinks />
-        </CollapsibleSection>
+        {!IS_DEBATES_APP ? (
+          <CollapsibleSection title="Geo Apps">
+            <GeoAppsSidebarLinks />
+          </CollapsibleSection>
+        ) : null}
 
         {!data ? (
           <p className="mt-4 px-2 text-browseMenu text-grey-04 not-italic">Loading spaces…</p>
