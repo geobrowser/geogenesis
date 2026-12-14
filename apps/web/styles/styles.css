@@ -574,6 +574,10 @@
   text-decoration-line: underline;
 }
 
+@utility focus-ring-on-dark {
+  --focus-ring-color: var(--color-white);
+}
+
 /* Background image utilities */
 @utility bg-cover-default {
   background-image: url('/images/placeholders/Cover_Default.svg');
@@ -721,12 +725,13 @@
     appearance: none;
   }
 
-  a:focus,
-  button:focus,
-  input[type='button']:focus,
-  input[type='reset']:focus,
-  input[type='submit']:focus {
-    outline: 0;
+  a:focus-visible,
+  button:focus-visible,
+  input[type='button']:focus-visible,
+  input[type='reset']:focus-visible,
+  input[type='submit']:focus-visible {
+    outline: 2px solid var(--focus-ring-color, var(--color-text));
+    outline-offset: 2px;
   }
 
   input::placeholder,

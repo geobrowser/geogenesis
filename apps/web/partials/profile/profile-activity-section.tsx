@@ -231,7 +231,7 @@ export function ProfileActivitySection({
                 // when selected (the Log in pill) and the secondary outline otherwise.
                 className={
                   isSelected
-                    ? buttonClassNames(PILL_BUTTON_CLASS_NAME)({ variant: 'primary' })
+                    ? buttonClassNames(PILL_BUTTON_CLASS_NAME)({ variant: 'dark' })
                     : buttonClassNames(PILL_BUTTON_SECONDARY_CLASS_NAME)({ variant: 'secondary' })
                 }
               >

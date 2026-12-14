@@ -272,7 +272,10 @@ export function TableBlockRanking({ spaceId, rankingStartDate = '', rankingEndDa
   return (
     <BlockLinkIngestionProvider spaceId={spaceId}>
       <div
-        className={cx('w-full min-w-0', isGalleryView ? 'overflow-x-visible' : 'overflow-x-hidden')}
+        className={cx(
+          '-m-1 w-[calc(100%+8px)] min-w-0 p-1',
+          isGalleryView ? 'overflow-x-visible' : 'overflow-x-hidden'
+        )}
         onMouseDown={e => e.stopPropagation()}
       >
         {isBestDebates ? null : (

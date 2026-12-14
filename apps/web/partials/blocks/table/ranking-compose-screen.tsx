@@ -1265,7 +1265,7 @@ export function RankingComposeScreen({ spaceId, rankingStartDate = '', rankingEn
                           {unpublishedChangesLabel(unpublishedCount)}
                         </span>
                         <Button
-                          variant="primary"
+                          variant="dark"
                           className={cx(RANKING_COMPOSE_PUBLISH_BUTTON_CLASS, '!h-11 shrink-0 !px-4')}
                           disabled={isPublishBusy}
                           onClick={() => void handlePublish()}

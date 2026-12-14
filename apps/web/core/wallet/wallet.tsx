@@ -54,7 +54,7 @@ function PrivyConnectButton({ compact = false, component = 'navbar' }: ConnectBu
   }
 
   return (
-    <Button variant="primary" className={PILL_BUTTON_CLASS_NAME} onClick={onLogin}>
+    <Button variant="dark" className={PILL_BUTTON_CLASS_NAME} onClick={onLogin}>
       {label}
     </Button>
   );

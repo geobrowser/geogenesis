@@ -375,3 +375,18 @@ describe('EditableTabGroup pending state', () => {
     expect(event.defaultPrevented).toBe(false);
   });
 });
+
+describe('EditableTabGroup keyboard focus', () => {
+  it('scrolls the row to show a focused item cut off at the end, with room for its ring', () => {
+    render(<EditableTabGroup entityId="space-1" spaceId="space-1" editableTabs={[]} overviewHref="/space" />);
+    const addTab = screen.getByTitle('Add tab');
+    const row = addTab.closest<HTMLElement>('.overflow-x-auto')!;
+    vi.spyOn(row, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 300 } as DOMRect);
+    vi.spyOn(addTab, 'getBoundingClientRect').mockReturnValue({ left: 290, right: 302 } as DOMRect);
+    vi.spyOn(addTab, 'matches').mockImplementation(selector => selector === ':focus-visible');
+
+    addTab.focus();
+
+    expect(row.scrollLeft).toBe(6);
+  });
+});

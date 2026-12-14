@@ -110,6 +110,22 @@ export function useActiveTabIndicator(layoutKey: unknown) {
   return { indicator, registerActiveTab };
 }
 
+const FOCUS_RING_ROOM_PX = 4;
+
+export function revealFocusedTab(event: React.FocusEvent<HTMLElement>) {
+  const row = event.currentTarget;
+  const tab = event.target;
+  if (!(tab instanceof HTMLElement) || !tab.matches(':focus-visible')) return;
+
+  const rowRect = row.getBoundingClientRect();
+  const tabRect = tab.getBoundingClientRect();
+  const overflowStart = rowRect.left - (tabRect.left - FOCUS_RING_ROOM_PX);
+  const overflowEnd = tabRect.right + FOCUS_RING_ROOM_PX - rowRect.right;
+
+  if (overflowStart > 0) row.scrollLeft -= overflowStart;
+  else if (overflowEnd > 0) row.scrollLeft += overflowEnd;
+}
+
 /**
  * The rule that separates one group of tabs from another.
  *
@@ -200,13 +216,14 @@ export function TabGroup({ tabs, className = '' }: TabGroupProps) {
       <div
         ref={scrollRef}
         className={cx(
-          'relative z-0 overflow-x-auto overflow-y-clip select-none',
+          'relative z-0 -mx-1 -mt-1 overflow-x-auto overflow-y-clip px-1 pt-1 select-none',
           isScrollable && 'cursor-grab active:cursor-grabbing',
           '[scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden',
           className
         )}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
+        onFocus={revealFocusedTab}
       >
         <div className="relative flex w-max items-center gap-6 pb-2">
           {tabs.map(t => (
