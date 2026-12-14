@@ -3,6 +3,7 @@
 import { useAtom, useAtomValue } from 'jotai';
 import { atomWithStorage } from 'jotai/utils';
 
+import { IS_DEBATES_APP } from '~/core/environment/app-variant';
 import { useHydrated } from '~/core/hooks/use-hydrated';
 
 export const featureFlagsStorageKey = 'geo:feature-flags';
@@ -86,21 +87,21 @@ export const featureFlagDefinitions = [
     id: 'lobbyHosting',
     label: 'Debate lobbies: hosting',
     description: 'Open a lobby or schedule one for later.',
-    enabledByDefault: false,
+    enabledByDefault: IS_DEBATES_APP,
   },
   {
     id: 'spaceCalls',
     label: 'Community calls',
     description:
       'Start, schedule and join a space’s calls, the Calls tab, agenda and reminders, recording and past calls on Explore. Needs geo-chat with space calls.',
-    enabledByDefault: false,
+    enabledByDefault: IS_DEBATES_APP,
   },
   {
     id: 'spaceChat',
     label: 'Space chat',
     description:
       'A Chat tab on every DAO space, readable signed out, with replies, reactions and mentions, and the same chat inside the space’s calls (GEO-3422). Needs geo-chat with space chat.',
-    enabledByDefault: false,
+    enabledByDefault: IS_DEBATES_APP,
   },
   {
     id: 'googleSignIn',
@@ -113,7 +114,7 @@ export const featureFlagDefinitions = [
     id: 'bountiesTab',
     label: 'Bounties',
     description: 'Bounty board, space bounty tabs, and bounty detail surfaces. On by default; testnet only.',
-    enabledByDefault: true,
+    enabledByDefault: !IS_DEBATES_APP,
   },
   {
     id: 'signInRecoveryAutoOpen',

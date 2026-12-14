@@ -1,5 +1,7 @@
 import type { MetadataRoute } from 'next';
 
+import { APP_ORIGIN, IS_DEBATES_APP } from '~/core/environment/app-variant';
+
 /**
  * The fixed public pages, so crawlers have a list instead of only the links they
  * happen to follow. Before this, /sitemap.xml was a 404.
@@ -31,6 +33,7 @@ const PAGES: { path: string; priority: number }[] = [
 ];
 
 export default function sitemap(): MetadataRoute.Sitemap {
+  if (IS_DEBATES_APP) return [{ url: `${APP_ORIGIN}/explore`, priority: 1 }];
   return PAGES.map(({ path, priority }) => ({
     url: path === '/' ? SITE : `${SITE}${path}`,
     priority,

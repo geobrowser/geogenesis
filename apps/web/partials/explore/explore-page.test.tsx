@@ -10,10 +10,17 @@ import { ExplorePage } from './explore-page';
 import { feedTopicsAtom } from '~/atoms/onboarding-feed-topics';
 
 const mocks = vi.hoisted(() => ({
+  debatesApp: false,
   flags: {} as Record<string, boolean>,
   feedProps: [] as Record<string, unknown>[],
   smartAccount: null as null | { account: { address: string } },
   followedTopicIds: new Set(['bbbb', 'aaaa']),
+}));
+
+vi.mock('~/core/environment/app-variant', () => ({
+  get IS_DEBATES_APP() {
+    return mocks.debatesApp;
+  },
 }));
 
 vi.mock('~/core/state/feature-flags', () => ({
@@ -63,6 +70,7 @@ function renderExplore() {
 }
 
 beforeEach(() => {
+  mocks.debatesApp = false;
   mocks.flags = {};
   mocks.feedProps = [];
   mocks.smartAccount = null;
@@ -75,6 +83,12 @@ afterEach(cleanup);
  * that it is gone by default, and that the flag still brings back the real thing.
  */
 describe('ExplorePage side panel', () => {
+  it('uses continuous scrolling in the debates app while retaining pagination and entry links', () => {
+    mocks.debatesApp = true;
+    render(<ExplorePage sidePanel={null} entryEntityId="abc" />);
+    expect(mocks.feedProps.at(-1)).toMatchObject({ snapCards: false, preserveSession: true, entryEntityId: 'abc' });
+  });
+
   it('does not render the side panel', () => {
     renderExplore();
 

@@ -5,6 +5,9 @@
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build",
+    "build:debates": "bun run --cwd ../../packages/auth build && NEXT_PUBLIC_APP_VARIANT=debates next build",
+    "dev:debates": "bun run --cwd ../../packages/auth build && NEXT_PUBLIC_APP_VARIANT=debates next dev --turbopack",
+    "start:debates": "NEXT_PUBLIC_APP_VARIANT=debates next start",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",

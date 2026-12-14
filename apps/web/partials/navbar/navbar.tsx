@@ -5,6 +5,7 @@ import * as React from 'react';
 import cx from 'classnames';
 import { usePathname } from 'next/navigation';
 
+import { IS_DEBATES_APP } from '~/core/environment/app-variant';
 import { useIsPhoneLayout } from '~/core/hooks/use-is-phone-layout';
 import { NavUtils } from '~/core/utils/utils';
 
@@ -39,6 +40,20 @@ export function Navbar({
   const isExplore = usePathname() === '/explore';
   const isPhone = useIsPhoneLayout();
   const compact = isExplore && isPhone;
+  const browseButton = showBrowseButton ? (
+    <button
+      ref={browseButtonRef}
+      type="button"
+      aria-label="Open browse menu"
+      aria-haspopup="dialog"
+      aria-expanded={browseOpen}
+      aria-controls="mobile-browse-drawer"
+      onClick={onBrowseClick}
+      className="-my-1 -ml-3 hidden h-11 w-11 shrink-0 items-center justify-center rounded-lg text-grey-04 transition-colors hover:bg-grey-01 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text active:bg-divider mobile:flex"
+    >
+      <NavigationMenu />
+    </button>
+  ) : null;
 
   return (
     <nav
@@ -52,6 +67,7 @@ export function Navbar({
     >
       {isExplore ? (
         <div className="hidden min-w-0 items-center md:flex">
+          {compact && IS_DEBATES_APP ? browseButton : null}
           <MobileNavbarBrand placement="navbar" />
         </div>
       ) : null}
@@ -66,20 +82,7 @@ export function Navbar({
             isExplore && 'md:hidden'
           )}
         >
-          {showBrowseButton ? (
-            <button
-              ref={browseButtonRef}
-              type="button"
-              aria-label="Open browse menu"
-              aria-haspopup="dialog"
-              aria-expanded={browseOpen}
-              aria-controls="mobile-browse-drawer"
-              onClick={onBrowseClick}
-              className="-my-1 -ml-3 hidden h-11 w-11 shrink-0 items-center justify-center rounded-lg text-grey-04 transition-colors hover:bg-grey-01 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text active:bg-divider mobile:flex"
-            >
-              <NavigationMenu />
-            </button>
-          ) : null}
+          {browseButton}
           {/* The mark holds its size (`shrink-0`) so the squeeze lands on the breadcrumb text. */}
           {hideLogo ? null : (
             <Link
