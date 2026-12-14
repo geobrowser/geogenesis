@@ -23,9 +23,8 @@ import { claimPageOwnsHeadAtom, rankingFullscreenActiveAtom } from '~/atoms';
 const noop = () => {};
 
 /**
- * The debates app's chrome with `exploreRedesign` on, in place of `AppChrome`'s: the browser app's
- * side panel from 900px and its tab bar below, and a plain white page beside them with no frame.
- * There is no drawer, so it provides no `LeftNavDrawerContext` and the page heads draw no ☰.
+ * The debates app's chrome with `exploreRedesign` on, in place of `AppChrome`. It has no drawer, so it
+ * provides no `LeftNavDrawerContext` and the page heads draw no ☰.
  */
 export function DebatesShell({
   openSearch,

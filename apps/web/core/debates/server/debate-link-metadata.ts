@@ -13,9 +13,8 @@ import { isVisibleDebate } from './published-debate-path';
 const METADATA_TIMEOUT_MS = 2_500;
 
 /**
- * The link preview of a debate shared as `/explore?entry=<id>`: the title, description and image its
- * own page unfurls with. Empty, so the app's own preview stands, for anything that page would not show:
- * a claim, a hidden or removed debate, or a graph that can't be reached.
+ * The link preview of `/explore?entry=<id>`: what the debate's own page unfurls with. Empty, leaving the
+ * app's own preview, for anything that page would not show (a claim, a hidden or removed debate).
  */
 export async function debateLinkMetadata(debateId: string, host: string | null): Promise<Metadata> {
   const signal = AbortSignal.timeout(METADATA_TIMEOUT_MS);

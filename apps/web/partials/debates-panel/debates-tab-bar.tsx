@@ -36,9 +36,8 @@ const TAB_CLASS =
 const IDLE_TAB_CLASS = 'font-medium text-[#050608] active:bg-[#e5e7eb]';
 
 /**
- * The browser app's phone tab bar, in place of the drawer below 900px. The scroll area, the debate
- * cards and everything pinned to the bottom edge clear it through `--app-tab-bar-height`
- * (styles.css), which is set only while the bar is in the page.
+ * The browser app's phone tab bar, below 900px. Everything pinned to the bottom edge clears it through
+ * `--app-tab-bar-height` (styles.css), set only while the bar is in the page.
  */
 export function DebatesTabBar() {
   const pathname = usePathname() ?? '';

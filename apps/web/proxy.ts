@@ -73,9 +73,8 @@ export default function proxy(request: NextRequest): NextResponse | Promise<Next
 }
 
 /**
- * The debates app's `/debate/<id>`: an old recording share goes to that debate, anything else opens
- * the room (see `debateLinkPath`). A real 307 here, because the room route streams: a redirect from
- * the page arrives inside a 200, which a link-preview crawler reads as the room's own preview.
+ * The debates app's `/debate/<id>`: see `debateLinkPath`. A real 307 here, because the room route streams:
+ * a redirect from the page arrives inside a 200, which a preview crawler never follows.
  */
 async function openDebateLink(request: NextRequest, id: string): Promise<NextResponse> {
   let target: string | null;

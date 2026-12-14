@@ -84,10 +84,8 @@ function BrowserItem({
 }
 
 /**
- * The debates app's side panel, drawn as the browser app's (`RailNavShell`) so the two read as one
- * product: 216px of white beside a hairline, never collapsed. Explore, Collections, Bounties,
- * Curators and the spaces are the browser app's own pages; Debates is this app. The account slot is
- * `DebatesAccount`, which sits over the foot so one instance serves the phone too.
+ * The debates app's side panel, drawn as the browser app's `RailNavShell`. Its other items open the
+ * browser app; Debates is this app. `DebatesAccount` sits over the foot.
  */
 export function DebatesPanel({ onSearch, className }: { onSearch: () => void; className?: string }) {
   const onExplore = usePathname() === '/explore';

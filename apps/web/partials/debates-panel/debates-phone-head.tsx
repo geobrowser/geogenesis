@@ -12,9 +12,8 @@ const PILL_CLASS =
   'relative flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[#cfd5de] bg-white px-3 text-[14px] leading-5 font-semibold tracking-[-0.01em] whitespace-nowrap text-[#050608] transition-[background-color,scale] duration-150 active:scale-[0.97] active:bg-[#f3f4f6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text motion-reduce:transition-none max-[379px]:px-2.5 max-[379px]:text-[13px]';
 
 /**
- * Explore's first row below 900px, after the browser app's phone header: the mark, search, Lobbies
- * and Find a debate, with `DebatesAccount` over its right end. It scrolls away; the sticky tabs row
- * under it stays.
+ * Explore's first row below 900px, after the browser app's phone header; `DebatesAccount` sits over its
+ * right end. It scrolls away, and the sticky tabs row under it stays.
  */
 export function DebatesPhoneHead({ onSearch }: { onSearch: () => void }) {
   const { isOpen, findADebate, lobbies } = useHubEntries();

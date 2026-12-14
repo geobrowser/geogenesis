@@ -16,9 +16,8 @@ const LOBBY_VIA = 'lobby';
 type LinkedEntity = Pick<Entity, 'types' | 'values' | 'spaces'>;
 
 /**
- * The most a room's link waits to learn it isn't a published debate. The graph answers a by-id read
- * in well under 100ms; past this the room opens, and an id geo-chat has no room for goes on to
- * Explore from there.
+ * The most a room's link waits to learn it isn't a published debate. Past this the room opens, and an
+ * id geo-chat has no room for goes on to Explore from there.
  */
 export const DEBATE_LINK_LOOKUP_TIMEOUT_MS = 800;
 
@@ -26,12 +25,9 @@ const fetchLinkedEntity = async (entityId: string, signal: AbortSignal): Promise
   (await Effect.runPromise(getEntityPage(entityId, undefined, signal), { signal }))?.entity ?? null;
 
 /**
- * Where `/debate/<id>` goes in the debates app, or null to open the room there.
- *
- * The app it replaced shared recordings at `/debate/<id>`; here that is a live room or a lobby. A
- * published Debate on the graph identifies an old share: it opens in Explore with that debate first,
- * or on its own full-screen page for the old full view (`fullscreen=true`, or a `time` in seconds).
- * Every other query parameter (campaign and share tags) is carried over.
+ * Where `/debate/<id>` goes in the debates app, or null to open the room. A published Debate is an old
+ * recording share: it opens first in Explore, or full screen for `fullscreen=true` or a `time` in seconds.
+ * Other query parameters are carried over.
  */
 export async function debateLinkPath(
   rawId: string,

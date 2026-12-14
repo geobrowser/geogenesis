@@ -30,10 +30,8 @@ const ICON_BUTTON_CLASS =
   'relative grid h-11 w-9 shrink-0 place-items-center text-[#050608] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text';
 
 /**
- * The account slot: the foot of the side panel from 900px, the right end of the phone's top row
- * below. One instance, always mounted and placed by CSS, like `AccountCluster`: a profile save, an
- * open menu, the bell and the lobby reminder replay live in here, so a route change or a resize
- * moves it and never remounts it.
+ * The account slot: the foot of the side panel from 900px, the right end of the phone's top row below.
+ * One always-mounted instance placed by CSS, so a resize or route change never drops a save or an open menu.
  */
 export function DebatesAccount({
   onSearch,
