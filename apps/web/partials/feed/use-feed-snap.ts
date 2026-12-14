@@ -44,7 +44,8 @@ export function useFeedSnap(enabled: boolean, anchor?: React.RefObject<HTMLEleme
       paddingBottom: root.style.scrollPaddingBottom,
       bodyAlign: body.style.scrollSnapAlign,
     };
-    const atTop = window.scrollY === 0;
+    // Only read where it is used: the read forces a layout, which alone changes the jump described below.
+    const keepTop = IS_DEBATES_APP && window.scrollY === 0;
     root.style.scrollSnapType = 'y mandatory';
     const setPaddingTop = () => {
       root.style.scrollPaddingTop = feedHeadHeightCss(anchor?.current);
@@ -54,9 +55,8 @@ export function useFeedSnap(enabled: boolean, anchor?: React.RefObject<HTMLEleme
     // Above the floating bars (the flow bar's pill, the upload banner); see `app-bottom-inset.ts`.
     root.style.scrollPaddingBottom = 'var(--app-bottom-inset, 0px)';
     body.style.scrollSnapAlign = 'start';
-    // Chrome answers a new snap type by jumping to the first card, past the debates app's top row of
-    // search, lobbies and the account. The top is a resting place too, so a page that was there stays.
-    if (IS_DEBATES_APP && atTop) window.scrollTo(0, 0);
+    // Chrome answers a new snap type by jumping to the first card, past the debates app's top row.
+    if (keepTop) window.scrollTo(0, 0);
     return () => {
       window.removeEventListener('resize', setPaddingTop);
       root.style.scrollSnapType = previous.type;
