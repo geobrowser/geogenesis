@@ -659,6 +659,9 @@ export function FullScreenVideoViewer({ videoSrc, onClose }: FullScreenVideoView
   // Portalled so no stacking context around the field can hold it under the navbar.
   return createPortal(
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Video"
       className={cx('fixed inset-0 flex items-center justify-center bg-black/90', Z_LAYER_CLASS.fullScreenVideoViewer)}
       onClick={onClose}
     >

@@ -1,8 +1,9 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { ENTITY_SIDE_PANEL_LAYER_SELECTOR } from '~/core/utils/entity-side-panel-link';
 import { Z_LAYER_CLASS } from '~/core/z-layers';
 
 import { VideoThumbnailWithPlay } from './editable-fields';
@@ -32,5 +33,33 @@ describe('FullScreenVideoViewer', () => {
     fireEvent.click(openViewer());
 
     expect(screen.queryByRole('button', { name: 'Close video' })).not.toBeInTheDocument();
+  });
+
+  it('is not an outside press for the entity side panel it was opened from', () => {
+    const closePanel = vi.fn();
+    const onPointerDown = (event: PointerEvent) => {
+      if (!(event.target as Element).closest(ENTITY_SIDE_PANEL_LAYER_SELECTOR)) closePanel();
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+
+    try {
+      const { container } = render(
+        <div data-entity-side-panel>
+          <VideoThumbnailWithPlay videoSrc="https://example.com/clip.mp4" />
+        </div>
+      );
+      fireEvent.click(container.querySelector('button')!);
+      const close = screen.getByRole('button', { name: 'Close video' });
+      const overlay = close.parentElement!;
+
+      fireEvent.pointerDown(overlay.querySelector('video')!);
+      fireEvent.pointerDown(close);
+      fireEvent.pointerDown(overlay);
+
+      expect(closePanel).not.toHaveBeenCalled();
+      expect(screen.getByRole('dialog', { name: 'Video' })).toBe(overlay);
+    } finally {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+    }
   });
 });
