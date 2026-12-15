@@ -13,6 +13,12 @@ vi.mock('~/core/environment/app-variant', () => ({
   get IS_DEBATES_APP() {
     return mocks.debatesApp;
   },
+  get APP_BRAND_LABEL() {
+    return mocks.debatesApp ? 'Geo Debates' : 'Geo';
+  },
+  get APP_BRAND_WORD() {
+    return mocks.debatesApp ? 'Debates' : 'Geo';
+  },
 }));
 
 vi.mock('~/core/hooks/use-media-query', () => ({ useMediaQuery: () => mocks.isPhone }));

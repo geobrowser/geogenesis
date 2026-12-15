@@ -2,7 +2,7 @@ import * as React from 'react';
 
 import cx from 'classnames';
 
-import { IS_DEBATES_APP } from '~/core/environment/app-variant';
+import { APP_BRAND_LABEL, APP_BRAND_WORD } from '~/core/environment/app-variant';
 import type { SaveVotesPressReason } from '~/core/state/save-votes-prompt';
 import { NavUtils } from '~/core/utils/utils';
 
@@ -25,7 +25,7 @@ export function MobileNavbarBrand({
   return (
     <Link
       href={NavUtils.toExplore()}
-      aria-label={IS_DEBATES_APP ? 'Geo Debates' : 'Geo'}
+      aria-label={APP_BRAND_LABEL}
       data-geo-analytics-label={placement === 'debate_feed_bar' ? 'Debate feed bar Geo logo' : 'Geo logo'}
       data-geo-analytics-intent="navigate_explore"
       className={cx('-ml-1 flex h-11 items-center px-1 text-text', nav ? 'gap-[5px]' : 'gap-1.5')}
@@ -37,7 +37,7 @@ export function MobileNavbarBrand({
         data-geo-brand-word
         className={cx('font-[family-name:var(--font-geist-medium)] leading-none', nav ? 'text-[21px]' : 'text-[26px]')}
       >
-        {IS_DEBATES_APP ? 'Debates' : 'Geo'}
+        {APP_BRAND_WORD}
       </span>
     </Link>
   );

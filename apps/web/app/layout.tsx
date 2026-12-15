@@ -7,7 +7,7 @@ import localFont from 'next/font/local';
 import 'react-medium-image-zoom/dist/styles.css';
 
 import { SIGN_IN_PENDING_SCRIPT } from '~/core/auth/sign-in-pending';
-import { APP_DESCRIPTION, APP_METADATA_ORIGIN, APP_NAME, IS_DEBATES_APP } from '~/core/environment/app-variant';
+import { APP_DESCRIPTION, APP_MANIFEST_PATH, APP_METADATA_ORIGIN, APP_NAME } from '~/core/environment/app-variant';
 import { EXPLORE_WELCOME_DISMISSED_SCRIPT } from '~/core/explore/explore-welcome';
 import { Providers } from '~/core/providers';
 
@@ -80,7 +80,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(process.env.ENV_URL ?? APP_METADATA_ORIGIN),
   title: APP_NAME,
   description: APP_DESCRIPTION,
-  manifest: IS_DEBATES_APP ? '/debates.webmanifest' : '/static/site.webmanifest',
+  manifest: APP_MANIFEST_PATH,
   icons: {
     icon: '/static/favicon.png',
     shortcut: '/static/favicon.png',

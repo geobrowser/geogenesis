@@ -12,7 +12,7 @@ import { BROWSE_NAV_ICON } from '~/core/browse/browse-nav-icon-src';
 import type { BrowseSpaceRow } from '~/core/browse/fetch-browse-sidebar-data';
 import { GEO_APPS_SIDEBAR_LINKS } from '~/core/browse/geo-apps-sidebar-src';
 import { DOCUMENTATION_SPACE_ENTITY_ID, DOCUMENTATION_SPACE_ID } from '~/core/constants';
-import { IS_DEBATES_APP } from '~/core/environment/app-variant';
+import { APP_BRAND_LABEL, IS_DEBATES_APP } from '~/core/environment/app-variant';
 import { useGeoProfile } from '~/core/hooks/use-geo-profile';
 import { useSpaceId } from '~/core/hooks/use-space-id';
 import { browseSidebarShownAtom } from '~/core/state/browse-sidebar-state';
@@ -375,7 +375,7 @@ export function BrowseSidebar(props: BrowseSidebarProps = {}) {
       >
         <Link
           href={NavUtils.toExplore()}
-          aria-label={IS_DEBATES_APP ? 'Geo Debates' : 'Geo'}
+          aria-label={APP_BRAND_LABEL}
           className={mobile ? cx('-ml-3', mobileHeaderActionClass) : undefined}
         >
           <GeoLogoLarge />
