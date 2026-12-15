@@ -26,6 +26,16 @@ describe('Z_LAYERS', () => {
     expect(Z_LAYER_CLASS.bottomSheetBackdrop).toBe(`z-[${Z_LAYERS.bottomSheetBackdrop}]`);
   });
 
+  it('puts the full-screen video viewer over the navbar and the side panel, under the status bar', () => {
+    const navbar = readFileSync('partials/navbar/navbar.tsx', 'utf8');
+    const navbarZ = Number(navbar.match(/'sticky z-(\d+)/)?.[1]);
+    expect(navbarZ).toBeGreaterThan(0);
+    expect(Z_LAYERS.fullScreenVideoViewer).toBeGreaterThan(navbarZ);
+    expect(Z_LAYERS.fullScreenVideoViewer).toBeGreaterThan(Z_LAYERS.entitySidePanelOverSlideUp);
+    expect(Z_LAYERS.fullScreenVideoViewer).toBeLessThan(Z_LAYERS.statusBar);
+    expect(Z_LAYER_CLASS.fullScreenVideoViewer).toBe(`z-[${Z_LAYERS.fullScreenVideoViewer}]`);
+  });
+
   // The "Opening sign-in" overlay lives in styles.css and stays over every app layer, below Privy.
   it('leaves the sign-in pending overlay above every layer', () => {
     const block = styles.match(/html\[data-sign-in-pending\] #sign-in-pending \{[^}]*\}/)?.[0] ?? '';
