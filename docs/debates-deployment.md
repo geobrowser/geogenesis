@@ -49,13 +49,17 @@ compact ids and with every campaign and share tag carried over:
 A debate in a space the reader's Explore doesn't cover has no card there, so its link goes on to the
 debate's own page. If that lookup fails, the reader stays on Explore.
 
-`/debate/:id` is ambiguous: it is also a live room's link. `proxy.ts` asks the graph whether the
-id is a published, visible Debate, for at most 800 ms, and answers old shares with a 307 so
-preview crawlers follow it. Everything else opens the room, as do `?via=lobby` links, without
-asking. Navigation inside the app never waits on it. An id geo-chat has no room for goes to
-Explore, which opens on that debate if it is one the graph was too slow to identify. Historical
-records that exist only in the old Neo4j app need a separate migration/mapping before they can
-appear in the shared graph.
+`/debate/:id` is ambiguous: it is also a live room's link. geo-chat gives rooms, lobbies and
+one-off calls random (version 4) ids, and those open the room at once with no lookup, as do
+`?via=lobby` links. Debates and call-series rooms are version 7. For a version 7 id opened from
+outside the app, `proxy.ts` asks geo-chat (anonymously) and the graph together, for at most
+2.5 s each, and answers old shares with a 307 so preview crawlers follow it. Either one knowing a
+debate makes it a share; only an id neither knows opens the room. Navigation inside the app never
+waits on it. Signed out, a version 7 id that turns out to be no lobby or call goes to Explore, never
+to "Sign in".
+
+Historical records that exist only in the old Neo4j app need a separate migration/mapping before
+they can appear in the shared graph.
 
 The terms and the site's other pages (`/terms`, `/www/*`) are served from the marketing
 deployment directly, so they don't depend on which app answers at geobrowser.io.
@@ -197,7 +201,13 @@ The plan: the browser app takes `geobrowser.io` and `www.geobrowser.io`, this bu
    WalletConnect's allowed domains, and for calendar connections' return URL. Sign in, connect a
    calendar and connect a wallet there once.
 2. The forwarding table above live on `geobrowser.io`, tested with a real link of each kind.
-3. New links created at the new address: geo-chat's `DEBATE_EMAIL_ACTION_URL_BASE` (email links) and
+3. `debates.geobrowser.io` serves this build, not the old app. Check it with a room link, a lobby
+   link, a call link and a calendar invite's `.ics` link opened there. The Privy app id must be the
+   one the old app used (Geo's own app): geo-chat accepts tokens for one `PRIVY_APP_ID`, so with
+   another app every geo-chat call fails, and Privy would give every reader a new account and
+   embedded wallet. Upstash (`UPSTASH_REDIS_REST_*` or `KV_REST_API_*`) and `CRON_SECRET` are the
+   ones Genesis uses: whichever deployment runs the Fresh-list warm-up writes the list both read.
+4. New links created at the new address: geo-chat's `DEBATE_EMAIL_ACTION_URL_BASE` (email links) and
    `DEBATE_INVITE_JOIN_URL_BASE` (the join link in calendar invites), both set to
    `https://debates.geobrowser.io`. Neither is in geo-chat's `infra/` manifests today, so they need
    wiring into the deployment as well as a value; unset, both default to `https://www.geobrowser.io`.
@@ -205,12 +215,12 @@ The plan: the browser app takes `geobrowser.io` and `www.geobrowser.io`, this bu
    and governance pages alike, so it moves only once the paths below have an owner, or after the two
    are split there.
    `UNSUBSCRIBE_PAGE_URL` is set separately.
-4. The paths in the next table served by their new owner.
-5. The domain moved to the browser app. Then `NEXT_PUBLIC_BROWSER_ORIGIN=https://www.geobrowser.io`
+5. The paths in the next table served by their new owner.
+6. The domain moved to the browser app. Then `NEXT_PUBLIC_BROWSER_ORIGIN=https://www.geobrowser.io`
    here, and a redeploy: it is inlined at build time.
-6. Scheduled jobs: turn them off on the Genesis deployment, then set
+7. Scheduled jobs: turn them off on the Genesis deployment, then set
    `GEO_DEBATES_RUN_CRON_JOBS=true` here and redeploy. Never both at once.
-7. Genesis switched off, once its logs show no traffic the table above and the one below don't cover.
+8. Genesis switched off, once its logs show no traffic the table above and the one below don't cover.
 
 ### Other geobrowser.io paths in use today
 
