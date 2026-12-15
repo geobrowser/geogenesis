@@ -117,38 +117,44 @@ describe('selected Explore entry', () => {
 });
 
 describe('a debate this reader’s Explore has no card for', () => {
+  const DEBATE_ID = '01a13b2c93b4702384da0926a56c265a';
+  const ask = () => GET(request(DEBATE_ID));
   beforeEach(() => {
     mocks.feed.mockResolvedValue({ items: [] });
     mocks.linkedDebate.mockResolvedValue({ spaces: [SPACE] });
   });
 
   it('names the debate’s own page in the debates app, and changes nothing in Genesis', async () => {
-    expect(await (await GET(request())).json()).toEqual({ item: null });
+    expect(await (await ask()).json()).toEqual({ item: null });
     expect(mocks.linkedDebate).not.toHaveBeenCalled();
     mocks.debatesApp = true;
-    expect(await (await GET(request())).json()).toEqual({ item: null, page: `/space/${SPACE}/${ID}` });
+    expect(await (await ask()).json()).toEqual({ item: null, page: `/space/${SPACE}/${DEBATE_ID}` });
   });
   it('asks nothing more when there is a card', async () => {
     mocks.debatesApp = true;
-    mocks.feed.mockResolvedValue({ items: [claim] });
+    const card = { ...claim, entityId: DEBATE_ID };
+    mocks.feed.mockResolvedValue({ items: [card] });
     mocks.playable.mockResolvedValue(false);
-    expect(await (await GET(request())).json()).toEqual({ item: claim });
+    expect(await (await ask()).json()).toEqual({ item: card });
     expect(mocks.linkedDebate).not.toHaveBeenCalled();
   });
   it('names no page for an id that is not a visible debate, or has no space', async () => {
     mocks.debatesApp = true;
     for (const debate of [null, { spaces: [] }]) {
       mocks.linkedDebate.mockResolvedValue(debate);
-      expect(await (await GET(request())).json()).toEqual({ item: null });
+      expect(await (await ask()).json()).toEqual({ item: null });
     }
   });
-  it('answers a retryable failure, with no page, when the lookup fails', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  it('answers no card and no page, not a failure, when the lookup fails', async () => {
     mocks.debatesApp = true;
     mocks.linkedDebate.mockRejectedValue(new Error('offline'));
-    const response = await GET(request());
-    expect(response.status).toBe(503);
+    const response = await ask();
+    expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ item: null });
-    log.mockRestore();
+  });
+  it('asks nothing about an id that cannot be a debate', async () => {
+    mocks.debatesApp = true;
+    expect(await (await GET(request())).json()).toEqual({ item: null });
+    expect(mocks.linkedDebate).not.toHaveBeenCalled();
   });
 });
