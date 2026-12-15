@@ -199,7 +199,9 @@ The plan: the browser app takes `geobrowser.io` and `www.geobrowser.io`, this bu
 1. Origins allowed first, while nothing has moved: `https://debates.geobrowser.io` in geo-chat's
    `CHAT_ALLOWED_ORIGINS` and geo-notifications' `CORS_ALLOWED_ORIGINS`, in Privy's and
    WalletConnect's allowed domains, and for calendar connections' return URL. Sign in, connect a
-   calendar and connect a wallet there once.
+   calendar and connect a wallet there once. Outside geo-chat's repo, check the debate media
+   bucket's CORS allows the origin for uploads and downloads, and Cloudflare Stream's allowed
+   origins if that list is turned on. Upload a clip and play one there once.
 2. The forwarding table above live on `geobrowser.io`, tested with a real link of each kind.
 3. `debates.geobrowser.io` serves this build, not the old app. Check it with a room link, a lobby
    link, a call link and a calendar invite's `.ics` link opened there. The Privy app id must be the
