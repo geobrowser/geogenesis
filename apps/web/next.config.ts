@@ -3,7 +3,7 @@ import { withSentryConfig } from '@sentry/nextjs';
 import type { NextConfig } from 'next';
 
 import { ServerEnvironment } from './app/api/environment';
-import { BROWSER_ORIGIN, IS_DEBATES_APP } from './core/environment/app-variant';
+import { BROWSER_ORIGIN, DEBATES_ORIGIN, IS_DEBATES_APP } from './core/environment/app-variant';
 
 const isDev = process.env.NODE_ENV === 'development';
 
@@ -171,7 +171,7 @@ const nextConfig: NextConfig = {
       { protocol: 'https', hostname: 'gateway.lighthouse.storage' },
       { protocol: 'https', hostname: 'geobrowser.io' },
       { protocol: 'https', hostname: 'www.geobrowser.io' },
-      { protocol: 'https', hostname: 'debates.geobrowser.io' },
+      ...(IS_DEBATES_APP ? [{ protocol: 'https' as const, hostname: new URL(DEBATES_ORIGIN).hostname }] : []),
     ],
   },
   async headers() {

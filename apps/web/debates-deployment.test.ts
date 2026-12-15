@@ -123,6 +123,23 @@ describe('debates deployment', () => {
     expect((await import('./core/state/feature-flag-defaults')).EXPLORE_REDESIGN_ENABLED_BY_DEFAULT).toBe(false);
   });
 
+  it('optimizes images from its own origin, and Genesis keeps upstream’s image hosts', async () => {
+    const hosts = async () => {
+      vi.resetModules();
+      const config = (await import('./next.config')).default;
+      const { isOptimizableImageSrc } = await import('./core/utils/utils');
+      const patterns = (config.images?.remotePatterns ?? []).map(p => (p as { hostname: string }).hostname);
+      return { patterns, optimized: isOptimizableImageSrc('https://debates.geobrowser.io/og.png') };
+    };
+    vi.stubEnv('NEXT_PUBLIC_APP_VARIANT', '');
+    expect(await hosts()).toEqual({
+      patterns: expect.not.arrayContaining(['debates.geobrowser.io']),
+      optimized: false,
+    });
+    vi.stubEnv('NEXT_PUBLIC_APP_VARIANT', 'debates');
+    expect(await hosts()).toEqual({ patterns: expect.arrayContaining(['debates.geobrowser.io']), optimized: true });
+  });
+
   it('advertises only debates-owned pages in its sitemap and robots file', async () => {
     await debatesConfig();
     const sitemap = (await import('./app/sitemap')).default();
