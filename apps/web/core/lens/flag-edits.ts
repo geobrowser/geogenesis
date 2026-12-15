@@ -97,7 +97,8 @@ export function buildFlagOps({ draft, personalSpaceId }: FlagEditInput): Op[] {
     { property: TEXT_BEFORE_PROPERTY_ID, type: 'text' as const, value: draft.anchor.prefix.text },
     { property: TEXT_AFTER_PROPERTY_ID, type: 'text' as const, value: draft.anchor.suffix.text },
     { property: TEXT_ANCHOR_PROPERTY_ID, type: 'text' as const, value: JSON.stringify(anchorSpans(draft.anchor)) },
-    { property: WEB_URL_PROPERTY_ID, type: 'text' as const, value: draft.page.url },
+    // The same address as the page's Article, and the one the extension looks flags up by.
+    { property: WEB_URL_PROPERTY_ID, type: 'text' as const, value: pageLink(draft) },
     ...(draft.page.title.trim()
       ? [{ property: PAGE_TITLE_PROPERTY_ID, type: 'text' as const, value: draft.page.title }]
       : []),
