@@ -326,12 +326,18 @@
 @custom-variant debates-phone (@media (max-width: 899px));
 @custom-variant debates-wide (@media not all and (max-width: 899px));
 
-/* The room the debates app's tab bar takes. Every reader falls back to 0px, so it is only ever set
-   where the bar is in the page. */
+/* The debates app's tab bar is exactly this tall. Every reader falls back to 0px, so it is only ever
+   set where the bar is in the page. */
 @media (max-width: 899px) {
-  :root:has([data-debates-tab-bar]) {
+  :root:has([data-debates-tab-bar]):not(:has([data-full-screen-overlay])) {
     --app-tab-bar-height: calc(68px + env(safe-area-inset-bottom));
   }
+}
+
+/* A full-screen surface below their layers (`Z_LAYERS.debatesTabBar`) covers the debates app's tab bar
+   and account button. */
+:root:has([data-full-screen-overlay]) :is([data-debates-tab-bar], [data-debates-account]) {
+  display: none;
 }
 
 /* The graph explorer's phone layout (GEO-3849): the same query as GRAPH_PHONE_QUERY in

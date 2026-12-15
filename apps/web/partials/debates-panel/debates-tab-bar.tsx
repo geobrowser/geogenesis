@@ -11,6 +11,7 @@ import { hubClosesOnArrivalAt } from '~/core/debates/matchmaking/hub-navigation'
 import { useGraphExplorerActive } from '~/core/graph-explorer/use-graph-explorer-active';
 import { isSpaceCallPath } from '~/core/space-calls/routes';
 import { NavUtils } from '~/core/utils/utils';
+import { Z_LAYER_CLASS } from '~/core/z-layers';
 
 import { PrefetchLink as Link } from '~/design-system/prefetch-link';
 
@@ -21,15 +22,13 @@ import { debateFullscreenActiveAtom, rankingFullscreenActiveAtom } from '~/atoms
 
 /**
  * Pages that fill the phone's screen with something live: a debate, a rematch, a lobby or a room,
- * and a call. The hub keeps off the first four by the same rule. Power tools fills it too, below the
- * navbar, with table controls on the bottom edge.
+ * and a call. The hub keeps off the first four by the same rule.
  */
 export function tabBarHiddenAt(pathname: string) {
   return (
     hubClosesOnArrivalAt(pathname) ||
     isSpaceCallPath(pathname) ||
-    /^\/space\/[^/]+\/community\/call\/[^/]+\/?$/.test(pathname) ||
-    /^\/space\/[^/]+\/[^/]+\/power-tools\/?$/.test(pathname)
+    /^\/space\/[^/]+\/community\/call\/[^/]+\/?$/.test(pathname)
   );
 }
 
@@ -72,7 +71,10 @@ function TabBar({ onExplore }: { onExplore: boolean }) {
       ref={ref}
       aria-label="Tabs"
       data-debates-tab-bar
-      className="fixed inset-x-0 bottom-0 z-[60] flex gap-1 border-t border-[#cfd5de] bg-white px-1.5 pt-[11px] pb-[calc(2px+env(safe-area-inset-bottom))] font-redesign debates-wide:hidden"
+      className={cx(
+        'fixed inset-x-0 bottom-0 flex h-[var(--app-tab-bar-height)] gap-1 border-t border-[#cfd5de] bg-white px-1.5 pt-[11px] pb-[calc(2px+env(safe-area-inset-bottom))] font-redesign debates-wide:hidden',
+        Z_LAYER_CLASS.debatesTabBar
+      )}
     >
       <BrowserTab
         href={BROWSER_LINKS.explore}

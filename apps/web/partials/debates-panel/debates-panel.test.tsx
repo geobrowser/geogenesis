@@ -324,7 +324,6 @@ describe('DebatesTabBar', () => {
     ['a rematch in a space', `/space/${SPACE}/debates/rematches/${ROOM}`],
     ['a space call', `/space/${SPACE}/calls/${ROOM}`],
     ['a community call', `/space/${SPACE}/community/call/${ROOM}`],
-    ['power tools', `/space/${SPACE}/${ROOM}/power-tools`],
   ])('is hidden in %s', (_, pathname) => {
     expect(tabBarHiddenAt(pathname)).toBe(true);
     mocks.pathname = pathname;

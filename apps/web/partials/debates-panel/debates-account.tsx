@@ -10,6 +10,7 @@ import { useHydrated } from '~/core/hooks/use-hydrated';
 import { useGeoConnectLogin } from '~/core/wallet';
 import { usePrivy } from '~/core/wallet/auth-hooks';
 import { hasPersistedPrivySession } from '~/core/wallet/privy-session';
+import { Z_LAYER_CLASS } from '~/core/z-layers';
 
 import { NotificationBell } from '~/partials/notifications/notification-bell';
 
@@ -77,8 +78,8 @@ export function DebatesAccount({
         'z-[51] bg-white font-redesign',
         hidden && 'hidden',
         'debates-wide:fixed debates-wide:bottom-0 debates-wide:left-0 debates-wide:w-[215px] debates-wide:px-3 debates-wide:pb-4',
-        // Above the sticky heads (z-60) it sits on.
-        'debates-phone:top-0 debates-phone:right-0 debates-phone:z-[61] debates-phone:bg-transparent debates-phone:pr-2',
+        'debates-phone:top-0 debates-phone:right-0 debates-phone:bg-transparent debates-phone:pr-2',
+        Z_LAYER_CLASS.debatesAccountPhone,
         onExplore
           ? 'debates-phone:absolute'
           : // The claim page's bar scrolls away above its own sticky back row, so this goes with it.

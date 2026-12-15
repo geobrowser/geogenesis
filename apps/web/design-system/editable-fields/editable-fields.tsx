@@ -8,7 +8,6 @@ import Zoom from 'react-medium-image-zoom';
 import Textarea from 'react-textarea-autosize';
 
 import { VIDEO_ACCEPT } from '~/core/constants';
-import { IS_DEBATES_APP } from '~/core/environment/app-variant';
 import { useImageWithFallback } from '~/core/hooks/use-image-with-fallback';
 import { useVideoWithFallback } from '~/core/hooks/use-video-with-fallback';
 import { useMutate } from '~/core/sync/use-mutate';
@@ -657,8 +656,8 @@ export function FullScreenVideoViewer({ videoSrc, onClose }: FullScreenVideoView
 
   return (
     <div
-      // The debates app's tab bar and account button reach z-61.
-      className={`fixed inset-0 ${IS_DEBATES_APP ? 'z-100' : 'z-50'} flex items-center justify-center bg-black/90`}
+      data-full-screen-overlay
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/90"
       onClick={onClose}
     >
       {/* Close button */}
