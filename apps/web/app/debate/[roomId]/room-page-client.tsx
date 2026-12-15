@@ -9,6 +9,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { toSignIn } from '~/core/auth/sign-in-deep-link';
 import { GeoChatRequestError } from '~/core/debates/api';
 import type { DebateRoomView } from '~/core/debates/api';
+import { isGeoChatDebateId } from '~/core/debates/debate-removal';
 import { toDebatesPanel } from '~/core/debates/debates-panel-deep-link';
 import { useGeoChatAuth } from '~/core/debates/hooks';
 import { LOBBY_LINK_VIA } from '~/core/debates/lobbies/lobby-analytics';
@@ -100,6 +101,16 @@ export function DebateRoomPageClient({ roomId }: { roomId: string }) {
   const knownLobby = isLobby || guestView.data !== undefined;
   // A space call (GEO-3419) answers as a lobby; it has its own page under its space.
   const toCall = useSpaceCallRedirect(roomId, knownLobby);
+  // Debates app, signed out: a version 7 id that isn't a lobby or call is a debate, never a room.
+  const debateNotRoom =
+    IS_DEBATES_APP &&
+    signedOut &&
+    isGeoChatDebateId(roomId) &&
+    guestView.error instanceof GeoChatRequestError &&
+    guestView.error.status === 404;
+  React.useEffect(() => {
+    if (debateNotRoom) router.replace(`/explore?entry=${uuidToHex(roomId)}`);
+  }, [debateNotRoom, roomId, router]);
 
   // A room whose debate is over would otherwise mount the picker, flash its claims and redirect
   // into the finished debate. Decided on the debate's own status: a session converts on acceptance,
@@ -130,7 +141,7 @@ export function DebateRoomPageClient({ roomId }: { roomId: string }) {
   // A room link is pasted into a calendar invite, so the person opening it is often signed out.
   // The room cannot say who they are, and an error card is a dead end.
   if (signedOut) {
-    if (guestView.isPending && guestView.fetchStatus !== 'idle') {
+    if ((guestView.isPending && guestView.fetchStatus !== 'idle') || debateNotRoom) {
       return <RoomNotice busy>Opening…</RoomNotice>;
     }
     const lobbyLink = searchParams?.get('via') === LOBBY_LINK_VIA;
@@ -217,11 +228,13 @@ export function DebateRoomPageClient({ roomId }: { roomId: string }) {
 }
 
 /**
- * geo-chat has no such room. In the debates app the id may be an old recording share the graph was too
- * slow to identify (`debateLinkPath`), so Explore is asked to open on it; it ignores an id it can't find.
+ * geo-chat has no such room. In the debates app a version 7 id may be a debate `debateLinkPath` could
+ * not identify, so Explore is asked to open on it; it ignores an id it can't find.
  */
 function withLinkedDebate(href: string, missingRoomId: string | null): string {
-  return IS_DEBATES_APP && missingRoomId ? `${href}&entry=${uuidToHex(missingRoomId)}` : href;
+  return IS_DEBATES_APP && missingRoomId && isGeoChatDebateId(missingRoomId)
+    ? `${href}&entry=${uuidToHex(missingRoomId)}`
+    : href;
 }
 
 /**

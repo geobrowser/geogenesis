@@ -495,4 +495,33 @@ describe('an id geo-chat has no room for', () => {
       '/explore?modal=room-access&modalTarget=ended&entry=01a13b2c93b4702384da0926a56c265a'
     );
   });
+
+  it('asks Explore about no room id that is random (v4): those are rooms, lobbies and one-off calls', () => {
+    mocks.noRoom = true;
+    mocks.debatesApp = true;
+    render(<DebateRoomPageClient roomId="9c4e7b1a-3d2f-4a6e-8b5c-0f1e2d3c4b5a" />);
+    expect(mocks.replace).toHaveBeenLastCalledWith('/explore?modal=room-access&modalTarget=ended');
+  });
+
+  it('sends a signed-out reader of a version 7 id that is no lobby or call to Explore, never to sign-in', () => {
+    const id = '01A13B2C-93B4-7023-84DA-0926A56C265A';
+    const notFound = new GeoChatRequestError('missing', 'lobby_not_found', 404);
+    mocks.authenticated = false;
+    mocks.guestView = { data: undefined, isPending: false, fetchStatus: 'idle', error: notFound } as never;
+    mocks.debatesApp = true;
+    render(<DebateRoomPageClient roomId={id} />);
+    expect(mocks.replace).toHaveBeenLastCalledWith('/explore?entry=01a13b2c93b4702384da0926a56c265a');
+    expect(screen.queryByText('Sign in to join your debate.')).not.toBeInTheDocument();
+    cleanup();
+    // A random id is a debate room: its people sign in.
+    mocks.replace.mockReset();
+    render(<DebateRoomPageClient roomId="9c4e7b1a-3d2f-4a6e-8b5c-0f1e2d3c4b5a" />);
+    expect(screen.getByText('Sign in to join your debate.')).toBeInTheDocument();
+    expect(mocks.replace).not.toHaveBeenCalled();
+    cleanup();
+    // Genesis is unchanged.
+    mocks.debatesApp = false;
+    render(<DebateRoomPageClient roomId={id} />);
+    expect(screen.getByText('Sign in to join your debate.')).toBeInTheDocument();
+  });
 });
