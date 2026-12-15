@@ -3,8 +3,14 @@ import * as React from 'react';
 import { preload } from 'react-dom';
 
 import { readWalletSession } from '~/core/auth/server/wallet-session';
-import { PUBLIC_BEST_FEED_PATH } from '~/core/explore/explore-feed-params';
+import {
+  DEBATES_ONLY_PARAM,
+  PUBLIC_BEST_FEED_PATH,
+  PUBLIC_MIXED_BEST_FEED_PATH,
+  parseExploreFeedSearch,
+} from '~/core/explore/explore-feed-params';
 import { readLeadPosterUrls } from '~/core/explore/lead-poster-preload';
+import { EXPLORE_REDESIGN_ENABLED_BY_DEFAULT } from '~/core/state/feature-flag-defaults';
 
 import { ExplorePage } from '~/partials/explore/explore-page';
 import { ExploreSidePanelContainer } from '~/partials/explore/explore-side-panel-container';
@@ -20,6 +26,15 @@ import { ExploreSidePanelContainer } from '~/partials/explore/explore-side-panel
 const SIGNED_IN_BEST_FEED_PRELOAD_HREF = '/api/explore/feed?sort=best';
 
 /**
+ * GEO-3964. With the `exploreRedesign` mix on, the feed asks for debates only, a different URL (and a
+ * different CDN entry); the flag's default decides which pair the document preloads.
+ */
+const MIXED_SIGNED_IN_BEST_FEED_PRELOAD_HREF = `/api/explore/feed?sort=best&${DEBATES_ONLY_PARAM}=1`;
+const PRELOADS = EXPLORE_REDESIGN_ENABLED_BY_DEFAULT
+  ? { publicHref: PUBLIC_MIXED_BEST_FEED_PATH, signedInHref: MIXED_SIGNED_IN_BEST_FEED_PRELOAD_HREF }
+  : { publicHref: PUBLIC_BEST_FEED_PATH, signedInHref: SIGNED_IN_BEST_FEED_PRELOAD_HREF };
+
+/**
  * The lead card's stills, preloaded from the document (GEO-3280). A signed-in reader's first paint
  * is the public page too, so its lead is the same card. It sits behind its own boundary so its
  * bounded read streams in after the shell and never holds it. The hrefs are the card's own `src`s,
@@ -30,7 +45,7 @@ const SIGNED_IN_BEST_FEED_PRELOAD_HREF = '/api/explore/feed?sort=best';
  * is written into the HTML, where the preload scanner sees it as soon as it arrives.
  */
 async function LeadPosterPreload() {
-  const hrefs = await readLeadPosterUrls();
+  const hrefs = await readLeadPosterUrls(EXPLORE_REDESIGN_ENABLED_BY_DEFAULT ? 'debates' : 'all');
   // Stills the server resolved sit on the storage origin, which the page has not talked to yet; the
   // handshake overlaps the document's remaining parse. The `<img>`s are not CORS requests, so the
   // connection is the anonymous-less pool, which a bare preconnect warms.
@@ -47,25 +62,45 @@ async function LeadPosterPreload() {
   );
 }
 
+/**
+ * GEO-3966. The top bar's view keys as the request carried them, for the first render only: the client
+ * reads `window.location.search` again on mount (see `useExploreFeedView`), and parses both the same way.
+ */
+function exploreViewSearch(params: Record<string, string | string[] | undefined>): string {
+  const sp = new URLSearchParams();
+  for (const key of ['tab', 'sort', 'time', 'format']) {
+    const value = params[key];
+    if (typeof value === 'string') sp.set(key, value);
+  }
+  return sp.toString();
+}
+
 export default async function ExploreRoutePage({
   searchParams,
 }: {
-  searchParams: Promise<{ entry?: string | string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const entry = (await searchParams).entry;
+  const params = await searchParams;
+  const entry = params.entry;
   const normalizedEntry = typeof entry === 'string' ? entry.replace(/-/g, '').toLowerCase() : '';
   const entryEntityId = /^[0-9a-f]{32}$/.test(normalizedEntry) ? normalizedEntry : null;
   const wallet = (await readWalletSession()) ?? undefined;
   // A signed-in reader's Best request carries an identity token while interleaving is on, and a
   // preload can't send one, so the feed's fetch would ignore it and the request would run twice.
   const bestSendsIdentityToken = wallet !== undefined && process.env.NEXT_PUBLIC_FEED_INTERLEAVING_ENABLED === 'true';
-  const opensOnBest = entryEntityId !== null || process.env.NEXT_PUBLIC_FOR_YOU_ENABLED !== 'true';
+  const feedSearch = exploreViewSearch(params);
+  // GEO-3966: a link that names another tab, sort or format (only the `exploreRedesign` top bar writes
+  // them) opens that view, so Best's page and lead stills would be fetched for nothing.
+  const view = parseExploreFeedSearch(feedSearch);
+  const namesOpeningView = view.tab === null && view.format === 'all' && view.sort === 'best';
+  const opensOnBest =
+    namesOpeningView && (entryEntityId !== null || process.env.NEXT_PUBLIC_FOR_YOU_ENABLED !== 'true');
   if (opensOnBest) {
     // Every reader gets the CDN-cached public page: a signed-in reader's feed paints from it while
     // their own page is built (`EntityFeed`'s `cdnFirstPage`), which is most of a second later.
-    preload(PUBLIC_BEST_FEED_PATH, { as: 'fetch', crossOrigin: 'use-credentials' });
+    preload(PRELOADS.publicHref, { as: 'fetch', crossOrigin: 'use-credentials' });
     if (wallet !== undefined && !bestSendsIdentityToken) {
-      preload(SIGNED_IN_BEST_FEED_PRELOAD_HREF, { as: 'fetch', crossOrigin: 'use-credentials' });
+      preload(PRELOADS.signedInHref, { as: 'fetch', crossOrigin: 'use-credentials' });
     }
   }
 
@@ -81,6 +116,7 @@ export default async function ExploreRoutePage({
         }
         walletAddress={wallet || null}
         entryEntityId={entryEntityId}
+        feedSearch={feedSearch}
       />
       {opensOnBest && !entryEntityId ? (
         <React.Suspense fallback={null}>

@@ -5,16 +5,27 @@ import * as React from 'react';
 import { Provider, createStore } from 'jotai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { CLAIM_TYPE_ID as CLAIM_TYPE_ID_FOR_TEST } from '~/core/claims/ontology';
+import { TOPIC_TYPE_ID as TOPIC_TYPE_ID_FOR_TEST } from '~/core/constants';
+import {
+  noteFullscreenDebate,
+  queueFrom,
+  readFullscreenQueue,
+  writeFullscreenQueue,
+} from '~/core/debates/browse/fullscreen-queue';
+import { DEBATE_TYPE_ID, DEBATE_TYPE_ID as DEBATE_TYPE_ID_FOR_TEST } from '~/core/debates/ontology';
 import {
   DEFAULT_EXPLORE_TYPE_IDS,
   EXPLORE_ENTITY_TYPES,
   EXPLORE_ENTITY_TYPE_IDS,
   PAPER_TYPE_ID,
 } from '~/core/explore/explore-constants';
-import { PUBLIC_BEST_FEED_PATH } from '~/core/explore/explore-feed-params';
+import { PUBLIC_BEST_FEED_PATH, PUBLIC_MIXED_BEST_FEED_PATH } from '~/core/explore/explore-feed-params';
+import { resetExploreRowLedgers } from '~/core/explore/explore-rows';
 
 import { EntityFeed, FEED_REQUEST_TIMEOUT_MS, buildFeedQuery, leadFirst } from './entity-feed';
 import { feedEditionKey } from './feed-edition-key';
+import { EXPLORE_DEBATE_SNAP_CLASS_NAME, EXPLORE_INTERLEAVED_SNAP_CLASS_NAME } from './use-feed-snap';
 
 const mocks = vi.hoisted(() => ({
   entryItem: null as Record<string, unknown> | null,
@@ -40,6 +51,7 @@ const mocks = vi.hoisted(() => ({
   cardInFeed: null as boolean | null,
   /** The item each feed position last rendered. */
   itemAt: {} as Record<number, Record<string, unknown>>,
+  ordinalAt: {} as Record<number, unknown>,
   /** The error the infinite query reports, so the failed-feed message can be rendered. */
   error: null as Error | null,
   /** Whether the last next-page fetch failed. */
@@ -53,11 +65,36 @@ const mocks = vi.hoisted(() => ({
     memberOf: { id: string; name: string }[];
     featuredError?: boolean;
   } | null,
+  /** GEO-3964. The inserts query: its options, the pages it has, and whether it has answered. */
+  insertsOptions: null as Record<string, unknown> | null,
+  insertsPages: null as
+    | {
+        claims: Record<string, unknown>[];
+        topics: Record<string, unknown>[];
+        nextCursor: string | null;
+        ended?: { claims: boolean; topics: boolean };
+        trending?: { id: string; name: string; spaceId: string; imageUrl: string | null }[] | null;
+      }[]
+    | null,
+  insertsStatus: 'pending' as 'pending' | 'success' | 'error',
+  insertsFailureCount: 0,
+  insertsHasNextPage: false,
+  insertsFetchNextPage: vi.fn(),
+  /** Props each feed position last rendered with. */
+  propsAt: {} as Record<number, Record<string, unknown>>,
   /** The smart-account address `useSmartAccount` reports; null until Privy restores the wallet. */
   accountAddress: null as string | null,
   /** The identity token Privy has restored; null until it has. */
   identityToken: null as string | null,
+  /** Cards draw their full-screen link, wired as Explore's debate card wires it (GEO-3973). */
+  fullscreenLinks: false,
+  routerPush: vi.fn(),
 }));
+
+vi.mock('next/navigation', async () => {
+  const actual = await vi.importActual<typeof import('next/navigation')>('next/navigation');
+  return { ...actual, useRouter: () => ({ push: mocks.routerPush, prefetch: vi.fn() }) };
+});
 
 vi.mock('~/core/wallet/auth-hooks', async importOriginal => ({
   ...(await importOriginal<typeof import('~/core/wallet/auth-hooks')>()),
@@ -75,6 +112,19 @@ vi.mock('@tanstack/react-query', () => ({
   keepPreviousData: Symbol('keepPreviousData'),
   skipToken: Symbol('skipToken'),
   useInfiniteQuery: (options: Record<string, unknown>) => {
+    if ((options.queryKey as unknown[])[0] === 'explore-inserts') {
+      mocks.insertsOptions = options;
+      return {
+        data: options.enabled && mocks.insertsPages ? { pages: mocks.insertsPages } : undefined,
+        status: options.enabled ? mocks.insertsStatus : 'pending',
+        failureCount: mocks.insertsFailureCount,
+        isFetching: false,
+        isError: mocks.insertsStatus === 'error',
+        hasNextPage: mocks.insertsHasNextPage,
+        fetchNextPage: mocks.insertsFetchNextPage,
+        refetch: vi.fn(),
+      };
+    }
     mocks.queryOptions = options;
     mocks.queryKeys.push(options.queryKey as unknown[]);
     return {
@@ -140,17 +190,42 @@ vi.mock('~/partials/explore/explore-feed-card', async () => {
   const gate = await vi.importActual<typeof import('~/core/debates/debate-playback-gate')>(
     '~/core/debates/debate-playback-gate'
   );
+  const { useExploreFullscreenOpen } = await vi.importActual<
+    typeof import('~/partials/explore/explore-fullscreen-queue')
+  >('~/partials/explore/explore-fullscreen-queue');
+  const { FULLSCREEN_OPEN_LABEL } = await vi.importActual<typeof import('~/core/debates/browse/fullscreen-queue')>(
+    '~/core/debates/browse/fullscreen-queue'
+  );
+  function FullscreenProbe({ item }: { item: { entityId: string; spaceId: string } }) {
+    const href = `/space/${item.spaceId}/${item.entityId}`;
+    const onClick = useExploreFullscreenOpen(href, item.entityId, item.spaceId);
+    return (
+      <a
+        href={href}
+        aria-label={FULLSCREEN_OPEN_LABEL}
+        data-entity={item.entityId}
+        onClick={onClick ?? (event => event.preventDefault())}
+      >
+        {`Full screen ${item.entityId}`}
+      </a>
+    );
+  }
   return {
     ExploreFeedCard: (props: Record<string, unknown>) => {
       mocks.cardInFeed = gate.useDebateFeedAutoplay();
       mocks.cardProps = props;
       mocks.itemAt[props.itemPosition as number] = props.item as Record<string, unknown>;
-      return null;
+      mocks.propsAt[props.itemPosition as number] = props;
+      mocks.ordinalAt[props.itemPosition as number] = props.debateOrdinal;
+      return mocks.fullscreenLinks ? (
+        <FullscreenProbe item={props.item as { entityId: string; spaceId: string }} />
+      ) : null;
     },
   };
 });
 
 beforeEach(() => {
+  resetExploreRowLedgers();
   mocks.queryOptions = null;
   mocks.facetQueryOptions = null;
   mocks.publicQueryOptions = null;
@@ -161,6 +236,14 @@ beforeEach(() => {
   mocks.cardProps = null;
   mocks.cardInFeed = null;
   mocks.itemAt = {};
+  mocks.propsAt = {};
+  mocks.insertsOptions = null;
+  mocks.insertsPages = null;
+  mocks.insertsStatus = 'pending';
+  mocks.insertsFailureCount = 0;
+  mocks.insertsHasNextPage = false;
+  mocks.insertsFetchNextPage.mockReset();
+  mocks.ordinalAt = {};
   mocks.entryItem = null;
   mocks.entryPending = false;
   mocks.hasNextPage = false;
@@ -172,6 +255,8 @@ beforeEach(() => {
   mocks.fetchNextPage.mockReset();
   mocks.browseSidebar = null;
   mocks.accountAddress = null;
+  mocks.fullscreenLinks = false;
+  mocks.routerPush.mockReset();
   mocks.fetch.mockReset();
   mocks.fetch.mockResolvedValue({ ok: true, json: async () => ({ items: [], nextCursor: null }) });
   vi.stubGlobal('fetch', mocks.fetch);
@@ -1124,6 +1209,39 @@ describe('EntityFeed interleave', () => {
     expect(document.documentElement.style.scrollSnapType).toBe('');
   });
 
+  // GEO-3967 (Preston's B2 snap): in the explore look a debate rests by its top and can't be skipped,
+  // other cards are stops a fast swipe passes (with the debate's gap), and so is what sits between cards (past calls), resting
+  // with the debate's gap so a slow scroll can show a call a tall debate above pushes off screen.
+  it('rests explore-look debates by their top and lets other cards and extras pass', () => {
+    mocks.pages = [
+      { items: [{ ...item('a'), types: [{ id: DEBATE_TYPE_ID, name: 'Debate' }] }, item('b'), item('c')] },
+    ];
+    const { container } = render(
+      <EntityFeed
+        apiEndpoint="/api/explore/feed"
+        initialSort="best"
+        interleave={interleave}
+        snapCards
+        cardLook="explore"
+      />
+    );
+    const column = container.querySelector('[data-explore-card-column]')!;
+    const slots = Array.from(column.children).map(node => node.className);
+    expect(slots[0]).toBe(EXPLORE_DEBATE_SNAP_CLASS_NAME);
+    expect(slots[0]).toContain('snap-start snap-always');
+    // A claim or topic rests by its top with the debate's scroll margin, and a fast swipe passes it.
+    expect(slots[1]).toBe(EXPLORE_INTERLEAVED_SNAP_CLASS_NAME);
+    expect(slots[1]).toContain('scroll-mt-6 md:scroll-mt-[18px]');
+    expect(slots[1]).not.toContain('snap-always');
+    // The extra after card 2 is a passable stop by its top, with the debate's scroll margin.
+    const extraSlot = screen.getByText('extra after 2 of 3').parentElement!;
+    expect(extraSlot.parentElement).toBe(column);
+    expect(extraSlot.className).toBe(EXPLORE_INTERLEAVED_SNAP_CLASS_NAME);
+    expect(extraSlot.className).toContain('snap-start scroll-mt-6 md:scroll-mt-[18px]');
+    expect(extraSlot.className).not.toContain('snap-always');
+    expect(container.querySelectorAll('.snap-center')).toHaveLength(0);
+  });
+
   // On desktop a short trackpad or wheel gesture sprang back to the card it left ("stuck").
   it('scrolls freely with a mouse or trackpad', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
@@ -1173,6 +1291,21 @@ describe('EntityFeed interleave', () => {
     );
 
     expect(Object.keys(mocks.itemAt)).toEqual(['1', '2', '3']);
+  });
+
+  // GEO-3972. Explore's Save to Geo prompt finds the fourth debate by this stamp.
+  it('numbers the drawn debates only, skipping other kinds and the debates a placed card stands for', () => {
+    const debate = (id: string) => ({ ...item(id), types: [{ id: DEBATE_TYPE_ID, name: 'Debate' }] });
+    mocks.pages = [{ items: [debate('d1'), item('claim'), debate('d2'), debate('d3'), debate('d4')] }];
+    render(
+      <EntityFeed
+        apiEndpoint="/api/explore/feed"
+        initialSort="best"
+        interleave={feedLength => ({ cards: cards(feedLength), replaces: new Set([feedEditionKey('space-1', 'd2')]) })}
+      />
+    );
+
+    expect(mocks.ordinalAt).toEqual({ 1: 1, 2: undefined, 4: 2, 5: 3 });
   });
 
   it('draws none on a feed narrowed to a space', () => {
@@ -1268,5 +1401,693 @@ describe('marketing selection', () => {
     pickOption('New');
     expect(mocks.entryQueryOptions?.enabled).toBe(false);
     expect(mocks.itemAt[1]?.entityId).toBe('ranked');
+  });
+});
+
+// GEO-3964. Claims and topics between the debates, behind `exploreRedesign` (the `mix` prop).
+describe('EntityFeed mix', () => {
+  const debateItem = (id: string) => ({
+    entityId: id,
+    spaceId: 'space',
+    types: [{ id: DEBATE_TYPE_ID_FOR_TEST, name: 'Debate' }],
+    debateClaim: null,
+  });
+  const textItem = (id: string, typeId: string) => ({
+    entityId: id,
+    spaceId: 'space',
+    types: [{ id: typeId, name: null }],
+  });
+  const debatePage = (prefix: string, n = 22) => ({
+    items: Array.from({ length: n }, (_, i) => debateItem(`${prefix}${i}`)),
+    nextCursor: 'next',
+  });
+  const insertsPage = (prefix = '', topicCount = 22, ended = { claims: false, topics: false }) => ({
+    claims: Array.from({ length: 22 }, (_, i) => textItem(`${prefix}c${i}`, CLAIM_TYPE_ID_FOR_TEST)),
+    topics: Array.from({ length: topicCount }, (_, i) => textItem(`${prefix}t${i}`, TOPIC_TYPE_ID_FOR_TEST)),
+    nextCursor: 'x1.s.22',
+    ended,
+  });
+  const renderFeed = (props: Partial<React.ComponentProps<typeof EntityFeed>> = {}) =>
+    render(
+      <EntityFeed
+        apiEndpoint="/api/explore/feed"
+        initialSort="best"
+        showSortFilter
+        showMoreFilters
+        showTopicFilter
+        topicFacetEndpoint="/api/explore/topic-facets"
+        cdnFirstPage
+        mix
+        {...props}
+      />
+    );
+  const renderedIds = () =>
+    Object.keys(mocks.itemAt)
+      .map(Number)
+      .sort((a, b) => a - b)
+      .map(position => mocks.itemAt[position]!.entityId as string);
+
+  it('keeps the flag-off feed exactly as it was: same key, same URL, no inserts, old menus', async () => {
+    renderFeed({ mix: false });
+    expect(mocks.queryOptions?.queryKey).toEqual(['/api/explore/feed', 'best', undefined, '', null, '', '', null]);
+    expect(await requestedUrl()).toBe(PUBLIC_BEST_FEED_PATH);
+    expect(await requestedUrl()).not.toContain('debatesOnly');
+    expect(mocks.insertsOptions?.enabled).toBe(false);
+    expect(screen.getByRole('button', { name: 'More filters' })).toBeTruthy();
+  });
+
+  it('keys the debate pages apart with a mix segment before the viewer, and asks for debates only', async () => {
+    renderFeed();
+    expect(mocks.queryOptions?.queryKey).toEqual([
+      '/api/explore/feed',
+      'best',
+      undefined,
+      '',
+      null,
+      '',
+      '',
+      'mix',
+      null,
+    ]);
+    // Every claim and topic comes from the inserts query, so the debate stream serves no claim of
+    // its own: none side by side, none a second time.
+    expect(await requestedUrl()).toBe(PUBLIC_MIXED_BEST_FEED_PATH);
+  });
+
+  it('asks for debates only on every page and sort, signed in or out', async () => {
+    const pageUrl = async (pageParam: string | undefined) => {
+      const queryFn = mocks.queryOptions?.queryFn as (args: { pageParam?: string }) => Promise<unknown>;
+      await queryFn({ pageParam });
+      return mocks.fetch.mock.calls.at(-1)?.[0] as string;
+    };
+    const view = renderFeed({ walletAddress: '0xabc' });
+    expect(await pageUrl(undefined)).toBe('/api/explore/feed?sort=best&debatesOnly=1');
+    expect(await pageUrl('w1:22:')).toBe('/api/explore/feed?sort=best&cursor=w1%3A22%3A&debatesOnly=1');
+    view.unmount();
+    renderFeed({ initialSort: 'new' });
+    expect(await pageUrl(undefined)).toBe('/api/explore/feed?sort=new&debatesOnly=1');
+  });
+
+  it('keeps the flag-off public placeholder on its old key and URL', async () => {
+    renderFeed({ mix: false, walletAddress: '0x00000000000000000000000000000000000000aa' });
+    expect(mocks.publicQueryOptions?.queryKey).toEqual(['/api/explore/feed', 'public']);
+    await (mocks.publicQueryOptions?.queryFn as (ctx: { signal: AbortSignal }) => Promise<unknown>)({
+      signal: new AbortController().signal,
+    });
+    expect(mocks.fetch.mock.calls.at(-1)?.[0]).toBe(PUBLIC_BEST_FEED_PATH);
+  });
+
+  it("paints a signed-in reader from the mix's own public page, cached apart from the old one", async () => {
+    renderFeed({ walletAddress: '0x00000000000000000000000000000000000000aa' });
+    expect(mocks.publicQueryOptions?.enabled).toBe(true);
+    expect(mocks.publicQueryOptions?.queryKey).toEqual(['/api/explore/feed', 'public', 'mix']);
+    await (mocks.publicQueryOptions?.queryFn as (ctx: { signal: AbortSignal }) => Promise<unknown>)({
+      signal: new AbortController().signal,
+    });
+    expect(mocks.fetch.mock.calls.at(-1)?.[0]).toBe(PUBLIC_MIXED_BEST_FEED_PATH);
+  });
+
+  it('hides the old type, space and topic menus', () => {
+    renderFeed();
+    expect(screen.queryByRole('button', { name: 'More filters' })).toBeNull();
+    expect(mocks.facetQueryOptions?.enabled).toBe(false);
+  });
+
+  it('asks for inserts on their own key and public URL, without cookies', async () => {
+    renderFeed({ walletAddress: '0xabc' });
+    expect(mocks.insertsOptions?.queryKey).toEqual(['explore-inserts', 'mix.1', 'best', null, null]);
+    expect(mocks.insertsOptions?.enabled).toBe(true);
+    mocks.fetch.mockResolvedValueOnce({ ok: true, json: async () => insertsPage() });
+    const queryFn = mocks.insertsOptions?.queryFn as (args: { pageParam?: string }) => Promise<unknown>;
+    await queryFn({ pageParam: undefined });
+    const [url, init] = mocks.fetch.mock.calls.at(-1)!;
+    expect(url).toBe('/api/explore/feed/inserts?sort=best');
+    expect((init as RequestInit).credentials).toBe('omit');
+  });
+
+  describe('trending strip (GEO-3970)', () => {
+    const trending = ['x1', 'x2', 'x3', 'x4', 'x5'].map(id => ({ id, name: id, spaceId: 'space', imageUrl: null }));
+
+    it('sits right above the first topic card on Best, and the cards keep their positions', () => {
+      mocks.pages = [debatePage('d')];
+      mocks.insertsPages = [{ ...insertsPage(), trending }];
+      mocks.insertsStatus = 'success';
+      const { container } = renderFeed();
+      const strip = screen.getByRole('region', { name: 'Trending topics' });
+      expect(strip.querySelectorAll('[data-trend-group="first"] a')).toHaveLength(5);
+      expect(container.querySelectorAll('[data-testid="explore-trending"]')).toHaveLength(1);
+      // Positions run 1..n with no gap where the strip is.
+      const positions = Object.keys(mocks.itemAt)
+        .map(Number)
+        .sort((x, y) => x - y);
+      expect(positions).toEqual(positions.map((_, i) => i + 1));
+      // The card after the strip's slot is the first topic.
+      expect(renderedIds().find(id => id.startsWith('t'))).toBe('t0');
+    });
+
+    it('Back to Explore finds the strip where it was, with the chips it had', () => {
+      mocks.pages = [debatePage('d')];
+      mocks.insertsPages = [{ ...insertsPage(), trending }];
+      mocks.insertsStatus = 'success';
+      const first = renderFeed();
+      const chipsShown = () =>
+        [
+          ...screen.getByRole('region', { name: 'Trending topics' }).querySelectorAll('[data-trend-group="first"] a'),
+        ].map(a => a.textContent);
+      const before = { rows: renderedIds(), chips: chipsShown(), next: stripNext() };
+      first.unmount();
+      mocks.itemAt = {};
+      // A fresher trending answer on the way back doesn't change a strip already decided.
+      mocks.insertsPages = [
+        { ...insertsPage(), trending: trending.map(t => ({ ...t, id: `n${t.id}`, name: `n${t.name}` })) },
+      ];
+      renderFeed();
+      expect(renderedIds()).toEqual(before.rows);
+      expect(chipsShown()).toEqual(before.chips);
+      expect(stripNext()).toBe(before.next);
+    });
+
+    function stripNext() {
+      const strip = document.querySelector('[data-testid="explore-trending"]');
+      return strip?.nextElementSibling?.outerHTML ?? null;
+    }
+
+    it('is not on New', () => {
+      mocks.pages = [debatePage('d')];
+      mocks.insertsPages = [{ ...insertsPage(), trending }];
+      mocks.insertsStatus = 'success';
+      renderFeed({ initialSort: 'new' });
+      expect(screen.queryByRole('region', { name: 'Trending topics' })).toBeNull();
+    });
+  });
+
+  it('paints the debates without waiting for inserts that have not answered', () => {
+    mocks.pages = [debatePage('d')];
+    renderFeed();
+    expect(renderedIds()).toEqual(debatePage('d').items.map(item => item.entityId));
+  });
+
+  it('places claims and topics between the debates, never two text cards together', () => {
+    mocks.pages = [debatePage('d')];
+    mocks.insertsPages = [insertsPage()];
+    mocks.insertsStatus = 'success';
+    renderFeed();
+    const ids = renderedIds();
+    expect(ids.filter(id => id.startsWith('d'))).toEqual(debatePage('d').items.map(item => item.entityId));
+    expect(ids.slice(0, 3)).toEqual(['d0', 'c0', 'd1']);
+    ids.forEach((id, i) => {
+      if (i > 0 && !id.startsWith('d')) expect(ids[i - 1]!.startsWith('d')).toBe(true);
+    });
+    // The debates on a page that carried text report `+mix.1`; the text cards carry their own version.
+    expect(mocks.propsAt[1]!.mixed).toBe(true);
+    expect(mocks.propsAt[2]!.mixed).toBeUndefined();
+  });
+
+  it('a refetch never moves or swaps a rendered text card, and late inserts go to the next page', () => {
+    mocks.pages = [debatePage('d')];
+    const view = renderFeed();
+    const page1 = renderedIds();
+    expect(page1.every(id => id.startsWith('d'))).toBe(true);
+
+    // The first inserts answer arrives: only the gaps below the lead fill.
+    mocks.insertsPages = [insertsPage()];
+    mocks.insertsStatus = 'success';
+    view.rerender(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" showSortFilter cdnFirstPage mix />);
+    const withText = renderedIds();
+    expect(withText.slice(0, 2)).toEqual(['d0', 'd1']);
+
+    // A refetch of the debates (same ids) and a new inserts page: page 1's rows are untouched.
+    mocks.pages = [{ ...debatePage('d') }];
+    mocks.insertsPages = [insertsPage(), insertsPage('n')];
+    mocks.itemAt = {};
+    view.rerender(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" showSortFilter cdnFirstPage mix />);
+    expect(renderedIds()).toEqual(withText);
+
+    // Page 2 arrives: page 1 is a prefix of the new rows.
+    mocks.pages = [debatePage('d'), debatePage('e')];
+    mocks.itemAt = {};
+    view.rerender(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" showSortFilter cdnFirstPage mix />);
+    expect(renderedIds().slice(0, withText.length)).toEqual(withText);
+  });
+
+  it('tops the inserts up while a stream is short of what the next page needs', () => {
+    mocks.pages = [debatePage('d')];
+    mocks.insertsPages = [insertsPage('', 12)];
+    mocks.insertsStatus = 'success';
+    mocks.insertsHasNextPage = true;
+    renderFeed();
+    // Page 1 used most of the 12 topics, so the next page could not alternate: fetch more.
+    expect(mocks.insertsFetchNextPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('makes one inserts request at load: a full answer covers page 1 and the next', () => {
+    mocks.pages = [debatePage('d')];
+    mocks.insertsPages = [insertsPage()];
+    mocks.insertsStatus = 'success';
+    mocks.insertsHasNextPage = true;
+    renderFeed();
+    expect(mocks.insertsFetchNextPage).not.toHaveBeenCalled();
+  });
+
+  it('stops topping up a stream that has ended', () => {
+    mocks.pages = [debatePage('d', 6)];
+    mocks.insertsPages = [insertsPage('', 3, { claims: false, topics: true })];
+    mocks.insertsStatus = 'success';
+    mocks.insertsHasNextPage = true;
+    renderFeed();
+    // Topics ran out and the claim queue still covers the next page: nothing to ask for.
+    expect(mocks.insertsFetchNextPage).not.toHaveBeenCalled();
+  });
+
+  it('ends the hold on the first failed attempt, not after the retry', () => {
+    mocks.pages = [debatePage('d')];
+    const view = renderFeed();
+    // Still pending: only the gap after the lead has closed, so nothing below it is decided.
+    mocks.insertsFailureCount = 1;
+    view.rerender(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" showSortFilter cdnFirstPage mix />);
+    // The retry answers: page 1's gaps closed on the failure, so its rows stay debates only.
+    mocks.insertsPages = [insertsPage()];
+    mocks.insertsStatus = 'success';
+    view.rerender(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" showSortFilter cdnFirstPage mix />);
+    expect(renderedIds()).toEqual(debatePage('d').items.map(item => item.entityId));
+  });
+
+  it('ends the hold at the client timeout even if the request never settles', () => {
+    vi.useFakeTimers();
+    try {
+      mocks.pages = [debatePage('d')];
+      const view = renderFeed();
+      act(() => {
+        vi.advanceTimersByTime(2_500);
+      });
+      mocks.insertsPages = [insertsPage()];
+      mocks.insertsStatus = 'success';
+      view.rerender(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" showSortFilter cdnFirstPage mix />);
+      expect(renderedIds()).toEqual(debatePage('d').items.map(item => item.entityId));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('decides no gap below the lead on placeholder rows, which the reader’s own page replaces', () => {
+    mocks.pages = [debatePage('d')];
+    mocks.isPlaceholderData = true;
+    mocks.insertsPages = [insertsPage()];
+    mocks.insertsStatus = 'success';
+    const view = renderFeed({ walletAddress: '0xabc' });
+    // The reader's own page opens with a non-debate row where the placeholder had a debate.
+    const own = debatePage('d');
+    own.items.splice(3, 0, textItem('fresh', CLAIM_TYPE_ID_FOR_TEST) as never);
+    mocks.pages = [own];
+    mocks.isPlaceholderData = false;
+    mocks.itemAt = {};
+    view.rerender(
+      <EntityFeed
+        apiEndpoint="/api/explore/feed"
+        initialSort="best"
+        showSortFilter
+        cdnFirstPage
+        mix
+        walletAddress="0xabc"
+      />
+    );
+    const ids = renderedIds();
+    expect(ids).toContain('fresh');
+    ids.forEach((id, i) => {
+      if (i > 0 && !id.startsWith('d')) expect(ids[i - 1]!.startsWith('d')).toBe(true);
+    });
+  });
+
+  it('keeps the text cards up while signing in on the page, until the reader’s own page lands', () => {
+    mocks.pages = [debatePage('d')];
+    mocks.insertsPages = [insertsPage()];
+    mocks.insertsStatus = 'success';
+    const props = {
+      apiEndpoint: '/api/explore/feed',
+      initialSort: 'best' as const,
+      showSortFilter: true,
+      cdnFirstPage: true,
+      mix: true,
+    };
+    const view = render(<EntityFeed {...props} walletAddress={null} />);
+    const signedOut = renderedIds();
+    expect(signedOut.some(id => !id.startsWith('d'))).toBe(true);
+    // Signed in on the page: the signed-out pages stay up as a placeholder while the reader's own load.
+    mocks.isPlaceholderData = true;
+    mocks.itemAt = {};
+    view.rerender(<EntityFeed {...props} walletAddress="0xabc" />);
+    expect(renderedIds()).toEqual(signedOut);
+    // The reader's own page decides afresh on their rows.
+    const own = debatePage('d');
+    own.items.splice(3, 0, textItem('fresh', CLAIM_TYPE_ID_FOR_TEST) as never);
+    mocks.pages = [own];
+    mocks.isPlaceholderData = false;
+    mocks.itemAt = {};
+    view.rerender(<EntityFeed {...props} walletAddress="0xabc" />);
+    const ids = renderedIds();
+    expect(ids).toContain('fresh');
+    ids.forEach((id, i) => {
+      if (i > 0 && !id.startsWith('d')) expect(ids[i - 1]!.startsWith('d')).toBe(true);
+    });
+  });
+
+  it('decides no gap while the entry card loads, so no text card lands beside it', () => {
+    mocks.pages = [debatePage('d')];
+    mocks.insertsPages = [insertsPage()];
+    mocks.insertsStatus = 'success';
+    mocks.entryPending = true;
+    const view = renderFeed({ entryEntityId: 'entry' });
+    mocks.entryPending = false;
+    mocks.entryItem = textItem('entry', CLAIM_TYPE_ID_FOR_TEST);
+    mocks.itemAt = {};
+    view.rerender(
+      <EntityFeed
+        apiEndpoint="/api/explore/feed"
+        initialSort="best"
+        showSortFilter
+        cdnFirstPage
+        mix
+        entryEntityId="entry"
+      />
+    );
+    const ids = renderedIds();
+    expect(ids[0]).toBe('entry');
+    ids.forEach((id, i) => {
+      if (i > 0 && !id.startsWith('d')) expect(ids[i - 1]!.startsWith('d')).toBe(true);
+    });
+  });
+
+  it('keeps the rendered text cards when the reader’s own page lands with the same rows after signing in', () => {
+    const props = {
+      apiEndpoint: '/api/explore/feed',
+      initialSort: 'best' as const,
+      showSortFilter: true,
+      cdnFirstPage: true,
+      mix: true,
+    };
+    // Signed out, the debates beat the inserts: the gap after the lead closed empty.
+    mocks.pages = [debatePage('d')];
+    const view = render(<EntityFeed {...props} walletAddress={null} />);
+    mocks.insertsPages = [insertsPage()];
+    mocks.insertsStatus = 'success';
+    view.rerender(<EntityFeed {...props} walletAddress={null} />);
+    const signedOut = renderedIds();
+    expect(signedOut.slice(0, 2)).toEqual(['d0', 'd1']);
+    // Signed in on the page: placeholder first, then the reader's own page with the same rows.
+    mocks.isPlaceholderData = true;
+    mocks.itemAt = {};
+    view.rerender(<EntityFeed {...props} walletAddress="0xabc" />);
+    expect(renderedIds()).toEqual(signedOut);
+    mocks.pages = [debatePage('d')];
+    mocks.isPlaceholderData = false;
+    mocks.itemAt = {};
+    view.rerender(<EntityFeed {...props} walletAddress="0xabc" />);
+    // Nothing moves: no card slides in under the playing lead, none is swapped.
+    expect(renderedIds()).toEqual(signedOut);
+  });
+
+  // Signed out on a cold load: the debates beat the inserts, so the gap after the lead closed empty.
+  const coldSignedOut = (props: Partial<React.ComponentProps<typeof EntityFeed>> = {}) => {
+    mocks.pages = [debatePage('d')];
+    const view = renderFeed(props);
+    mocks.insertsPages = [insertsPage()];
+    mocks.insertsStatus = 'success';
+    view.rerender(
+      <EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" showSortFilter cdnFirstPage mix {...props} />
+    );
+    mocks.pages = [debatePage('d'), debatePage('e')];
+    mocks.itemAt = {};
+    view.rerender(
+      <EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" showSortFilter cdnFirstPage mix {...props} />
+    );
+    const rows = renderedIds();
+    expect(rows.slice(0, 2)).toEqual(['d0', 'd1']);
+    return { view, rows };
+  };
+
+  it('Back to Explore (a new mount over the same cached pages) shows the rows the reader left', () => {
+    const { view, rows } = coldSignedOut();
+    view.unmount();
+    mocks.itemAt = {};
+    renderFeed();
+    // No card slides in under the lead, nothing below moves.
+    expect(renderedIds()).toEqual(rows);
+  });
+
+  it('a sort round trip (Best, New, Best) brings Best back with the same rows', () => {
+    const { rows } = coldSignedOut();
+    pickOption('New');
+    mocks.itemAt = {};
+    pickOption('Best');
+    expect(renderedIds()).toEqual(rows);
+  });
+
+  it('puts no text card in the gap a past call takes: debate, call, debate', () => {
+    mocks.pages = [debatePage('d')];
+    mocks.insertsPages = [insertsPage()];
+    mocks.insertsStatus = 'success';
+    // Without the call: the first gap below the lead's that takes a text card.
+    renderFeed();
+    const without = renderedIds();
+    const at = without.findIndex((id, i) => i > 2 && !id.startsWith('d') && without[i - 1]!.startsWith('d'));
+    const gapDebate = without[at - 1]!;
+    const card = without[at]!;
+    const gap = Number(gapDebate.slice(1));
+    cleanup();
+    resetExploreRowLedgers();
+    mocks.itemAt = {};
+
+    const interleave = () => ({
+      cards: new Map<number, React.ReactNode>([[gap, <p key="call">past call</p>]]),
+      replaces: new Set<string>(),
+    });
+    renderFeed({ interleave });
+    const ids = renderedIds();
+    expect(screen.getByText('past call')).toBeTruthy();
+    // The call holds that gap alone: the next debate follows it, and the card goes to a later gap.
+    expect(ids[ids.indexOf(gapDebate) + 1]).toBe(`d${gap + 1}`);
+    expect(ids.indexOf(card)).toBeGreaterThan(ids.indexOf(gapDebate));
+    expect(ids.slice(0, ids.indexOf(gapDebate) + 1)).toEqual(without.slice(0, at));
+  });
+});
+
+// GEO-3966. Explore's top bar owns the view; the feed follows it.
+describe('EntityFeed controlled by the top bar', () => {
+  const SPACE = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+  const renderControlled = (view: React.ComponentProps<typeof EntityFeed>['view'], props = {}) =>
+    render(
+      <EntityFeed
+        apiEndpoint="/api/explore/feed"
+        initialSort="best"
+        initialTime="month"
+        showSortFilter
+        showMoreFilters
+        showTopicFilter
+        cdnFirstPage
+        mix
+        view={view}
+        onResetView={() => {}}
+        {...props}
+      />
+    );
+
+  it('draws no filter row of its own', () => {
+    renderControlled({ sort: 'top', time: null, spaceId: null, format: 'all' });
+    expect(screen.queryByRole('button', { name: /^Sort:/ })).toBeNull();
+    expect(timeTrigger()).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More filters' })).toBeNull();
+  });
+
+  it('asks for the tab space, the sort and Top’s range, with the default range when none is picked', async () => {
+    renderControlled({ sort: 'top', time: null, spaceId: SPACE, format: 'all' });
+    expect(await requestedUrl()).toBe(`/api/explore/feed?sort=top&time=month&spaceIds=${SPACE}&debatesOnly=1`);
+    // The one tab space still gets claims and topics between its debates.
+    expect(mocks.insertsOptions?.enabled).toBe(true);
+    expect(mocks.insertsOptions?.queryKey).toEqual(['explore-inserts', 'mix.1', 'top', 'month', SPACE]);
+  });
+
+  it('keeps Featured, Best, All formats on the same request as the uncontrolled mixed feed', async () => {
+    renderControlled({ sort: 'best', time: null, spaceId: null, format: 'all' });
+    expect(await requestedUrl()).toBe(PUBLIC_MIXED_BEST_FEED_PATH);
+  });
+
+  it.each([
+    ['debates', DEBATE_TYPE_ID_FOR_TEST],
+    ['clips', DEBATE_TYPE_ID_FOR_TEST],
+    ['claims', CLAIM_TYPE_ID_FOR_TEST],
+  ] as const)('narrows %s to its type and mixes nothing in', async (format, typeId) => {
+    renderControlled({ sort: 'new', time: null, spaceId: null, format });
+    expect(await requestedUrl()).toBe(`/api/explore/feed?sort=new&typeIds=${typeId}`);
+    expect(mocks.insertsOptions?.enabled).toBe(false);
+  });
+
+  it('says the view is empty and offers the way back', () => {
+    mocks.pages = [{ items: [] }];
+    const onReset = vi.fn();
+    renderControlled({ sort: 'new', time: null, spaceId: SPACE, format: 'claims' }, { onResetView: onReset });
+    expect(screen.getByText('No posts match this view.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'See featured debates' }));
+    expect(onReset).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('EntityFeed full screen from Explore (GEO-3973)', () => {
+  const DEBATE = { id: DEBATE_TYPE_ID, name: 'Debate' };
+  const item = (id: string, types: { id: string; name: string }[] = [DEBATE], spaceId = 'space-1') => ({
+    entityId: id,
+    spaceId,
+    spaceName: 'Space',
+    spaceImage: null,
+    types,
+    createdAtSec: 0,
+    title: id,
+    description: null,
+    imageUrl: null,
+    commentCount: 0,
+    recordingUrls: [],
+    debateVideoUrls: [],
+    debateClaim: null,
+    isMemberOrEditor: true,
+    hasPendingMembershipRequest: false,
+  });
+
+  beforeEach(() => {
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      }
+    );
+    window.sessionStorage.clear();
+    mocks.fullscreenLinks = true;
+    mocks.hasNextPage = true;
+    mocks.pages = [
+      {
+        items: [item('d1'), item('c1', [{ id: 'claim', name: 'Claim' }]), item('d2'), item('d3', [DEBATE], 'space-2')],
+        nextCursor: 'cursor-2',
+      } as { items: Record<string, unknown>[] },
+    ];
+  });
+
+  it("records the debates on screen, in order, with the feed's next cursor, and opens full screen on them", () => {
+    render(
+      <EntityFeed
+        apiEndpoint="/api/explore/feed"
+        initialSort="best"
+        fullscreenQueue
+        // A past call standing in for d2: not on screen, so not in the queue.
+        interleave={() => ({ cards: new Map(), replaces: new Set([feedEditionKey('space-1', 'd2')]) })}
+      />
+    );
+
+    fireEvent.click(screen.getByText('Full screen d1'));
+    const pushed = mocks.routerPush.mock.calls[0]?.[0] as string;
+    expect(pushed).toMatch(/^\/space\/space-1\/d1\?fq=\w+$/);
+    const nonce = new URL(pushed, 'https://geo.test').searchParams.get('fq');
+    const record = readFullscreenQueue(nonce);
+    expect(record?.entries).toEqual([
+      { debateId: 'd1', spaceId: 'space-1' },
+      { debateId: 'd3', spaceId: 'space-2' },
+    ]);
+    expect(record?.feed).toMatchObject({
+      nextPageParam: 'cursor-2',
+      input: { apiEndpoint: '/api/explore/feed', sort: 'best' },
+    });
+  });
+
+  it("records the mix with the feed, so the next page asks for debates only, as the cursor counts them", () => {
+    render(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" fullscreenQueue mix />);
+    fireEvent.click(screen.getByText('Full screen d1'));
+    const pushed = mocks.routerPush.mock.calls[0]?.[0] as string;
+    const record = readFullscreenQueue(new URL(pushed, 'https://geo.test').searchParams.get('fq'));
+    expect(record?.feed?.input).toMatchObject({ mix: true });
+  });
+
+  it('leaves a modified click, and every click off Explore, to the plain link', () => {
+    const { unmount } = render(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" fullscreenQueue />);
+    fireEvent.click(screen.getByText('Full screen d1'), { metaKey: true });
+    expect(mocks.routerPush).not.toHaveBeenCalled();
+    unmount();
+
+    render(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" />);
+    fireEvent.click(screen.getByText('Full screen d1'));
+    expect(mocks.routerPush).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-feed-anchor]')).toBeNull();
+  });
+
+  it('opens full screen from the copy clicked when the feed shows a debate twice', () => {
+    mocks.pages = [
+      {
+        items: [item('d1'), item('d2'), item('d1', [DEBATE], 'space-2'), item('d3')],
+        nextCursor: 'cursor-2',
+      } as { items: Record<string, unknown>[] },
+    ];
+    render(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" fullscreenQueue />);
+
+    fireEvent.click(screen.getAllByText('Full screen d1')[1]!);
+    const pushed = mocks.routerPush.mock.calls[0]?.[0] as string;
+    expect(pushed).toMatch(/^\/space\/space-2\/d1\?fq=\w+$/);
+    const record = readFullscreenQueue(new URL(pushed, 'https://geo.test').searchParams.get('fq'));
+    // Next walks on from the copy clicked (d3), not from the first copy (d2, above the click).
+    expect(queueFrom(record!.entries, 'd1')).toEqual([
+      { debateId: 'd1', spaceId: 'space-2' },
+      { debateId: 'd3', spaceId: 'space-1' },
+    ]);
+  });
+
+  it('keeps the cards mounted when the flag settles on after the first render', () => {
+    const { rerender } = render(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" />);
+    const before = screen.getByText('Full screen d1');
+
+    rerender(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" fullscreenQueue />);
+
+    expect(screen.getByText('Full screen d1')).toBe(before);
+    fireEvent.click(before);
+    expect(mocks.routerPush).toHaveBeenCalledTimes(1);
+  });
+
+  it('brings the card of the debate last watched in full screen into view on return', async () => {
+    const nonce = writeFullscreenQueue({ source: 'explore', returnHref: '/explore', feed: null, entries: [] })!;
+    noteFullscreenDebate(nonce, 'd3');
+    const scrolled: Element[] = [];
+    const scrollIntoView = vi.fn(function (this: Element) {
+      scrolled.push(this);
+    });
+    Element.prototype.scrollIntoView = scrollIntoView;
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      callback(0);
+      return 0;
+    });
+
+    render(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" fullscreenQueue />);
+
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
+    expect(scrolled[0]?.getAttribute('data-feed-anchor')).toBe('d3');
+    // Focus returns to that card's full-screen control, as a closing dialog's does.
+    expect(document.activeElement?.getAttribute('data-entity')).toBe('d3');
+  });
+
+  it('returns focus to a card drawn after the scroll, as a card past the first few is', async () => {
+    const nonce = writeFullscreenQueue({ source: 'explore', returnHref: '/explore', feed: null, entries: [] })!;
+    noteFullscreenDebate(nonce, 'd3');
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      callback(0);
+      return 0;
+    });
+    // The cards are placeholders when the feed scrolls back to the one last watched.
+    mocks.fullscreenLinks = false;
+
+    const { rerender } = render(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" fullscreenQueue />);
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
+    expect(document.activeElement).toBe(document.body);
+
+    // Near the viewport now, the cards draw their full-screen controls.
+    mocks.fullscreenLinks = true;
+    rerender(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" fullscreenQueue />);
+
+    await waitFor(() => expect(document.activeElement?.getAttribute('data-entity')).toBe('d3'));
   });
 });

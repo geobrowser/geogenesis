@@ -1,20 +1,20 @@
 'use client';
 
 import { useAtomValue } from 'jotai';
-import { useParams } from 'next/navigation';
-
 import { useSpace } from '~/core/hooks/use-space';
+import { useRouteSpaceAndEntity } from '~/core/hooks/use-space-id';
 
 import { NavbarBreadcrumb } from './navbar-breadcrumb';
 import { navbarSpaceOverrideAtom } from '~/atoms';
 
 export function NavbarSpaceMetadata() {
-  const params = useParams();
+  // The address, not the route params: a full-screen debate queue steps across spaces in place.
+  const route = useRouteSpaceAndEntity();
   const override = useAtomValue(navbarSpaceOverrideAtom);
 
   // Short links carry no space in the URL, so fall back to the space the page resolved.
-  const spaceId: string | undefined = (params?.['id'] as string | undefined) ?? override?.spaceId;
-  const entityId: string | undefined = params?.['entityId'] as string | undefined;
+  const spaceId: string | undefined = route.spaceId ?? override?.spaceId;
+  const entityId: string | undefined = route.entityId;
 
   const { space } = useSpace(spaceId);
 

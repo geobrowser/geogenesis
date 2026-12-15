@@ -148,6 +148,10 @@ vi.mock('~/core/debates/hooks', () => ({
 // The feed orders itself by the explore "Best" ranking. These tests are about readiness and
 // error states, so the ranking is settled and empty — which leaves the feed on recency, the order
 // they were written against.
+// The full-screen queue (GEO-3973) is not used by the Debates tab; it only needs to read as empty.
+vi.mock('~/core/debates/browse/use-queued-debates', () => ({
+  useQueuedDebates: () => ({ debates: [], firstSettled: true, exhausted: true }),
+}));
 vi.mock('~/core/debates/browse/use-debates-best-order', () => ({
   useDebatesBestOrder: () => ({ rankByDebateId: new Map(), isLoading: false, isError: false }),
 }));

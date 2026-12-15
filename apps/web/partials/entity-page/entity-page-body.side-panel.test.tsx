@@ -4,6 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 
 import * as React from 'react';
 
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CLAIM_TYPE_ID } from '~/core/claims/ontology';
@@ -30,6 +31,10 @@ const mocks = vi.hoisted(() => ({
   liveSourcePage: null as Record<string, unknown> | null,
   livePostPage: null as Record<string, unknown> | null,
   entityTemplatesV2: true,
+  exploreRedesign: false,
+  claimDebatePage: null as Record<string, unknown> | null,
+  claimDebatePageMounts: 0,
+  pathname: '/space/space-1/entity-1' as string | null,
   entityMediaUrl: null as string | null,
   previewImageUrl: null as string | null,
   space: null as { type: string; entity: { id: string; types: { id: string }[] } } | null,
@@ -44,7 +49,21 @@ vi.mock('~/core/follows/person-follow-counts', () => ({
 
 vi.mock('~/core/hooks/use-user-is-editing', () => ({ useUserIsEditing: () => mocks.editing }));
 vi.mock('~/core/state/feature-flags', () => ({
-  useFeatureFlag: (id: string) => (id === 'entityTemplatesV2' ? mocks.entityTemplatesV2 : false),
+  useFeatureFlag: (id: string) =>
+    id === 'entityTemplatesV2' ? mocks.entityTemplatesV2 : id === 'exploreRedesign' ? mocks.exploreRedesign : false,
+}));
+vi.mock('next/navigation', async importOriginal => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  usePathname: () => mocks.pathname,
+}));
+vi.mock('~/core/claims/page/claim-debate-page', () => ({
+  ClaimDebatePage: (props: Record<string, unknown>) => {
+    mocks.claimDebatePage = props;
+    React.useEffect(() => {
+      mocks.claimDebatePageMounts += 1;
+    }, []);
+    return <div data-testid="claim-debate-page" />;
+  },
 }));
 vi.mock('~/core/templates/views', () => ({
   LiveClaimTemplateView: (props: Record<string, unknown>) => {
@@ -165,7 +184,8 @@ vi.mock('~/partials/comments/comments-section', () => ({
     return null;
   },
 }));
-vi.mock('~/core/claims/browse/claim-page-view', () => ({
+vi.mock('~/core/claims/browse/claim-page-view', async importOriginal => ({
+  resolveClaimTab: (await importOriginal<typeof import('~/core/claims/browse/claim-page-view')>()).resolveClaimTab,
   CLAIM_PAGE_CONTENT_INSET_CLASS: 'claim-content-inset',
   CLAIM_PAGE_CONTENT_MAX_WIDTH: 720,
   ClaimPageView: (props: Record<string, unknown>) => {
@@ -211,6 +231,10 @@ beforeEach(() => {
   mocks.liveSourcePage = null;
   mocks.livePostPage = null;
   mocks.entityTemplatesV2 = true;
+  mocks.exploreRedesign = false;
+  mocks.claimDebatePage = null;
+  mocks.claimDebatePageMounts = 0;
+  mocks.pathname = '/space/space-1/entity-1';
   mocks.entityMediaUrl = null;
   mocks.previewImageUrl = null;
   mocks.isLoadingSpace = false;
@@ -451,6 +475,88 @@ describe('EntityPageBody claim side panel', () => {
     render(<EntityPageBody variant="sidePanel" {...SHARED} />);
 
     expect(screen.queryByTestId('automatic-mode-toggle')).not.toBeInTheDocument();
+  });
+});
+
+// GEO-3974: the redesigned claim page replaces the template on the claim route only.
+describe('EntityPageBody claim page under exploreRedesign', () => {
+  beforeEach(() => {
+    mocks.entity = { id: 'entity-1', types: [{ id: CLAIM_TYPE_ID }] };
+    mocks.exploreRedesign = true;
+  });
+
+  it('renders the claim debate page on the route, with route edit initialization', () => {
+    render(<EntityPageBody variant="route" {...SHARED} serverRelations={[]} coverSlot={<div data-testid="slot" />} />);
+
+    expect(screen.getByTestId('claim-debate-page')).toBeInTheDocument();
+    expect(mocks.claimDebatePage).toMatchObject({ claimId: 'entity-1', spaceId: 'space-1' });
+    expect(screen.getByTestId('automatic-mode-toggle')).toBeInTheDocument();
+    expect(screen.queryByTestId('live-claim-template')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('slot')).not.toBeInTheDocument();
+  });
+
+  it.each(['claims', 'debates', 'sources', 'topics'])("keeps today's view on the /%s record tab route", tab => {
+    mocks.pathname = `/space/space-1/entity-1/${tab}`;
+    render(<EntityPageBody variant="route" {...SHARED} serverRelations={[]} />);
+
+    expect(screen.queryByTestId('claim-debate-page')).not.toBeInTheDocument();
+    expect(screen.getByTestId('live-claim-template')).toBeInTheDocument();
+  });
+
+  it('starts a fresh claim page when the route moves to another claim', () => {
+    const { rerender } = render(<EntityPageBody variant="route" {...SHARED} serverRelations={[]} />);
+    expect(mocks.claimDebatePageMounts).toBe(1);
+
+    mocks.entity = { id: 'entity-2', types: [{ id: CLAIM_TYPE_ID }] };
+    mocks.pathname = '/space/space-1/entity-2';
+    rerender(<EntityPageBody variant="route" {...SHARED} entityId="entity-2" serverRelations={[]} />);
+
+    expect(mocks.claimDebatePage).toMatchObject({ claimId: 'entity-2' });
+    expect(mocks.claimDebatePageMounts).toBe(2);
+  });
+
+  it('keeps the template in the side panel', () => {
+    render(<EntityPageBody variant="sidePanel" {...SHARED} />);
+
+    expect(screen.queryByTestId('claim-debate-page')).not.toBeInTheDocument();
+    expect(screen.getByTestId('live-claim-template')).toBeInTheDocument();
+  });
+
+  it('keeps the standard editor while editing', () => {
+    mocks.editing = true;
+
+    render(<EntityPageBody variant="route" {...SHARED} serverRelations={[]} />);
+
+    expect(screen.queryByTestId('claim-debate-page')).not.toBeInTheDocument();
+    expect(screen.getByTestId('block-editor')).toBeInTheDocument();
+  });
+
+  it('keeps the template with the flag off', () => {
+    mocks.exploreRedesign = false;
+
+    render(<EntityPageBody variant="route" {...SHARED} serverRelations={[]} />);
+
+    expect(screen.queryByTestId('claim-debate-page')).not.toBeInTheDocument();
+    expect(screen.getByTestId('live-claim-template')).toBeInTheDocument();
+    // The redesign's lower sections (GEO-3993) live only inside the claim debate page.
+    expect(document.querySelector('[data-claim-page-sections]')).toBeNull();
+  });
+
+  // The server can't read the flag, so it renders today's page; the marker lets the app shell lay out
+  // the redesigned page's first paint under the head script's mark (GEO-3974).
+  it('marks the server HTML of the claim route until hydration, and nowhere else', () => {
+    mocks.exploreRedesign = false;
+    const route = <EntityPageBody variant="route" {...SHARED} serverRelations={[]} />;
+
+    expect(renderToString(route)).toContain('data-claim-page-pending');
+    expect(renderToString(<EntityPageBody variant="sidePanel" {...SHARED} />)).not.toContain('data-claim-page-pending');
+    mocks.pathname = '/space/space-1/entity-1/debates';
+    expect(renderToString(route)).not.toContain('data-claim-page-pending');
+
+    mocks.pathname = '/space/space-1/entity-1';
+    const { container } = render(route);
+    expect(screen.getByTestId('live-claim-template')).toBeInTheDocument();
+    expect(container.querySelector('[data-claim-page-pending]')).toBeNull();
   });
 });
 

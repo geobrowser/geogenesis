@@ -27,6 +27,8 @@ describe('feature flags', () => {
     // GEO-2914 hid the Explore side panel behind this rather than deleting it, so off is the
     // shipped state rather than a developer convenience — see the explore-page test.
     expect(defaultFeatureFlags.exploreSidePanel).toBe(false);
+    // GEO-3963: the Explore redesign stays off on preview and prod until launch flips it.
+    expect(defaultFeatureFlags.exploreRedesign).toBe(false);
     // GEO-3908 hid the space homepage side panel the same way.
     expect(defaultFeatureFlags.spaceHomepageSidePanel).toBe(false);
     // GEO-3963: the Explore redesign stays off on preview and prod until launch flips it.

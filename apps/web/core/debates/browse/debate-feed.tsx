@@ -45,18 +45,24 @@ import { DebateFeedMobileBar } from './debate-feed-mobile-bar';
 import { DebateFeedPlayer } from './debate-feed-player';
 import { type DebateFeedSurface, debateFeedHref } from './debate-feed-url';
 import { DebateInteractionBar } from './debate-interaction-bar';
-import { DebateMediaModeToggle, useDebateMediaMode } from './debate-media-mode';
+import { type DebateMediaMode, DebateMediaModeToggle, useDebateMediaMode } from './debate-media-mode';
 import { DebateOverflowMenu, useCanRemoveDebate } from './debate-overflow-menu';
 import { DebateScrollHint, scrollHintBounceProps, useDebateScrollHint } from './debate-scroll-hint';
 import { DEBATE_FEED_HOLDS_FULL_PLAYBACK } from './feed-full-playback';
+import { type FullscreenQueueEntry, ownHistoryState } from './fullscreen-queue';
+import { viewerDocumentTitle, viewerTitleId } from './immersive-viewer-model';
+import { ImmersiveViewerItem, ImmersiveViewerShell } from './lazy-immersive-viewer';
 import { DebateShareDialog } from './lazy-share-dialog';
 import { useLineClampOverflow } from './line-clamp-overflow';
 import { useStillFrameShown } from './still-frame-timing';
 import { useDebateShareAction } from './use-debate-share-action';
 import { useDebatesBestOrder } from './use-debates-best-order';
+import type { FullscreenQueue } from './use-fullscreen-queue';
+import { useQueuedDebates } from './use-queued-debates';
 import { debateFeedPanelAtom, debateFullscreenActiveAtom, openDebateFeedPanelAtom } from '~/atoms';
 
 const PAGE_SIZE = 5;
+const NO_QUEUE_ENTRIES: FullscreenQueueEntry[] = [];
 /** Below this much of the debate on screen, the Debate page counts it as scrolled away (GEO-3869). */
 const SCROLLED_AWAY_RATIO = 0.25;
 /** How many cards past the active one open their recordings. See the `preload` prop below. */
@@ -103,6 +109,7 @@ export function DebatesBrowseFeed({
   fallback,
   removedView,
   surface = initialDebateId ? 'debate-page' : 'debates-tab',
+  queue,
   belowLinkedDebate,
 }: {
   spaceId: string;
@@ -131,6 +138,14 @@ export function DebatesBrowseFeed({
    */
   surface?: DebateFeedSurface;
   /**
+   * GEO-3973. Full screen opened from Explore: the feed is the debates Explore showed, from the one
+   * opened on, instead of this space's. Each keeps its own space; `spaceId` is only the page's.
+   * Previous goes back through the debates watched here, Next follows the queue and asks for more
+   * at its end, and both stop at the ends. Without it, the page is the single debate and the
+   * space's feed below it, as before.
+   */
+  queue?: FullscreenQueue;
+  /**
    * The Debate page's own content below the linked debate (GEO-3869). When given with
    * {@link initialDebateId}, the feed stops being a feed: it shows only the linked debate, with
    * whatever this returns for it below, in a plain scroll instead of one debate per snap. The rest
@@ -139,14 +154,29 @@ export function DebatesBrowseFeed({
    */
   belowLinkedDebate?: (debate: Debate) => React.ReactNode;
 }) {
-  const linkedOnly = belowLinkedDebate != null && initialDebateId != null;
-  const debatesQuery = useSpaceDebates(spaceId, true);
+  // A queue is a feed of Explore's debates: never the single linked debate (GEO-3963 C6).
+  const linkedOnly = belowLinkedDebate != null && initialDebateId != null && !queue;
+  const [visibleCount, setVisibleCount] = React.useState(PAGE_SIZE);
+  // Enough of the queue read to fill the window and preload past it.
+  const queued = useQueuedDebates(queue?.entries ?? NO_QUEUE_ENTRIES, queue ? visibleCount + PRELOAD_AHEAD + 1 : 0);
+  const debatesQuery = useSpaceDebates(spaceId, !queue);
   // The visit's outcome is about a debate's own page. The tab anchors too when reloaded on a
   // `?debate=` URL, but that is still a visit to the tab.
   const pageOutcome = useDebatePageOutcome(surface === 'debate-page' ? initialDebateId : undefined);
-  const { space } = useSpace(spaceId);
-
-  const listedDebates = React.useMemo(() => debatesQuery.data?.debates ?? [], [debatesQuery.data?.debates]);
+  const queuedDebates = queued.debates;
+  const listedDebates = React.useMemo(
+    () => (queue ? queuedDebates.map(entry => entry.debate) : (debatesQuery.data?.debates ?? [])),
+    [queue, queuedDebates, debatesQuery.data?.debates]
+  );
+  // The queue's own spaces, by debate: comments, the space badge, share and votes each use theirs.
+  const queueSpaceById = React.useMemo(
+    () => new Map(queuedDebates.map(entry => [entry.debate.id, entry.spaceId])),
+    [queuedDebates]
+  );
+  const spaceOf = (debate: Debate) => queueSpaceById.get(debate.id) ?? spaceId;
+  // The queue stands in for the listing: loading until the debate opened on has been read.
+  const listLoading = queue ? !queued.firstSettled : debatesQuery.isLoading;
+  const listError = queue ? null : debatesQuery.error;
 
   // GEO-2764. The space listing is capped — `list_space_debates` is `LIMIT 50` with no pagination
   // and no way to ask for one specific debate — so a perfectly watchable debate can simply be past
@@ -188,9 +218,10 @@ export function DebatesBrowseFeed({
 
   // The same ranking the explore page's "Best" sort uses, so what plays after the debate you
   // opened is what that sort would have put in front of you.
+  // Not for a queue, which keeps Explore's order, nor for the linked debate alone.
   const { rankByDebateId, isLoading: bestOrderLoading } = useDebatesBestOrder(
     spaceId,
-    candidateIds.length > 0 && !linkedOnly
+    candidateIds.length > 0 && !queue && !linkedOnly
   );
 
   // Every debate the viewer has reached, plus the ones already preloading after it, in the order they
@@ -207,7 +238,7 @@ export function DebatesBrowseFeed({
 
   // An anchored feed shows the anchor alone until the listing, ranking and readiness settle, then the
   // rest joins below it in final order (GEO-3604). Latched, so a later refetch never removes the rest.
-  const restSettled = !debatesQuery.isLoading && !bestOrderLoading && !mediaLoading;
+  const restSettled = !listLoading && !bestOrderLoading && !mediaLoading;
   const [restShown, setRestShown] = React.useState(restSettled);
   if (restSettled && !restShown) setRestShown(true);
 
@@ -223,6 +254,8 @@ export function DebatesBrowseFeed({
     // order first would move the next debate out from under someone already scrolling. A ranking
     // that fails rather than loads leaves this empty, so the feed falls through to recency.
     if (bestOrderLoading) return [];
+    // A queue is already in order, the anchor first, and holds only what can play.
+    if (queue) return candidates.filter(debate => processed.has(debate.id));
 
     // Recency is the tiebreak, not the rule: the ranking covers published, named debates, so
     // anything it hasn't scored still plays — after the ranked ones, newest first, exactly as the
@@ -238,7 +271,7 @@ export function DebatesBrowseFeed({
     if (anchorIndex <= 0) return sorted;
     const [anchor] = sorted.splice(anchorIndex, 1);
     return [anchor, ...sorted];
-  }, [candidates, processedIds, initialDebateId, rankByDebateId, bestOrderLoading, restShown]);
+  }, [candidates, processedIds, initialDebateId, rankByDebateId, bestOrderLoading, restShown, queue]);
 
   const { debates, pinnedCount } = React.useMemo(() => {
     if (pinnedIds.length === 0) return { debates: rankedDebates, pinnedCount: 0 };
@@ -253,14 +286,21 @@ export function DebatesBrowseFeed({
     };
   }, [rankedDebates, pinnedIds]);
 
+  const activeDebateSpaceId = (debateId: string | null) => {
+    const debate = debateId ? debates.find(candidate => ID.equals(candidate.id, debateId)) : undefined;
+    return debate ? spaceOf(debate) : spaceId;
+  };
+
   // State-backed so children re-render once the scroll container mounts and can
   // observe against it as their IntersectionObserver root — a plain ref would
   // leave them with the initial null (i.e. the viewport).
   const [scrollEl, setScrollEl] = React.useState<HTMLDivElement | null>(null);
-  const [visibleCount, setVisibleCount] = React.useState(PAGE_SIZE);
   // An anchored feed starts active on the anchor so the linked debate is the one
   // that autoplays, before any IntersectionObserver has fired.
   const [activeId, setActiveId] = React.useState<string | null>(initialDebateId ?? null);
+  // GEO-3973. The full-screen viewer opens on the full debate, as the prototype's `openFull` does,
+  // and keeps whichever mode the viewer switched to as they step through the queue.
+  const [viewerMode, setViewerMode] = React.useState<DebateMediaMode>('full');
   const lastObservedDebate = React.useRef<string | null>(null);
   const lastScrollIntent = React.useRef(-Infinity);
   const activateVisibleDebate = (debateId: string) => {
@@ -307,7 +347,7 @@ export function DebatesBrowseFeed({
   // itself underneath someone who has already started scrolling.
   // `anchorQuery` is part of the load: without it the feed reaches `anchorMissing` while the
   // direct fetch is still in flight and falls back anyway, which is the bug.
-  const isLoading = debatesQuery.isLoading || anchorQuery.isLoading || mediaLoading || bestOrderLoading;
+  const isLoading = listLoading || anchorQuery.isLoading || mediaLoading || bestOrderLoading;
 
   const anchorPresent = React.useMemo(
     () => initialDebateId == null || debates.some(debate => ID.equals(debate.id, initialDebateId)),
@@ -333,10 +373,7 @@ export function DebatesBrowseFeed({
   // back would misread a transient readiness/query error as "this debate has no
   // video", so the feed stays up and shows its own error state instead.
   const anchorErrored =
-    anchorUnresolved &&
-    !isLoading &&
-    !anchorGone &&
-    (mediaError || debatesQuery.error != null || anchorQuery.error != null);
+    anchorUnresolved && !isLoading && !anchorGone && (mediaError || listError != null || anchorQuery.error != null);
 
   // Hold an anchored feed until the anchor itself is ready: the per-debate
   // readiness lookups resolve one at a time, so painting the partial list would
@@ -351,8 +388,8 @@ export function DebatesBrowseFeed({
   // error, not "none yet" — the debate list itself loaded fine, so its own error state can't say so.
   const emptyMessage = isLoading
     ? 'Loading debates…'
-    : debatesQuery.error instanceof Error
-      ? `Could not load debates: ${debatesQuery.error.message}`
+    : listError instanceof Error
+      ? `Could not load debates: ${listError.message}`
       : mediaError
         ? 'Could not check which debates are ready to watch. Try again shortly.'
         : 'No debates to watch yet. Start one from the Claims tab.';
@@ -476,12 +513,36 @@ export function DebatesBrowseFeed({
   // feed was opened at. `replaceState`, not a push, so Back leaves the feed instead of stepping back
   // through every debate scrolled past. Next keeps its router in step with direct history calls
   // without navigating, so nothing remounts.
+  //
+  // Our own keys in `history.state` stay (Explore's Back marker on a queue's entry, GEO-3973); Next's
+  // must not be passed, or its patched `replaceState` skips syncing the router (see `ownHistoryState`).
+  // The queue's Back marker is put back too: a refresh since the page opened (a sign-in) drops it.
+  const activeSpaceId = activeDebateSpaceId(activeId);
+  const onQueueActiveChange = queue?.onActiveChange;
+  const queueHistoryMarker = queue?.historyMarker ?? null;
   React.useEffect(() => {
     if (!activeId || !rendersFeed) return;
-    const href = debateFeedHref(window.location, { surface, spaceId, debateId: activeId });
+    onQueueActiveChange?.(activeId);
+    const href = debateFeedHref(window.location, { surface, spaceId: activeSpaceId, debateId: activeId });
     if (href == null) return;
-    window.history.replaceState(null, '', href);
-  }, [activeId, rendersFeed, spaceId, surface]);
+    window.history.replaceState({ ...ownHistoryState(), ...queueHistoryMarker }, '', href);
+  }, [activeId, rendersFeed, activeSpaceId, surface, onQueueActiveChange, queueHistoryMarker]);
+
+  // The full-screen viewer's tab title follows the debate on screen with the URL (GEO-3973): the page's
+  // metadata named only the one it opened on.
+  const activeTitle = queue && activeIndex >= 0 ? viewerDocumentTitle(visibleDebates[activeIndex]!) : null;
+  React.useEffect(() => {
+    if (activeTitle && rendersFeed) document.title = activeTitle;
+  }, [activeTitle, rendersFeed]);
+
+  // A queue asks Explore's feed for its next page as the viewer nears the last debate it holds, so
+  // Next keeps going rather than stopping where the reader's Explore page happened to end.
+  const nearQueueEnd =
+    queue != null && queued.exhausted && activeIndex >= 0 && activeIndex >= debates.length - (PRELOAD_AHEAD + 1);
+  const onQueueNearEnd = queue?.onNearEnd;
+  React.useEffect(() => {
+    if (nearQueueEnd) onQueueNearEnd?.();
+  }, [nearQueueEnd, onQueueNearEnd]);
 
   // Where the linked debate has got to, for the visit's outcome, in the same order the render
   // below decides what to show.
@@ -503,7 +564,7 @@ export function DebatesBrowseFeed({
       : anchorUnresolved
         ? {
             kind: 'loading',
-            stage: debatesQuery.isLoading
+            stage: listLoading
               ? 'debate_list'
               : anchorQuery.isLoading
                 ? 'anchor_lookup'
@@ -542,82 +603,111 @@ export function DebatesBrowseFeed({
           lastScrollIntent.current = performance.now();
       }}
       className={cx(
-        'no-scrollbar [container-type:inline-size] h-[calc(100dvh-2.75rem)] overflow-y-auto overscroll-contain scroll-smooth',
+        'no-scrollbar [container-type:inline-size] overflow-y-auto overscroll-contain scroll-smooth',
+        // The viewer's scroller fills the dialog; the feed's is the viewport less the navbar.
+        queue ? 'h-full' : 'h-[calc(100dvh-2.75rem)]',
         // A mandatory snap with one debate in it would pull every scroll back up to the debate.
         !linkedOnly && 'snap-y snap-mandatory'
       )}
       data-debate-page-scroll={linkedOnly ? '' : undefined}
     >
       {visibleDebates.length === 0 && <FeedMessage>{emptyMessage}</FeedMessage>}
-      {visibleDebates.map((debate, index) => (
-        <DebateFeedItem
-          key={debate.id}
-          debate={debate}
-          spaceId={spaceId}
-          spaceName={space?.entity.name ?? 'Space'}
-          spaceImage={space?.entity.image}
-          // The debate's own page is already in its space, so the line naming it says nothing there.
-          showSpace={surface !== 'debate-page'}
-          active={activeId === debate.id && (!linkedOnly || linkedInView)}
-          linked={initialDebateId != null && ID.equals(debate.id, initialDebateId)}
-          initialSeekSeconds={
-            initialDebateId != null && ID.equals(debate.id, initialDebateId) ? initialSeekSeconds : null
-          }
-          // Only the linked debate's card reports: the visit's outcome is about that debate.
-          onPlaybackState={
-            initialDebateId != null && ID.equals(debate.id, initialDebateId) && (pageOutcome || holdsForLinkedStart)
-              ? onLinkedPlaybackState
-              : undefined
-          }
-          onStillShown={
-            initialDebateId != null && ID.equals(debate.id, initialDebateId) ? pageOutcome?.stillShown : undefined
-          }
-          // Resolve the next debates' recordings while the viewer is still on this one. Each
-          // debate needs two signed URLs, and until they land the player shows "Loading…"
-          // instead of a video, which is what makes arriving at a card feel glitchy
-          // (GEO-2895).
-          //
-          // Two ahead for the URLs and headers, one ahead for the data (GEO-2965). The active
-          // card now waits until both of its recordings can play, so a card reached cold is a
-          // card that waits — and a quick double swipe used to land exactly there, on a card
-          // nothing had opened. Headers are cheap; buffering is not, so only the very next card
-          // buffers, and nothing further than two ahead is touched at all.
-          preload={preloadsAhead && activeIndex >= 0 && index > activeIndex && index <= activeIndex + PRELOAD_AHEAD}
-          buffer={preloadsAhead && activeIndex >= 0 && index === activeIndex + 1}
-          // The debate a link opened is the one the viewer asked for, so it plays as before; the
-          // rest of the feed holds its full recordings until the viewer starts one.
-          holdFullPlayback={
-            DEBATE_FEED_HOLDS_FULL_PLAYBACK &&
-            !(surface === 'debate-page' && initialDebateId != null && ID.equals(debate.id, initialDebateId))
-          }
-          // Cards stay mounted as the feed grows, so everything outside one behind to the preload
-          // window ahead releases its <video> elements (GEO-3067).
-          // With no active card (a refetch dropped it), everything stays released until one is chosen.
-          releaseMedia={activeIndex < 0 || index < activeIndex - 1 || index > activeIndex + PRELOAD_AHEAD}
-          root={scrollEl}
-          // Only the debate the viewer is looking at carries the nudge and lifts with it.
-          scrollHint={index === 0 ? scrollHint : null}
-          onActivate={() => {
-            if (linkedOnly) setLinkedInView(true);
-            activateVisibleDebate(debate.id);
-          }}
-          onScrolledAway={linkedOnly ? () => setLinkedInView(false) : undefined}
-          firstScreen={linkedOnly}
-          // Pressing a debate's own control makes it the active one rather than
-          // waiting for the scroll observer: its bar is reachable from 0%
-          // visibility but activation needs 60%, so mid-scroll the panel would
-          // otherwise open on the debate being scrolled away from.
-          onOpenClaims={() => {
-            setActiveId(debate.id);
-            setFeedPanel('claims');
-          }}
-          onOpenComments={() => {
-            setActiveId(debate.id);
-            setFeedPanel('comments');
-          }}
-          onPlaybackRequest={() => setActiveId(debate.id)}
-        />
-      ))}
+      {queue
+        ? visibleDebates.map((debate, index) => {
+            const linkedHere = initialDebateId != null && ID.equals(debate.id, initialDebateId);
+            return (
+              <ImmersiveViewerItem
+                key={debate.id}
+                debate={debate}
+                spaceId={spaceOf(debate)}
+                active={activeId === debate.id}
+                mode={viewerMode}
+                onModeChange={setViewerMode}
+                initialSeekSeconds={linkedHere ? initialSeekSeconds : null}
+                onPlaybackState={linkedHere && (pageOutcome || holdsForLinkedStart) ? onLinkedPlaybackState : undefined}
+                preload={
+                  preloadsAhead && activeIndex >= 0 && index > activeIndex && index <= activeIndex + PRELOAD_AHEAD
+                }
+                buffer={preloadsAhead && activeIndex >= 0 && index === activeIndex + 1}
+                releaseMedia={activeIndex < 0 || index < activeIndex - 1 || index > activeIndex + PRELOAD_AHEAD}
+                root={scrollEl}
+                onActivate={() => activateVisibleDebate(debate.id)}
+                onPlaybackRequest={() => setActiveId(debate.id)}
+                onOpenComments={() => {
+                  setActiveId(debate.id);
+                  setFeedPanel('comments');
+                }}
+              />
+            );
+          })
+        : visibleDebates.map((debate, index) => (
+            <DebateFeedItem
+              key={debate.id}
+              debate={debate}
+              spaceId={spaceOf(debate)}
+              // The debate's own page is already in its space, so the line naming it says nothing there.
+              // A queue crosses spaces, so it keeps the line.
+              showSpace={surface !== 'debate-page' || queue != null}
+              active={activeId === debate.id && (!linkedOnly || linkedInView)}
+              linked={initialDebateId != null && ID.equals(debate.id, initialDebateId)}
+              initialSeekSeconds={
+                initialDebateId != null && ID.equals(debate.id, initialDebateId) ? initialSeekSeconds : null
+              }
+              // Only the linked debate's card reports: the visit's outcome is about that debate.
+              onPlaybackState={
+                initialDebateId != null && ID.equals(debate.id, initialDebateId) && (pageOutcome || holdsForLinkedStart)
+                  ? onLinkedPlaybackState
+                  : undefined
+              }
+              onStillShown={
+                initialDebateId != null && ID.equals(debate.id, initialDebateId) ? pageOutcome?.stillShown : undefined
+              }
+              // Resolve the next debates' recordings while the viewer is still on this one. Each
+              // debate needs two signed URLs, and until they land the player shows "Loading…"
+              // instead of a video, which is what makes arriving at a card feel glitchy
+              // (GEO-2895).
+              //
+              // Two ahead for the URLs and headers, one ahead for the data (GEO-2965). The active
+              // card now waits until both of its recordings can play, so a card reached cold is a
+              // card that waits — and a quick double swipe used to land exactly there, on a card
+              // nothing had opened. Headers are cheap; buffering is not, so only the very next card
+              // buffers, and nothing further than two ahead is touched at all.
+              preload={preloadsAhead && activeIndex >= 0 && index > activeIndex && index <= activeIndex + PRELOAD_AHEAD}
+              buffer={preloadsAhead && activeIndex >= 0 && index === activeIndex + 1}
+              // The debate a link opened is the one the viewer asked for, so it plays as before; the
+              // rest of the feed holds its full recordings until the viewer starts one.
+              holdFullPlayback={
+                DEBATE_FEED_HOLDS_FULL_PLAYBACK &&
+                !(surface === 'debate-page' && initialDebateId != null && ID.equals(debate.id, initialDebateId))
+              }
+              // Cards stay mounted as the feed grows, so everything outside one behind to the preload
+              // window ahead releases its <video> elements (GEO-3067).
+              // With no active card (a refetch dropped it), everything stays released until one is chosen.
+              releaseMedia={activeIndex < 0 || index < activeIndex - 1 || index > activeIndex + PRELOAD_AHEAD}
+              root={scrollEl}
+              // Only the debate the viewer is looking at carries the nudge and lifts with it.
+              scrollHint={index === 0 ? scrollHint : null}
+              onActivate={() => {
+                if (linkedOnly) setLinkedInView(true);
+                activateVisibleDebate(debate.id);
+              }}
+              onScrolledAway={linkedOnly ? () => setLinkedInView(false) : undefined}
+              firstScreen={linkedOnly}
+              // Pressing a debate's own control makes it the active one rather than
+              // waiting for the scroll observer: its bar is reachable from 0%
+              // visibility but activation needs 60%, so mid-scroll the panel would
+              // otherwise open on the debate being scrolled away from.
+              onOpenClaims={() => {
+                setActiveId(debate.id);
+                setFeedPanel('claims');
+              }}
+              onOpenComments={() => {
+                setActiveId(debate.id);
+                setFeedPanel('comments');
+              }}
+              onPlaybackRequest={() => setActiveId(debate.id)}
+            />
+          ))}
       {!anchorPending && !orderPending && visibleCount < debates.length && (
         <LoadMoreSentinel root={scrollEl} onLoadMore={() => setVisibleCount(count => count + PAGE_SIZE)} />
       )}
@@ -644,7 +734,7 @@ export function DebatesBrowseFeed({
       <EntityCommentsPanel
         key={activeDebate.id}
         entityId={activeDebate.id}
-        spaceId={spaceId}
+        spaceId={spaceOf(activeDebate)}
         targetEntityType="debate"
         onClose={closePanel}
       />
@@ -652,9 +742,41 @@ export function DebatesBrowseFeed({
 
   // Keep the feed in the same tree position whether or not a side panel is open, so
   // toggling the claims/comments panel doesn't remount the players and restart playback.
+  // GEO-3973. One step to the neighbouring debate, as a swipe or an arrow key would scroll. Stamped as
+  // the viewer's own scroll, so the move it causes reports as `manual`.
+  const step = (delta: -1 | 1) => {
+    const target = activeIndex < 0 ? undefined : visibleDebates[activeIndex + delta];
+    const element = target && scrollEl?.querySelector(`[data-debate-feed-item="${target.id}"]`);
+    if (!scrollEl || !element) return;
+    lastScrollIntent.current = performance.now();
+    scrollEl.scrollTo({
+      top: scrollEl.scrollTop + element.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top,
+      behavior: 'smooth',
+    });
+  };
+
+  if (queue) {
+    return (
+      <ImmersiveViewerShell
+        sidePanel={sidePanel}
+        labelledBy={activeDebate ? viewerTitleId(activeDebate.id) : undefined}
+        hasPrevious={activeIndex > 0}
+        hasNext={activeIndex >= 0 && activeIndex < visibleDebates.length - 1}
+        onStep={step}
+        returnHref={queue.returnHref}
+        backToSource={queue.backToSource}
+        closeHref={
+          activeDebate ? queue.entries.find(entry => ID.equals(entry.debateId, activeDebate.id))?.closeHref : undefined
+        }
+      >
+        {feed}
+      </ImmersiveViewerShell>
+    );
+  }
+
   return (
     <div className="flex h-[calc(100dvh-2.75rem)] items-stretch md:fixed md:inset-0 md:z-[70] md:h-dvh md:bg-white">
-      <div className="min-w-0 flex-1">
+      <div className="relative min-w-0 flex-1">
         {/* Phones only. The feed covers the app navbar there, so it brings its own (GEO-3415); the
             scroller below is the viewport less this bar's 2.75rem on every size. */}
         <DebateFeedMobileBar />
@@ -668,8 +790,6 @@ export function DebatesBrowseFeed({
 function DebateFeedItem({
   debate,
   spaceId,
-  spaceName,
-  spaceImage,
   showSpace,
   active,
   linked,
@@ -690,9 +810,8 @@ function DebateFeedItem({
   firstScreen = false,
 }: {
   debate: Debate;
+  /** The debate's own space: the page's, or its own in a queue that crosses spaces (GEO-3973). */
   spaceId: string;
-  spaceName: string;
-  spaceImage?: string | null;
   /** Draw the space's line above the claim. Off on the debate's own page. */
   showSpace: boolean;
   active: boolean;
@@ -728,6 +847,9 @@ function DebateFeedItem({
 }) {
   const itemRef = React.useRef<HTMLElement | null>(null);
   useStillFrameShown(itemRef, onStillShown);
+  const { space } = useSpace(spaceId);
+  const spaceName = space?.entity.name ?? 'Space';
+  const spaceImage = space?.entity.image;
   const share = useDebateShareAction();
   // Comments live on the Debate entity — same query key as the panel, so posting
   // there updates this count without a refetch of our own.
@@ -771,6 +893,7 @@ function DebateFeedItem({
   return (
     <section
       ref={itemRef}
+      data-debate-feed-item={debate.id}
       // 20px below the navbar, per the design — the media sizing has slack to absorb it, so
       // the card doesn't need to sit flush against the chrome. `md:py-3` still wins on
       // mobile: Tailwind emits variant utilities after unprefixed ones, so no `md:pt-3` needed.

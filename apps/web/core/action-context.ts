@@ -122,13 +122,14 @@ export type ActionContext = {
    * GEO-3140 / GEO-3144. The feed version that put this card on the page (e.g. Best's `BEST_FEED_VERSION`,
    * `for-you-1.0+web.1`), and on an interleaved page which arm picked it and in which experiment,
    * so engagement can be credited per version. `feed_exploration` marks a For you exploration slot.
-   * `feed_slot: 'fresh'` marks a card Best's fresh slot placed (GEO-3221).
+   * `feed_slot: 'fresh'` marks a card Best's fresh slot placed (GEO-3221); `claim` / `topic` a text
+   * card placed between Explore's debates (GEO-3964).
    */
   feed_version?: string;
   feed_arm?: 'a' | 'b';
   feed_experiment_id?: string;
   feed_exploration?: boolean;
-  feed_slot?: 'fresh';
+  feed_slot?: 'fresh' | 'claim' | 'topic';
   /** GEO-3234. How many cards this visitor had already seen were hidden from this card's page. */
   feed_seen_hidden?: number;
   /** GEO-3311. The live lobby the action was taken in, in geo-chat's dashless spelling. */

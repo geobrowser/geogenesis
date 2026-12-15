@@ -22,7 +22,11 @@ type ConnectButtonProps = {
   component?: SaveVotesPressReason;
 };
 
-function PrivyConnectButton({ compact = false, component = 'navbar' }: ConnectButtonProps) {
+/**
+ * What the navbar's Log in does: a sign-in from anywhere in the app, or the save sheet when votes
+ * are waiting. Shared with the left nav's "Login or Sign up" pill (GEO-3965), so both behave alike.
+ */
+export function useGeoConnectLogin(component: SaveVotesPressReason = 'navbar') {
   // `null` rather than the current path: this button is a sign-in from anywhere in the app, not a
   // return to anywhere in particular, and a stale path here would send the next person somewhere
   // they never were.
@@ -42,6 +46,12 @@ function PrivyConnectButton({ compact = false, component = 'navbar' }: ConnectBu
     prepareOnboarding({ returnTo: null });
     login({ component, auth_control: 'sign_in', auth_intent: 'sign_in' });
   };
+
+  return { onLogin, localVoteCount };
+}
+
+function PrivyConnectButton({ compact = false, component = 'navbar' }: ConnectButtonProps) {
+  const { onLogin, localVoteCount } = useGeoConnectLogin(component);
 
   const label = localVoteCount === 0 ? 'Log in' : saveVotesNavLabel(localVoteCount);
 

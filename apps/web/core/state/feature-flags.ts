@@ -3,7 +3,9 @@
 import { useAtom, useAtomValue } from 'jotai';
 import { atomWithStorage } from 'jotai/utils';
 
-import { useHydrated } from '~/core/hooks/use-hydrated';
+import { useAppHydrated } from '~/core/hooks/use-app-hydrated';
+
+import { EXPLORE_REDESIGN_ENABLED_BY_DEFAULT } from './feature-flag-defaults';
 
 export const featureFlagsStorageKey = 'geo:feature-flags';
 
@@ -78,9 +80,9 @@ export const featureFlagDefinitions = [
     label: 'Explore redesign',
     description:
       'The redesigned Explore and claim page: left nav, category tabs, a feed that mixes debates, clips, claims and topics, the new cards, and the claim page with Supporting and Opposing tabs (GEO-3963).',
-    // Off on preview and prod while the GEO-3963 PRs land; launch flips this default. Every surface
-    // of the redesign reads this one flag, so the old Explore stays exactly as it is until then.
-    enabledByDefault: false,
+    // Off unless NEXT_PUBLIC_EXPLORE_REDESIGN_DEFAULT is set (feature-flag-defaults.ts, which the
+    // Explore document's preload reads too). Every surface of the redesign reads this one flag.
+    enabledByDefault: EXPLORE_REDESIGN_ENABLED_BY_DEFAULT,
   },
   {
     id: 'lobbyHosting',
@@ -219,31 +221,25 @@ export const featureFlagsAtom = atomWithStorage<StoredFeatureFlags>(featureFlags
  *
  * Gated here rather than at each call site. None of the four consumers guarded, the gate is easy
  * to forget precisely because the default state looks fine, and the cost of forgetting lands on
- * whoever turned the flag on. `useHydrated` is what the rest of the app uses for this — see
- * `use-access-control` and `use-user-is-editing`.
+ * whoever turned the flag on. The gate is app-wide (`useAppHydrated`), not per mount: a page a
+ * client navigation mounts reads the stored flag on its first render, instead of drawing the
+ * default for a frame and fetching for it (the claim page's old view, GEO-3999).
  *
- * The visible consequence is a flag's surface appearing one frame after mount rather than in the
- * server HTML. For a per-browser developer toggle that is the right trade; the alternative is a
+ * The visible consequence is a flag's surface appearing one frame after the app hydrates rather
+ * than in the server HTML. For a per-browser toggle that is the right trade; the alternative is a
  * mismatch.
  */
 export function useFeatureFlag(id: FeatureFlagId) {
   const flags = useAtomValue(featureFlagsAtom);
-  const hydrated = useHydrated();
+  const hydrated = useAppHydrated();
   return hydrated ? normalizeFeatureFlags(flags)[id] : defaultFeatureFlags[id];
 }
 
 /**
  * A flag read that does not wait for hydration — for instrumentation, not for rendering.
  *
- * {@link useFeatureFlag} deliberately reports the default until `useHydrated` flips, which costs a
- * flag's surface one frame. That is the right trade for anything drawn on screen and the wrong one
- * for anything that has to be *installed* before the work it observes: a probe that arrives a frame
- * late reports nothing for the calls it missed, and "nothing" is indistinguishable from a real
- * negative. An instrument that can silently under-report is worse than no instrument, because it
- * answers confidently.
- *
- * Call this from an effect or an event handler only, never from render — that is exactly the
- * mismatch `useFeatureFlag` exists to prevent. Reads the same key the atom persists to.
+ * {@link useFeatureFlag} reports the default until the app has hydrated; a probe installed a frame
+ * late would miss calls. Call from an effect or handler only, never from render.
  */
 export function readStoredFeatureFlag(id: FeatureFlagId): boolean {
   if (typeof window === 'undefined') return defaultFeatureFlags[id];

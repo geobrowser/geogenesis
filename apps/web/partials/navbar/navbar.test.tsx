@@ -146,4 +146,15 @@ describe('Navbar', () => {
     expect(screen.getByTestId('client-actions')).toBeInTheDocument();
     expect(screen.queryByText('Geo')).not.toBeInTheDocument();
   });
+
+  // GEO-3965 (`exploreRedesign`): the controls live in the account cluster and the left nav, and the
+  // drawer is the phone's only way to the nav, so /explore gets ☰ like every other page.
+  it('drops the account controls and keeps ☰ on mobile Explore with the redesign', () => {
+    mocks.pathname = '/explore';
+    mocks.isPhone = true;
+    render(<Navbar redesign onBrowseClick={vi.fn()} onSearchClick={vi.fn()} />);
+
+    expect(screen.queryByTestId('client-actions')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open browse menu' })).toBeInTheDocument();
+  });
 });

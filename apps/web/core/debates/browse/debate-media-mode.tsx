@@ -72,11 +72,15 @@ export type DebateMediaModeState = {
  */
 export function useDebateMediaMode(
   debateId: string,
-  { enabled, initialMode = 'moments' }: { enabled: boolean; initialMode?: DebateMediaMode }
+  {
+    enabled,
+    initialMode = 'moments',
+    priority,
+  }: { enabled: boolean; initialMode?: DebateMediaMode; priority?: RequestPriority }
 ): DebateMediaModeState {
   const inlineUnavailable = useInlinePlaybackUnavailable();
   const noReel = inlineUnavailable || debateCardMomentsOff();
-  const read = useDebateMoments(debateId, { enabled: enabled && !noReel });
+  const read = useDebateMoments(debateId, { enabled: enabled && !noReel, priority });
   const [shownReel, setShownReel] = React.useState<DebateMoment[] | null>(null);
   // A card whose first read failed (or timed out) plays the full debate for the rest of this viewing:
   // a later read that succeeds never swaps a playing card into the reel.
