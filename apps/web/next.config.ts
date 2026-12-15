@@ -199,7 +199,28 @@ const nextConfig: NextConfig = {
         { source: '/spaces/:path*', destination: `${BROWSER_ORIGIN}/spaces/:path*`, permanent: false },
         { source: '/debates/:debateId', destination: '/explore?entry=:debateId', permanent: false },
         { source: '/debates', destination: '/explore?modal=debates', permanent: false },
+        // The old app's topic and claim shares (`/debate?topic=<n>&claim=`): its topics have no match here.
+        { source: '/debate', has: [{ type: 'query', key: 'topic' }], destination: '/explore', permanent: false },
         { source: '/debate', destination: '/explore?modal=debates', permanent: false },
+        // The old app's other pages. Profiles are personal spaces, which the browser app shows.
+        {
+          source: '/profile',
+          has: [{ type: 'query', key: 'space', value: '(?<space>[0-9A-Fa-f]{32})' }],
+          destination: `${BROWSER_ORIGIN}/spaces/:space`,
+          permanent: false,
+        },
+        {
+          source: '/share',
+          has: [{ type: 'query', key: 'debate', value: '(?<debate>[0-9A-Fa-f-]{32,36})' }],
+          destination: '/explore?entry=:debate',
+          permanent: false,
+        },
+        {
+          source: '/:page(profile|speaker|comments|full|referral|explore2|share)',
+          destination: '/explore',
+          permanent: false,
+        },
+        { source: '/auth', destination: '/explore?modal=signin', permanent: false },
         { source: '/lobbies', destination: '/explore?modal=debates&modalTarget=lobby', permanent: false },
         { source: '/dashboard', destination: '/explore?modal=debates', permanent: false },
         { source: '/join', destination: '/explore?modal=signin', permanent: false },

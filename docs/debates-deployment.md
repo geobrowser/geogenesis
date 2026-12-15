@@ -40,11 +40,16 @@ New recording shares point straight to `/explore?entry=:debateId`, which unfurls
 debate's own title, description and image. The old app's links keep working, with dashed or
 compact ids and with every campaign and share tag carried over:
 
-| Old link                                                       | Opens                                         |
-| -------------------------------------------------------------- | --------------------------------------------- |
-| `/debate/:id`, `/debates/:id`, `/explore?debate=`, `/?debate=` | Explore, with that debate first               |
-| `/debate/:id?fullscreen=true`, `&time=`, `/live?debate=&time=` | The debate's own page, playing from that time |
-| Any of them with an id that is not one                         | Explore                                       |
+| Old link                                                                         | Opens                                         |
+| -------------------------------------------------------------------------------- | --------------------------------------------- |
+| `/debate/:id`, `/debates/:id`, `/explore?debate=`, `/?debate=`                   | Explore, with that debate first               |
+| `/debate/:id?fullscreen=true`, `&time=`, `/live?debate=&time=`                   | The debate's own page, playing from that time |
+| Any of them with an id that is not one                                           | Explore                                       |
+| `/debate?topic=&claim=` (the old app's topic and claim shares)                   | Explore; the old topics have no match here    |
+| `/share?debate=`                                                                 | Explore, with that debate first               |
+| `/profile?space=`                                                                | That space in the browser app                 |
+| `/profile`, `/speaker`, `/comments`, `/full`, `/referral`, `/explore2`, `/share` | Explore                                       |
+| `/auth`                                                                          | Explore with sign-in open                     |
 
 A debate in a space the reader's Explore doesn't cover has no card there, so its link goes on to the
 debate's own page. If that lookup fails, the reader stays on Explore.
@@ -117,8 +122,8 @@ Copy the intended Genesis deployment's service settings rather than mixing netwo
 | `WALLET_SESSION_SECRET`                                      | Production signing secret, required for authenticated SSR   |
 | Publisher, cron, Redis, newsletter, storage, AI/chat secrets | Retain the corresponding Genesis settings                   |
 
-The companion geo-chat branch `feat/debates-web-origin` adds the exact HTTPS origin
-to the default, production, testnet, and smoke CORS allowlists and tests preflights.
+geo-chat #414 adds the exact HTTPS origin to the testnet `CHAT_ALLOWED_ORIGINS`, the
+deployment real users are on. Any other geo-chat deployment this build talks to needs it too.
 Deploy that backend configuration before the frontend domain switch. Keep all
 other existing origins. Privy, WalletConnect, calendar OAuth return-URL allowlists,
 and any CSP/ingress configuration must also accept the debates origin. Authentication

@@ -169,9 +169,13 @@ describe('debates deployment', () => {
         for (const rule of redirects) {
           const params = getPathMatch(rule.source)(url.pathname);
           const has = (rule.has ?? []).map(condition =>
-            condition.type === 'query'
-              ? new RegExp(`^${condition.value}$`).exec(url.searchParams.get(condition.key!) ?? '')
-              : null
+            condition.type !== 'query'
+              ? null
+              : condition.value === undefined
+                ? url.searchParams.has(condition.key!)
+                  ? { groups: {} }
+                  : null
+                : new RegExp(`^${condition.value}$`).exec(url.searchParams.get(condition.key!) ?? '')
           );
           if (!params || has.some(match => !match)) continue;
           const values: Record<string, string | string[]> = { ...(params as object) };
@@ -209,11 +213,30 @@ describe('debates deployment', () => {
       expect(redirected(`/live?debate=${uuid}&time=12`)).toBe(`/debate/${uuid}?fullscreen=true`);
       expect(redirected('/live')).toBe('/explore');
       expect(redirected('/live?debate=nonsense')).toBe('/explore');
+      // The old app's topic and claim shares, and its other pages.
+      expect(redirected('/debate?topic=3&claim=abc')).toBe('/explore');
+      expect(redirected('/debate')).toBe('/explore?modal=debates');
+      expect(redirected(`/profile?space=${space}`)).toBe(`${origin}/spaces/${space}`);
+      expect(redirected('/profile?space=nonsense')).toBe('/explore');
+      expect(redirected(`/share?debate=${uuid}&time=12`)).toBe(`/explore?entry=${uuid}`);
+      for (const page of [
+        '/profile',
+        '/speaker?topic=1&speaker=a',
+        '/comments',
+        '/full?topic=1',
+        '/referral',
+        '/explore2',
+        '/share?topic=1',
+      ]) {
+        expect(redirected(page), page).toBe('/explore');
+      }
+      expect(redirected('/auth')).toBe('/explore?modal=signin');
 
-      // Only the browser app's own namespace leaves, and only for its origin.
+      // Only the browser app's own namespace and profiles leave, and only for its origin.
       const leaving = redirects.filter(rule => !rule.destination.startsWith('/'));
       expect(leaving.map(rule => [rule.source, rule.destination])).toEqual([
         ['/spaces/:path*', `${origin}/spaces/:path*`],
+        ['/profile', `${origin}/spaces/:space`],
       ]);
 
       const { BROWSER_LINKS, FEATURED_SPACES, browserSpaceHref } =
