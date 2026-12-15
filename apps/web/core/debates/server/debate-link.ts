@@ -38,12 +38,9 @@ export async function fetchLinkedDebate(
 }
 
 /**
- * Where `/debate/<id>` goes in the debates app, or null to open the room. A debate's id is an old
- * recording share: it opens first in Explore, or on its own page for `fullscreen=true` or a `time` in
- * seconds. Other query parameters are carried over.
- *
- * geo-chat serving the id, or the graph having a Debate there (hidden or removed ones too), makes it
- * a debate. A call-series room is version 7 as well, so an id neither source knows opens the room.
+ * Where `/debate/<id>` goes in the debates app (Explore, or the debate's page for `fullscreen`/`time`),
+ * or null to open the room. A debate is an id geo-chat serves or the graph types Debate; call-series
+ * rooms are version 7 too, so an id neither knows opens the room.
  */
 export async function debateLinkPath(
   rawId: string,
