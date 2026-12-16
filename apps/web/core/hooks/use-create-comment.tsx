@@ -1,12 +1,11 @@
 'use client';
 
-import { isRevertedUserOperationError } from '@geogenesis/auth/account';
 import { IdUtils, Ops } from '@geoprotocol/geo-sdk/lite';
 import { useQueryClient } from '@tanstack/react-query';
 
 import * as React from 'react';
 
-import { Duration, Effect, Either, Schedule } from 'effect';
+import { Duration, Effect, Either } from 'effect';
 
 import { PLACEHOLDER_SPACE_IMAGE } from '~/core/constants';
 import { TransactionWriteFailedError } from '~/core/errors';
@@ -14,7 +13,9 @@ import { checkEntityExists } from '~/core/io/queries';
 import { commentsFetchedQueryKey } from '~/core/io/query-keys';
 import { geo } from '~/core/sdk/geo-client';
 import { useReportError } from '~/core/state/status-bar-store';
+import { getCommentName } from '~/core/utils/comment-name';
 import { toUserFacingError } from '~/core/utils/error-diagnostics';
+import { publishRetrySchedule } from '~/core/utils/publish-retry';
 import { useAccountAddress } from '~/core/wallet/account-readiness';
 
 import type { CommentEntity, CreateCommentParams } from '~/partials/comments/types';
@@ -34,28 +35,6 @@ type CreateCommentInput = Omit<CreateCommentParams, 'targetEntityId'> & {
   /** Reuses the optimistic entity when a publish waited for the personal space to become ready. */
   commentId?: string;
 };
-
-/** Generate a short name from the first ~20 chars of markdown text, stripping formatting. */
-function getCommentName(markdown: string): string {
-  const plain = markdown
-    .replace(/[#*_~`>\[\]()!]/g, '')
-    .replace(/\n/g, ' ')
-    .trim();
-  if (plain.length <= 20) return plain || 'Comment';
-  return plain.slice(0, 20).trimEnd() + '...';
-}
-
-// A reverted UserOperation short-circuits the schedule: it was included and had
-// no effect, so re-sending the identical calldata reverts identically and only
-// burns more sponsored operations.
-function retrySchedule(label: string, maxDuration: Duration.DurationInput) {
-  return Schedule.exponential('100 millis').pipe(
-    Schedule.jittered,
-    Schedule.compose(Schedule.elapsed),
-    Schedule.whileOutput(Duration.lessThanOrEqualTo(Duration.decode(maxDuration))),
-    Schedule.whileInput((error: unknown) => !isRevertedUserOperationError(error))
-  );
-}
 
 export function useCreateComment(targetEntityId: string) {
   const { smartAccount } = useSmartAccount();
@@ -282,7 +261,7 @@ export function useCreateComment(targetEntityId: string) {
                 }),
               catch: error => new TransactionWriteFailedError('IPFS upload failed', { cause: error }),
             }),
-            retrySchedule('publishEdit', Duration.minutes(1))
+            publishRetrySchedule(Duration.minutes(1))
           );
 
           const txHash = yield* Effect.retry(
@@ -293,7 +272,7 @@ export function useCreateComment(targetEntityId: string) {
                 }),
               catch: error => new TransactionWriteFailedError('Transaction failed', { cause: error }),
             }),
-            retrySchedule('sendUserOperation', Duration.seconds(10))
+            publishRetrySchedule(Duration.seconds(10))
           );
 
           return txHash;
@@ -493,7 +472,7 @@ export function useCreateComment(targetEntityId: string) {
                 }),
               catch: error => new TransactionWriteFailedError('IPFS upload failed', { cause: error }),
             }),
-            retrySchedule('publishEdit', Duration.minutes(1))
+            publishRetrySchedule(Duration.minutes(1))
           );
 
           const txHash = yield* Effect.retry(
@@ -504,7 +483,7 @@ export function useCreateComment(targetEntityId: string) {
                 }),
               catch: error => new TransactionWriteFailedError('Transaction failed', { cause: error }),
             }),
-            retrySchedule('sendUserOperation', Duration.seconds(10))
+            publishRetrySchedule(Duration.seconds(10))
           );
 
           return txHash;

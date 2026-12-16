@@ -51,7 +51,39 @@ export function isServableWhenStale(entry: PublishableSpacesCacheEntry | null, n
 }
 
 /**
- * What to return, given the cache and whether the refresh succeeded.
+ * Why a successful refresh is not trusted. The acceptor is one fixed platform account that edits a
+ * handful of spaces, so an empty list or one that lost more than half of the last good list is far
+ * likelier an indexer or graph-data fault than a real removal. Either empties every debatable-claim
+ * list and blocks debate publishing, so it is treated like a failed refresh.
+ *
+ * A real removal of that size is held back until the last good list passes the stale limit (6h),
+ * with an event every minute meanwhile. If it was intentional, a redeploy clears every instance's
+ * last good list and the new one is accepted at once.
+ *
+ * An empty list gets the same limit: once every refresh has been empty that long, it is taken as
+ * real (the acceptor edits nothing).
+ */
+export type SuspectPublishableSpaces = 'empty' | 'sharp-drop';
+
+export function suspectPublishableSpaces(
+  entry: PublishableSpacesCacheEntry | null,
+  refreshed: string[],
+  nowMs: number,
+  /** When the current unbroken run of empty refreshes began; `null` if the last one was not empty. */
+  emptySinceMs: number | null = null
+): SuspectPublishableSpaces | null {
+  if (refreshed.length === 0) {
+    const confirmed = emptySinceMs !== null && nowMs - emptySinceMs >= PUBLISHABLE_SPACES_STALE_LIMIT_MS;
+    return confirmed ? null : 'empty';
+  }
+  // A drop is only measured against a list that could still be served in its place.
+  if (isServableWhenStale(entry, nowMs) && refreshed.length * 2 < entry!.spaceIds.length) return 'sharp-drop';
+  return null;
+}
+
+/**
+ * What to return, given the cache and the refresh (`null` when it failed). Only a `cacheable`
+ * answer should be stored as the new last good list.
  *
  * Split out as a pure function because the interesting behaviour is the failure path, and that is
  * the one hardest to exercise through a route handler.
@@ -60,13 +92,19 @@ export function resolvePublishableSpaces(args: {
   entry: PublishableSpacesCacheEntry | null;
   refreshed: string[] | null;
   nowMs: number;
-}): { spaceIds: string[] | null; cacheable: boolean } {
-  if (args.refreshed) {
-    return { spaceIds: args.refreshed, cacheable: true };
+  emptySinceMs?: number | null;
+}): { spaceIds: string[] | null; cacheable: boolean; suspect: SuspectPublishableSpaces | null } {
+  const suspect = args.refreshed
+    ? suspectPublishableSpaces(args.entry, args.refreshed, args.nowMs, args.emptySinceMs ?? null)
+    : null;
+  if (args.refreshed && !suspect) {
+    return { spaceIds: args.refreshed, cacheable: true, suspect: null };
   }
-  // Refresh failed. A real list from a moment ago is a better filter than no filter at all.
+  // Refresh failed or is suspect. A real list from a moment ago is a better filter than no filter.
   if (isServableWhenStale(args.entry, args.nowMs)) {
-    return { spaceIds: args.entry!.spaceIds, cacheable: false };
+    return { spaceIds: args.entry!.spaceIds, cacheable: false, suspect };
   }
-  return { spaceIds: null, cacheable: false };
+  // A sharp drop with nothing to compare against is not detected, so only `empty` reaches here.
+  // Unknown fails open; `[]` would hide every debatable claim.
+  return { spaceIds: null, cacheable: false, suspect };
 }

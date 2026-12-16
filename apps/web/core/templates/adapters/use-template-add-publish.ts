@@ -31,6 +31,7 @@ import {
   type TemplateAddOwner,
   buildTemplateAddEdits,
 } from './template-add-edits';
+import { isPagedTailQueryKey } from './topic-section-pages';
 
 /** Editors publish template adds into the page's space; everyone else into their personal space. */
 export const TEMPLATE_ADD_WRITERS: PageSpaceWriters = 'editors';
@@ -51,8 +52,15 @@ export function queryKeyMentionsEntity(queryKey: readonly unknown[], entityId: s
   return key.includes(entityId.toLowerCase()) || key.includes(ID.uuidToHex(entityId).toLowerCase());
 }
 
-function refetchPageLists(queryClient: QueryClient, entityId: string) {
-  return queryClient.invalidateQueries({ predicate: query => queryKeyMentionsEntity(query.queryKey, entityId) });
+/**
+ * Every list on the page that names this entity, except the pages a reader loaded with "Show more":
+ * those can't gain a row from an add (see `isPagedTailQueryKey`), and re-reading them would refetch
+ * every loaded page in turn.
+ */
+export function refetchPageLists(queryClient: QueryClient, entityId: string) {
+  return queryClient.invalidateQueries({
+    predicate: query => queryKeyMentionsEntity(query.queryKey, entityId) && !isPagedTailQueryKey(query.queryKey),
+  });
 }
 
 /** A queued add, with the "+" it came from for analytics (`add_surface`), carried across sign-up. */

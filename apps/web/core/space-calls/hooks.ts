@@ -7,8 +7,9 @@ import * as React from 'react';
 import { useDebateGatewayScope } from '~/core/debates/debate-gateway';
 import { debateQueryKeys, debateQueryNetworkOptions, useGeoChatAuth } from '~/core/debates/hooks';
 
-import { type SpaceCallsResponse, listSpaceCalls, startSpaceCall } from './api';
+import { type SpaceCallsResponse, listSpaceCalls, liveSpaceCall, startSpaceCall } from './api';
 import { spaceCallKeys } from './query-keys';
+import { useRemovedCallSeries, withoutRemovedSeries } from './series/removed-series';
 
 /** Signed-out visitors get no gateway events, so a call started on the spot shows within this. */
 export const SIGNED_OUT_SPACE_CALLS_POLL_MS = 3 * 60_000;
@@ -63,17 +64,26 @@ export function useSpaceCalls(spaceId: string, enabled = true, { live = true }: 
   const { accountKey, authenticated, ready, getPrivyIdentityToken } = useGeoChatAuth();
   const viewerKey = authenticated ? accountKey : null;
   useDebateGatewayScope({ scope: 'space', space_id: spaceId }, enabled && live && authenticated);
+  // A deleted series stays off every list until geo-chat's own read shows it gone.
+  const removed = useRemovedCallSeries();
   const [jitterMs] = React.useState(() => Math.random() * TRANSITION_JITTER_MS);
 
   return useQuery({
     ...debateQueryNetworkOptions,
     queryKey: spaceCallKeys.viewerList(spaceId, viewerKey),
     queryFn: ({ signal }) => listSpaceCalls(spaceId, getPrivyIdentityToken, viewerKey, signal),
+    select: data => withoutRemovedSeries(data, removed, spaceId, Date.now()),
     enabled: enabled && ready && Boolean(spaceId),
     refetchOnWindowFocus: live && !authenticated,
     refetchInterval: query =>
       spaceCallsRefetchInterval({ authenticated, live }, query.state.data, Date.now(), jitterMs),
   });
+}
+
+/** A space's calls list and its live call. Only `poll` (the header entry) keeps it current; the tab follows the cache. */
+export function useSpaceCallsLive(spaceId: string, enabled = true, { poll = true }: { poll?: boolean } = {}) {
+  const query = useSpaceCalls(spaceId, enabled, { live: poll });
+  return { query, live: liveSpaceCall(query.data) };
 }
 
 /** Starts a call and stores its view, so the call page opens on it without a second read. */

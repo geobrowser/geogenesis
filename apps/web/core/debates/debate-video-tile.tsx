@@ -134,6 +134,7 @@ export function DebateVideoTile({
   dimmed = false,
   finalSeconds = false,
   nextTurnName = null,
+  handedOverBy = null,
   finishingSince = null,
   children,
 }: {
@@ -188,6 +189,7 @@ export function DebateVideoTile({
   finalSeconds?: boolean;
   /** Open rounds only: after you end your turn, whose turn it is now, on their tile. */
   nextTurnName?: string | null;
+  handedOverBy?: string | null;
   /**
    * GEO-3407. When this speaker's turn ended (`Date.now()`), while their microphone is still open
    * past the buzzer because they are finishing a sentence. Null otherwise. Holds the outline and puts
@@ -203,6 +205,7 @@ export function DebateVideoTile({
     !finishing && (showMutedIndicator || (inactive && !revealInactive && !countdown && !overlayText && !endingTurn));
   const outlined = active || finishing;
   const upcoming = upcomingSeconds !== null && upcomingSeconds !== undefined;
+  const handoverCue = handedOverBy ? `${handedOverBy} ended their turn, you're up` : null;
 
   return (
     <section
@@ -235,7 +238,7 @@ export function DebateVideoTile({
           )}
         />
       )}
-      {openRounds && <RoomDim on={dimmed || endingTurn || upcoming} />}
+      {openRounds && <RoomDim on={dimmed || endingTurn || upcoming || handoverCue !== null} />}
       {/* Ending a turn hands the corner from the timer to the muted microphone and takes End turn
           away, so in Open rounds each fades rather than cutting (GEO-3347). Fixed formats cut. */}
       {(openRounds || endTurnAction) && (
@@ -348,29 +351,42 @@ export function DebateVideoTile({
           </RoomExit>
 
           <RoomExit className="z-30">
-            {upcoming && (
+            {(upcoming || handoverCue) && (
               <div
                 data-room-count-in-group
                 className="absolute top-1/2 left-1/2 grid w-max max-w-[92%] -translate-x-1/2 -translate-y-1/2 justify-items-center text-center"
               >
-                <span
-                  className="text-[7.02cqw] leading-none font-semibold tracking-normal whitespace-nowrap text-white/85"
-                  data-room-phrase="count-in"
-                  style={ROOM_OUTLINED_STYLE}
-                >
-                  {upcomingLabel.replace("You're", 'You’re')}
-                </span>
-                <span
-                  key={upcomingSeconds}
-                  className={cx(
-                    'text-[15.6cqw] leading-[0.9] font-bold tracking-[-0.02em] whitespace-nowrap text-white',
-                    ROOM_COUNT_ENTER_CLASS
-                  )}
-                  data-room-count-in
-                  style={ROOM_OUTLINED_STYLE}
-                >
-                  {upcomingSeconds}
-                </span>
+                {handoverCue && (
+                  <span
+                    className="mb-[1.6cqw] max-w-[80cqw] text-[5.46cqw] leading-tight font-semibold tracking-normal text-balance text-white"
+                    data-room-phrase="handed-over"
+                    style={ROOM_OUTLINED_STYLE}
+                  >
+                    {handoverCue.replace("you're", 'you’re')}
+                  </span>
+                )}
+                {upcoming && (
+                  <span
+                    className="text-[7.02cqw] leading-none font-semibold tracking-normal whitespace-nowrap text-white/85"
+                    data-room-phrase="count-in"
+                    style={ROOM_OUTLINED_STYLE}
+                  >
+                    {upcomingLabel.replace("You're", 'You’re')}
+                  </span>
+                )}
+                {upcoming && (
+                  <span
+                    key={upcomingSeconds}
+                    className={cx(
+                      'text-[15.6cqw] leading-[0.9] font-bold tracking-[-0.02em] whitespace-nowrap text-white',
+                      ROOM_COUNT_ENTER_CLASS
+                    )}
+                    data-room-count-in
+                    style={ROOM_OUTLINED_STYLE}
+                  >
+                    {upcomingSeconds}
+                  </span>
+                )}
               </div>
             )}
           </RoomExit>
@@ -423,17 +439,29 @@ export function DebateVideoTile({
             </div>
           )}
 
-          {upcomingSeconds !== null && upcomingSeconds !== undefined && (
-            <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center text-center">
-              <div className="text-recordingLabel text-text" style={recordingLabelTextShadow}>
-                {upcomingLabel}
-              </div>
-              <div
-                className="mt-1 text-[7.5rem] leading-[0.85] font-bold text-white"
-                style={recordingOverlayTextShadow}
-              >
-                {upcomingSeconds}
-              </div>
+          {(upcoming || handoverCue) && (
+            <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center px-4 text-center">
+              {handoverCue && (
+                <div
+                  className="mb-1 text-lg leading-6 font-semibold text-balance text-white"
+                  style={recordingOverlayTextShadow}
+                >
+                  {handoverCue}
+                </div>
+              )}
+              {upcoming && (
+                <>
+                  <div className="text-recordingLabel text-text" style={recordingLabelTextShadow}>
+                    {upcomingLabel}
+                  </div>
+                  <div
+                    className="mt-1 text-[7.5rem] leading-[0.85] font-bold text-white"
+                    style={recordingOverlayTextShadow}
+                  >
+                    {upcomingSeconds}
+                  </div>
+                </>
+              )}
             </div>
           )}
 

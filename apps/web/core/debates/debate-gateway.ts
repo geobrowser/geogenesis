@@ -33,6 +33,7 @@ import {
   withChannelActivity,
   withChannelUpdate,
   withRoomEvent,
+  withStreamBreak,
 } from '~/core/space-chat/state';
 import { currentChatViewer } from '~/core/space-chat/viewer';
 
@@ -319,6 +320,31 @@ export class DebateGatewayClient {
     return this.snapshot.status === 'ready' && this.readyForDebates && this.confirmedScopes.has(scopeKey(scope));
   }
 
+  isChatRoomLive(roomId: string) {
+    return [...this.scopes.values()].some(
+      ({ scope }) =>
+        scope.scope === 'chat-room' && dashlessId(scope.room_id) === dashlessId(roomId) && this.isScopeLive(scope)
+    );
+  }
+
+  /** Room events are not replayed: messages sent from here on may be missed until a read. */
+  private breakChatRoom(scope: DebateGatewayScope | undefined) {
+    const key = scope?.scope === 'chat-room' ? this.chatRoomQueryKey(scope.room_id) : null;
+    if (!key) return;
+    this.queryClient.setQueryData<SpaceChatState>(key, current => (current ? withStreamBreak(current) : current));
+  }
+
+  private breakChatRooms(roomId?: string) {
+    for (const [key, { scope }] of this.scopes) {
+      if (scope.scope !== 'chat-room' || !this.confirmedScopes.has(key)) continue;
+      if (roomId === undefined || dashlessId(scope.room_id) === dashlessId(roomId)) this.breakChatRoom(scope);
+    }
+  }
+
+  private loseScope(key: string) {
+    if (this.confirmedScopes.delete(key)) this.breakChatRoom(this.scopes.get(key)?.scope);
+  }
+
   /** The viewer lost access to this retained room; cleared once nothing retains it. */
   isRoomRevoked(roomId: string) {
     return this.revokedRooms.has(dashlessId(roomId));
@@ -349,7 +375,7 @@ export class DebateGatewayClient {
     this.accountKey = accountKey;
     this.unsubscribeQueryCache ??= this.queryClient.getQueryCache().subscribe(event => {
       if (event.type === 'observerRemoved') {
-        if (isAccountHistoryQueryKey(event.query.queryKey)) this.trimUnwatchedHistory(event.query);
+        if (isFirstPageRefetchQueryKey(event.query.queryKey)) this.trimUnwatchedHistory(event.query);
         return;
       }
       // A fetch's own success; the overlay's `setQueryData` is `manual` and does not come back here.
@@ -455,9 +481,9 @@ export class DebateGatewayClient {
       if (!current) return;
       current.count -= 1;
       if (current.count > 0) return;
+      this.loseScope(key);
       this.scopes.delete(key);
       this.sentScopes.delete(key);
-      this.confirmedScopes.delete(key);
       this.clearSubscriptionRetry(key);
       if (scope.scope === 'chat-room') this.revokedRooms.delete(dashlessId(scope.room_id));
       if (this.anonymous && this.scopes.size === 0) {
@@ -577,10 +603,12 @@ export class DebateGatewayClient {
         if (this.presenceTransitionPending) this.sendHeartbeat();
         break;
       case 'RESUME':
+        this.breakChatRooms();
         this.queueBroadReconcile();
         break;
       case 'ERROR':
         if (isEventsLagged(envelope.payload)) {
+          this.breakChatRooms();
           this.queueBroadReconcile();
         } else if (this.anonymous && isAnonymousCapacityError(envelope.payload)) {
           this.parkForCapacity();
@@ -651,6 +679,7 @@ export class DebateGatewayClient {
       : EMPTY_CAPABILITIES;
     const supportsDebates = this.capabilities.includes(CAPABILITY);
     if (!supportsDebates) {
+      this.breakChatRooms();
       this.readyForDebates = false;
       this.setSnapshot({ status: 'degraded', paused: true, pauseReason: 'unsupported' });
       return;
@@ -676,7 +705,7 @@ export class DebateGatewayClient {
     }
 
     for (const key of this.confirmedScopes) {
-      if (!readyScopes.has(key)) this.confirmedScopes.delete(key);
+      if (!readyScopes.has(key)) this.loseScope(key);
     }
 
     const newlyConfirmed: DebateGatewayScope[] = [];
@@ -707,7 +736,7 @@ export class DebateGatewayClient {
     if (!scope || scope.scope !== 'chat-room') return false;
     const key = scopeKey(scope);
     this.sentScopes.delete(key);
-    this.confirmedScopes.delete(key);
+    this.loseScope(key);
     this.clearSubscriptionRetry(key);
     if (this.scopes.has(key)) {
       this.refusedScopes.add(key);
@@ -732,7 +761,12 @@ export class DebateGatewayClient {
     }
     const event = parseSpaceChatRoomEvent(payload);
     const key = this.chatRoomQueryKey(roomId);
-    if (!event || !key) return;
+    if (!key) return;
+    if (!event) {
+      // A message that can't be read is one missed; other kinds of event hide none.
+      if (isRecord(payload) && payload.event_type === 'message.created') this.breakChatRooms(roomId);
+      return;
+    }
     const viewer = this.anonymous ? null : currentChatViewer();
     this.queryClient.setQueryData<SpaceChatState>(key, current =>
       current ? withRoomEvent(current, event, viewer) : current
@@ -1165,8 +1199,8 @@ export class DebateGatewayClient {
   }
 
   /**
-   * The Requests timeline's past (GEO-3463) is an infinite query, and refetching one re-requests every
-   * page it holds, one after the other. While nobody is looking at it, the pages past the first are
+   * The Requests timeline's past (GEO-3463) and a space's past calls (GEO-3885) are infinite queries,
+   * and refetching one re-requests every page it holds, one after the other. While nobody is looking at it, the pages past the first are
    * dropped, so the panel opening next asks for one page and the rest load again, from that page's
    * cursor, as the viewer scrolls back. While it is on screen it keeps them all: trimming then would
    * pull the rows the viewer is reading out from under them on every request that changes. Replacing
@@ -1332,7 +1366,13 @@ export class DebateGatewayClient {
           ...queryFilters,
           predicate: query => query.state.data !== undefined && !isLeftToLandAtFlush(query) && matches(query),
         });
-        if (isAccountHistoryQueryKey(queryFilters.queryKey)) this.keepFirstHistoryPage(queryFilters.queryKey);
+        // Every query the flush matches, a broad reconcile's too.
+        for (const query of this.queryClient.getQueryCache().findAll({
+          ...queryFilters,
+          predicate: query => isFirstPageRefetchQueryKey(query.queryKey) && matches(query),
+        })) {
+          this.keepFirstHistoryPage(query.queryKey);
+        }
         // `cancelRefetch: false`: a refetch of a query still fetching joins that request instead
         // of aborting it. Everything this flush meant to cancel has been cancelled above.
         //
@@ -1476,6 +1516,7 @@ export class DebateGatewayClient {
 
   private handleClose(socket: WebSocketLike, code?: number) {
     if (socket !== this.socket) return;
+    this.breakChatRooms();
     this.socket = null;
     this.readyForDebates = false;
     this.clearConnectionTimers();
@@ -1507,6 +1548,7 @@ export class DebateGatewayClient {
 
   private forceReconnect(socket: WebSocketLike, minimumDelayMs = 0, reason: DebateGatewayPauseReason = 'disconnected') {
     if (socket !== this.socket) return;
+    this.breakChatRooms();
     this.socket = null;
     this.readyForDebates = false;
     this.clearConnectionTimers();
@@ -1527,7 +1569,7 @@ export class DebateGatewayClient {
     if (!scope) return false;
     const key = scopeKey(scope);
     this.sentScopes.delete(key);
-    this.confirmedScopes.delete(key);
+    this.loseScope(key);
     this.clearSubscriptionRetry(key);
     if (this.scopes.has(key)) this.refusedScopes.add(key);
     this.scopesChanged();
@@ -1540,7 +1582,7 @@ export class DebateGatewayClient {
     if (!scope) return false;
     const key = scopeKey(scope);
     this.sentScopes.delete(key);
-    this.confirmedScopes.delete(key);
+    this.loseScope(key);
     this.scopesChanged();
     if (!this.scopes.has(key)) return true;
 
@@ -1601,6 +1643,7 @@ export class DebateGatewayClient {
 
   private disposeSocket() {
     const socket = this.socket;
+    this.breakChatRooms();
     this.socket = null;
     this.readyForDebates = false;
     if (!socket) return;
@@ -1806,6 +1849,11 @@ export function useSpaceChatRoomScope(
   return React.useSyncExternalStore(gateway.subscribe, live, live);
 }
 
+/** As the gateway has it now; `useSpaceChatRoomScope` says it a render later. */
+export function isSpaceChatRoomLive(roomId: string, signedIn: boolean) {
+  return (signedIn ? debateGateway : publicChatGateway).isChatRoomLive(roomId);
+}
+
 /**
  * Whether geo-chat revoked the viewer's subscription to this retained room (GEO-3818), and
  * `readmit` for when the re-read room list still has it.
@@ -2004,15 +2052,26 @@ function isAccountHistoryQueryKey(queryKey: QueryKey | undefined): queryKey is Q
   );
 }
 
+/** A space's past calls (`spaceCallKeys.past`), held to its first page like history. */
+function isSpacePastCallsQueryKey(queryKey: QueryKey | undefined): queryKey is QueryKey {
+  const [root, kind] = spaceCallKeys.past('');
+  return Array.isArray(queryKey) && queryKey.length === 3 && queryKey[0] === root && queryKey[1] === kind;
+}
+
+/** Infinite queries whose refetch is held to their first page while nobody is looking at them. */
+function isFirstPageRefetchQueryKey(queryKey: QueryKey | undefined): queryKey is QueryKey {
+  return isAccountHistoryQueryKey(queryKey) || isSpacePastCallsQueryKey(queryKey);
+}
+
 /**
- * What a flush never cancels, loaded or not: the rematch picker's batches, and history while the
- * timeline shows it. Unwatched history is still cancelled, so a page in flight cannot land on top of
+ * What a flush never cancels, loaded or not: the rematch picker's batches, and history or past calls
+ * while on screen. Unwatched history is still cancelled, so a page in flight cannot land on top of
  * the cut to its first page.
  */
 function isLeftToLandAtFlush(query: Query) {
   return (
     isRematchClaimsQueryKey(query.queryKey) ||
-    (isAccountHistoryQueryKey(query.queryKey) && query.getObserversCount() > 0)
+    (isFirstPageRefetchQueryKey(query.queryKey) && query.getObserversCount() > 0)
   );
 }
 

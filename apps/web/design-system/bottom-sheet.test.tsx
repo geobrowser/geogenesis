@@ -94,7 +94,8 @@ describe('BottomSheet', () => {
       </BottomSheet>
     );
     expect(screen.getByTestId('bottom-sheet')).toHaveClass('max-h-full');
-    expect(screen.getByTestId('bottom-sheet')).not.toHaveClass('max-h-[85dvh]');
+    expect(screen.getByTestId('bottom-sheet')).not.toHaveClass('max-h-[85vh]');
+    expect(screen.getByTestId('bottom-sheet')).not.toHaveClass('supports-[height:100dvh]:max-h-[85dvh]');
     unmount();
     container.remove();
 
@@ -103,7 +104,9 @@ describe('BottomSheet', () => {
         <p>Body</p>
       </BottomSheet>
     );
-    expect(screen.getByTestId('bottom-sheet')).toHaveClass('max-h-[85dvh]');
+    // `vh` first, so a browser without `dvh` (iOS Safari before 15.4) still caps the sheet.
+    expect(screen.getByTestId('bottom-sheet')).toHaveClass('max-h-[85vh]');
+    expect(screen.getByTestId('bottom-sheet')).toHaveClass('supports-[height:100dvh]:max-h-[85dvh]');
   });
 
   it('can show its title as a heading, with Close or the action it is given beside it', () => {
@@ -113,7 +116,7 @@ describe('BottomSheet', () => {
       </BottomSheet>
     );
     expect(screen.getByRole('heading', { name: 'Filters' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Close filters' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close Filters' })).toBeInTheDocument();
 
     rerender(
       <BottomSheet
@@ -127,6 +130,6 @@ describe('BottomSheet', () => {
       </BottomSheet>
     );
     expect(screen.getByRole('button', { name: 'Clear all' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Close filters' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Close Filters' })).not.toBeInTheDocument();
   });
 });

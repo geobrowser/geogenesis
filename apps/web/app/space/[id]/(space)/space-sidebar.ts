@@ -19,6 +19,9 @@ import { cachedFetchSpace } from '../cached-fetch-space';
  * an Overview-only section here would seed `/community` — which shares this layout and renders
  * neither — at the wider width, and the header would then jump once the client reported an empty
  * rail.
+ *
+ * Only some routes act on it: Community always, and the homepage only while `spaceHomepageSidePanel`
+ * is on by default (GEO-3908) — see `isSidebarSeedRoute` in space-chrome-gate.tsx.
  */
 export const resolveSpaceSidebar = cache(async (spaceId: string) => {
   const isRootSpace = spaceId === ROOT_SPACE;

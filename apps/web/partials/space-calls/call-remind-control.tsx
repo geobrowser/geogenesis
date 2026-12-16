@@ -5,11 +5,16 @@ import * as React from 'react';
 import { HubPillButton } from '~/core/debates/matchmaking/hub-pill-button';
 import type { ReminderScope } from '~/core/space-calls/series/call-remind-press';
 
+import { NotificationEmpty } from '~/design-system/icons/notification-empty';
 import { Menu, MenuItem } from '~/design-system/menu';
 
 export const CALL_REMIND_COPY = {
   remind: 'Remind me',
   reminded: 'Reminding you',
+  remindSeries: 'Remind me every call',
+  remindWeekly: 'Remind me every week',
+  remindingSeries: 'Reminding you every call',
+  remindingWeekly: 'Reminding you every week',
   remindedSeries: 'Reminding you · every call',
   thisCall: 'This call',
   everyCall: 'Every call in this series',
@@ -50,7 +55,7 @@ export function CallRemindControl({
         pending={pending}
         onClick={() => onToggle('call', !reminded.call)}
       >
-        {label}
+        <RemindLabel>{label}</RemindLabel>
       </HubPillButton>
     );
   }
@@ -73,7 +78,7 @@ export function CallRemindControl({
           analyticsLabel={`${analyticsLabel} menu`}
           pending={pending}
         >
-          {label}
+          <RemindLabel>{label}</RemindLabel>
         </HubPillButton>
       }
     >
@@ -108,5 +113,17 @@ function ReminderChoice({
         ) : null}
       </span>
     </MenuItem>
+  );
+}
+
+/** A reminder label after a bell. */
+export function RemindLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span aria-hidden className="inline-flex shrink-0">
+        <NotificationEmpty />
+      </span>
+      {children}
+    </span>
   );
 }

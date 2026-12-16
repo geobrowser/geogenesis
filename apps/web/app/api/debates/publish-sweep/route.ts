@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { getDebateAcceptorConfig } from '~/core/debates/server/acceptor-config';
 import { withAcceptorLock } from '~/core/debates/server/acceptor-lock';
 import { DebateNotPublishableError, assertDebateMediaHostConfigured } from '~/core/debates/server/debate-source';
-import { listEditorSpaceIds } from '~/core/debates/server/editor-spaces';
+import { listSweepEditorSpaceIds } from '~/core/debates/server/editor-spaces';
 import { listPublishCandidateDebateIds } from '~/core/debates/server/publish-candidates';
 import { publishDebateAsAcceptor } from '~/core/debates/server/publish-debate';
 
@@ -75,7 +75,7 @@ async function runSweep(acceptorSpaceId: string, startedAt: number) {
   const budgetExhausted = (attempted: number) =>
     attempted >= MAX_PUBLISH_ATTEMPTS_PER_SWEEP || Date.now() - startedAt >= PUBLISH_START_DEADLINE_MS;
 
-  const spaceIds = await listEditorSpaceIds(acceptorSpaceId);
+  const spaceIds = await listSweepEditorSpaceIds(acceptorSpaceId, 'publish');
   const published: string[] = [];
   const failed: Array<{ debateId: string; error: string }> = [];
   let attempted = 0;

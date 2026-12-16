@@ -59,9 +59,14 @@ export function DebateGalleryCard({
 
   const mediaContent = (
     <div className="relative flex flex-col overflow-hidden bg-[#18191c]">
-      <SpeakerVideoStill participant={slot1} tone="top" />
+      <SpeakerVideoStill key={`${debate.id}:1:${slot1.avatarUrl}`} participant={slot1} tone="top" />
       <div className="h-px w-full bg-white/15" aria-hidden />
-      <SpeakerVideoStill participant={slot2} tone="bottom" clearAction={Boolean(action)} />
+      <SpeakerVideoStill
+        key={`${debate.id}:2:${slot2.avatarUrl}`}
+        participant={slot2}
+        tone="bottom"
+        clearAction={Boolean(action)}
+      />
 
       {/* Claim over the top of the video, two lines max, on a dark scrim so it reads on any frame */}
       <div
@@ -207,11 +212,22 @@ function SpeakerVideoStill({
 }) {
   const [imgFailed, setImgFailed] = React.useState(false);
   const [imgLoaded, setImgLoaded] = React.useState(false);
+  const [retry, setRetry] = React.useState(0);
+  const [retrySrc, setRetrySrc] = React.useState<string>();
 
   React.useEffect(() => {
-    setImgFailed(false);
-    setImgLoaded(false);
-  }, [participant.avatarUrl]);
+    if (!imgFailed || !participant.stillRecoveryUrl || retry >= 2) return;
+    const timer = setTimeout(
+      () => {
+        setRetrySrc(`${participant.stillRecoveryUrl}?refresh=${Date.now()}`);
+        setRetry(current => current + 1);
+        setImgFailed(false);
+        setImgLoaded(false);
+      },
+      retry === 0 ? 1000 : 3000
+    );
+    return () => clearTimeout(timer);
+  }, [imgFailed, participant.stillRecoveryUrl, retry]);
 
   const showImage = Boolean(participant.avatarUrl) && !imgFailed;
 
@@ -239,8 +255,9 @@ function SpeakerVideoStill({
 
       {showImage && (
         <img
-          src={participant.avatarUrl}
+          src={retrySrc ?? participant.avatarUrl}
           alt={participant.name}
+          loading="lazy"
           decoding="async"
           onLoad={() => setImgLoaded(true)}
           onError={() => setImgFailed(true)}

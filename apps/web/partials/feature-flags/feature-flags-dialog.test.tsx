@@ -4,6 +4,7 @@ import { Provider, createStore } from 'jotai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { featureFlagDefinitions, featureFlagsStorageKey } from '~/core/state/feature-flags';
+import { GLOBAL_MODAL_Z_CLASS } from '~/core/z-layers';
 
 import { FeatureFlagsDialog } from './feature-flags-dialog';
 
@@ -63,6 +64,17 @@ describe('FeatureFlagsDialog', () => {
         debateFormatSelector: true,
       });
     });
+  });
+
+  it('renders on the global modal layer, above the debate surfaces', async () => {
+    render(
+      <Provider store={createStore()}>
+        <FeatureFlagsDialog defaultShortcutOpen />
+      </Provider>
+    );
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.className).toContain(GLOBAL_MODAL_Z_CLASS.dialog);
   });
 
   it('opens when visiting the hidden flags route', async () => {

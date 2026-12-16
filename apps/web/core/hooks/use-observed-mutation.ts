@@ -16,8 +16,8 @@ export function useObservedMutation<TData, TError, TVariables, TContext>(
   getContext: (variables: TVariables) => ActionContext,
   /** A failure the mutation resolves with rather than throws; see `runObservedAction`. */
   failureOf?: (data: TData) => OperationFailureCode | null,
-  /** Ids from a successful result for the completion; see `runObservedAction`. */
-  outcomeOf?: (data: TData) => Record<string, unknown>
+  /** Ids from a successful result (and the variables that produced it) for the completion; see `runObservedAction`. */
+  outcomeOf?: (data: TData, variables: TVariables) => Record<string, unknown>
 ): UseMutationResult<TData, TError, TVariables, TContext> {
   const { mutateAsync: execute } = mutation;
   const latestContext = useRef(getContext);
@@ -33,7 +33,7 @@ export function useObservedMutation<TData, TError, TVariables, TContext>(
         latestContext.current(variables),
         () => execute(variables, options),
         data => (latestFailureOf.current ? latestFailureOf.current(data) : null),
-        data => latestOutcomeOf.current?.(data) ?? {}
+        data => latestOutcomeOf.current?.(data, variables) ?? {}
       ),
     [action, execute]
   );

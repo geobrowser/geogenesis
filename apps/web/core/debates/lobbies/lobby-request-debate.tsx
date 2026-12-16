@@ -11,6 +11,7 @@ import { HubPillButton } from '../matchmaking/hub-pill-button';
 import { useLiveRequestBlock } from '../matchmaking/use-live-request-block';
 import { sameId } from '../rooms/room-presence';
 import { useCurrentGeoChatUserId } from '../use-current-geo-chat-user-id';
+import { useLobbyBeforeOpen } from './lobby-before-open';
 import { personName } from './lobby-format';
 import { useIsLobbyGuest } from './lobby-guest-hooks';
 import { useLobbyHandoff } from './lobby-popup';
@@ -38,6 +39,9 @@ export function lobbyChallengeErrorMessage(error: unknown) {
  */
 export function LobbyRequestDebate({ lobbyId, member }: { lobbyId: string; member: DebateLobbyMember }) {
   const guest = useIsLobbyGuest();
+  // A host in before it opens (GEO-4010): geo-chat refuses lobby-scoped requests until then.
+  const beforeOpen = useLobbyBeforeOpen() !== null;
+  if (beforeOpen) return null;
   return guest ? <GuestRequestDebate member={member} /> : <MemberRequestDebate lobbyId={lobbyId} member={member} />;
 }
 

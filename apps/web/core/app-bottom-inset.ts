@@ -21,6 +21,8 @@ import * as React from 'react';
  * so they add up. Bars without a stack order float over the edge and only the tallest counts.
  */
 export const BOTTOM_STACK = {
+  /** The debates app's phone tab bar. Floating bars sit on top of it as well. */
+  tabBar: -1,
   uploadBanner: 0,
   lobbyControlBar: 1,
 } as const;
@@ -31,15 +33,17 @@ const contributors = new Map<string, Contributor>();
 const subscribers = new Set<() => void>();
 const stackSubscribers = new Set<() => void>();
 
-/** What the published inset is: the stacked bars' total, or the tallest floating bar if taller. */
+/** The published inset: the tab bar, plus the stacked bars' total or the tallest floating bar if taller. */
 function totalBottomInset() {
+  let tabBar = 0;
   let stacked = 0;
   let floating = 0;
   for (const { height, stack } of contributors.values()) {
     if (stack === null) floating = Math.max(floating, height);
+    else if (stack === BOTTOM_STACK.tabBar) tabBar += height;
     else stacked += height;
   }
-  return Math.max(stacked, floating);
+  return tabBar + Math.max(stacked, floating);
 }
 
 /** The height of the stacked bars below `stack`, which a bar at that order sits on. */

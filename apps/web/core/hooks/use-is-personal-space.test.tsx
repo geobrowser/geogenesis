@@ -55,4 +55,19 @@ describe('useIsPersonalSpace', () => {
     renderHook(() => useIsPersonalSpace(MISSING), { wrapper });
     await waitFor(() => expect(fetchSpaceTypes).toHaveBeenCalledTimes(2));
   });
+
+  it('answers "not personal" once the lookup has failed, so a host waiting on it is not held forever', async () => {
+    const FAILING = '11111111111111111111111111111111';
+    fetchSpaceTypes.mockImplementationOnce(async () => {
+      throw new Error('Failed to read space types');
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+
+    const { result } = renderHook(() => useIsPersonalSpace(FAILING), { wrapper });
+    expect(result.current).toBeUndefined();
+    await waitFor(() => expect(result.current).toBe(false));
+  });
 });

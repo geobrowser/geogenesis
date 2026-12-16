@@ -28,7 +28,7 @@ import {
 import type { AgendaClaimFilter } from '../todays-claims/agenda-claim-filter';
 import { TODAYS_CLAIMS_LIST_NAME, isTodaysClaimsList } from '../todays-claims/todays-claims-list-id';
 import { useDebatePublishableSpaces } from '../use-debate-publishable-spaces';
-import { useLobbyHostAgendaFilter } from './lobby-agenda-claims';
+import { useLobbyClaimListAgendaFilter } from './lobby-agenda-claims';
 import { useRemoveLobbyClaimList } from './lobby-claim-lists-hooks';
 import { LOBBY_CLAIMS_CONTROLS_TOP_CLASS, LOBBY_CLAIMS_SECTION_SCROLL_MARGIN_CLASS } from './lobby-claims-sticky';
 import { useLobbyRoomCardRenderer } from './lobby-explore-claims';
@@ -69,7 +69,7 @@ export function LobbyClaimListTab({ lobby, list }: { lobby: LobbyPageView; list:
   );
   // GEO-3775: a host's list is agenda-only too, under its own switch. A theme left with no agenda
   // claim goes, and the counts are of what is left; nothing is drawn while the agendas are out.
-  const agenda = useLobbyHostAgendaFilter();
+  const agenda = useLobbyClaimListAgendaFilter();
   const sections = React.useMemo(
     () =>
       agenda.active

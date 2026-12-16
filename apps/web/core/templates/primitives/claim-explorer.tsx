@@ -48,10 +48,12 @@ export interface ClaimExplorerProps {
    * every template claim list (GEO-3837); pass `false` for a list where the kind matters on phones.
    */
   hideKindOnPhone?: boolean;
+  /** Rows per page. The Topic template shows 5 (GEO-3958); other templates keep the default 10. */
+  pageSize?: number;
   className?: string;
 }
 
-const PAGE_SIZE = 10;
+const DEFAULT_PAGE_SIZE = 10;
 
 type ExplorerClaim = ClaimSummaryModel & { section: 'split' | 'agreed' };
 
@@ -65,7 +67,13 @@ function isAcceptedClaim(claim: ClaimSummaryModel): boolean {
  * plain tabular rank numbers, one list in the order given, right-aligned split bars,
  * anchored `+` claim proposal popover, and automatic pagination when more claims exist than fit on one page.
  */
-export function ClaimExplorer({ claims, title = 'Claims', hideKindOnPhone = true, className }: ClaimExplorerProps) {
+export function ClaimExplorer({
+  claims,
+  title = 'Claims',
+  hideKindOnPhone = true,
+  pageSize = DEFAULT_PAGE_SIZE,
+  className,
+}: ClaimExplorerProps) {
   const ctx = useEntityActionContext();
   const listedIds = React.useMemo(() => claims.map(claim => claim.id), [claims]);
   const added = usePendingAdds<ClaimSummaryModel>(listedIds);
@@ -113,10 +121,10 @@ export function ClaimExplorer({ claims, title = 'Claims', hideKindOnPhone = true
   );
 
   const displayList = ranking.orderedItems;
-  const totalPages = Math.max(1, Math.ceil(displayList.length / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(displayList.length / pageSize));
   const safePage = Math.min(page, totalPages);
-  const startIndex = (safePage - 1) * PAGE_SIZE;
-  const visible = displayList.slice(startIndex, startIndex + PAGE_SIZE);
+  const startIndex = (safePage - 1) * pageSize;
+  const visible = displayList.slice(startIndex, startIndex + pageSize);
   if (allClaims.length === 0) return null;
 
   return (

@@ -3,6 +3,7 @@ import { withSentryConfig } from '@sentry/nextjs';
 import type { NextConfig } from 'next';
 
 import { ServerEnvironment } from './app/api/environment';
+import { BROWSER_ORIGIN, DEBATES_ORIGIN, IS_DEBATES_APP } from './core/environment/app-variant';
 
 const isDev = process.env.NODE_ENV === 'development';
 
@@ -122,6 +123,8 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // A debates build/dev server must not overwrite the existing Genesis output.
+  distDir: IS_DEBATES_APP ? '.next-debates' : '.next',
   // Exposed so the browser SDK reports the same release the source maps are uploaded under.
   // Next inlines this at build time; a bare `VERCEL_GIT_COMMIT_SHA` would not reach the client.
   env: {
@@ -168,6 +171,7 @@ const nextConfig: NextConfig = {
       { protocol: 'https', hostname: 'gateway.lighthouse.storage' },
       { protocol: 'https', hostname: 'geobrowser.io' },
       { protocol: 'https', hostname: 'www.geobrowser.io' },
+      ...(IS_DEBATES_APP ? [{ protocol: 'https' as const, hostname: new URL(DEBATES_ORIGIN).hostname }] : []),
     ],
   },
   async headers() {
@@ -188,6 +192,48 @@ const nextConfig: NextConfig = {
     ];
   },
   async redirects() {
+    if (IS_DEBATES_APP) {
+      return [
+        { source: '/', destination: '/explore', permanent: false },
+        // Only the plural namespace belongs to the browser. Next preserves query parameters.
+        { source: '/spaces/:path*', destination: `${BROWSER_ORIGIN}/spaces/:path*`, permanent: false },
+        { source: '/debates/:debateId', destination: '/explore?entry=:debateId', permanent: false },
+        { source: '/debates', destination: '/explore?modal=debates', permanent: false },
+        // The old app's topic and claim shares (`/debate?topic=<n>&claim=`): its topics have no match here.
+        { source: '/debate', has: [{ type: 'query', key: 'topic' }], destination: '/explore', permanent: false },
+        { source: '/debate', destination: '/explore?modal=debates', permanent: false },
+        // The old app's other pages. Profiles are personal spaces, which the browser app shows.
+        {
+          source: '/profile',
+          has: [{ type: 'query', key: 'space', value: '(?<space>[0-9A-Fa-f]{32})' }],
+          destination: `${BROWSER_ORIGIN}/spaces/:space`,
+          permanent: false,
+        },
+        {
+          source: '/share',
+          has: [{ type: 'query', key: 'debate', value: '(?<debate>[0-9A-Fa-f-]{32,36})' }],
+          destination: '/explore?entry=:debate',
+          permanent: false,
+        },
+        {
+          source: '/:page(profile|speaker|comments|full|referral|explore2|share)',
+          destination: '/explore',
+          permanent: false,
+        },
+        { source: '/auth', destination: '/explore?modal=signin', permanent: false },
+        { source: '/lobbies', destination: '/explore?modal=debates&modalTarget=lobby', permanent: false },
+        { source: '/dashboard', destination: '/explore?modal=debates', permanent: false },
+        { source: '/join', destination: '/explore?modal=signin', permanent: false },
+        // The app this one replaced opened a debate's full view at `/live?debate=<id>&time=<seconds>`.
+        {
+          source: '/live',
+          has: [{ type: 'query', key: 'debate', value: '(?<debate>[0-9A-Fa-f-]{32,36})' }],
+          destination: '/debate/:debate?fullscreen=true',
+          permanent: false,
+        },
+        { source: '/live', destination: '/explore', permanent: false },
+      ];
+    }
     return [
       {
         source: '/:path*',
@@ -262,6 +308,20 @@ const nextConfig: NextConfig = {
     const geoChatProxyRewrites = geoChatProxyTarget
       ? [{ source: '/geo-chat-proxy/:path*', destination: `${geoChatProxyTarget}/:path*` }]
       : [];
+
+    if (IS_DEBATES_APP) {
+      // The terms and the site's other pages come from the marketing deployment itself, so they don't
+      // depend on which app serves geobrowser.io. The rest of the marketing paths stay out.
+      const sitePages = ['/terms', '/www/:path*', '/_marketing/:path*', '/hero/:path*'];
+      return {
+        beforeFiles: [
+          ...geoChatProxyRewrites,
+          ...sitePages.map(source => ({ source, destination: `${marketingOrigin}${source}` })),
+        ],
+        afterFiles: [],
+        fallback: [],
+      };
+    }
 
     return {
       beforeFiles: [

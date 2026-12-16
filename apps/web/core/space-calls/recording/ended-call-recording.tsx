@@ -41,15 +41,24 @@ export function visibleEndedRecording(recording: CallRecordingState | null, edit
   return recording.published && recording.status !== 'off' ? { recording, editor } : null;
 }
 
+/** What the viewer may see of an ended call's recording, read again while it processes. */
+export function useEndedCallRecording(lobby: LobbyPageView): Visible | null {
+  const recording = useFlaggedCallRecording(lobby);
+  usePollWhileProcessing(lobby.lobby_id, recording?.status === 'processing');
+  return visibleEndedRecording(recording, canManageCallRecording(lobby));
+}
+
+/** An editor may publish it: it exists and did not fail. */
+export function canPublishEndedRecording({ recording, editor }: Visible) {
+  return editor && recording.status !== 'off' && recording.status !== 'failed';
+}
+
 /**
  * An ended call's recording (GEO-3421), under its closed card: the player, its processing or
  * failed state, and an editor's publish toggle.
  */
 export function EndedCallRecording({ lobby }: { lobby: LobbyPageView }) {
-  const recording = useFlaggedCallRecording(lobby);
-  const editor = canManageCallRecording(lobby);
-  usePollWhileProcessing(lobby.lobby_id, recording?.status === 'processing');
-  const visible = visibleEndedRecording(recording, editor);
+  const visible = useEndedCallRecording(lobby);
   if (!visible) return null;
 
   return (
@@ -59,14 +68,23 @@ export function EndedCallRecording({ lobby }: { lobby: LobbyPageView }) {
       data-testid="ended-call-recording"
     >
       <EndedRecordingBody callId={lobby.lobby_id} recording={visible.recording} />
-      {visible.editor && visible.recording.status !== 'off' && visible.recording.status !== 'failed' ? (
+      {canPublishEndedRecording(visible) ? (
         <PublishToggle callId={lobby.lobby_id} published={visible.recording.published} />
       ) : null}
     </section>
   );
 }
 
-function EndedRecordingBody({ callId, recording }: { callId: string; recording: CallRecordingState }) {
+export function EndedRecordingBody({
+  callId,
+  recording,
+  poster,
+}: {
+  callId: string;
+  recording: CallRecordingState;
+  /** A still to show behind a centred play button; signs the video only once played. */
+  poster?: string | null;
+}) {
   const interrupted =
     recording.end_reason === 'interrupted' ? <Note>{interruptedMessage(recording.end_detail)}</Note> : null;
   switch (recording.status) {
@@ -103,7 +121,11 @@ function EndedRecordingBody({ callId, recording }: { callId: string; recording: 
     case 'ready':
       return (
         <>
-          <CallRecordingPlayer callId={callId} />
+          {poster === undefined ? (
+            <CallRecordingPlayer callId={callId} />
+          ) : (
+            <CallRecordingPlayer callId={callId} poster={poster} signOnPlay preload="none" />
+          )}
           {interrupted}
         </>
       );
@@ -117,7 +139,7 @@ export function interruptedMessage(detail: CallRecordingState['end_detail']): st
   return ENDED_CALL_RECORDING_COPY.interrupted;
 }
 
-function PublishToggle({ callId, published }: { callId: string; published: boolean }) {
+export function PublishToggle({ callId, published }: { callId: string; published: boolean }) {
   const publish = usePublishCallRecording(callId);
   return (
     <div className="flex flex-wrap items-center gap-3">

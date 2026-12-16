@@ -50,13 +50,17 @@ export const CALL_RECORDING_COPY = {
   recordingFailed: 'Recording failed',
 } as const;
 
+/** Gates the recording surfaces and the ended call's page they are on. */
+export function useCallRecordingEnabled() {
+  return useFeatureFlag('spaceCalls');
+}
+
 /**
  * The recording for the flagged surfaces: controls, the publish choice, the ended page. Telling
  * people a call records reads `callRecordingOf` instead, whatever this browser's flag says.
  */
 export function useFlaggedCallRecording(lobby: Pick<LobbyPageView, 'call'> | null): CallRecordingState | null {
-  const enabled = useFeatureFlag('spaceCalls');
-  return enabled ? callRecordingOf(lobby) : null;
+  return useCallRecordingEnabled() ? callRecordingOf(lobby) : null;
 }
 
 /** The viewer edits the call's space; never true for a guest. */

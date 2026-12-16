@@ -55,11 +55,13 @@ export function TopicImagePills({
   title = 'Topics',
   density = 'default',
   className,
+  chipAnalytics,
 }: {
   topics: readonly ClaimTopicPillModel[];
   title?: string;
   density?: 'default' | 'rail';
   className?: string;
+  chipAnalytics?: { label: string; intent: string };
 }) {
   const [showAll, setShowAll] = React.useState(false);
 
@@ -69,6 +71,9 @@ export function TopicImagePills({
   const maxVisible = isRail ? 8 : INITIAL_VISIBLE_TOPICS;
   const visible = showAll ? topics : topics.slice(0, maxVisible);
   const hidden = Math.max(0, topics.length - maxVisible);
+  const analyticsProps = chipAnalytics
+    ? { 'data-geo-analytics-label': chipAnalytics.label, 'data-geo-analytics-intent': chipAnalytics.intent }
+    : {};
 
   const pillClasses = cx(
     'inline-flex max-w-full items-center rounded-full border border-grey-02 bg-white font-medium text-text no-underline transition-colors hover:border-text',
@@ -90,12 +95,18 @@ export function TopicImagePills({
       <div className={cx('flex flex-wrap items-center', isRail ? 'gap-1.5' : 'gap-2')}>
         {visible.map(topic =>
           topic.href ? (
-            <Link key={topic.id} href={topic.href} className={pillClasses}>
+            <Link key={topic.id} href={topic.href} className={pillClasses} {...analyticsProps}>
               <TopicPillThumbnail label={topic.label} imageUrl={topic.imageUrl} />
               <span className="min-w-0 truncate">{topic.label}</span>
             </Link>
           ) : topic.onSelect ? (
-            <button key={topic.id} type="button" onClick={topic.onSelect} className={cx(pillClasses, 'cursor-pointer')}>
+            <button
+              key={topic.id}
+              type="button"
+              onClick={topic.onSelect}
+              className={cx(pillClasses, 'cursor-pointer')}
+              {...analyticsProps}
+            >
               <TopicPillThumbnail label={topic.label} imageUrl={topic.imageUrl} />
               <span className="min-w-0 truncate">{topic.label}</span>
             </button>

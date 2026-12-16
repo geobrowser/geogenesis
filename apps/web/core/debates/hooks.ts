@@ -89,6 +89,8 @@ import {
   rejectDebateRematchRequest,
   replaceDebateSchedule,
   requestDebateMediaProcessing,
+  requestDebateMomentExport,
+  restoreRematchClaim,
   retryDebatePhaseBoundaryRequest,
   saveOpenRoundPick,
   updateDebateAvailability,
@@ -1422,6 +1424,33 @@ export function useRejectDebateRematchRequest() {
   });
 }
 
+/**
+ * Makes a rejected claim available again in a rematch picker (GEO-4007). Either person may.
+ * `claimId` is the id as the session's `recently_rejected_claim_ids` holds it.
+ */
+export function useRestoreRematchClaim() {
+  const getContext = useActionContext('debate_matchmaking', 'claim', '');
+  const queryClient = useQueryClient();
+  const { accountKey, getPrivyIdentityToken } = useGeoChatAuth();
+
+  const mutation = useMutation({
+    mutationFn: ({ sessionId, claimId }: { sessionId: string; claimId: string }) =>
+      restoreRematchClaim(sessionId, claimId, getPrivyIdentityToken, accountKey),
+    onSuccess: session => {
+      queryClient.setQueryData(debateQueryKeys.rematch(accountKey, session.id), session);
+      void queryClient.invalidateQueries({ queryKey: debateQueryKeys.rematch(accountKey, session.id) });
+      // Every batch of the session: the batch keys spell the claim as the picker does, which need not
+      // be how the rejection stored it. A restore is rare, so the wider refresh costs little.
+      void refreshRematchClaimBatches(queryClient, {
+        queryKey: ['debates', 'account', accountKey, 'rematch', session.id, 'claims'],
+      });
+    },
+  });
+  return useObservedMutation(mutation, 'restore_rematch_claim', ({ claimId }) =>
+    getContext({ target_type: 'claim', target_id: claimId })
+  );
+}
+
 export function useDebateProfile(
   profileSpaceId: string,
   enabled = true,
@@ -1661,9 +1690,35 @@ export function useRecordingPlaybackUrl() {
   }, [accountKey, getPrivyIdentityToken, queryClient]);
 }
 
-export function useDebateMedia(debateId: string, enabled: boolean) {
+/** How often the download step asks again while the moments files are being made (GEO-3925). */
+export const MOMENT_EXPORT_POLL_MS = 10_000;
+/** When the download step stops asking. The rows stay "being made"; a later open asks again. */
+export const MOMENT_EXPORT_POLL_CAP_MS = 15 * 60_000;
+
+/**
+ * Polls while the moments files are being made, for at most the cap since polling began. A row
+ * waiting out a failed attempt's hour reads `preparing` all that time, so the cap is what stops it.
+ */
+export function momentExportRefetchInterval(
+  data: Pick<DebateMediaResponse, 'moment_export'> | undefined,
+  pollingSince: number | null,
+  now = Date.now()
+): number | false {
+  if (pollingSince === null || data?.moment_export?.status !== 'preparing') return false;
+  return now - pollingSince < MOMENT_EXPORT_POLL_CAP_MS ? MOMENT_EXPORT_POLL_MS : false;
+}
+
+export function useDebateMedia(
+  debateId: string,
+  enabled: boolean,
+  { pollMomentExport = false }: { pollMomentExport?: boolean } = {}
+) {
   const { accountKey, authenticated, getPrivyIdentityToken } = useGeoChatAuth();
   useDebateGatewayScope({ scope: 'debate', debate_id: debateId }, enabled && authenticated);
+  // Restarts the cap each time the caller turns polling on, so a reopened step gets its own 15 minutes.
+  const [pollingSince, setPollingSince] = React.useState<number | null>(null);
+  const polling = enabled && pollMomentExport;
+  React.useEffect(() => setPollingSince(polling ? Date.now() : null), [polling]);
 
   return useQuery({
     ...debateQueryNetworkOptions,
@@ -1676,6 +1731,7 @@ export function useDebateMedia(debateId: string, enabled: boolean) {
         signal
       ),
     enabled,
+    refetchInterval: query => momentExportRefetchInterval(query.state.data, polling ? pollingSince : null),
   });
 }
 
@@ -1799,6 +1855,61 @@ export function useRequestDebateMediaProcessing(debateId: string) {
       void queryClient.invalidateQueries({ queryKey: debateQueryKeys.media(debateId) });
     },
   });
+}
+
+const momentExportRequestKey = ['debates', 'moment-export-request'] as const;
+
+/**
+ * GEO-3925. Asks geo-chat to make the moments files, and shows its answer at once: a queued request
+ * comes back `preparing`, which turns the rows to "being made" without waiting for the next read.
+ * A refused or failed call changes nothing on screen.
+ *
+ * The debate id rides the call, not the hook: a pending mutation takes the options of each later
+ * render, so an id read from the hook would file debate A's answer under debate B's media once the
+ * caller moved on.
+ *
+ * Callers ask through `requestIfUnavailable`, which asks nothing while a request for that debate is
+ * still out or once the cache no longer says `unavailable`. Writing an answer cancels reads in
+ * flight, and a cancelled read hands its caller the older `unavailable` it started from, so a read
+ * alone can't tell whether to ask.
+ */
+export function useRequestDebateMomentExport() {
+  const queryClient = useQueryClient();
+  const { accountKey, authenticated, getPrivyIdentityToken } = useGeoChatAuth();
+
+  const mutation = useMutation({
+    mutationKey: momentExportRequestKey,
+    mutationFn: (debateId: string) =>
+      requestDebateMomentExport(
+        debateId,
+        authenticated ? getPrivyIdentityToken : undefined,
+        authenticated ? accountKey : null
+      ),
+    onSuccess: async (media, debateId) => {
+      const queryKey = debateQueryKeys.media(debateId);
+      // A read that left before this answer was written would land after it and put back the
+      // `unavailable` it saw, which stops the poll. This answer is the newer one.
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData(queryKey, media);
+    },
+  });
+  const { mutate } = mutation;
+
+  const requestIfUnavailable = React.useCallback(
+    (debateId: string) => {
+      const asking = queryClient.isMutating({
+        mutationKey: momentExportRequestKey,
+        predicate: pending => pending.state.variables === debateId,
+      });
+      const status = queryClient.getQueryData<DebateMediaResponse>(debateQueryKeys.media(debateId))?.moment_export
+        ?.status;
+      if (asking > 0 || status !== 'unavailable') return;
+      mutate(debateId);
+    },
+    [queryClient, mutate]
+  );
+
+  return { ...mutation, requestIfUnavailable };
 }
 
 export function useDebateMediaArtifactUrl() {

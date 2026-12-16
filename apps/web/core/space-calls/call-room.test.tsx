@@ -18,26 +18,32 @@ vi.mock('~/core/debates/lobbies/lobby-roster', () => ({ LobbyPeople: () => null 
 vi.mock('~/core/debates/use-current-geo-chat-user-id', () => ({ useCurrentGeoChatUserId: () => 'u1' }));
 vi.mock('~/core/hooks/use-is-phone-layout', () => ({ useIsPhoneLayout: () => mocks.phone }));
 vi.mock('./call-screen-stage', () => ({ CallScreenStage: () => null }));
-vi.mock('~/partials/space-chat/space-chat-panel', () => ({
-  SpaceChatPanel: ({
+vi.mock('~/partials/space-chat/call-chat-panel', () => ({
+  CallChatPanel: ({
+    callId,
     spaceId,
     roomId,
-    subtitle,
     onArrival,
+    shown,
   }: {
+    callId: string;
     spaceId: string;
     roomId: string | null;
-    subtitle?: React.ReactNode;
     onArrival?: () => void;
+    shown?: boolean;
   }) => (
-    <div data-testid="space-chat-panel" data-space={spaceId} data-room={roomId ?? ''}>
-      {subtitle}
+    <div
+      data-testid="space-chat-panel"
+      data-shown={String(shown)}
+      data-call={callId}
+      data-space={spaceId}
+      data-room={roomId ?? ''}
+    >
       <button type="button" onClick={onArrival}>
         Arrive
       </button>
     </div>
   ),
-  SpaceChatAlsoPostsTo: ({ spaceId }: { spaceId: string }) => <span>Also posts to {spaceId}</span>,
 }));
 vi.mock('./recording/hooks', () => ({ useCallRecordingControl: () => ({ mutate: vi.fn(), isPending: false }) }));
 vi.mock('~/partials/community-calls/pre-join', () => ({
@@ -174,12 +180,11 @@ describe('CallRoom chat (GEO-3422)', () => {
     expect(screen.queryByTestId('space-chat-panel')).toBeNull();
   });
 
-  it('heads the in-call chat with where its messages also post', () => {
+  it('shows this call’s chat only (GEO-3885)', () => {
     mocks.flag = true;
-    render(
-      <RoomCapabilitiesProvider purpose={CALL_PURPOSE}>{room(withChatRoom(speaker(null)))}</RoomCapabilitiesProvider>
-    );
-    expect(screen.getByText('Also posts to space1')).toBeInTheDocument();
+    const lobby = withChatRoom(speaker(null));
+    render(<RoomCapabilitiesProvider purpose={CALL_PURPOSE}>{room(lobby)}</RoomCapabilitiesProvider>);
+    expect(screen.getByTestId('space-chat-panel')).toHaveAttribute('data-call', lobby.lobby_id);
   });
 
   it('dots a phone’s Chat tab for a message that arrives off it, until the tab opens', () => {
@@ -203,5 +208,67 @@ describe('CallRoom chat (GEO-3422)', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Arrive' }));
     expect(screen.getByRole('button', { name: 'Chat tab' })).toHaveAttribute('data-mark', 'false');
+  });
+
+  it('tells a phone’s chat whether its tab is open', () => {
+    mocks.flag = true;
+    mocks.phone = true;
+    render(
+      <RoomCapabilitiesProvider purpose={CALL_PURPOSE}>{room(withChatRoom(speaker(null)))}</RoomCapabilitiesProvider>
+    );
+    expect(screen.getByTestId('space-chat-panel')).toHaveAttribute('data-shown', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'Chat tab' }));
+    expect(screen.getByTestId('space-chat-panel')).toHaveAttribute('data-shown', 'true');
+  });
+
+  it('tells a desktop’s chat it is always shown', () => {
+    mocks.flag = true;
+    render(
+      <RoomCapabilitiesProvider purpose={CALL_PURPOSE}>{room(withChatRoom(speaker(null)))}</RoomCapabilitiesProvider>
+    );
+    expect(screen.getByTestId('space-chat-panel')).toHaveAttribute('data-shown', 'true');
+  });
+
+  it('puts the agenda beside the chat, and dots Chat for a message that arrives under the agenda', () => {
+    mocks.flag = true;
+    const lobby = withChatRoom(speaker(null));
+    const agendaed = {
+      ...lobby,
+      call: { ...lobby.call!, agenda: { body: 'Welcome and news', updated_at: null, updated_by: null } },
+    } as unknown as LobbyPageView;
+    render(<RoomCapabilitiesProvider purpose={CALL_PURPOSE}>{room(agendaed)}</RoomCapabilitiesProvider>);
+    const chatTab = screen.getByRole('tab', { name: 'Chat' });
+    expect(chatTab).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('tab', { name: 'Agenda' }));
+    expect(screen.getByText('Welcome and news')).toBeVisible();
+    expect(screen.getByTestId('space-chat-panel')).toHaveAttribute('data-shown', 'false');
+    // Still mounted under the agenda, so its arrivals are heard.
+    fireEvent.click(screen.getByRole('button', { name: 'Arrive', hidden: true }));
+    expect(screen.getByTestId('call-aside-chat-mark')).toBeInTheDocument();
+    fireEvent.click(chatTab);
+    expect(screen.queryByTestId('call-aside-chat-mark')).toBeNull();
+    expect(screen.getByTestId('space-chat-panel')).toHaveAttribute('data-shown', 'true');
+  });
+
+  it('falls back to the series description, and says when there is no agenda', () => {
+    mocks.flag = true;
+    const lobby = withChatRoom(speaker(null));
+    const withSeries = (description: string | null) =>
+      ({
+        ...lobby,
+        call: {
+          ...lobby.call!,
+          agenda: null,
+          series: { series_id: 's1', name: 'Weekly', description, schedule: '', one_off: false },
+        },
+      }) as unknown as LobbyPageView;
+    const { rerender } = render(
+      <RoomCapabilitiesProvider purpose={CALL_PURPOSE}>{room(withSeries('Open discussion'))}</RoomCapabilitiesProvider>
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Agenda' }));
+    expect(screen.getByText('Open discussion')).toBeInTheDocument();
+    expect(screen.getByText('From the series description.')).toBeInTheDocument();
+    rerender(<RoomCapabilitiesProvider purpose={CALL_PURPOSE}>{room(withSeries(null))}</RoomCapabilitiesProvider>);
+    expect(screen.getByText('No agenda yet.')).toBeInTheDocument();
   });
 });

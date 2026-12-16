@@ -330,9 +330,38 @@ export function agendaClaimsForTopic(
 }
 
 /**
+ * Code point order, which is also UTF-8 byte order and so the order of Postgres `COLLATE "C"`.
+ * Not `<` or the default `sort()`: those compare UTF-16 code units, which put an emoji before U+E000.
+ */
+export function compareByCodePoint(a: string, b: string): number {
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    const ca = a.codePointAt(i) ?? 0;
+    const cb = b.codePointAt(j) ?? 0;
+    if (ca !== cb) return ca < cb ? -1 : 1;
+    i += ca > 0xffff ? 2 : 1;
+    j += cb > 0xffff ? 2 : 1;
+  }
+  return (i < a.length ? 1 : 0) - (j < b.length ? 1 : 0);
+}
+
+const lowerAscii = (name: string) => name.replace(/[A-Z]/g, letter => String.fromCharCode(letter.charCodeAt(0) + 32));
+
+/**
+ * The agenda claims' name tie-break (GEO-3939): names with only A-Z lowercased, by code point, then the
+ * raw names by code point. Gaia's `topic_claims` sorts the same way (`translate(...) COLLATE "C"`), so
+ * the two agree on every name. `localeCompare` could not be ported: it follows the reader's locale.
+ * No `toLowerCase` (it lowercases `É` too) and no normalization, on purpose.
+ */
+export function compareAgendaClaimNames(a: string, b: string): number {
+  return compareByCodePoint(lowerAscii(a), lowerAscii(b)) || compareByCodePoint(a, b);
+}
+
+/**
  * Puts the agenda claims first (GEO-3873): those Best ranks in Best's order, then those it does not,
- * newest agenda first, then every other seed in its existing order. Agenda claims the seeds lack are
- * added from `makeSeed`. No id appears twice.
+ * newest agenda first, then by name (`compareAgendaClaimNames`) and id, then every other seed in its
+ * existing order. Agenda claims the seeds lack are added from `makeSeed`. No id appears twice.
  */
 export function pinAgendaClaims<Seed extends { id: string }>({
   seeds,
@@ -370,7 +399,7 @@ export function pinAgendaClaims<Seed extends { id: string }>({
     const bRank = bestRank.get(bHex) ?? Number.POSITIVE_INFINITY;
     if (aRank !== bRank) return aRank - bRank;
     if (a.listedAt !== b.listedAt) return b.listedAt - a.listedAt;
-    return a.name.localeCompare(b.name);
+    return compareAgendaClaimNames(a.name, b.name) || (aHex < bHex ? -1 : aHex > bHex ? 1 : 0);
   });
 
   const seen = new Set<string>();

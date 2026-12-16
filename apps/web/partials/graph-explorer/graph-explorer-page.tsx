@@ -107,6 +107,7 @@ function TopicGraph({
         onNavigate={navigate}
         scope={scope}
         overrides={overrides}
+        topicId={topicId}
         topicName={topicName ?? null}
         // With the navbar gone, close is the way out: the topic page when its space is known, else Explore.
         close={

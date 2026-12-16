@@ -115,7 +115,7 @@ export function DebateRejoinBar({ debate, openInAnotherTab = false }: { debate: 
   const [, startJoining] = React.useTransition();
 
   return (
-    <div className="pointer-events-none fixed bottom-4 left-1/2 z-1100 flex w-[calc(100%-1.5rem)] max-w-md -translate-x-1/2 justify-center">
+    <div className="pointer-events-none fixed bottom-[calc(1rem+var(--app-tab-bar-height,0px))] left-1/2 z-1100 flex w-[calc(100%-1.5rem)] max-w-md -translate-x-1/2 justify-center">
       <button
         type="button"
         disabled={joining}

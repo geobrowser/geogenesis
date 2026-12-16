@@ -34,6 +34,21 @@ afterEach(() => {
 });
 
 describe('POST /api/templates/source-preview', () => {
+  it('caches publisher covers across repeated card reads', async () => {
+    mocks.fetchPublicHtml.mockResolvedValue('<meta property="og:image" content="/cover.jpg">');
+    const url = 'https://example.com/with-cover';
+    for (let i = 0; i < 2; i++) {
+      expect(await (await post({ url })).json()).toEqual({
+        preview: {
+          title: null,
+          siteName: null,
+          publishedAt: null,
+          imageUrl: 'https://example.com/cover.jpg',
+        },
+      });
+    }
+    expect(mocks.fetchPublicHtml).toHaveBeenCalledTimes(1);
+  });
   it("answers the page's metadata", async () => {
     const response = await post({ url: 'https://example.com/a?utm_source=x' });
     expect(await response.json()).toEqual({ preview: { title: 'Hi', siteName: null, publishedAt: null } });
@@ -51,7 +66,7 @@ describe('POST /api/templates/source-preview', () => {
 
   it('a blocked address is a 400', async () => {
     mocks.fetchPublicHtml.mockRejectedValue(new BlockedAddressError('x'));
-    expect((await post({ url: 'https://example.com/a' })).status).toBe(400);
+    expect((await post({ url: 'https://example.com/blocked' })).status).toBe(400);
   });
 
   it.each([{}, { url: 5 }, { url: 'file:///etc/passwd' }, { url: 'http://localhost/' }, null])(

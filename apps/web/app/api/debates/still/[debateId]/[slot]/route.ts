@@ -20,7 +20,7 @@ const FETCH_TIMEOUT_MS = 4000;
  * even when `NEXT_PUBLIC_GEO_CHAT_API_BASE_URL` is a relative proxy path.
  */
 export async function GET(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ debateId: string; slot: string }> }
 ): Promise<Response> {
   const { debateId, slot } = await params;
@@ -37,7 +37,9 @@ export async function GET(
   const upstream = `${base}/debates/${encodeURIComponent(canonicalId)}/media/artifacts/speaker_still_slot_${slot}/content`;
 
   // Fast path: reuse the 30-minute presigned URL resolution cache.
-  const cachedDirect = await resolveStillUrl(upstream);
+  // A browser retry must not reuse the same signed URL that just failed.
+  const refresh = new URL(req.url).searchParams.has('refresh');
+  const cachedDirect = refresh ? upstream : await resolveStillUrl(upstream);
   if (cachedDirect !== upstream && cachedDirect.startsWith('https://')) {
     return NextResponse.redirect(cachedDirect, {
       status: 302,
@@ -57,7 +59,7 @@ export async function GET(
     if (location && location.startsWith('https://')) {
       return NextResponse.redirect(location, {
         status: 302,
-        headers: { 'Cache-Control': FOUND_CACHE },
+        headers: { 'Cache-Control': refresh ? 'no-store' : FOUND_CACHE },
       });
     }
     if (res.status === 404) {

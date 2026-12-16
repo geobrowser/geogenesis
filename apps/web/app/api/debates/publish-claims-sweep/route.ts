@@ -4,7 +4,7 @@ import { getDebateAcceptorConfig } from '~/core/debates/server/acceptor-config';
 import { withAcceptorLock } from '~/core/debates/server/acceptor-lock';
 import { listClaimPublishCandidates } from '~/core/debates/server/claim-publish-candidates';
 import { DebateNotPublishableError, listEarlyClaimCandidateDebateIds } from '~/core/debates/server/debate-source';
-import { listEditorSpaceIds } from '~/core/debates/server/editor-spaces';
+import { listSweepEditorSpaceIds } from '~/core/debates/server/editor-spaces';
 import {
   type LateClaimsSweepReport,
   defaultLateClaimsPublish,
@@ -77,7 +77,7 @@ async function runSweep(acceptorSpaceId: string, startedAt: number, early: boole
   const budgetExhausted = (attempted: number) =>
     attempted >= MAX_PUBLISH_ATTEMPTS_PER_SWEEP || Date.now() - startedAt >= PUBLISH_START_DEADLINE_MS;
 
-  const spaceIds = await listEditorSpaceIds(acceptorSpaceId);
+  const spaceIds = await listSweepEditorSpaceIds(acceptorSpaceId, 'publish-claims');
   const published: Array<{ debateId: string; claims: number }> = [];
   const failed: Array<{ debateId: string; error: string }> = [];
   let attempted = 0;

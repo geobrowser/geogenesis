@@ -18,6 +18,11 @@ export const CALL_AGENDA_COPY = {
   saving: 'Saving…',
   cancel: 'Cancel',
   placeholder: 'Topics, speakers and links. Markdown works.',
+  copyLast: 'Copy from last call',
+  copying: 'Copying…',
+  copied: 'Copied from the last call’s agenda.',
+  lastEmpty: 'The last call had no agenda.',
+  lastFailed: 'Could not load the last call’s agenda.',
 } as const;
 
 /**
@@ -32,6 +37,7 @@ export function CallAgenda({
   onSave,
   errorMessage,
   conflictBase,
+  copyFromLast,
 }: {
   markdown: string;
   /** The stored agenda's stamp, `null` when there is none. */
@@ -43,11 +49,15 @@ export function CallAgenda({
   errorMessage: (error: unknown) => string;
   /** A conflict's current stamp, `undefined` for any other failure. */
   conflictBase: (error: unknown) => string | null | undefined;
+  /** The previous call's agenda, read when a host asks for it; absent when there is no previous call. */
+  copyFromLast?: () => Promise<string>;
 }) {
   const [editing, setEditing] = React.useState<{ draft: string; base: string | null } | null>(null);
   const draft = editing?.draft ?? null;
   const [saving, setSaving] = React.useState(false);
   const [failed, setFailed] = React.useState<string | null>(null);
+  const [copying, setCopying] = React.useState(false);
+  const [copyNote, setCopyNote] = React.useState<string | null>(null);
   const hasAgenda = markdown.trim().length > 0;
 
   const save = async () => {
@@ -66,6 +76,21 @@ export function CallAgenda({
     }
   };
 
+  const copyLast = async () => {
+    if (!copyFromLast) return;
+    setCopying(true);
+    setCopyNote(null);
+    try {
+      const body = (await copyFromLast()).trim();
+      if (body) setEditing(current => (current ? { ...current, draft: body } : current));
+      setCopyNote(body ? CALL_AGENDA_COPY.copied : CALL_AGENDA_COPY.lastEmpty);
+    } catch {
+      setCopyNote(CALL_AGENDA_COPY.lastFailed);
+    } finally {
+      setCopying(false);
+    }
+  };
+
   return (
     <section aria-label={CALL_AGENDA_COPY.title} className="flex flex-col gap-3" data-testid="call-agenda">
       <div className="flex items-center justify-between gap-2">
@@ -75,7 +100,10 @@ export function CallAgenda({
         {canEdit && draft === null ? (
           <HubPillButton
             analyticsLabel="Call agenda edit"
-            onClick={() => setEditing({ draft: markdown, base: updatedAt })}
+            onClick={() => {
+              setEditing({ draft: markdown, base: updatedAt });
+              setCopyNote(null);
+            }}
           >
             {hasAgenda ? CALL_AGENDA_COPY.edit : CALL_AGENDA_COPY.add}
           </HubPillButton>
@@ -98,13 +126,33 @@ export function CallAgenda({
               {failed}
             </Text>
           ) : null}
-          <div className="flex justify-end gap-2">
+          {copyNote ? (
+            <div role="status">
+              <Text as="p" variant="footnote" color="grey-04">
+                {copyNote}
+              </Text>
+            </div>
+          ) : null}
+          <div className="flex flex-wrap justify-end gap-2">
+            {copyFromLast ? (
+              <HubPillButton
+                analyticsLabel="Call agenda copy last"
+                className="mr-auto"
+                disabled={saving}
+                pending={copying}
+                pendingLabel={CALL_AGENDA_COPY.copying}
+                onClick={() => void copyLast()}
+              >
+                {CALL_AGENDA_COPY.copyLast}
+              </HubPillButton>
+            ) : null}
             <HubPillButton
               analyticsLabel="Call agenda cancel"
               disabled={saving}
               onClick={() => {
                 setEditing(null);
                 setFailed(null);
+                setCopyNote(null);
               }}
             >
               {CALL_AGENDA_COPY.cancel}

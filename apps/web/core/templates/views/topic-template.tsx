@@ -24,6 +24,7 @@ import {
   EntityInlineContext,
   EntityOverflowMenu,
   ExpandableLede,
+  FittedChipRow,
   GraphConnectionsStrip,
   RecentDebatesGallery,
   RelatedListSection,
@@ -33,6 +34,7 @@ import {
   TemplateShell,
   TemplateTitleRow,
 } from '../primitives';
+import { ShowMoreButton, firstFocusableIn, useFocusFirstAppended } from '../primitives/show-more';
 import { PUBLISHING_LABEL, usePendingAdds } from '../primitives/use-pending-adds';
 
 /**
@@ -41,7 +43,14 @@ import { PUBLISHING_LABEL, usePendingAdds } from '../primitives/use-pending-adds
  * date with no time, and `buildEventEdits` still stages it as DATETIME, so the property type doesn't change.
  */
 const NO_CLAIMS: readonly ClaimSummaryModel[] = [];
+/** Up to 40 claims (`LIVE_CLAIMS_LIMIT`), 5 to a page, so 8 pages (GEO-3958). */
+const TOPIC_CLAIMS_PAGE_SIZE = 5;
 const EVENT_DATE_INPUT = { propertyId: TEMPLATE_ONTOLOGY.EVENT_DATE_PROPERTY_ID, dataType: 'DATE' } as const;
+const SUBTOPIC_CHIP_ANALYTICS = { label: 'Template subtopic', intent: 'open_subtopic' };
+const SUBTOPIC_TOGGLE_ANALYTICS = {
+  more: { label: 'Template subtopics show more', intent: 'expand_subtopics' },
+  less: { label: 'Template subtopics show less', intent: 'collapse_subtopics' },
+};
 
 export interface TopicTemplateProps {
   model: TopicTemplateModel;
@@ -55,6 +64,8 @@ export interface TopicTemplateProps {
   embedded?: boolean;
   /** True briefly during initial client hydration so sections reveal calmly instead of popping in one by one. */
   isLoadingSections?: boolean;
+  /** Related topic navigation placed after sources and before Context. */
+  topicsSection?: React.ReactNode;
   className?: string;
 }
 
@@ -70,6 +81,7 @@ export function TopicTemplate({
   compact = false,
   embedded = false,
   isLoadingSections = false,
+  topicsSection,
   className,
 }: TopicTemplateProps) {
   const claims = model.claims ?? NO_CLAIMS;
@@ -78,70 +90,35 @@ export function TopicTemplate({
     [model.timelineHighlights]
   );
   const addedTimelineTurns = usePendingAdds<TopicTimelineHighlightModel>(listedTimelineIds);
-  const [subtopicsExpanded, setSubtopicsExpanded] = React.useState(false);
-  // Subtopics show only on request, so the description leads (GEO-3837).
-  const [subtopicsOpen, setSubtopicsOpen] = React.useState(false);
-  const subtopicsNavId = React.useId();
   const timelineHighlights = [...addedTimelineTurns.rows, ...(model.timelineHighlights ?? [])];
+  // Timeline "Show more" (GEO-3920): focus follows the reader to the first new event.
+  const timelineListRef = React.useRef<HTMLOListElement | null>(null);
+  const timelineMoreRef = React.useRef<HTMLButtonElement | null>(null);
+  const focusTimelineRow = React.useCallback(
+    (index: number) => firstFocusableIn(timelineListRef.current?.children[index]),
+    []
+  );
+  const timelineIds = timelineHighlights.map(turn => turn.id);
+  const markTimelineFocusPending = useFocusFirstAppended({
+    ids: timelineIds,
+    controlRef: timelineMoreRef,
+    focusRow: focusTimelineRow,
+  });
   const subtopics = model.subtopics ?? [];
-  const visibleSubtopics = subtopicsExpanded ? subtopics : subtopics.slice(0, 10);
-  const hiddenSubtopicsCount = Math.max(0, subtopics.length - 10);
   const hasContextOrLive = (model.graphConnections && model.graphConnections.length > 0) || Boolean(actionCallbacks);
   const hasFlagsOrLive = Boolean(model.contextByEntityId?.[model.id]?.flags?.length) || Boolean(actionCallbacks);
 
-  const subtopicsNav = (collapsible: boolean) =>
+  // Always shown, held to two lines with "Show more" for the rest (GEO-3910).
+  const subtopicsNav =
     subtopics.length > 0 ? (
-      <nav
-        id={collapsible ? subtopicsNavId : undefined}
-        aria-label="Subtopics"
-        className={cx(
-          'flex-wrap items-center gap-1.5',
-          collapsible && !subtopicsOpen ? 'hidden' : 'flex',
-          !embedded && 'mt-1'
-        )}
-      >
-        {visibleSubtopics.map(sub =>
-          sub.href ? (
-            <Link
-              key={sub.id}
-              href={sub.href}
-              data-geo-analytics-label="Template subtopic"
-              data-geo-analytics-intent="open_subtopic"
-              className="inline-flex h-7 items-center rounded-md border border-divider bg-white px-2.5 text-[13.5px] font-medium text-text no-underline transition-colors hover:border-text hover:text-[#4c1fd4]"
-            >
-              {sub.label}
-            </Link>
-          ) : sub.onSelect ? (
-            <button
-              key={sub.id}
-              type="button"
-              onClick={sub.onSelect}
-              data-geo-analytics-label="Template subtopic"
-              data-geo-analytics-intent="open_subtopic"
-              className="inline-flex h-7 cursor-pointer items-center rounded-md border border-divider bg-white px-2.5 text-[13.5px] font-medium text-text transition-colors hover:border-text hover:text-[#4c1fd4]"
-            >
-              {sub.label}
-            </button>
-          ) : (
-            <TemplateBadge key={sub.id} tone="neutral">
-              {sub.label}
-            </TemplateBadge>
-          )
-        )}
-        {hiddenSubtopicsCount > 0 && (
-          <button
-            type="button"
-            onClick={() => setSubtopicsExpanded(prev => !prev)}
-            data-geo-analytics-label={
-              subtopicsExpanded ? 'Template subtopics show less' : 'Template subtopics show more'
-            }
-            data-geo-analytics-intent={subtopicsExpanded ? 'collapse_subtopics' : 'expand_subtopics'}
-            className="inline-flex h-7 cursor-pointer items-center rounded-md border border-divider bg-grey-01 px-2.5 text-[13px] font-medium text-grey-04 transition-colors hover:border-text hover:text-text"
-          >
-            {subtopicsExpanded ? 'Show less' : `+${hiddenSubtopicsCount} more`}
-          </button>
-        )}
-      </nav>
+      <FittedChipRow
+        items={subtopics}
+        label="Subtopics"
+        noun="subtopics"
+        chipAnalytics={SUBTOPIC_CHIP_ANALYTICS}
+        toggleAnalytics={SUBTOPIC_TOGGLE_ANALYTICS}
+        className={embedded ? undefined : 'mt-1'}
+      />
     ) : null;
 
   return (
@@ -158,7 +135,7 @@ export function TopicTemplate({
     >
       {/* Hero header (omitted when embedded inside a Topic Space shell that renders the space header) */}
       {embedded ? (
-        subtopicsNav(false)
+        subtopicsNav
       ) : (
         <header className="flex flex-col gap-3.5">
           <TemplateTitleRow
@@ -191,21 +168,7 @@ export function TopicTemplate({
 
           {model.lede && <ExpandableLede text={model.lede} className="mt-1" />}
 
-          {subtopics.length > 0 && (
-            <button
-              type="button"
-              aria-expanded={subtopicsOpen}
-              aria-controls={subtopicsNavId}
-              onClick={() => setSubtopicsOpen(open => !open)}
-              data-geo-analytics-label="Template subtopics toggle"
-              data-geo-analytics-intent={subtopicsOpen ? 'hide_subtopics' : 'show_subtopics'}
-              className="inline-flex cursor-pointer items-center gap-1 self-start border-0 bg-transparent p-0 text-[14px] font-medium text-grey-04 transition-colors hover:text-text"
-            >
-              {subtopicsOpen ? 'Hide subtopics' : 'Show subtopics'}
-              <ChevronRightIcon className={cx('size-3.5', subtopicsOpen ? '-rotate-90' : 'rotate-90')} />
-            </button>
-          )}
-          {subtopicsNav(true)}
+          {subtopicsNav}
         </header>
       )}
 
@@ -214,7 +177,7 @@ export function TopicTemplate({
           <div className="flex flex-col gap-3">
             <div className="h-6 w-28 animate-pulse rounded-md bg-grey-01" />
             <div className={`flex flex-col divide-y divide-divider overflow-hidden ${TEMPLATE_CLAIM_LIST_SURFACE}`}>
-              {Array.from({ length: 5 }, (_, idx) => (
+              {Array.from({ length: TOPIC_CLAIMS_PAGE_SIZE }, (_, idx) => (
                 <div key={idx} className="flex items-center justify-between gap-4 py-4 @[640px]:px-5">
                   <div className="flex min-w-0 flex-1 flex-col gap-2">
                     <div className="h-4 w-3/4 animate-pulse rounded bg-grey-01" />
@@ -237,7 +200,9 @@ export function TopicTemplate({
       ) : (
         <div className="flex animate-fade-in flex-col gap-10">
           {/* One ranked Claims list, in the topic's Best order (GEO-3868) */}
-          {claims.length > 0 && <ClaimExplorer claims={claims} title="Claims" hideKindOnPhone />}
+          {claims.length > 0 && (
+            <ClaimExplorer claims={claims} title="Claims" hideKindOnPhone pageSize={TOPIC_CLAIMS_PAGE_SIZE} />
+          )}
 
           {/* Recent debates gallery (horizontal snap-scroll cards matching Genesis's debate gallery) */}
           {model.recentDebates && model.recentDebates.length > 0 && (
@@ -304,7 +269,7 @@ export function TopicTemplate({
                   />
                 </div>
               </div>
-              <ol className="m-0 flex list-none flex-col p-0">
+              <ol ref={timelineListRef} className="m-0 flex list-none flex-col p-0">
                 {timelineHighlights.map((turn, idx) => (
                   <TimelineHighlightRow
                     key={turn.id}
@@ -315,6 +280,14 @@ export function TopicTemplate({
                   />
                 ))}
               </ol>
+              {model.timelineMore && (
+                <ShowMoreButton
+                  ref={timelineMoreRef}
+                  more={model.timelineMore}
+                  section="timeline"
+                  onBeforeShowMore={markTimelineFocusPending}
+                />
+              )}
             </section>
           )}
 
@@ -326,6 +299,8 @@ export function TopicTemplate({
               ))}
             </div>
           )}
+
+          {topicsSection && <div className="empty:hidden">{topicsSection}</div>}
 
           {/* Context relations & Disputes side-by-side on live Topic pages */}
           {(hasContextOrLive || hasFlagsOrLive) && (

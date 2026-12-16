@@ -31,6 +31,9 @@ function render(ui: React.ReactElement) {
 }
 
 const mocks = vi.hoisted(() => ({
+  /** geo-chat's rows for the page's claim (`useDebateClaims`). */
+  debateClaims: [] as Array<Record<string, unknown>>,
+  enableClaimDebates: vi.fn(),
   activityError: null as Error | null,
   retryActivity: vi.fn(),
   activityCountError: null as Error | null,
@@ -194,7 +197,13 @@ vi.mock('./claim-activity-count', () => ({
 }));
 
 vi.mock('~/core/debates/hooks', () => ({
-  useDebateClaims: () => ({ data: { claims: [] } }),
+  useDebateClaims: () => ({ data: { claims: mocks.debateClaims } }),
+}));
+
+// The notice's own behavior is tested with it (claim-debates-off.test.tsx); here only where it shows.
+vi.mock('~/core/debates/use-enable-claim-debates', async importOriginal => ({
+  ...(await importOriginal<typeof import('~/core/debates/use-enable-claim-debates')>()),
+  useEnableClaimDebates: () => ({ mutate: mocks.enableClaimDebates, isPending: false, isSuccess: false, error: null }),
 }));
 
 vi.mock('./use-claim-response-state', async importOriginal => ({
@@ -367,6 +376,44 @@ beforeEach(() => {
   mocks.emailVote = null;
   mocks.viewerPosition = null;
   mocks.positionControl = null;
+  mocks.debateClaims = [];
+  mocks.enableClaimDebates.mockReset();
+});
+
+describe('ClaimPageView after Dismiss forever (GEO-4007)', () => {
+  function turnedOffRow(reason: string) {
+    return {
+      // geo-chat's space for the claim, which the turn-on must use rather than the page's.
+      space_id: 'chat-space',
+      claim_entity_id: 'claim-1',
+      viewer_response: { position: true, position_label: 'Agree' },
+      viewer_debate_ready: false,
+      readiness_disabled_reason: reason,
+      active_debate: null,
+    };
+  }
+
+  it('says the viewer turned debates off under the pills, with the way back on', () => {
+    mocks.viewerPosition = true;
+    mocks.debateClaims = [turnedOffRow('user_disabled')];
+    render(<ClaimPageView entityId="claim-1" spaceId="space-1" />);
+
+    expect(screen.getByText('You turned off debates on this claim.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Turn back on' }));
+    expect(mocks.enableClaimDebates.mock.calls[0]?.[0]).toEqual({ spaceId: 'chat-space', claimId: 'claim-1' });
+  });
+
+  it('says nothing for another reason, or once the viewer holds a different side', () => {
+    mocks.viewerPosition = true;
+    mocks.debateClaims = [turnedOffRow('claim_response_withdrawn')];
+    const view = render(<ClaimPageView entityId="claim-1" spaceId="space-1" />);
+    expect(screen.queryByRole('button', { name: 'Turn back on' })).toBeNull();
+
+    mocks.viewerPosition = false;
+    mocks.debateClaims = [turnedOffRow('user_disabled')];
+    view.rerender(<ClaimPageView entityId="claim-1" spaceId="space-1" />);
+    expect(screen.queryByRole('button', { name: 'Turn back on' })).toBeNull();
+  });
 });
 
 describe('ClaimPageView record', () => {

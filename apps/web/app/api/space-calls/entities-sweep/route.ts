@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 
 import { getDebateAcceptorConfig } from '~/core/debates/server/acceptor-config';
 import { withAcceptorLock } from '~/core/debates/server/acceptor-lock';
-import { listEditorSpaceIds } from '~/core/debates/server/editor-spaces';
+import { listSweepEditorSpaceIds } from '~/core/debates/server/editor-spaces';
 import { sweepCallEntities } from '~/core/space-calls/entities/sweep';
 
 export const maxDuration = 300;
@@ -28,7 +28,7 @@ export async function GET(request: Request) {
 
   const outcome = await withAcceptorLock(
     async () => {
-      const spaceIds = await listEditorSpaceIds(config.spaceId);
+      const spaceIds = await listSweepEditorSpaceIds(config.spaceId, 'call-entities');
       return sweepCallEntities(config, spaceIds, { canStart: () => Date.now() - startedAt < CALL_START_DEADLINE_MS });
     },
     { ttlMs: maxDuration * 1000 }

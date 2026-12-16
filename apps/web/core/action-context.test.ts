@@ -29,6 +29,12 @@ describe('action context', () => {
       page_entity_id: space,
       page_type: 'space_activity',
     });
+    // A call series' page is a space page, as its Calls tab is.
+    expect(pageContext(`/space/${space}/calls/series/${claim}`)).toMatchObject({
+      page_entity_id: space,
+      page_entity_type: 'space',
+      page_type: 'space_calls',
+    });
   });
   it("names the template only on that entity's own page, and only while it is registered", () => {
     const unregister = registerPageTemplate({ entityId: claim, template: 'claim', renderer: 'legacy' });

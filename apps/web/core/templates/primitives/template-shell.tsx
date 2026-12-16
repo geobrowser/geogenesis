@@ -99,13 +99,17 @@ export function TemplateBadge({
   children,
   tone = 'neutral',
   className,
+  title,
 }: {
   children: React.ReactNode;
   tone?: TemplateBadgeTone;
   className?: string;
+  /** The full text, for a badge drawn truncated. */
+  title?: string;
 }) {
   return (
     <span
+      title={title}
       className={cx(
         'inline-flex h-7 items-center rounded-md px-2.5 text-[14px] leading-none font-medium whitespace-nowrap',
         BADGE_TONE_CLASSES[tone],

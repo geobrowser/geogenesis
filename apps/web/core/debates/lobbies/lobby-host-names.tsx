@@ -63,7 +63,7 @@ export function LobbyByline({
   );
 }
 
-function HostName({
+export function HostName({
   host,
   analyticsLabel,
 }: {

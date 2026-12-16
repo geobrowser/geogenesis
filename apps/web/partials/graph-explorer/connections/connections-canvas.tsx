@@ -370,6 +370,7 @@ export function ConnectionsCanvas({
     let raf = 0;
     let onScreen = true;
     const spinMs = phone ? IDLE_SPIN_MS.phone : IDLE_SPIN_MS.desktop;
+    let centreBottom: number | null = null;
 
     const frame = (now: number) => {
       raf = 0;
@@ -439,6 +440,14 @@ export function ConnectionsCanvas({
               nodeScale(true, 0, centrePoint.scale, phone)
             )
           : null;
+      // Where the centre's card ends, in stage pixels, for overlays that must sit clear of its name
+      // (the empty-map message, GEO-3852 review).
+      const bottom = centreRect ? Math.round(centreRect.bottom) : null;
+      if (bottom !== centreBottom) {
+        centreBottom = bottom;
+        if (bottom === null) stage.style.removeProperty(CENTRE_BOTTOM_VAR);
+        else stage.style.setProperty(CENTRE_BOTTOM_VAR, `${bottom}px`);
+      }
 
       const drawn: Array<{
         node: NodeView;
@@ -906,6 +915,9 @@ function useCanHover() {
 }
 
 type Box = { anchor: number; width: number; height: number };
+
+/** Set on the stage: the bottom of the centre's card in stage pixels, unset until it is drawn. */
+export const CENTRE_BOTTOM_VAR = '--graph-centre-bottom';
 
 /** A card's screen rectangle: centred on x, anchored at y, scaled about its anchor. */
 function rectAt(x: number, y: number, box: Box, scale: number): Rect {

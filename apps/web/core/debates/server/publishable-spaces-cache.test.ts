@@ -7,6 +7,7 @@ import {
   isFresh,
   isServableWhenStale,
   resolvePublishableSpaces,
+  suspectPublishableSpaces,
 } from './publishable-spaces-cache';
 
 const NOW = 1_800_000_000_000;
@@ -26,15 +27,63 @@ describe('publishable spaces cache', () => {
     expect(resolvePublishableSpaces({ entry: null, refreshed: ['space-a'], nowMs: NOW })).toEqual({
       spaceIds: ['space-a'],
       cacheable: true,
+      suspect: null,
     });
   });
 
-  it('treats an empty list as a real answer, not a failure', () => {
-    // `[]` means "the acceptor edits nothing", which is a filter that hides everything. `null`
-    // means "unknown", which is a filter that hides nothing. Collapsing the two inverts the gate.
+  it('answers unknown, not empty, for an empty refresh with nothing kept', () => {
+    // The acceptor is one fixed account, so `[]` is an indexer or data fault, and serving it would
+    // hide every debatable claim. `null` fails open instead.
     expect(resolvePublishableSpaces({ entry: null, refreshed: [], nowMs: NOW })).toEqual({
+      spaceIds: null,
+      cacheable: false,
+      suspect: 'empty',
+    });
+  });
+
+  // A real loss of the last editor role eventually stops answering unknown.
+  it('takes an empty list as real once every refresh has been empty for the stale limit', () => {
+    const since = NOW - PUBLISHABLE_SPACES_STALE_LIMIT_MS;
+    expect(suspectPublishableSpaces(null, [], NOW, since + 1)).toBe('empty');
+    expect(resolvePublishableSpaces({ entry: null, refreshed: [], nowMs: NOW, emptySinceMs: since })).toEqual({
       spaceIds: [],
       cacheable: true,
+      suspect: null,
+    });
+  });
+
+  it('keeps serving the last good list over an empty refresh', () => {
+    expect(
+      resolvePublishableSpaces({ entry: entry(PUBLISHABLE_SPACES_TTL_MS + 1), refreshed: [], nowMs: NOW })
+    ).toEqual({ spaceIds: ['space-a', 'space-b'], cacheable: false, suspect: 'empty' });
+  });
+
+  it('keeps serving the last good list over a sharp drop', () => {
+    const kept = entry(PUBLISHABLE_SPACES_TTL_MS + 1, ['a', 'b', 'c', 'd', 'e', 'f']);
+    expect(resolvePublishableSpaces({ entry: kept, refreshed: ['a', 'b'], nowMs: NOW })).toEqual({
+      spaceIds: ['a', 'b', 'c', 'd', 'e', 'f'],
+      cacheable: false,
+      suspect: 'sharp-drop',
+    });
+  });
+
+  it('accepts losing up to half the list, which a real removal can do', () => {
+    const kept = entry(PUBLISHABLE_SPACES_TTL_MS + 1, ['a', 'b', 'c', 'd', 'e', 'f']);
+    expect(suspectPublishableSpaces(kept, ['a', 'b', 'c'], NOW)).toBeNull();
+    expect(resolvePublishableSpaces({ entry: kept, refreshed: ['a', 'b', 'c'], nowMs: NOW })).toEqual({
+      spaceIds: ['a', 'b', 'c'],
+      cacheable: true,
+      suspect: null,
+    });
+  });
+
+  it('accepts a drop once the kept list is too old to serve in its place', () => {
+    // So a real removal settles after the stale window instead of being masked forever.
+    const kept = entry(PUBLISHABLE_SPACES_STALE_LIMIT_MS + 1, ['a', 'b', 'c', 'd', 'e', 'f']);
+    expect(resolvePublishableSpaces({ entry: kept, refreshed: ['a'], nowMs: NOW })).toEqual({
+      spaceIds: ['a'],
+      cacheable: true,
+      suspect: null,
     });
   });
 
@@ -43,7 +92,7 @@ describe('publishable spaces cache', () => {
     // null as "do not filter" — so an upstream blip widened the corpus instead of narrowing it.
     expect(
       resolvePublishableSpaces({ entry: entry(PUBLISHABLE_SPACES_TTL_MS + 60_000), refreshed: null, nowMs: NOW })
-    ).toEqual({ spaceIds: ['space-a', 'space-b'], cacheable: false });
+    ).toEqual({ spaceIds: ['space-a', 'space-b'], cacheable: false, suspect: null });
   });
 
   it('never caches a response derived from a failure', () => {
@@ -64,7 +113,7 @@ describe('publishable spaces cache', () => {
         refreshed: null,
         nowMs: NOW,
       })
-    ).toEqual({ spaceIds: null, cacheable: false });
+    ).toEqual({ spaceIds: null, cacheable: false, suspect: null });
   });
 
   it('answers unknown when there is nothing cached and the refresh failed', () => {
@@ -72,6 +121,7 @@ describe('publishable spaces cache', () => {
     expect(resolvePublishableSpaces({ entry: null, refreshed: null, nowMs: NOW })).toEqual({
       spaceIds: null,
       cacheable: false,
+      suspect: null,
     });
   });
 
@@ -79,6 +129,7 @@ describe('publishable spaces cache', () => {
     expect(resolvePublishableSpaces({ entry: entry(60_000, ['old']), refreshed: ['new'], nowMs: NOW })).toEqual({
       spaceIds: ['new'],
       cacheable: true,
+      suspect: null,
     });
   });
 

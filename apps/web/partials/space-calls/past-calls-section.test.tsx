@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -43,22 +43,53 @@ function pages(calls: PastCall[], next: string | null) {
 }
 
 describe('PastCallsSection', () => {
-  it('lists ended calls with their length and a recording tag, and pages on', () => {
+  it('tiles ended calls with their length, the recording still or a placeholder', () => {
     pages(
       [
         call({}),
         call({
           call_id: 'c2',
           name: 'Recorded',
-          recording: { duration_seconds: 5310, thumbnail_url: null, thumbnail_expires_at: null },
+          recording: { duration_seconds: 5310, thumbnail_url: 'https://still/c2.jpg', thumbnail_expires_at: null },
         }),
       ],
+      null
+    );
+    render(<PastCallsSection spaceId="space1" />);
+    expect(screen.getByRole('heading', { name: 'Past calls' })).toBeInTheDocument();
+    const [plain, recorded] = screen.getAllByTestId('calls-tab-past-row');
+    expect(within(plain!).getByRole('link')).toHaveAttribute('href', '/space/space1/calls/c1');
+    expect(within(plain!).getByTestId('past-call-length')).toHaveTextContent('1:31:38');
+    expect(within(plain!).getByTestId('past-call-placeholder')).toBeInTheDocument();
+    // A recorded call is as long as its recording, as on its card and page.
+    expect(within(recorded!).getByTestId('past-call-length')).toHaveTextContent('1:28:30');
+    expect(recorded!.querySelector('img')).toHaveAttribute('src', 'https://still/c2.jpg');
+  });
+
+  it('falls back to the placeholder when the still fails to load', () => {
+    pages(
+      [
+        call({
+          recording: { duration_seconds: 60, thumbnail_url: 'https://still/gone.jpg', thumbnail_expires_at: null },
+        }),
+      ],
+      null
+    );
+    render(<PastCallsSection spaceId="space1" />);
+    fireEvent.error(document.querySelector('img')!);
+    expect(screen.getByTestId('past-call-placeholder')).toBeInTheDocument();
+  });
+
+  it('folds to one row until Show all, then pages on with Show more', () => {
+    pages(
+      Array.from({ length: 6 }, (_, n) => call({ call_id: `c${n}`, name: `Call ${n}` })),
       'cur1'
     );
     render(<PastCallsSection spaceId="space1" />);
-    expect(screen.getByRole('link', { name: 'Weekly call' })).toHaveAttribute('href', '/space/space1/calls/c1');
-    expect(screen.getAllByText(/1h 32m/)).toHaveLength(2);
-    expect(screen.getAllByText('Recording')).toHaveLength(1);
+    expect(screen.getAllByTestId('calls-tab-past-row')).toHaveLength(4);
+    expect(screen.queryByRole('button', { name: 'Show more' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    expect(screen.getAllByTestId('calls-tab-past-row')).toHaveLength(6);
     fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
     expect(mocks.fetchNextPage).toHaveBeenCalled();
   });

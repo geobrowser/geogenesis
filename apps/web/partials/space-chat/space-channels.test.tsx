@@ -10,6 +10,7 @@ import { SPACE_CHANNELS_COPY, SpaceChannels } from './space-channels';
 const SPACE = '0243bd171b651379954685365870e6a6';
 
 const mocks = vi.hoisted(() => ({
+  search: '',
   channel: undefined as string | undefined,
   replace: vi.fn(),
   push: vi.fn(),
@@ -20,11 +21,14 @@ const mocks = vi.hoisted(() => ({
   canManage: false,
   channelsEnabled: true,
   panel: vi.fn(),
+  callsFlag: false,
+  series: undefined as unknown,
 }));
 
 vi.mock('next/navigation', () => ({
   useParams: () => (mocks.channel ? { id: SPACE, channel: mocks.channel } : { id: SPACE }),
   useRouter: () => ({ replace: mocks.replace, push: mocks.push }),
+  useSearchParams: () => new URLSearchParams(mocks.search),
 }));
 vi.mock('~/core/debates/debate-gateway', () => ({
   useDebateGatewayScope: () => undefined,
@@ -61,6 +65,12 @@ vi.mock('./space-chat-panel', () => ({
     );
   },
 }));
+vi.mock('~/core/state/feature-flags', () => ({
+  useFeatureFlag: (flag: string) => flag === 'spaceCalls' && mocks.callsFlag,
+}));
+vi.mock('~/core/space-calls/hooks', () => ({
+  useSpaceCalls: (_space: string, enabled: boolean) => ({ data: enabled ? { series: mocks.series } : undefined }),
+}));
 vi.mock('./channel-settings-dialog', () => ({ ChannelSettingsDialog: () => null }));
 vi.mock('./channel-people-dialog', () => ({ ChannelPeopleDialog: () => null }));
 
@@ -83,6 +93,8 @@ const MARKETS = room({ name: 'markets', position: 2, unread_count: 120 });
 const OLD = room({ name: 'old', position: 3, archived: true });
 
 beforeEach(() => {
+  mocks.callsFlag = false;
+  mocks.series = undefined;
   mocks.channel = undefined;
   mocks.revoked = false;
   mocks.readmit.mockReset();
@@ -108,6 +120,27 @@ describe('SpaceChannels', () => {
     expect(screen.getByTestId('panel')).toHaveTextContent('general · Everyone can read. Members can post.');
     expect(within(list()).queryByRole('button', { name: SPACE_CHANNELS_COPY.newChannel })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: SPACE_CHANNELS_COPY.settings })).not.toBeInTheDocument();
+  });
+
+  it('names the recurring series under #general and in its line, with calls on', () => {
+    mocks.callsFlag = true;
+    mocks.series = [
+      { series_id: 'a', name: 'Community Call', one_off: false },
+      { series_id: 'b', name: 'Launch party', one_off: true },
+    ];
+    render(<SpaceChannels spaceId={SPACE} />);
+    expect(within(list()).getByTestId('channel-series')).toHaveTextContent('Community Call');
+    expect(within(list()).getAllByTestId('channel-series')).toHaveLength(1);
+    expect(screen.getByTestId('panel')).toHaveTextContent(
+      'general · Everyone can read. Members can post. Community Call posts here.'
+    );
+  });
+
+  it('names no series with calls off', () => {
+    mocks.series = [{ series_id: 'a', name: 'Community Call', one_off: false }];
+    render(<SpaceChannels spaceId={SPACE} />);
+    expect(screen.queryByTestId('channel-series')).not.toBeInTheDocument();
+    expect(screen.getByTestId('panel')).not.toHaveTextContent('posts here');
   });
 
   it('shows #general and #editors alone while geo-chat has channels switched off', () => {
@@ -187,5 +220,56 @@ describe('SpaceChannels', () => {
     rerender(<SpaceChannels spaceId={SPACE} />);
     expect(mocks.replace).toHaveBeenCalledWith(`/space/${SPACE}/chat/prices`);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  describe('opening and closing a thread', () => {
+    const MESSAGE = '01950000000070008000000000000010';
+    const openThread = () => mocks.panel.mock.lastCall![0].onOpenThread as (id: string | null) => void;
+    let pushState: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => {
+      mocks.push.mockReset();
+      mocks.search = '';
+      window.history.replaceState(null, '', `/space/${SPACE}/chat`);
+      pushState = vi.spyOn(window.history, 'pushState');
+    });
+    afterEach(() => {
+      pushState.mockRestore();
+      mocks.search = '';
+      window.history.replaceState(null, '', '/');
+    });
+
+    it('changes the URL without the router, one history entry each', () => {
+      render(<SpaceChannels spaceId={SPACE} />);
+      openThread()(MESSAGE);
+      expect(window.location.pathname + window.location.search).toBe(`/space/${SPACE}/chat?message=${MESSAGE}`);
+      openThread()(null);
+      expect(window.location.pathname + window.location.search).toBe(`/space/${SPACE}/chat`);
+      expect(pushState).toHaveBeenCalledTimes(2);
+      expect(mocks.push).not.toHaveBeenCalled();
+      expect(mocks.replace).not.toHaveBeenCalled();
+    });
+
+    it('stays in the open channel', () => {
+      mocks.channel = 'markets';
+      window.history.replaceState(null, '', `/space/${SPACE}/chat/markets`);
+      render(<SpaceChannels spaceId={SPACE} />);
+      openThread()(MESSAGE);
+      expect(window.location.pathname).toBe(`/space/${SPACE}/chat/markets`);
+    });
+
+    it('adds no entry for the thread already open', () => {
+      window.history.replaceState(null, '', `/space/${SPACE}/chat?message=${MESSAGE}`);
+      render(<SpaceChannels spaceId={SPACE} />);
+      openThread()(MESSAGE);
+      expect(pushState).not.toHaveBeenCalled();
+    });
+
+    it('leaves a message in another channel to the router', () => {
+      mocks.search = `message=${MESSAGE}`;
+      render(<SpaceChannels spaceId={SPACE} />);
+      (mocks.panel.mock.lastCall![0].onThreadRoom as (id: string) => void)(MARKETS.id);
+      expect(mocks.replace).toHaveBeenCalledWith(`/space/${SPACE}/chat/markets?message=${MESSAGE}`);
+      expect(pushState).not.toHaveBeenCalled();
+    });
   });
 });

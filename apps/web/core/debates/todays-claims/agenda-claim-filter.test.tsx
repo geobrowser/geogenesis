@@ -6,7 +6,12 @@ import * as React from 'react';
 import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { AGENDA_FIXTURE_CLAIM as CLAIM, AGENDA_FIXTURE_SPACE as SPACE, agendaRow } from './debate-agenda-fixtures';
+import {
+  AGENDA_FIXTURE_CLAIM as CLAIM,
+  AGENDA_FIXTURE_SPACE as SPACE,
+  agendaFilterFixture,
+  agendaRow,
+} from './debate-agenda-fixtures';
 
 const mocks = vi.hoisted(() => ({
   rows: [] as unknown[],
@@ -37,6 +42,8 @@ const {
   hubCardScope,
   useAgendaClaimFilter,
   useAgendaClaimFilterContext,
+  useWithAdmittedClaims,
+  withAdmittedClaims,
 } = await import('./agenda-claim-filter');
 
 /** A surface as the panel builds one: the filter read above its tabs and provided to them. */
@@ -220,5 +227,55 @@ describe('agendaMatches', () => {
     expect(agendaMatches(INACTIVE_AGENDA_FILTER, [on, off])).toEqual([on, off]);
     const listed = { ...INACTIVE_AGENDA_FILTER, active: true, has: (claimId: string) => claimId === CLAIM };
     expect(agendaMatches(listed, [on, off])).toEqual([on]);
+  });
+});
+
+/** GEO-3995: a lobby's highlights let through on the picker's agenda-only tabs. */
+describe('withAdmittedClaims', () => {
+  const LOBBY_A = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+  const LOBBY_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+  const ON_AGENDA = 'cccccccccccccccccccccccccccccccc';
+  const settled = () => agendaFilterFixture({ ids: [ON_AGENDA] });
+
+  it('leaves an inactive base, or one given no ids, as it is', () => {
+    expect(withAdmittedClaims(INACTIVE_AGENDA_FILTER, [LOBBY_A])).toBe(INACTIVE_AGENDA_FILTER);
+    const base = settled();
+    expect(withAdmittedClaims(base, [])).toBe(base);
+  });
+
+  it('lets the agenda and the admitted claims through, dashed or not', () => {
+    const filter = withAdmittedClaims(settled(), [LOBBY_A]);
+    expect(filter.has(ON_AGENDA)).toBe(true);
+    expect(filter.has('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')).toBe(true);
+    expect(filter.has(LOBBY_B)).toBe(false);
+    expect(filter.ids).toEqual([LOBBY_A, ON_AGENDA]);
+  });
+
+  it('keys on the set, so the same claims in another order change nothing', () => {
+    const one = withAdmittedClaims(settled(), [LOBBY_B, LOBBY_A]);
+    const two = withAdmittedClaims(settled(), [LOBBY_A, LOBBY_B, LOBBY_A]);
+    expect(one.key).toBe(two.key);
+    expect(one.key).not.toBe(settled().key);
+  });
+
+  it('keeps the base’s empty ids while it is pending or failed, and admits the claims on sight', () => {
+    const pending = withAdmittedClaims(agendaFilterFixture({ pending: true }), [LOBBY_A]);
+    expect(pending.ids).toEqual([]);
+    expect(pending.pending).toBe(true);
+    expect(pending.has(LOBBY_A)).toBe(true);
+
+    const failed = withAdmittedClaims(agendaFilterFixture({ error: new Error('down') }), [LOBBY_A]);
+    expect(failed.ids).toEqual([]);
+    expect(failed.error).toBeInstanceOf(Error);
+  });
+
+  it('keeps the same filter object across a reorder', () => {
+    const base = settled();
+    const { result, rerender } = renderHook(({ ids }) => useWithAdmittedClaims(base, ids), {
+      initialProps: { ids: [LOBBY_A, LOBBY_B] },
+    });
+    const first = result.current;
+    rerender({ ids: [LOBBY_B, LOBBY_A] });
+    expect(result.current).toBe(first);
   });
 });

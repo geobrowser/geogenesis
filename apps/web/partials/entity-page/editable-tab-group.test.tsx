@@ -137,6 +137,24 @@ describe('EditableTabGroup active indicator', () => {
     expect(screen.getByText('Comments')).toBeInTheDocument();
     expect(screen.getByText('7')).toBeInTheDocument();
   });
+
+  it('dots a live system tab', () => {
+    render(
+      <EditableTabGroup
+        entityId="space-1"
+        spaceId="space-1"
+        editableTabs={[]}
+        systemTabsBefore={[
+          { label: 'Overview', href: '/space/space-1' },
+          { label: 'Calls', href: '/space/space-1/calls', live: true },
+        ]}
+        overviewHref="/space/space-1"
+      />
+    );
+
+    expect(screen.getAllByTestId('tab-live-dot')).toHaveLength(1);
+    expect(screen.getByRole('link', { name: /Calls/ })).toContainElement(screen.getByTestId('tab-live-dot'));
+  });
 });
 
 /**

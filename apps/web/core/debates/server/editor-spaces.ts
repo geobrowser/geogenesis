@@ -3,6 +3,7 @@ import { GraphQLClient } from 'graphql-request';
 import { normalizeSpaceId } from '~/core/access/space-access';
 import { getConfig } from '~/core/environment/environment';
 import { type CursorPage, collectCursorPages } from '~/core/sync/collect-cursor-pages';
+import { reportEvent } from '~/core/telemetry/logger';
 
 // `memberSpaceId` is a UUID column, so the variable must be typed `UUID!` or the request fails
 // schema validation before it executes. This query is hand-written, so codegen can't catch that.
@@ -94,6 +95,35 @@ export async function listEditorSpaceIds(memberSpaceId: string): Promise<string[
   };
 
   return [...new Set(await collectCursorPages(fetchPage))];
+}
+
+/** Sweeps run on a schedule; one report per sweep per instance in this window is enough. */
+const SWEEP_NO_SPACES_REPORT_INTERVAL_MS = 10 * 60_000;
+const lastSweepNoSpacesReportMs = new Map<string, number>();
+
+/**
+ * {@link listEditorSpaceIds} for the publish sweeps, which find all their work here.
+ *
+ * Taken at face value on purpose, never replaced by the publishable-spaces route's last good list:
+ * publishing into a space the acceptor no longer edits answers `not_editor`, which the sweeps treat
+ * as terminal, so a stale list could mark debates finished for good. An empty list only delays work.
+ * It is reported, as it stalls every publish with nothing else to say so.
+ */
+export async function listSweepEditorSpaceIds(memberSpaceId: string, sweep: string): Promise<string[]> {
+  const spaceIds = await listEditorSpaceIds(memberSpaceId);
+  if (spaceIds.length === 0) {
+    const now = Date.now();
+    if (now - (lastSweepNoSpacesReportMs.get(sweep) ?? -Infinity) >= SWEEP_NO_SPACES_REPORT_INTERVAL_MS) {
+      lastSweepNoSpacesReportMs.set(sweep, now);
+      reportEvent({ name: 'debate-acceptor-sweep-no-spaces', level: 'warning', tags: { sweep } });
+    }
+  }
+  return spaceIds;
+}
+
+/** Exported for tests. */
+export function resetSweepNoSpacesReportsForTests(): void {
+  lastSweepNoSpacesReportMs.clear();
 }
 
 async function requestWithRetry<T>(request: () => Promise<T>): Promise<T> {

@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 import * as React from 'react';
 
@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SourceDraft } from '../adapters/template-add-edits';
 import type { EntityActionCallbacks, EntityListSectionModel, SourceAddStage, TemplateAddResult } from '../models';
 import { TEMPLATE_ACTIONS } from '../template-actions';
+import { TopicTemplate } from '../views/topic-template';
 import { EntityActionProvider } from './entity-overflow-menu';
 import { RelatedListSection } from './related-list-section';
 
@@ -80,6 +81,26 @@ afterEach(() => {
 });
 
 describe('Sources "+"', () => {
+  it('keeps URL imports on Sources + and relation entry on Context +', () => {
+    render(
+      <TopicTemplate
+        model={{ id: section.ingestionLink!.targetEntityId, title: 'Topic', sections: [section] }}
+        actionCallbacks={{ onAddSource: vi.fn(), onAddTriple: vi.fn() }}
+      />
+    );
+    fireEvent.click(
+      within(screen.getByRole('region', { name: 'Context' })).getByRole('button', { name: 'Add context' })
+    );
+    expect(screen.getByLabelText('Property (relation key)')).toBeInTheDocument();
+    expect(field()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(
+      within(screen.getByRole('region', { name: 'Sources' })).getByRole('button', { name: 'Add source' })
+    );
+    expect(field()).toBeInTheDocument();
+    expect(screen.queryByLabelText('Property (relation key)')).toBeNull();
+  });
+
   it('closes at submit, then shows fetching and publishing, then the source, without a reload', async () => {
     const { presses, holdAddDraft, update } = setup({ ...section, items: [listed] });
     submitLink();

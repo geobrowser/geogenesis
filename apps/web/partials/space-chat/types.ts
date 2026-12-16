@@ -1,6 +1,8 @@
 /** Space chat view shapes (GEO-3422): lobby chat's `RoomChat` props plus replies, reactions and mentions. */
 import type * as React from 'react';
 
+import type { SpaceChatCall } from '~/core/space-chat/api';
+
 /** Who wrote a message, as the chat view draws them. */
 export type ChatViewAuthor = {
   id: string;
@@ -10,6 +12,8 @@ export type ChatViewAuthor = {
   /** Seeds the generated avatar. */
   avatarSeed: string;
   profileLink?: string | null;
+  /** A pill after the name: a space editor, or a host in their call's thread. */
+  role?: 'editor' | 'host' | null;
 };
 
 export type ChatViewReaction = { value: string; count: number; reacted: boolean };
@@ -28,7 +32,13 @@ export type ChatViewMessage = {
   replyTo?:
     { id: string; found: true; authorName: string; body: string; deleted: boolean } | { id: string; found: false };
   reactions?: ChatViewReaction[];
+  /** Its replies, shown as a line that opens the thread (GEO-3885). */
+  thread?: ChatViewThread | null;
+  /** A call message: drawn as the call's card, whoever wrote it. */
+  call?: SpaceChatCall | null;
 };
+
+export type ChatViewThread = { count: number; lastReplyAt: string | null; repliers: ChatViewAuthor[] };
 
 /** Someone the composer can mention. */
 export type ChatViewPerson = { id: string; name: string; avatarUrl: string | null; avatarSeed: string };
@@ -58,7 +68,7 @@ export type ChatViewComposer =
       onJoin: () => void;
     }
   /** Posting is not offered here, with a line saying why. */
-  | { kind: 'closed'; reason: string }
+  | { kind: 'closed'; reason: React.ReactNode }
   | { kind: 'none' };
 
 /** The strip above the messages. */

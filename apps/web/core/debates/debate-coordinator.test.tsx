@@ -11,6 +11,7 @@ import type {
   DebateSharePrompt,
   UpcomingDebateRoom,
 } from './api';
+import { GeoChatRequestError } from './api';
 import { DebateCoordinator } from './debate-coordinator';
 import { clearEnteringDebate, markEnteringDebate, markEnteringPendingDebate } from './debate-entry-intent';
 import { registerLobbyStepOut } from './lobbies/step-out';
@@ -23,7 +24,13 @@ import {
 import { debatesHubAtom, opponentLeftNoticeAtom } from '~/atoms';
 
 const mocks = vi.hoisted(() => ({
-  media: { artifacts: [{ kind: 'social_video' }] } as { artifacts: { kind: string }[] },
+  media: { artifacts: [{ kind: 'social_video' }] } as {
+    artifacts: { kind: string }[];
+    moment_export?: { status: string; moment_count: number; reduced_clips: number } | null;
+  },
+  mediaRefetch: vi.fn(),
+  mediaOptions: vi.fn(),
+  requestMomentExport: vi.fn(),
   leaveRematchMutate: vi.fn(),
   push: vi.fn(),
   /** The room view the page at `/debate/{id}` loaded, read by the coordinator from the cache. */
@@ -101,7 +108,11 @@ vi.mock('./hooks', () => ({
     isError: mocks.promptsError,
   }),
   useDebateMediaArtifactUrl: () => ({ mutate: mocks.mediaMutate, error: null }),
-  useDebateMedia: () => ({ data: mocks.media }),
+  useDebateMedia: (_debateId: string, _enabled: boolean, options?: { pollMomentExport?: boolean }) => {
+    mocks.mediaOptions(options);
+    return { data: mocks.media, refetch: mocks.mediaRefetch };
+  },
+  useRequestDebateMomentExport: () => ({ requestIfUnavailable: mocks.requestMomentExport }),
   useHandleDebateSharePrompt: () => ({ mutate: mocks.handleMutate, isPending: false }),
   useAcceptDebateChallenge: () => ({
     mutate: mocks.acceptChallengeMutate,
@@ -248,6 +259,9 @@ beforeEach(() => {
   mocks.myLobby = { current_lobby_id: null, stepped_out: false };
   mocks.myLobbyFetching = false;
   mocks.media = { artifacts: [{ kind: 'social_video' }] };
+  mocks.mediaRefetch.mockReset();
+  mocks.mediaOptions.mockReset();
+  mocks.requestMomentExport.mockReset();
   mocks.push.mockReset();
   mocks.mediaMutate.mockReset();
   mocks.handleMutate.mockReset();
@@ -2159,6 +2173,189 @@ describe('DebateCoordinator', () => {
     expect(mocks.downloadClick).not.toHaveBeenCalled();
   });
 
+  describe('moment files (GEO-3925)', () => {
+    const momentMedia = (extra: { kind: string }[] = MOMENT_ARTIFACTS) => ({
+      artifacts: [{ kind: 'social_video' }, ...extra],
+      moment_export: { status: 'ready', moment_count: 5, reduced_clips: 0 },
+    });
+
+    it('shares the cover as a PNG file where the device takes images', async () => {
+      showSharePrompt();
+      mocks.media = momentMedia();
+      mockArtifactUrls();
+      mocks.fetch.mockImplementation((url: string) =>
+        Promise.resolve(url.endsWith('.png') ? pngResponse() : videoResponse())
+      );
+      mocks.canShare.mockReturnValue(true);
+      mocks.share.mockResolvedValue(undefined);
+
+      render(<DebateCoordinator />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Share video' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Cover image' }));
+      expect(mocks.mediaMutate).toHaveBeenCalledWith(
+        { debateId: 'debate-1', request: { kind: 'moments_cover' } },
+        expect.any(Object)
+      );
+      // The share sheet only opens from a tap, so the fetched cover waits for one.
+      expect(await screen.findByText('Ready. Tap to share.')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /Cover image/ }));
+
+      const file = mocks.share.mock.calls[0]?.[0].files[0] as File;
+      expect(file.name).toBe('debate-debate-1-moments-cover.png');
+      expect(file.type).toBe('image/png');
+      expect(mocks.canShare).toHaveBeenLastCalledWith({ title: 'Debates are useful', files: [file] });
+      await waitFor(() =>
+        expect(mocks.capture).toHaveBeenCalledWith('debate_social_video_handoff_resolved', {
+          debate_id: 'debate-1',
+          method: 'native_share',
+          file: 'moments_cover',
+        })
+      );
+    });
+
+    it('downloads the cover as a PNG where the device cannot share it', async () => {
+      showSharePrompt();
+      mocks.media = momentMedia();
+      mockArtifactUrls();
+      mocks.fetch.mockImplementation((url: string) =>
+        Promise.resolve(url.endsWith('.png') ? pngResponse() : videoResponse())
+      );
+      mocks.canShare.mockReturnValue(false);
+
+      render(<DebateCoordinator />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Download video' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Cover image' }));
+
+      await waitFor(() => expect(mocks.downloadClick).toHaveBeenCalledTimes(1));
+      const downloadLink = mocks.downloadClick.mock.instances[0] as HTMLAnchorElement;
+      expect(downloadLink.download).toBe('debate-debate-1-moments-cover.png');
+      const [blob] = mocks.createObjectURL.mock.calls.at(-1) as unknown as [File];
+      expect(blob.type).toBe('image/png');
+      expect(mocks.share).not.toHaveBeenCalled();
+    });
+
+    it('downloads the 9:16 video as an MP4 counted by file', async () => {
+      showSharePrompt();
+      mocks.media = momentMedia();
+      mockArtifactUrls();
+      mocks.fetch.mockImplementation(() => Promise.resolve(videoResponse()));
+      mocks.canShare.mockReturnValue(false);
+
+      render(<DebateCoordinator />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Download video' }));
+      fireEvent.click(screen.getByRole('button', { name: '9:16 video' }));
+
+      await waitFor(() => expect(mocks.downloadClick).toHaveBeenCalledTimes(1));
+      const downloadLink = mocks.downloadClick.mock.instances[0] as HTMLAnchorElement;
+      expect(downloadLink.download).toBe('debate-debate-1-moments-9x16.mp4');
+      expect(mocks.capture).toHaveBeenCalledWith('debate_social_video_handoff_resolved', {
+        debate_id: 'debate-1',
+        method: 'download',
+        file: 'moments_9x16',
+      });
+    });
+
+    it('asks the server again when a listed moment file is gone', async () => {
+      showSharePrompt();
+      mocks.media = momentMedia();
+      mocks.mediaMutate.mockImplementation((variables, options) => {
+        if (variables.request.kind === 'moments_video_portrait') {
+          options.onError(new GeoChatRequestError('Not found', 'media_artifact_not_found', 404));
+          return;
+        }
+        options.onSuccess({ upload: { url: 'https://video.test/social.mp4' } });
+      });
+      mocks.fetch.mockImplementation(() => Promise.resolve(videoResponse()));
+
+      render(<DebateCoordinator />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Download video' }));
+      // Opening the step reads the media once.
+      expect(mocks.mediaRefetch).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByRole('button', { name: '4:5 video' }));
+
+      expect(await screen.findByText('Could not prepare the video. Tap to retry.')).toBeInTheDocument();
+      expect(mocks.mediaRefetch).toHaveBeenCalledTimes(2);
+    });
+
+    describe('made on request', () => {
+      const exportStatus = (status: string) => ({
+        artifacts: [{ kind: 'social_video' }],
+        moment_export: { status, moment_count: 5, reduced_clips: 0 },
+      });
+      const freshRead = (media: unknown) => mocks.mediaRefetch.mockResolvedValue({ data: media, isError: false });
+      const openStep = async () => fireEvent.click(await screen.findByRole('button', { name: 'Download video' }));
+
+      it('asks for the moment files once when the fresh read has none, and again after reopening', async () => {
+        showSharePrompt();
+        // The cached read predates the step; only the read made on opening counts.
+        mocks.media = exportStatus('ready');
+        freshRead(exportStatus('unavailable'));
+
+        const view = render(<DebateCoordinator />);
+        await openStep();
+        await waitFor(() => expect(mocks.requestMomentExport).toHaveBeenCalledTimes(1));
+        view.rerender(<DebateCoordinator />);
+        await act(async () => {});
+        expect(mocks.requestMomentExport).toHaveBeenCalledTimes(1);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+        await openStep();
+        await waitFor(() => expect(mocks.requestMomentExport).toHaveBeenCalledTimes(2));
+        expect(mocks.mediaRefetch).toHaveBeenCalledTimes(2);
+      });
+
+      it.each([
+        ['ready', exportStatus('ready')],
+        ['preparing', exportStatus('preparing')],
+        ['no moment export', { artifacts: [{ kind: 'social_video' }] }],
+      ])('asks for nothing when the fresh read says %s', async (_name, media) => {
+        showSharePrompt();
+        freshRead(media);
+
+        render(<DebateCoordinator />);
+        await openStep();
+        await waitFor(() => expect(mocks.mediaRefetch).toHaveBeenCalledTimes(1));
+        await act(async () => {});
+        expect(mocks.requestMomentExport).not.toHaveBeenCalled();
+      });
+
+      it('shows the rows as being made and polls only while the step is open', async () => {
+        showSharePrompt();
+        mocks.media = exportStatus('preparing');
+        freshRead(exportStatus('preparing'));
+
+        render(<DebateCoordinator />);
+        expect(mocks.mediaOptions).toHaveBeenLastCalledWith({ pollMomentExport: false });
+        await openStep();
+        expect(mocks.mediaOptions).toHaveBeenLastCalledWith({ pollMomentExport: true });
+        for (const name of ['9:16 video', '4:5 video', 'Cover image']) {
+          const row = screen.getByRole('button', { name: new RegExp(name) });
+          expect(row).toBeDisabled();
+          expect(row).toHaveAttribute('aria-busy', 'true');
+          expect(row).toHaveTextContent(`${name}Being made. Usually ready in about 5 minutes.`);
+          expect(row.querySelector('svg')).not.toBeNull();
+        }
+
+        fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+        expect(mocks.mediaOptions).toHaveBeenLastCalledWith({ pollMomentExport: false });
+      });
+    });
+
+    it('offers no moment rows when the server sends no moment export', async () => {
+      showSharePrompt();
+      mocks.media = { artifacts: [{ kind: 'social_video' }, ...MOMENT_ARTIFACTS], moment_export: null };
+      mockArtifactUrls();
+
+      render(<DebateCoordinator />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Download video' }));
+
+      expect(screen.getByRole('group', { name: 'Captions' })).toBeInTheDocument();
+      expect(screen.queryByText('Moments')).not.toBeInTheDocument();
+      expect(screen.queryByText('Full debate')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /9:16 video/ })).not.toBeInTheDocument();
+    });
+  });
+
   it('shows a retryable preparation error and retries the same social MP4', async () => {
     showSharePrompt();
     mockArtifactUrls();
@@ -2361,8 +2558,23 @@ function mockArtifactUrls() {
         ? 'https://video.test/social-preview.jpg'
         : variables.request.kind === 'social_video_uncaptioned'
           ? 'https://video.test/social-no-captions.mp4'
-          : 'https://video.test/social.mp4';
+          : variables.request.kind === 'moments_cover'
+            ? 'https://video.test/moments-cover.png'
+            : 'https://video.test/social.mp4';
     options.onSuccess({ upload: { url } });
+  });
+}
+
+const MOMENT_ARTIFACTS = [
+  { kind: 'moments_video_vertical' },
+  { kind: 'moments_video_portrait' },
+  { kind: 'moments_cover' },
+];
+
+function pngResponse() {
+  return new Response(new Uint8Array([137, 80, 78, 71]), {
+    status: 200,
+    headers: { 'content-type': 'image/png', 'content-length': '4' },
   });
 }
 

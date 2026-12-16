@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
 import { debateRecordingFromPath } from '~/core/debates/recording-routes';
+import { IS_DEBATES_APP } from '~/core/environment/app-variant';
 import { expandShareLink } from '~/core/sharing/share-link';
 import { isPossibleSpacePath, isValidId } from '~/core/utils/space-url';
 
@@ -48,8 +49,10 @@ import { isPossibleSpacePath, isValidId } from '~/core/utils/space-url';
 export default function proxy(request: NextRequest): NextResponse | Promise<NextResponse> {
   const shared = expandShareLink(request.url);
   if (shared) return NextResponse.redirect(shared, 307);
-  // The matcher only sends `/debate` and `/explore/graph` here for a short share code; a code that
-  // does not parse opens the page as it is.
+  const debateLink = IS_DEBATES_APP ? /^\/debate\/([^/]+)\/?$/.exec(request.nextUrl.pathname) : null;
+  if (debateLink && opensFromOutside(request)) return openDebateLink(request, debateLink[1]);
+  // Otherwise `/debate` and `/explore/graph` only come here for a short share code; a code that does
+  // not parse opens the page as it is.
   if (request.nextUrl.pathname.startsWith('/debate/') || request.nextUrl.pathname.startsWith('/explore/'))
     return NextResponse.next();
 
@@ -59,11 +62,7 @@ export default function proxy(request: NextRequest): NextResponse | Promise<Next
   const possible = isPossibleSpacePath(request.nextUrl.pathname) && (!recording || isValidId(recording.debateId));
 
   if (possible) {
-    if (recording) return openPublishedDebate(request, recording.spaceId, recording.debateId);
-    const entityPage = entityPageFromPath(request.nextUrl.pathname);
-    return entityPage && arrivesFromOutside(request)
-      ? openInDebatesApp(request, entityPage.spaceId, entityPage.entityId)
-      : NextResponse.next();
+    return recording ? openPublishedDebate(request, recording.spaceId, recording.debateId) : NextResponse.next();
   }
 
   if (!isBrowserNavigation(request)) {
@@ -71,6 +70,31 @@ export default function proxy(request: NextRequest): NextResponse | Promise<Next
   }
 
   return NextResponse.rewrite(new URL('/_not-found', request.url), { status: 404 });
+}
+
+/**
+ * The debates app's `/debate/<id>`: see `debateLinkPath`. A real 307 here, because the room route streams:
+ * a redirect from the page arrives inside a 200, which a preview crawler never follows.
+ */
+async function openDebateLink(request: NextRequest, id: string): Promise<NextResponse> {
+  let target: string | null;
+  try {
+    // On demand, as below: the graph client must not load for every /space request.
+    const { debateLinkPath } = await import('~/core/debates/server/debate-link');
+    target = await debateLinkPath(id, request.nextUrl.searchParams);
+  } catch {
+    target = null;
+  }
+  return target ? NextResponse.redirect(new URL(target, request.url), 307) : NextResponse.next();
+}
+
+/**
+ * A page load, by a person or a crawler, rather than this app fetching the route for its own
+ * navigation: entering a room from inside the app never waits on the lookup.
+ */
+function opensFromOutside(request: NextRequest): boolean {
+  const mode = request.headers.get('sec-fetch-mode');
+  return mode === null || mode === 'navigate';
 }
 
 /**
@@ -88,54 +112,10 @@ async function openPublishedDebate(request: NextRequest, spaceId: string, debate
     // A failure to load falls back to the recording page like any other, rather than failing it.
     const { publishedDebatePath } = await import('~/core/debates/server/published-debate-path');
     debatePage = await publishedDebatePath(spaceId, debateId, request.nextUrl.searchParams);
-    // From outside geobrowser.io the debate page would send the person on to the debates app
-    // (GEO-3695); go there in one hop, with the one lookup already made.
-    if (debatePage && arrivesFromOutside(request)) {
-      const { debatesAppDestination, debatesAppRedirectEnabled, mustStay } =
-        await import('~/core/debates/server/debates-app-redirect');
-      if (debatesAppRedirectEnabled() && !mustStay(request.nextUrl.searchParams))
-        return NextResponse.redirect(debatesAppDestination(debateId, request.nextUrl.searchParams), 307);
-    }
   } catch {
     debatePage = null;
   }
   return debatePage ? NextResponse.redirect(new URL(debatePage, request.url), 307) : NextResponse.next();
-}
-
-/** `/space/<space>/<entity>` exactly: an entity's own page, not one of its tabs. */
-function entityPageFromPath(pathname: string): { spaceId: string; entityId: string } | null {
-  const segments = pathname.split('/').filter(Boolean);
-  if (segments.length !== 3 || segments[0] !== 'space') return null;
-  const [, spaceId, entityId] = segments;
-  return isValidId(spaceId) && isValidId(entityId) ? { spaceId, entityId } : null;
-}
-
-/**
- * A person opening the page from outside geobrowser.io: a shared link, a bookmark or a typed URL.
- * Clicks inside geobrowser.io are same-origin (and in-app navigations are not `navigate` at all);
- * crawlers and link previews do not navigate.
- */
-function arrivesFromOutside(request: NextRequest): boolean {
-  return isBrowserNavigation(request) && request.headers.get('sec-fetch-site') !== 'same-origin';
-}
-
-/**
- * Old geobrowser.io debate URLs open the debate in the debates app (GEO-3695), for now: until the
- * debates app's links are what people share. `DEBATE_PAGE_REDIRECT=off` turns it off; `?stay=1`
- * keeps the page. Anything that is not a visible debate, or a graph that does not answer in time,
- * renders the page as before.
- */
-async function openInDebatesApp(request: NextRequest, spaceId: string, entityId: string): Promise<NextResponse> {
-  let destination: string | null = null;
-  try {
-    const { debatesAppRedirect, debatesAppRedirectEnabled } =
-      await import('~/core/debates/server/debates-app-redirect');
-    if (debatesAppRedirectEnabled())
-      destination = await debatesAppRedirect(spaceId, entityId, request.nextUrl.searchParams);
-  } catch {
-    destination = null;
-  }
-  return destination ? NextResponse.redirect(destination, 307) : NextResponse.next();
 }
 
 /**
@@ -185,9 +165,11 @@ export const config = {
   // (GEO-3485): a share link is copied short, and the analytics runtime only reads the long `utm_*`
   // tags from the URL it lands on, so it is redirected to them before the page loads.
   // Graph explorer links (`/explore/graph/<id>?si=…`) are expanded the same way.
+  // The debates app also sends old `/debate/<id>` recording shares to their debate from here; Genesis
+  // passes those straight through. A matcher has to be a literal, so it can't depend on the build.
   matcher: [
     '/space/:path*',
-    { source: '/debate/:path*', has: [{ type: 'query', key: 'si' }] },
+    '/debate/:path*',
     { source: '/explore/graph/:path*', has: [{ type: 'query', key: 'si' }] },
   ],
 };

@@ -18,18 +18,22 @@ import { PlaybackDiagnostics } from '~/core/debates/playback-diagnostics';
 import { DebateRecordingUploadCoordinator } from '~/core/debates/recording-upload-coordinator';
 import { requestsAnyModal } from '~/core/deep-links/modal-deep-link';
 import { noteEmailArrival } from '~/core/deep-links/ref-email';
+import { IS_DEBATES_APP } from '~/core/environment/app-variant';
 import { useGraphExplorerActive } from '~/core/graph-explorer/use-graph-explorer-active';
 import { useEntityCommentsPanel } from '~/core/hooks/use-entity-comments-panel';
 import { useEntitySidePanel } from '~/core/hooks/use-entity-side-panel';
 import { useGeoLogoutCleanup } from '~/core/hooks/use-geo-logout';
+import { useHydrated } from '~/core/hooks/use-hydrated';
 import { useKeyboardShortcuts } from '~/core/hooks/use-keyboard-shortcuts';
 import { useOnboarding } from '~/core/hooks/use-onboarding';
 import { useSticky } from '~/core/hooks/use-sticky';
 import { Toast } from '~/core/hooks/use-toast';
+import { NotOnLensWindow, useLensWindowActive } from '~/core/lens/lens-window';
 import { ResponseConfirmingAnnouncement } from '~/core/responses/response-confirming-announcement';
 import { browseSidebarShownAtom } from '~/core/state/browse-sidebar-state';
 import { useDiff } from '~/core/state/diff-store';
 import { useEditable } from '~/core/state/editable-store';
+import { useFeatureFlag } from '~/core/state/feature-flags';
 import { useLocalVotes } from '~/core/state/local-votes';
 import { pendingCreatedSpaceAtom } from '~/core/state/pending-created-space';
 import { pendingPersonalSpaceAtom } from '~/core/state/pending-personal-space';
@@ -45,9 +49,28 @@ import { BrowseSidebar } from '~/partials/browse-sidebar/browse-sidebar';
 import { MobileBrowseDrawer } from '~/partials/browse-sidebar/mobile-browse-drawer';
 import { ChatLauncher } from '~/partials/chat/chat-launcher';
 import { createSpaceDialogOpenAtom } from '~/partials/create-space/create-space-state';
+import { DebatesShell } from '~/partials/debates-panel/debates-shell';
 import { EntityStickyHeaderHost } from '~/partials/entity-page/entity-sticky-header-host';
 import { PersonalProfileCreatePostSidePanelSync } from '~/partials/entity-page/personal-profile-create-post-side-panel-sync';
 import { GovernanceReopenEditLoadingBar } from '~/partials/governance/governance-reopen-edit-loading-bar';
+import { AccountCluster } from '~/partials/left-nav/account-cluster';
+import {
+  APP_FRAME_COLUMN_CLASS,
+  APP_FRAME_COLUMN_PENDING_CLASS,
+  APP_SHELL_GUTTER_PENDING_CLASS,
+  AppFrameMat,
+  CLAIM_PAGE_FRAME_COLUMN_CLASS,
+  CLAIM_PAGE_PENDING_COLUMN_CLASS,
+  EXPLORE_REDESIGN_SWAP_PENDING_CLASS,
+  LEFT_NAV_SLOT_PENDING_CLASS,
+  PAGE_OWNS_HEAD_NAVBAR_PENDING_CLASS,
+  appShellGutterClass,
+  isFramedPath,
+} from '~/partials/left-nav/app-frame';
+import { LeftNav } from '~/partials/left-nav/left-nav';
+import { LeftNavDrawer } from '~/partials/left-nav/left-nav-drawer';
+import { LeftNavDrawerContext, type LeftNavDrawerControl } from '~/partials/left-nav/left-nav-drawer-context';
+import { LEFT_NAV_RAIL_WIDTH_PX, LEFT_NAV_WIDTH_PX } from '~/partials/left-nav/left-nav-widths';
 import { Main } from '~/partials/main';
 import { Navbar } from '~/partials/navbar/navbar';
 import { stepAtom as onboardingStepAtom } from '~/partials/onboarding/onboarding-atoms';
@@ -59,6 +82,7 @@ import { AskEditorDialog } from '~/partials/space-page/ask-editor-dialog';
 
 import { PageViewTracker } from '~/app/page-view-tracker';
 import {
+  claimPageOwnsHeadAtom,
   entitySidePanelWantsEditAtom,
   exploreDebateClaimsPanelAtom,
   rankingFullscreenActiveAtom,
@@ -317,15 +341,65 @@ function AppChrome({
   const fullscreenActive = useAtomValue(rankingFullscreenActiveAtom) || graphExplorerActive;
   const rankingFullscreenFocusTarget = useAtomValue(rankingFullscreenFocusTargetAtom);
 
+  const lensWindow = useLensWindowActive();
+  // The redesigned claim page draws its own head (GEO-3974).
+  const claimPageOwnsHead = useAtomValue(claimPageOwnsHeadAtom);
+  // GEO-3965: the left nav, its phone drawer and the account cluster replace the browse sidebar and
+  // the navbar's controls. Off, everything below renders exactly as before.
+  const redesign = useFeatureFlag('exploreRedesign');
+  // GEO-3966: Explore's feed head (tabs, sort, filter, and ☰ on phones) takes the navbar's place there.
+  const pathname = usePathname();
+  // The redesigned claim page draws its own head too (GEO-3974); neither gets the navbar or the gutter.
+  const pageOwnsHead = (redesign && pathname === '/explore') || claimPageOwnsHead;
+  const drawerControl = React.useMemo<LeftNavDrawerControl | null>(
+    () =>
+      redesign ? { open: mobileBrowseOpen, setOpen: setMobileBrowseOpen, triggerRef: mobileBrowseButtonRef } : null,
+    [redesign, mobileBrowseOpen, setMobileBrowseOpen]
+  );
+  // The prototype's white panel on the nav's gray, on Explore only (see `AppFrameMat`).
+  const framedPath = !fullscreenActive && isFramedPath(pathname);
+  // The claim page (GEO-3974) sits in the same panel: `claimPageOwnsHead` is set only while it is on screen.
+  const framed = redesign && !fullscreenActive && (isFramedPath(pathname) || claimPageOwnsHead);
+  // The flag is only read after hydration; until then the head script's mark on <html> draws the
+  // frame, so the column doesn't move down when it arrives (see app-frame-prepaint.ts).
+  const hydrated = useHydrated();
+  // Explore's own head under the redesign, until the flag is read: the mark hides the navbar and the
+  // gutter from the first paint, so the column doesn't jump up 44px at hydration.
+  const pageOwnsHeadPending = !hydrated && pathname === '/explore';
+
   React.useEffect(() => {
     if (fullscreenActive) setMobileBrowseOpen(false);
   }, [fullscreenActive, setMobileBrowseOpen]);
 
+  // The Geo Lens publish window is a small popup with nothing to navigate to.
+  if (lensWindow) return <div className="min-w-0 flex-1">{children}</div>;
+
   return (
     <>
-      <div className="mobile:hidden">{!fullscreenActive && <BrowseSidebar />}</div>
-      <div className="flex min-w-0 flex-1 flex-col">
-        {!graphExplorerActive && (
+      <div
+        className={cx(
+          'mobile:hidden',
+          !redesign && !hydrated && LEFT_NAV_SLOT_PENDING_CLASS,
+          !hydrated && EXPLORE_REDESIGN_SWAP_PENDING_CLASS
+        )}
+      >
+        {!fullscreenActive && (redesign ? <LeftNav onSearch={openSearch} framed={framed} /> : <BrowseSidebar />)}
+      </div>
+      {/* The claim page's head takes the navbar's place (see `claimPageOwnsHeadAtom`). The atom is set
+          in an effect, after hydration; the :has rule hides the navbar from the page's first render.
+          The server HTML is today's claim page (the flag is read after hydration), so until then
+          `CLAIM_PAGE_PENDING_COLUMN_CLASS` lays the column out as the redesigned page will. */}
+      <div
+        className={cx(
+          'flex min-w-0 flex-1 flex-col [&:has([data-claim-page])_[data-app-navbar]]:hidden',
+          framed ? APP_FRAME_COLUMN_CLASS : framedPath && !hydrated && APP_FRAME_COLUMN_PENDING_CLASS,
+          pageOwnsHeadPending && PAGE_OWNS_HEAD_NAVBAR_PENDING_CLASS,
+          !hydrated && CLAIM_PAGE_PENDING_COLUMN_CLASS,
+          !hydrated && EXPLORE_REDESIGN_SWAP_PENDING_CLASS,
+          redesign && CLAIM_PAGE_FRAME_COLUMN_CLASS
+        )}
+      >
+        {!graphExplorerActive && !pageOwnsHead && (
           <Navbar
             browseOpen={mobileBrowseOpen && !fullscreenActive}
             browseButtonRef={mobileBrowseButtonRef}
@@ -334,27 +408,70 @@ function AppChrome({
             onSearchClick={openSearch}
             hideLogo={sidebarOpen && !fullscreenActive}
             showBrowseButton={!fullscreenActive}
+            redesign={redesign}
           />
         )}
-        <MobileBrowseDrawer
-          open={mobileBrowseOpen && !fullscreenActive}
-          fallbackFocusRef={navbarRef}
-          fullscreenFocusTarget={rankingFullscreenFocusTarget}
-          onOpenChange={setMobileBrowseOpen}
-          triggerRef={mobileBrowseButtonRef}
-        />
+        {/* After the head and before the page, so focus order matches where it sits on a phone. */}
+        {redesign ? (
+          <AccountCluster hidden={fullscreenActive} hiddenOnPhones={claimPageOwnsHead} framed={framed} />
+        ) : null}
+        {redesign ? (
+          <LeftNavDrawer
+            open={mobileBrowseOpen && !fullscreenActive}
+            fallbackFocusRef={navbarRef}
+            fullscreenFocusTarget={rankingFullscreenFocusTarget}
+            onOpenChange={setMobileBrowseOpen}
+            triggerRef={mobileBrowseButtonRef}
+            onSearch={openSearch}
+          />
+        ) : (
+          <MobileBrowseDrawer
+            open={mobileBrowseOpen && !fullscreenActive}
+            fallbackFocusRef={navbarRef}
+            fullscreenFocusTarget={rankingFullscreenFocusTarget}
+            onOpenChange={setMobileBrowseOpen}
+            triggerRef={mobileBrowseButtonRef}
+          />
+        )}
         {search}
         {/* Directly under the navbar and above the page: a zero-height dock the entity route
           portals its sticky header into. See `EntityStickyHeaderHost`. The collapsed sidebar
           leaves a vertical rail across this column with nothing holding the space — the same
           condition that draws it below. */}
-        <EntityStickyHeaderHost railInset={!sidebarOpen && !fullscreenActive} />
-        <div className={cx('min-w-0 flex-1', !graphExplorerActive && '2xl:px-[2ch]')}>
-          <Main>{children}</Main>
+        {/* The redesign's rail takes its own 64px, so there is no line across this column to clear. */}
+        <EntityStickyHeaderHost railInset={!redesign && !sidebarOpen && !fullscreenActive} />
+        {/* The claim page's white panel runs to the nav and to its own right gutter, as Explore's does:
+            `has-[[data-claim-page]]:px-0` also covers the frame before the atom is set after hydration. */}
+        <div
+          className={cx(
+            'min-w-0 flex-1',
+            appShellGutterClass({ graphExplorerActive, pageOwnsHead }),
+            !graphExplorerActive && 'has-[[data-claim-page]]:px-0',
+            pageOwnsHeadPending && !graphExplorerActive && APP_SHELL_GUTTER_PENDING_CLASS
+          )}
+        >
+          <Main>
+            {/* Always the same element, so the flag turning on after hydration never remounts the page. */}
+            <LeftNavDrawerContext.Provider value={drawerControl}>{children}</LeftNavDrawerContext.Provider>
+          </Main>
         </div>
       </div>
+      {framed ? (
+        <AppFrameMat navWidth={sidebarOpen ? LEFT_NAV_WIDTH_PX : LEFT_NAV_RAIL_WIDTH_PX} />
+      ) : framedPath && !hydrated ? (
+        <AppFrameMat navWidth={LEFT_NAV_WIDTH_PX} pending />
+      ) : !hydrated ? (
+        <AppFrameMat navWidth={LEFT_NAV_WIDTH_PX} pending="claim-page" />
+      ) : null}
     </>
   );
+}
+
+/** The debates build's chrome under the redesign is its own (`DebatesShell`); everything else is `AppChrome`. */
+function Chrome(props: React.ComponentProps<typeof AppChrome>) {
+  const redesign = useFeatureFlag('exploreRedesign');
+  const lensWindow = useLensWindowActive();
+  return IS_DEBATES_APP && redesign && !lensWindow ? <DebatesShell {...props} /> : <AppChrome {...props} />;
 }
 
 export function App({ children }: { children: React.ReactNode }) {
@@ -362,6 +479,7 @@ export function App({ children }: { children: React.ReactNode }) {
   const [mobileBrowseOpen, setMobileBrowseOpen] = React.useState(false);
 
   const { isReviewOpen, setIsReviewOpen } = useDiff();
+  const redesign = useFeatureFlag('exploreRedesign');
 
   // Owns the on-logout cleanup for the whole app (see useGeoLogoutCleanup).
   useGeoLogoutCleanup();
@@ -391,14 +509,14 @@ export function App({ children }: { children: React.ReactNode }) {
           <PageViewTracker />
           <LastPageOutsideDebatesTracker />
         </React.Suspense>
-        <AppChrome
+        <Chrome
           openSearch={() => setOpen(true)}
-          search={open && <SearchDialog open onDone={() => setOpen(false)} />}
+          search={open && <SearchDialog open onDone={() => setOpen(false)} typingPrompt={redesign} />}
           mobileBrowseOpen={mobileBrowseOpen}
           setMobileBrowseOpen={setMobileBrowseOpen}
         >
           {children}
-        </AppChrome>
+        </Chrome>
         <SlideUpBodyState />
         <EntitySidePanelGate />
         <PlaybackDiagnostics />
@@ -427,16 +545,24 @@ export function App({ children }: { children: React.ReactNode }) {
           <Toast />
           <ResponseConfirmingAnnouncement />
           <GovernanceReopenEditLoadingBar />
-          <FlowBarGate />
+          <NotOnLensWindow>
+            <FlowBarGate />
+          </NotOnLensWindow>
           <StatusBarGate />
           <ReviewChangesGate />
-          <ChatLauncher />
+          <NotOnLensWindow>
+            <ChatLauncher />
+          </NotOnLensWindow>
           <FeatureFlagsGate />
-          <DebateCoordinator />
+          <NotOnLensWindow>
+            <DebateCoordinator />
+          </NotOnLensWindow>
           {/* Suspense: the panel reads `useSearchParams` to tell a debates deep link apart from
               an ordinary navigation. */}
           <React.Suspense fallback={null}>
-            <DebatesHubGate />
+            <NotOnLensWindow>
+              <DebatesHubGate />
+            </NotOnLensWindow>
           </React.Suspense>
           <DebateRecordingUploadCoordinator />
           <Persistence />

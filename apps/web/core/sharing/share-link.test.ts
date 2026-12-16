@@ -123,7 +123,7 @@ describe('share URLs', () => {
     { utm_medium: 'social' },
     { utm_source: 'invented' },
     { utm_content: `v2:debate:${target}:${shareId}` },
-    { utm_content: `v1:claim:${target}:${shareId}` },
+    { utm_content: `v1:poll:${target}:${shareId}` },
     { utm_content: `v1:debate:invalid:${shareId}` },
     { utm_content: `v1:debate:${target}:invalid` },
     { utm_content: `v1:debate:${target}:${shareId}:extra` },
@@ -185,5 +185,39 @@ describe('tagged share links for other sites (GEO-3695)', () => {
   it('shares the plain destination when the ids are invalid', () => {
     const url = 'https://debates.geobrowser.io/debate/x';
     expect(createTaggedShareLink(url, 'debate', 'invalid', 'x')).toEqual({ url, attribution: null });
+  });
+});
+
+describe('claim and topic share links (GEO-3968)', () => {
+  const CLAIM = '3689bd216406451a9e506e85d1e397d7';
+  const TOPIC = '4ed3162278994f29bde7a6f7cf60e28e';
+  const SHARE = '22222222222242228222222222222222';
+
+  it.each([
+    ['claim', CLAIM, 'xc'],
+    ['topic', TOPIC, 'xt'],
+  ] as const)('shares a %s page in the short form and reads it back', (kind, id, prefix) => {
+    const link = createShareLink(`https://www.geobrowser.io/space/${space}/${id}`, kind, id, 'x', SHARE);
+    const url = new URL(link.url);
+    expect(url.searchParams.get('si')?.slice(0, 2)).toBe(prefix);
+    expect([...url.searchParams.keys()]).toEqual(['si']);
+    expect(parseShareLink(link.url)).toEqual({
+      share_id: SHARE,
+      share_content_type: kind,
+      share_content_id: id,
+      method: 'x',
+    });
+    expect(new URL(expandShareLink(link.url)!).searchParams.get('utm_content')).toBe(`v1:${kind}:${id}:${SHARE}`);
+  });
+
+  it('keeps reading the kinds that came before', () => {
+    const link = createShareLink(
+      `https://www.geobrowser.io/space/${space}/${CLAIM}`,
+      'debate',
+      CLAIM,
+      'copy_link',
+      SHARE
+    );
+    expect(parseShareLink(link.url)?.share_content_type).toBe('debate');
   });
 });

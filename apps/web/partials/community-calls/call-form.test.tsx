@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ makeProposal: vi.fn(), updateOps: vi.fn() }));
+const mocks = vi.hoisted(() => ({ makeProposal: vi.fn(), updateOps: vi.fn(), flag: true }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: [] }) }));
@@ -24,7 +24,7 @@ vi.mock('~/core/community-calls/call-ops', () => ({
   },
 }));
 vi.mock('~/core/space-calls/series/after-publish', () => ({ useAfterSeriesPublish: () => vi.fn() }));
-vi.mock('~/core/state/feature-flags', () => ({ useFeatureFlag: () => true }));
+vi.mock('~/core/state/feature-flags', () => ({ useFeatureFlag: () => mocks.flag }));
 vi.mock('~/partials/space-calls/geo-publisher-notice', () => ({
   GeoPublisherNotice: () => <div data-testid="geo-publisher-notice" />,
 }));
@@ -33,6 +33,7 @@ const { CallForm } = await import('./call-form');
 
 afterEach(() => {
   cleanup();
+  mocks.flag = true;
   mocks.makeProposal.mockReset();
   mocks.updateOps.mockReset();
 });
@@ -71,5 +72,36 @@ describe('CallForm editing a schedule', () => {
     expect(screen.queryByText(/^Start date/)).not.toBeInTheDocument();
     renameAndSave();
     expect(mocks.updateOps).toHaveBeenCalledWith(expect.objectContaining({ schedule }));
+  });
+});
+
+describe('Auto publish ahead', () => {
+  const schedule = 'DTSTART:20261103T170000Z';
+
+  it('says what it does with community calls on, blank meaning the default list', () => {
+    edit(schedule);
+    expect(screen.queryByText('Auto publish ahead')).not.toBeInTheDocument();
+    const input = screen.getByRole('spinbutton', { name: 'Upcoming calls shown' });
+    expect(input).toHaveDisplayValue('');
+    expect(input).toHaveAccessibleDescription(/blank or 0 for the default list/);
+  });
+
+  it.each([
+    ['9', 5],
+    ['2.7', 2],
+    ['3', 3],
+  ])('keeps its range: %s saves %i', (typed, saved) => {
+    edit(schedule);
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Upcoming calls shown' }), { target: { value: typed } });
+    renameAndSave();
+    expect(mocks.updateOps).toHaveBeenCalledWith(expect.objectContaining({ autoPublishAhead: saved }));
+  });
+
+  it('keeps the legacy label with the flag off', () => {
+    mocks.flag = false;
+    edit(schedule);
+    expect(screen.getByText('Auto publish ahead')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Add value…')).toHaveDisplayValue('0');
+    expect(screen.queryByText(/default list/)).not.toBeInTheDocument();
   });
 });

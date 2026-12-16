@@ -240,7 +240,7 @@ describe('HubFiltersBar', () => {
     expect(within(filters).getByRole('heading', { name: 'Filters' })).toBeInTheDocument();
     const show = within(filters).getByRole('button', { name: 'Show 7' });
     expect(show).toHaveClass('w-full');
-    fireEvent.click(within(filters).getByRole('button', { name: 'Close filters' }));
+    fireEvent.click(within(filters).getByRole('button', { name: 'Close Filters' }));
     expect(screen.queryByRole('dialog', { name: 'Filters' })).not.toBeInTheDocument();
   });
 

@@ -22,7 +22,7 @@ vi.mock('~/core/debates/server/acceptor-config', () => ({
 }));
 
 vi.mock('~/core/debates/server/editor-spaces', () => ({
-  listEditorSpaceIds: async () => mocks.editorSpaceIds,
+  listSweepEditorSpaceIds: async () => mocks.editorSpaceIds,
 }));
 
 // Candidate discovery is stubbed; its paging and fallback are covered in `publish-candidates.test.ts`.

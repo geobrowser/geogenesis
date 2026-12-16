@@ -6,7 +6,9 @@ import type { DebateClaimSummary, DebateLobbyHighlights } from '../api';
 import {
   type LobbyHighlightsState,
   type RoomVoteHintRequest,
+  applyLobbyHighlightMoves,
   createRoomVoteHintSender,
+  findLobbyHighlight,
   highlightedClaimIds,
   isNewerInstant,
   listedHighlights,
@@ -113,6 +115,21 @@ describe('parseLobbyHighlights', () => {
   it('reads a full state, with or without a vote', () => {
     expect(parseLobbyHighlights(highlights('2026-10-07T12:00:01.5Z'))).not.toBeNull();
     expect(parseLobbyHighlights(highlights(null, null))).not.toBeNull();
+  });
+
+  it('reads highlights with no position (an older gateway) and keeps them in the order sent', () => {
+    // Host order, not time order: the older highlight is on top.
+    const value = {
+      ...highlights('2026-10-07T12:00:01Z', null),
+      highlights: [
+        { claim: claim('a'), highlighted_by: null, highlighted_at: '2026-10-07T11:00:00Z' },
+        { claim: claim('c'), highlighted_by: null, highlighted_at: '2026-10-07T13:00:00Z' },
+        { claim: claim('b'), highlighted_by: null, highlighted_at: '2026-10-07T12:00:00Z' },
+      ],
+    };
+    const parsed = parseLobbyHighlights(value);
+    expect(parsed).not.toBeNull();
+    expect(listedHighlights(parsed!).map(highlight => highlight.claim.id)).toEqual(['a', 'c', 'b']);
   });
 
   it.each([
@@ -284,5 +301,84 @@ describe('createRoomVoteHintSender', () => {
     leaving.calls[0]!.settle(true);
     await leaving.flush();
     expect(leaving.sent()).toEqual([true, false]);
+  });
+});
+
+/** GEO-3995: a host's moves on their way to geo-chat, laid over whatever state the page holds. */
+describe('applyLobbyHighlightMoves', () => {
+  const rows = (...ids: string[]) => ids.map(id => ({ claim: { id } }));
+  const order = (list: readonly { claim: { id: string } }[]) => list.map(row => row.claim.id);
+
+  it('moves a row right after its anchor, or to the top', () => {
+    expect(order(applyLobbyHighlightMoves(rows('a', 'b', 'c', 'd'), [{ claimId: 'd', after: 'a' }]))).toEqual([
+      'a',
+      'd',
+      'b',
+      'c',
+    ]);
+    expect(order(applyLobbyHighlightMoves(rows('a', 'b', 'c'), [{ claimId: 'c', after: null }]))).toEqual([
+      'c',
+      'a',
+      'b',
+    ]);
+    expect(order(applyLobbyHighlightMoves(rows('a', 'b', 'c'), [{ claimId: 'a', after: 'c' }]))).toEqual([
+      'b',
+      'c',
+      'a',
+    ]);
+  });
+
+  it('holds a move over a newer state in the old order, with a claim added on top meanwhile', () => {
+    // Another host's add lands at the top while this host's "d after a" is in flight.
+    expect(order(applyLobbyHighlightMoves(rows('new', 'a', 'b', 'c', 'd'), [{ claimId: 'd', after: 'a' }]))).toEqual([
+      'new',
+      'a',
+      'd',
+      'b',
+      'c',
+    ]);
+  });
+
+  it('applies moves in the order they were made, and skips one whose row or anchor has gone', () => {
+    const moves = [
+      { claimId: 'c', after: null },
+      { claimId: 'gone', after: null },
+      { claimId: 'a', after: 'removed' },
+      { claimId: 'b', after: 'c' },
+    ];
+    expect(order(applyLobbyHighlightMoves(rows('a', 'b', 'c'), moves))).toEqual(['c', 'b', 'a']);
+  });
+
+  it('returns the list itself with no moves', () => {
+    const list = rows('a', 'b');
+    expect(applyLobbyHighlightMoves(list, [])).toBe(list);
+  });
+});
+
+describe('findLobbyHighlight', () => {
+  const highlight = {
+    claim: {
+      id: 'row-1',
+      space_id: 's',
+      claim_entity_id: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      claim: 'Claim',
+      description: null,
+    },
+    highlighted_by: null,
+    highlighted_at: '2026-12-09T12:00:00Z',
+  };
+
+  it('finds a highlight by row, or by graph id in either spelling for a card with no row yet', () => {
+    const state = { highlights: [highlight] };
+    expect(findLobbyHighlight(state, { id: 'row-1', claim_entity_id: 'x' })).toBe(highlight);
+    expect(
+      findLobbyHighlight(state, {
+        id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+        claim_entity_id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      })
+    ).toBe(highlight);
+    expect(
+      findLobbyHighlight(state, { id: 'row-2', claim_entity_id: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' })
+    ).toBeUndefined();
   });
 });

@@ -20,6 +20,7 @@ export interface LiveTopicTemplateViewProps {
   embedded?: boolean;
   /** Drawn while the page's seed for this Topic is still streaming: no feed reads, section skeletons. */
   awaitingSeed?: boolean;
+  topicsSection?: React.ReactNode;
 }
 
 /**
@@ -33,6 +34,7 @@ export function LiveTopicTemplateView({
   compact = false,
   embedded = false,
   awaitingSeed = false,
+  topicsSection,
 }: LiveTopicTemplateViewProps) {
   useEntityTemplatePageOnScreen(!compact && !embedded);
   const { data, isLoading, isSectionsLoading, actionCallbacks } = useLiveTopicTemplate({
@@ -67,6 +69,7 @@ export function LiveTopicTemplateView({
       compact={compact}
       embedded={embedded}
       isLoadingSections={isSectionsLoading}
+      topicsSection={topicsSection}
       headerActions={
         embedded ? undefined : (
           <EntityPageActions

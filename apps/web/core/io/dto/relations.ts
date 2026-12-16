@@ -59,6 +59,7 @@ export function RelationDtoLive(relation: RemoteRelationWithTarget): Relation {
       id: toEntityId,
       name: toEntityName,
       value: renderableType === 'IMAGE' || renderableType === 'VIDEO' ? (mediaEntityUrlValue ?? '') : toEntityId,
+      names: toEntityNames(relation),
     },
   };
 }
@@ -75,6 +76,16 @@ function resolveToEntityName(relation: RemoteRelationWithTarget): string | null 
   if (nameValues.length === 1) return nameValues[0].text;
 
   return nameValues.reduce((a, b) => (getSpaceRank(a.spaceId) <= getSpaceRank(b.spaceId) ? a : b)).text;
+}
+
+function toEntityNames(relation: RemoteRelationWithTarget): { spaceId: string; text: string }[] {
+  const namePropertyHex = SystemIds.NAME_PROPERTY.replace(/-/g, '');
+  const names: { spaceId: string; text: string }[] = [];
+  for (const v of relation.toEntity.valuesList) {
+    const text = v.text?.trim();
+    if (v.propertyId === namePropertyHex && text) names.push({ spaceId: v.spaceId, text });
+  }
+  return names;
 }
 
 function v2_getRenderableEntityType(types: readonly { id: string }[]): RenderableEntityType {

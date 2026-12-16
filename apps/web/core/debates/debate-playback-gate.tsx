@@ -86,7 +86,8 @@ export function useDebateCardPlayback(debateId: string, owner: string) {
  * into the claims panel are not media controls: only its replay asks to play. The voter list is
  * portalled out of this DOM but its clicks still bubble through React's tree, so a target outside
  * the wrapper is let go too. And the combined player opens the native full-screen player, so it
- * cannot play over another card.
+ * cannot play over another card. The explore card's round tools (GEO-3967) lead elsewhere — full
+ * screen, share — or only change the sound, so they do not ask either.
  */
 export function clickAsksToPlay(event: React.MouseEvent<HTMLElement>): boolean {
   const target = event.target;
@@ -95,6 +96,7 @@ export function clickAsksToPlay(event: React.MouseEvent<HTMLElement>): boolean {
   if (target.closest('[data-debate-end-card]') !== null && target.closest('[data-end-card-replay]') === null) {
     return false;
   }
+  if (target.closest('[data-explore-media-tools]') !== null) return false;
   return target.closest('[data-debate-combined-player]') === null;
 }
 

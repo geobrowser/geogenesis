@@ -12,8 +12,8 @@ export function entityTabIdFromHref(href: string): string | null {
   return tabId && validateEntityId(tabId) ? tabId : null;
 }
 
-/** Tabs whose page has sub-paths that keep the tab selected: a chat channel (GEO-3818). */
-const NESTED_TAB_SUFFIXES = ['/chat'];
+/** Tabs whose page has sub-paths that keep the tab selected: a chat channel (GEO-3818), a call series (GEO-3885). */
+const NESTED_TAB_SUFFIXES = ['/chat', '/calls'];
 
 function isNestedTabPath(href: string, fullPath: string) {
   return NESTED_TAB_SUFFIXES.some(suffix => href.endsWith(suffix)) && fullPath.startsWith(`${href}/`);

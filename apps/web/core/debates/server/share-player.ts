@@ -503,8 +503,7 @@ export async function sharePlayerResponse(
   const { title, media } = debate;
   const headTags = sharePlayerHeadTags({ origin, spaceId, debateId, media, title });
   // Production's own URL shape, on whatever host served the player (the preview while testing).
-  // `stay=1`: a visitor from X would otherwise be sent on to the debates app (GEO-3695).
-  const debateUrl = new URL(`/space/${ID.uuidToHex(spaceId)}/${ID.uuidToHex(debateId)}?stay=1`, origin).toString();
+  const debateUrl = new URL(`/space/${ID.uuidToHex(spaceId)}/${ID.uuidToHex(debateId)}`, origin).toString();
   return new Response(sharePlayerHtml({ debateId, title, debateUrl, headTags }), {
     headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' },
   });

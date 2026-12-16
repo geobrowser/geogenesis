@@ -13,18 +13,22 @@ const mocks = vi.hoisted(() => ({
   push: vi.fn(),
   mutate: vi.fn(),
   start: { isPending: false, isError: false, error: null as unknown },
+  /** `poll` per read of the list. */
   listEnabled: [] as boolean[],
 }));
 
 vi.mock('~/core/state/feature-flags', () => ({ useFeatureFlag: () => mocks.flag }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push, replace: vi.fn() }) }));
-vi.mock('./hooks', () => ({
-  useSpaceCalls: () => {
-    mocks.listEnabled.push(true);
-    return { data: mocks.calls };
-  },
-  useStartSpaceCall: () => ({ ...mocks.start, mutate: mocks.mutate }),
-}));
+vi.mock('./hooks', async () => {
+  const { liveSpaceCall } = await import('./api');
+  return {
+    useSpaceCallsLive: (_spaceId: string, _enabled = true, { poll = true } = {}) => {
+      mocks.listEnabled.push(poll);
+      return { query: { data: mocks.calls }, live: liveSpaceCall(mocks.calls) };
+    },
+    useStartSpaceCall: () => ({ ...mocks.start, mutate: mocks.mutate }),
+  };
+});
 
 const { SpaceCallEntry } = await import('./space-call-entry');
 
@@ -56,6 +60,13 @@ describe('SpaceCallEntry', () => {
     const { container } = render(<SpaceCallEntry spaceId="space1" />);
     expect(container).toBeEmptyDOMElement();
     expect(mocks.listEnabled).toEqual([]);
+  });
+
+  it('owns the list’s polling', () => {
+    mocks.calls = { space_id: 's1', supported: true, viewer_can_start: false, calls: [], series: [] };
+    render(<SpaceCallEntry spaceId="s1" />);
+    expect(mocks.listEnabled.every(Boolean)).toBe(true);
+    expect(mocks.listEnabled.length).toBeGreaterThan(0);
   });
 
   it('links anyone to the live call', () => {

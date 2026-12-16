@@ -1,10 +1,13 @@
 import configs from 'twitter-text/dist/esm/configs';
 import parseTweet from 'twitter-text/dist/esm/parseTweet';
 
-/** Reserve the destination link and preserve whole graphemes when shortening X text. */
-export function xShareMessage(rawClaim: string, tagline: string): string {
+/**
+ * Reserve the destination link and preserve whole graphemes when shortening X text. Without a tagline
+ * the text is the claim alone (the Explore claim and topic share, GEO-3968).
+ */
+export function xShareMessage(rawClaim: string, tagline?: string): string {
   const claim = rawClaim.trim().normalize('NFC');
-  const suffix = `. ${tagline}`;
+  const suffix = tagline ? `. ${tagline}` : '';
   const maxWeight = configs.defaults.maxWeightedTweetLength - configs.defaults.transformedURLLength - 1;
   const fullMessage = `${claim}${suffix}`;
   if (parseTweet(fullMessage).weightedLength <= maxWeight) return fullMessage;

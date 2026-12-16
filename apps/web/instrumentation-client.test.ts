@@ -44,3 +44,22 @@ describe('instrumentation-client env reads', () => {
     expect(code).toContain('release: process.env.NEXT_PUBLIC_SENTRY_RELEASE');
   });
 });
+
+describe('instrumentation-client and the Geo Lens handoff', () => {
+  const code = fs
+    .readFileSync(CLIENT_ENTRYPOINT, 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/.*$/gm, '');
+
+  it('moves the handoff fragment out of the address before analytics or Sentry start', () => {
+    const stash = code.indexOf('stashHandoffFragment(window)');
+    expect(stash).toBeGreaterThan(-1);
+    expect(stash).toBeLessThan(code.indexOf('initAnalytics()'));
+    expect(stash).toBeLessThan(code.indexOf('Sentry.init('));
+  });
+
+  it('scrubs handoff fragments from breadcrumbs and event addresses', () => {
+    expect(code).toMatch(/beforeBreadcrumb[^]*scrubBreadcrumb\(/);
+    expect(code).toMatch(/scrubHandoffFragment\(event\.request\.url\)/);
+  });
+});

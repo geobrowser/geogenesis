@@ -28,6 +28,8 @@ export type HubFilterOption<T extends string> = {
   pending?: boolean;
   /** How many claims this option would leave, given every other filter currently applied. */
   count?: number;
+  /** The option's own click label, in place of the menu's shared "… filter option" one. */
+  analyticsLabel?: string;
 };
 
 type Props<T extends string> = {
@@ -111,7 +113,11 @@ export function HubFilterMenu<T extends string>({
             // read back off the trigger. The wait is short; the dead end isn't worth it.
             disabled={option.pending}
             {...(analytics
-              ? debateSurfaceAnalyticsAttributes(analytics.surface, `${analytics.name} filter option`, 'filter')
+              ? debateSurfaceAnalyticsAttributes(
+                  analytics.surface,
+                  option.analyticsLabel ?? `${analytics.name} filter option`,
+                  'filter'
+                )
               : {})}
             onClick={() => {
               onChange(option.value);

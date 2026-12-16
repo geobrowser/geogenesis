@@ -187,7 +187,7 @@ describe('sharePlayerResponse', () => {
     expect(response.status).toBe(200);
     const html = await response.text();
     expect(html).toContain('<title>Claim | A vs. B</title>');
-    expect(html).toContain(`href="${ORIGIN}/space/${SPACE_HEX}/${DEBATE_HEX}?stay=1"`);
+    expect(html).toContain(`href="${ORIGIN}/space/${SPACE_HEX}/${DEBATE_HEX}"`);
     expect(d.fetchEntity).toHaveBeenCalledWith(DEBATE_HEX, SPACE_HEX, expect.any(AbortSignal));
   });
 
@@ -284,18 +284,15 @@ describe('the made-for-it share video', () => {
   });
 
   it('draws live vote and watch buttons that open the debate in the debates app, with the side', () => {
-    const html = sharePlayerHtml({
-      debateId: GOLD,
-      title: 't',
-      debateUrl: `${ORIGIN}/space/${GOLD_SPACE}/${GOLD}?stay=1`,
-    });
+    const debateUrl = `${ORIGIN}/space/${GOLD_SPACE}/${GOLD}`;
+    const html = sharePlayerHtml({ debateId: GOLD, title: 't', debateUrl });
     const app = debatesAppDebateUrl(GOLD);
     expect(html).toContain(`src="${experience.videoUrl}"`);
     expect(html.match(new RegExp(`href="${app}\\?side=agree"`, 'g'))).toHaveLength(2);
     expect(html.match(new RegExp(`href="${app}\\?side=disagree"`, 'g'))).toHaveLength(2);
     expect(html).toContain(`<a class="textlink" data-group="end" href="${app}"`);
     expect(html).toContain('Watch on Geo');
-    expect(html).not.toContain('stay=1');
+    expect(html).not.toContain(debateUrl);
     expect(html).not.toContain('Open on Geo</a>');
   });
 });

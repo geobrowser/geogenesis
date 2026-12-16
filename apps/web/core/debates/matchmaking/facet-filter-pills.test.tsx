@@ -1,11 +1,10 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ResizeObserverStub } from '../resize-observer-fixtures';
-
-import { FacetFilterPills, type FacetPillOption, fitPills, rowLines } from './facet-filter-pills';
+import { ResizeObserverStub, fireResize } from '../resize-observer-fixtures';
+import { FacetFilterPills, type FacetPillOption, rowLines } from './facet-filter-pills';
 
 const topics = (n: number): FacetPillOption[] =>
   Array.from({ length: n }, (_, index) => ({
@@ -57,39 +56,6 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-});
-
-const unpicked = (...widths: number[]) => widths.map(width => ({ width, picked: false }));
-
-describe('fitPills', () => {
-  it('keeps every pill when they all fit', () => {
-    expect(fitPills({ leading: 50, items: unpicked(50, 50, 50), trailing: 30, available: 400, lines: 2 })).toBe(3);
-  });
-
-  it('stops at the line cap, leaving room for the trailing control', () => {
-    // 100px pills with 8px gaps: three to a 320px line. All + 5 pills fill two lines exactly, so
-    // with "More" to fit as well, one pill has to go.
-    expect(
-      fitPills({ leading: 100, items: unpicked(100, 100, 100, 100, 100, 100), trailing: 36, available: 320, lines: 2 })
-    ).toBe(4);
-  });
-
-  it('keeps picked pills wherever they sit, and gives way with the unpicked ones', () => {
-    const items = [...unpicked(100, 100, 100, 100, 100), { width: 100, picked: true }];
-    // All, the pick at the end and "More" leave room for three of the five unpicked pills.
-    expect(fitPills({ leading: 100, items, trailing: 36, available: 320, lines: 2 })).toBe(3);
-  });
-});
-
-describe('fitPills with options past the measured ones', () => {
-  it('reserves room for "More" even when every measured pill fits', () => {
-    // All + five pills fill two 320px lines exactly. With unmeasured options still to come, the
-    // "More" is drawn regardless, so a pill has to give way for it instead of "More" wrapping to a
-    // third line.
-    const items = unpicked(100, 100, 100, 100, 100);
-    expect(fitPills({ leading: 100, items, trailing: 36, available: 320, lines: 2 })).toBe(5);
-    expect(fitPills({ leading: 100, items, trailing: 36, available: 320, lines: 2, moreBeyond: true })).toBe(4);
-  });
 });
 
 describe('rowLines', () => {
@@ -157,6 +123,15 @@ describe('FacetFilterPills', () => {
     expect(within(row()).getByRole('button', { name: 'More filters (10)' })).toBeInTheDocument();
   });
 
+  it('fits with the 8px gap the row draws', () => {
+    // Three 100px pills and two 8px gaps are 316px, past a 315px line, so two to a line: All, two
+    // pills and "More". A 6px gap would fit three to a line and draw four pills.
+    layOut({ pill: 100, row: 315 });
+    renderPills({ options: topics(10) });
+
+    expect(within(row()).getAllByRole('button', { name: /^Topic/ })).toHaveLength(2);
+  });
+
   it('opens every option from "More", and picks from there', () => {
     // The menu's popover measures itself, and jsdom has no ResizeObserver to do it with.
     vi.stubGlobal('ResizeObserver', ResizeObserverStub);
@@ -178,6 +153,42 @@ describe('FacetFilterPills', () => {
 
     expect(within(row()).getAllByRole('button', { name: /^Topic/ })).toHaveLength(7);
     expect(within(row()).getByRole('button', { name: 'More filters (10)' })).toBeInTheDocument();
+  });
+
+  it('fits again when a pill changes width, though the row does not', () => {
+    ResizeObserverStub.instances = [];
+    vi.stubGlobal('ResizeObserver', ResizeObserverStub);
+    // Two 150px pills to a line: All, two pills and "More".
+    layOut({ pill: 150, row: 320 });
+    renderPills({ options: topics(10) });
+    expect(within(row()).getAllByRole('button', { name: /^Topic/ })).toHaveLength(2);
+
+    layOut({ pill: 100, row: 320 });
+    const rulerPill = row().parentElement!.lastElementChild!.children[1]!;
+    act(() => fireResize(rulerPill));
+
+    expect(within(row()).getAllByRole('button', { name: /^Topic/ })).toHaveLength(4);
+  });
+
+  it('fits again once the web fonts have loaded, even if no observer fires', async () => {
+    let loaded!: () => void;
+    const ready = new Promise<void>(resolve => (loaded = resolve));
+    Object.defineProperty(document, 'fonts', { configurable: true, value: { ready } });
+    try {
+      layOut({ pill: 150, row: 320 });
+      renderPills({ options: topics(10) });
+      expect(within(row()).getAllByRole('button', { name: /^Topic/ })).toHaveLength(2);
+
+      layOut({ pill: 100, row: 320 });
+      await act(async () => {
+        loaded();
+        await ready;
+      });
+
+      expect(within(row()).getAllByRole('button', { name: /^Topic/ })).toHaveLength(4);
+    } finally {
+      delete (document as { fonts?: unknown }).fonts;
+    }
   });
 
   it('always draws every picked option, however full the row is', () => {

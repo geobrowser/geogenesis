@@ -3,6 +3,7 @@ import { BlockedAddressError, fetchPublicHtml } from '~/core/server/public-fetch
 import { parsePageMetadata } from '~/core/templates/source-add/server/page-metadata';
 import type { SourcePreview } from '~/core/templates/source-add/source-preview';
 import { cleanSourceUrl, parseXPostUrl } from '~/core/templates/source-add/source-url';
+import { createPromiseTtlCache } from '~/core/utils/promise-ttl-cache';
 
 import { getClientIp } from '../../client-ip';
 import { isSameOrigin } from '../../same-origin';
@@ -12,6 +13,7 @@ export const runtime = 'nodejs';
 export const maxDuration = 15;
 
 const X_TIMEOUT_MS = 5_000;
+const pagePreviews = createPromiseTtlCache<SourcePreview>({ ttlMs: 60 * 60 * 1000, maxEntries: 128 });
 const X_USER_AGENT = 'Mozilla/5.0 (compatible; GeoSourcePreview/1.0; +https://geobrowser.io)';
 
 async function readXPost(post: { user: string; statusId: string }): Promise<SourcePreview | null> {
@@ -55,7 +57,9 @@ export async function POST(request: Request) {
 
   try {
     const post = parseXPostUrl(url);
-    const preview = post ? await readXPost(post) : parsePageMetadata(await fetchPublicHtml(url));
+    const preview = post
+      ? await readXPost(post)
+      : await pagePreviews.get(url, async () => parsePageMetadata(await fetchPublicHtml(url), url));
     return Response.json({ preview });
   } catch (error) {
     if (error instanceof BlockedAddressError) return Response.json({ error: 'blocked_url' }, { status: 400 });

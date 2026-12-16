@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-import { Z_LAYERS, Z_LAYER_CLASS } from './z-layers';
+import { GLOBAL_MODAL_Z, GLOBAL_MODAL_Z_CLASS, Z_LAYERS, Z_LAYER_CLASS } from './z-layers';
 
 const styles = readFileSync('styles/styles.css', 'utf8');
 
@@ -31,5 +31,16 @@ describe('Z_LAYERS', () => {
     const block = styles.match(/html\[data-sign-in-pending\] #sign-in-pending \{[^}]*\}/)?.[0] ?? '';
     const z = Number(block.match(/z-index:\s*(\d+)/)?.[1]);
     expect(z).toBeGreaterThan(Math.max(...Object.values(Z_LAYERS)));
+  });
+
+  // A Radix modal under another layer still takes focus and every click, so the page stops
+  // responding with the dialog out of sight (it opened behind the debate room at z-1000).
+  it('puts shortcut-opened modals above every app layer and the sign-in pending overlay', () => {
+    const block = styles.match(/html\[data-sign-in-pending\] #sign-in-pending \{[^}]*\}/)?.[0] ?? '';
+    const signInPending = Number(block.match(/z-index:\s*(\d+)/)?.[1]);
+    expect(GLOBAL_MODAL_Z.backdrop).toBeGreaterThan(Math.max(signInPending, ...Object.values(Z_LAYERS)));
+    expect(GLOBAL_MODAL_Z.dialog).toBeGreaterThan(GLOBAL_MODAL_Z.backdrop);
+    expect(GLOBAL_MODAL_Z_CLASS.backdrop).toBe(`z-[${GLOBAL_MODAL_Z.backdrop}]`);
+    expect(GLOBAL_MODAL_Z_CLASS.dialog).toBe(`z-[${GLOBAL_MODAL_Z.dialog}]`);
   });
 });
