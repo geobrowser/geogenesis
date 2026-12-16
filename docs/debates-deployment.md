@@ -40,16 +40,25 @@ New recording shares point straight to `/explore?entry=:debateId`, which unfurls
 debate's own title, description and image. The old app's links keep working, with dashed or
 compact ids and with every campaign and share tag carried over:
 
-| Old link                                                                         | Opens                                         |
-| -------------------------------------------------------------------------------- | --------------------------------------------- |
-| `/debate/:id`, `/debates/:id`, `/explore?debate=`, `/?debate=`                   | Explore, with that debate first               |
-| `/debate/:id?fullscreen=true`, `&time=`, `/live?debate=&time=`                   | The debate's own page, playing from that time |
-| Any of them with an id that is not one                                           | Explore                                       |
-| `/debate?topic=&claim=` (the old app's topic and claim shares)                   | Explore; the old topics have no match here    |
-| `/share?debate=`                                                                 | Explore, with that debate first               |
-| `/profile?space=`                                                                | That space in the browser app                 |
-| `/profile`, `/speaker`, `/comments`, `/full`, `/referral`, `/explore2`, `/share` | Explore                                       |
-| `/auth`                                                                          | Explore with sign-in open                     |
+| Old link                                                                               | Opens                                            |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `/debate/:id`, `/debates/:id`, `/explore?debate=`, `/?debate=`                         | Explore, with that debate first                  |
+| `/debate/:id?fullscreen=true`, `&time=`, `/live?debate=&time=`                         | The debate's own page, playing from that time    |
+| Any of them with an id that is not one                                                 | Explore                                          |
+| `/debate?topic=&claim=` (the old app's topic and claim shares)                         | Explore; the old topics have no match here       |
+| `/share?debate=`                                                                       | Explore, with that debate first                  |
+| `/profile?space=`                                                                      | That space in the browser app                    |
+| `/profile`, `/speaker`, `/comments`, `/full`, `/referral`, `/explore2`, `/share`       | Explore                                          |
+| `/auth`                                                                                | Explore with sign-in open                        |
+| `/get/:slug` (freebie links in posts and sent emails)                                  | Explore; freebies are not carried over           |
+| `/landing`, `/challenge` (any case), `/challenge/apply`, `/landing/subscribe`, `/lp/*` | Explore; the campaign pages are not carried over |
+| `/og/:id` (a debate's share image, in posted link previews)                            | The debate's image, or the app's own image       |
+| `/og/get/:slug` (a freebie's share image)                                              | The app's own image                              |
+
+The old app's freebie and campaign pages are not carried over, but their links land on Explore
+rather than dying. `/og/:id` (`app/og/[id]/route.ts`) looks the debate up on the graph, which
+knows its space, and on geo-chat together, for at most 2.5 s, then 307s to its share image; a
+miss, a removed debate or a timeout gets the app's own image. It is a 404 in Genesis.
 
 A debate in a space the reader's Explore doesn't cover has no card there, so its link goes on to the
 debate's own page. If that lookup fails, the reader stays on Explore.

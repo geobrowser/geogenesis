@@ -231,6 +231,27 @@ describe('debates deployment', () => {
         expect(redirected(page), page).toBe('/explore');
       }
       expect(redirected('/auth')).toBe('/explore?modal=signin');
+      // Freebie links and campaign pages, from posts and sent emails, and the freebie share images.
+      for (const page of [
+        '/get/free-speech?side=agree',
+        '/get/free-speech/',
+        '/landing',
+        '/landing/',
+        '/Landing',
+        '/LANDING/',
+        '/challenge',
+        '/Challenge/',
+        '/CHALLENGE',
+        '/challenge/apply',
+        '/landing/subscribe',
+        '/lp/landing.html',
+        '/lp/assets/hero.png',
+      ]) {
+        expect(redirected(page), page).toBe('/explore');
+      }
+      expect(redirected('/og/get/free-speech?v=2')).toBe('/opengraph-image');
+      // A debate's share image is a route, not a redirect.
+      expect(redirected(`/og/${uuid}?v=2`)).toBeNull();
 
       // Only the browser app's own namespace and profiles leave, and only for its origin.
       const leaving = redirects.filter(rule => !rule.destination.startsWith('/'));
