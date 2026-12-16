@@ -238,8 +238,8 @@ describe('short share links (GEO-3485)', () => {
     expect(response.headers.get('location')).toBeNull();
   });
 
-  it('only routes /debate through the proxy when it carries a short code', () => {
-    expect(config.matcher).toContainEqual({ source: '/debate/:path*', has: [{ type: 'query', key: 'si' }] });
+  it('routes every /debate link through the proxy, so the debates app can send on old recording shares', () => {
+    expect(config.matcher).toContainEqual('/debate/:path*');
   });
 
   it('redirects a short graph link to its tagged landing, keeping topic and space', async () => {

@@ -31,6 +31,8 @@ const mocks = vi.hoisted(() => ({
   entryItem: null as Record<string, unknown> | null,
   entryQueryOptions: null as Record<string, unknown> | null,
   entryPending: false,
+  entryPage: undefined as string | undefined,
+  entryFailed: false,
   hasNextPage: false,
   queryOptions: null as Record<string, unknown> | null,
   facetQueryOptions: null as Record<string, unknown> | null,
@@ -89,11 +91,12 @@ const mocks = vi.hoisted(() => ({
   /** Cards draw their full-screen link, wired as Explore's debate card wires it (GEO-3973). */
   fullscreenLinks: false,
   routerPush: vi.fn(),
+  routerReplace: vi.fn(),
 }));
 
 vi.mock('next/navigation', async () => {
   const actual = await vi.importActual<typeof import('next/navigation')>('next/navigation');
-  return { ...actual, useRouter: () => ({ push: mocks.routerPush, prefetch: vi.fn() }) };
+  return { ...actual, useRouter: () => ({ push: mocks.routerPush, replace: mocks.routerReplace, prefetch: vi.fn() }) };
 });
 
 vi.mock('~/core/wallet/auth-hooks', async importOriginal => ({
@@ -143,7 +146,10 @@ vi.mock('@tanstack/react-query', () => ({
   useQuery: (options: Record<string, unknown>) => {
     if ((options.queryKey as unknown[])[0] === 'explore-entry') {
       mocks.entryQueryOptions = options;
-      return { data: options.enabled ? mocks.entryItem : undefined, isPending: mocks.entryPending };
+      return {
+        data: options.enabled && !mocks.entryFailed ? { item: mocks.entryItem, page: mocks.entryPage } : undefined,
+        isPending: mocks.entryPending,
+      };
     }
     if ((options.queryKey as unknown[])[1] === 'public') {
       mocks.publicQueryOptions = options;
@@ -246,6 +252,8 @@ beforeEach(() => {
   mocks.ordinalAt = {};
   mocks.entryItem = null;
   mocks.entryPending = false;
+  mocks.entryPage = undefined;
+  mocks.entryFailed = false;
   mocks.hasNextPage = false;
   mocks.entryQueryOptions = null;
   mocks.queryKeys = [];
@@ -257,6 +265,7 @@ beforeEach(() => {
   mocks.accountAddress = null;
   mocks.fullscreenLinks = false;
   mocks.routerPush.mockReset();
+  mocks.routerReplace.mockReset();
   mocks.fetch.mockReset();
   mocks.fetch.mockResolvedValue({ ok: true, json: async () => ({ items: [], nextCursor: null }) });
   vi.stubGlobal('fetch', mocks.fetch);
@@ -1374,6 +1383,33 @@ describe('marketing selection', () => {
     render(<EntityFeed {...props} />);
     expect(mocks.itemAt[1]?.entityId).toBe('ranked');
   });
+  it.each([
+    ['', '/space/s/selected'],
+    ['?entry=selected&utm_source=x&si=abc', '/space/s/selected?utm_source=x&si=abc'],
+    ['?debate=selected', '/space/s/selected'],
+  ])('opens the debate’s own page when this Explore has no card for it: %s', (search, expected) => {
+    window.history.replaceState(null, '', `/explore${search}`);
+    mocks.pages = [{ items: [card('ranked')] }];
+    mocks.entryPage = '/space/s/selected';
+    render(<EntityFeed {...props} />);
+    expect(mocks.routerReplace).toHaveBeenCalledWith(expected);
+    // The feed doesn't flash up on the way.
+    expect(mocks.itemAt[1]).toBeUndefined();
+    window.history.replaceState(null, '', '/');
+  });
+  it('opens that page even when the ranked feed fails', () => {
+    mocks.error = new Error('ranking unavailable');
+    mocks.entryPage = '/space/s/selected';
+    render(<EntityFeed {...props} />);
+    expect(mocks.routerReplace).toHaveBeenCalledWith('/space/s/selected');
+  });
+  it('stays on Explore when the lookup fails', () => {
+    mocks.pages = [{ items: [card('ranked')] }];
+    mocks.entryFailed = true;
+    render(<EntityFeed {...props} />);
+    expect(mocks.itemAt[1]?.entityId).toBe('ranked');
+    expect(mocks.routerReplace).not.toHaveBeenCalled();
+  });
   it('keeps a resolved selection available when the ranked feed fails', () => {
     mocks.error = new Error('ranking unavailable');
     mocks.entryItem = card('selected');
@@ -1996,7 +2032,7 @@ describe('EntityFeed full screen from Explore (GEO-3973)', () => {
     });
   });
 
-  it("records the mix with the feed, so the next page asks for debates only, as the cursor counts them", () => {
+  it('records the mix with the feed, so the next page asks for debates only, as the cursor counts them', () => {
     render(<EntityFeed apiEndpoint="/api/explore/feed" initialSort="best" fullscreenQueue mix />);
     fireEvent.click(screen.getByText('Full screen d1'));
     const pushed = mocks.routerPush.mock.calls[0]?.[0] as string;

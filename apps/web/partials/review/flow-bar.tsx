@@ -82,7 +82,7 @@ export const FlowBar = () => {
             onAnimationComplete={onFlowBarEnterAnimationComplete}
             custom={!isReviewOpen}
             className={cx(
-              `pointer-events-none fixed inset-x-0 bottom-5 ${Z_LAYER_CLASS.flowBar} flex justify-center text-button`,
+              `pointer-events-none fixed inset-x-0 bottom-[calc(1.25rem+var(--app-tab-bar-height,0px))] ${Z_LAYER_CLASS.flowBar} flex justify-center text-button`,
               RemoveScroll.classNames.fullWidth
             )}
           >

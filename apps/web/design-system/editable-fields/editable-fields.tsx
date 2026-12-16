@@ -655,7 +655,11 @@ export function FullScreenVideoViewer({ videoSrc, onClose }: FullScreenVideoView
   }, []);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90" onClick={onClose}>
+    <div
+      data-full-screen-overlay
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/90"
+      onClick={onClose}
+    >
       {/* Close button */}
       <button
         onClick={onClose}

@@ -5,6 +5,7 @@ import * as React from 'react';
 import cx from 'classnames';
 import { usePathname } from 'next/navigation';
 
+import { IS_DEBATES_APP } from '~/core/environment/app-variant';
 import { useIsPhoneLayout } from '~/core/hooks/use-is-phone-layout';
 import { NavUtils } from '~/core/utils/utils';
 
@@ -31,6 +32,9 @@ interface Props {
    * Explore's feed head (GEO-3966) takes its place, ☰ included.
    */
   redesign?: boolean;
+  className?: string;
+  /** On the mark, where `className` is on the bar. */
+  logoClassName?: string;
 }
 
 export function Navbar({
@@ -42,10 +46,26 @@ export function Navbar({
   hideLogo = false,
   showBrowseButton = true,
   redesign = false,
+  className,
+  logoClassName,
 }: Props) {
   const isExplore = usePathname() === '/explore' && !redesign;
   const isPhone = useIsPhoneLayout();
   const compact = isExplore && isPhone;
+  const browseButton = showBrowseButton ? (
+    <button
+      ref={browseButtonRef}
+      type="button"
+      aria-label="Open browse menu"
+      aria-haspopup="dialog"
+      aria-expanded={browseOpen}
+      aria-controls="mobile-browse-drawer"
+      onClick={onBrowseClick}
+      className="-my-1 -ml-3 hidden h-11 w-11 shrink-0 items-center justify-center rounded-lg text-grey-04 transition-colors hover:bg-grey-01 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text active:bg-divider mobile:flex"
+    >
+      <NavigationMenu />
+    </button>
+  ) : null;
 
   return (
     <nav
@@ -58,11 +78,13 @@ export function Navbar({
         'sticky z-60 flex h-11 w-full items-center justify-between gap-1 border-b border-divider bg-white px-4 py-1 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text',
         isExplore ? 'md:gap-0 md:border-0 md:py-0' : 'max-[359px]:gap-0 max-[359px]:px-2',
         // The account cluster sits over the bar's right end on a phone (GEO-3965).
-        redesign && 'mobile:pr-[calc(var(--account-cluster-width,0px)+8px)]'
+        redesign && 'mobile:pr-[calc(var(--account-cluster-width,0px)+8px)]',
+        className
       )}
     >
       {isExplore ? (
         <div className="hidden min-w-0 items-center md:flex">
+          {compact && IS_DEBATES_APP ? browseButton : null}
           <MobileNavbarBrand placement="navbar" />
         </div>
       ) : null}
@@ -77,26 +99,13 @@ export function Navbar({
             isExplore && 'md:hidden'
           )}
         >
-          {showBrowseButton ? (
-            <button
-              ref={browseButtonRef}
-              type="button"
-              aria-label="Open browse menu"
-              aria-haspopup="dialog"
-              aria-expanded={browseOpen}
-              aria-controls="mobile-browse-drawer"
-              onClick={onBrowseClick}
-              className="-my-1 -ml-3 hidden h-11 w-11 shrink-0 items-center justify-center rounded-lg text-grey-04 transition-colors hover:bg-grey-01 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text active:bg-divider mobile:flex"
-            >
-              <NavigationMenu />
-            </button>
-          ) : null}
+          {browseButton}
           {/* The mark holds its size (`shrink-0`) so the squeeze lands on the breadcrumb text. */}
           {hideLogo ? null : (
             <Link
               href={NavUtils.toExplore()}
               aria-label="Geo"
-              className={showBrowseButton ? 'shrink-0 mobile:hidden' : 'shrink-0'}
+              className={cx('shrink-0', showBrowseButton && 'mobile:hidden', logoClassName)}
             >
               <GeoLogoLarge />
             </Link>

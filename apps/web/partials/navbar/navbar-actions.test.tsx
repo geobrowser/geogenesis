@@ -293,6 +293,42 @@ describe('NavbarActions profile menu', () => {
     expect(screen.getByText('Sign out')).toBeInTheDocument();
   });
 
+  it('panel (the debates app): the name beside the avatar, and everything else in the menu', async () => {
+    mocks.spaceId = 'space-a';
+    mocks.canEdit = true;
+    const user = userEvent.setup();
+    render(<NavbarActions panel />);
+    // No mode switch beside the button at any width.
+    expect(screen.queryByTestId('edit-toggle')).not.toBeInTheDocument();
+    const trigger = screen.getByRole('button', { name: /Open profile menu\s*Max/ });
+
+    await user.click(trigger);
+    expect(screen.getByRole('link', { name: /Max max@example\.com/ })).toHaveAttribute('href', '/space/personal-space');
+    const menu = within(screen.getByTestId('profile-menu'));
+    for (const name of [
+      'Edit profile',
+      'Create new entity',
+      'Create new property',
+      'Create new space',
+      'Set my schedule',
+    ]) {
+      expect(menu.getByRole('button', { name })).toBeInTheDocument();
+    }
+    expect(menu.getByRole('switch', { name: 'Edit mode off' })).toBeInTheDocument();
+    await user.click(menu.getByRole('button', { name: 'Log out' }));
+    expect(mocks.logout).toHaveBeenCalledOnce();
+  });
+
+  it('panel: the browser app’s placeholder until the account answers', () => {
+    mocks.isSmartAccountLoading = true;
+    mocks.hasSmartAccount = false;
+    mocks.privyReady = false;
+    mocks.authenticated = false;
+    localStorage.setItem(PRIVY_ACCESS_TOKEN_KEY, JSON.stringify('token'));
+    const { container } = render(<NavbarActions panel />);
+    expect(container.querySelector('[data-account-skeleton]')).toBeInTheDocument();
+  });
+
   it('uses identity fallbacks and the pending personal-space destination', async () => {
     mocks.profile = { name: null, avatarUrl: null };
     mocks.personalSpaceId = null;

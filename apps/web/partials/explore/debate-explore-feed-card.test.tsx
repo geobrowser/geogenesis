@@ -1222,7 +1222,7 @@ describe('DebateExploreFeedCard', () => {
         'md:[--debate-card-chrome:212px]'
       );
       expect(surface(container).style.getPropertyValue('--debate-card-media-width')).toBe(
-        'clamp(280px, calc((100svh - var(--app-head-height, 44px) - 32px - var(--debate-card-chrome)) * 480 / 578), 100%)'
+        'clamp(280px, calc((100svh - var(--app-head-height, 44px) - var(--app-tab-bar-height, 0px) - 32px - var(--debate-card-chrome)) * 480 / 578), 100%)'
       );
       expect(media(container)).toHaveClass('mx-auto', 'w-[var(--debate-card-media-width)]', 'max-w-full');
       // The claim and the votes are outside the media frame, so they keep the card's full width.
@@ -1868,10 +1868,10 @@ describe("DebateExploreFeedCard's explore look (GEO-3967)", () => {
     expect(classes).toContain('md:w-[var(--explore-media-width)]');
     const surface = container.querySelector('[data-debate-card-surface="explore"]') as HTMLElement;
     expect(surface.style.getPropertyValue('--explore-media-width')).toBe(
-      'clamp(240px, calc((100svh - var(--app-head-height,44px) - 32px - 160px) * 970 / 1044), 100%)'
+      'clamp(240px, calc((100svh - var(--app-head-height,44px) - var(--app-tab-bar-height,0px) - 32px - 160px) * 970 / 1044), 100%)'
     );
     expect(surface.style.getPropertyValue('--explore-desktop-media-width')).toBe(
-      'clamp(420px, calc((100svh - var(--app-head-height,44px) - 184px) * 970 / 1044), 100%)'
+      'clamp(420px, calc((100svh - var(--app-head-height,44px) - var(--app-tab-bar-height,0px) - 184px) * 970 / 1044), 100%)'
     );
   });
 

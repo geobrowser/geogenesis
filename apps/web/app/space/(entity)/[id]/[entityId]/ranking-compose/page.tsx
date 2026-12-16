@@ -13,6 +13,7 @@ import {
   resolveGlobalRankingOgImageUrl,
   resolvePersonalRankingOgImageUrl,
 } from '~/core/blocks/ranking/ranking-og-metadata';
+import { APP_METADATA_ORIGIN } from '~/core/environment/app-variant';
 import { fetchProfileBySpaceId } from '~/core/io/subgraph/fetch-profile';
 
 import { cachedFetchEntity } from '../cached-fetch-entity';
@@ -82,7 +83,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const globalOgVersion = stringParam(resolvedSearchParams, 'globalOgVersion');
   const rankingStartDate = stringParam(resolvedSearchParams, 'rankingStartDate');
   const rankingEndDate = stringParam(resolvedSearchParams, 'rankingEndDate');
-  const siteUrl = new URL(process.env.ENV_URL ?? 'https://geobrowser.io');
+  const siteUrl = new URL(process.env.ENV_URL ?? APP_METADATA_ORIGIN);
 
   const ranking =
     IdUtils.isValid(entityId) && IdUtils.isValid(spaceId) ? await cachedFetchEntity(entityId, spaceId) : null;

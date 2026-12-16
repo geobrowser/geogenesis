@@ -1229,7 +1229,7 @@ export function DebateRecordingUploadBanner({
     <div
       role="status"
       aria-live="polite"
-      className={`fixed inset-x-0 bottom-0 flex min-w-0 items-center justify-center bg-[#151515] px-4 text-metadata text-white ${Z_LAYER_CLASS.toast}`}
+      className={`fixed inset-x-0 bottom-[var(--app-tab-bar-height,0px)] flex min-w-0 items-center justify-center bg-[#151515] px-4 text-metadata text-white ${Z_LAYER_CLASS.toast}`}
       style={{ height: DEBATE_UPLOAD_BANNER_HEIGHT_PX }}
     >
       {/* Figma centers the progress bar on the viewport with the message and the warning 50px either

@@ -1,3 +1,5 @@
+import { IS_DEBATES_APP } from '~/core/environment/app-variant';
+
 /**
  * Defaults a server component needs to read. `feature-flags.ts` is a client module, so a server
  * import of it gets a reference rather than the value; the definition there reads its default here.
@@ -11,11 +13,11 @@ export function envFlagDefault(value: string | undefined, codeDefault: boolean):
 }
 
 /**
- * `exploreRedesign` (GEO-3963): `NEXT_PUBLIC_EXPLORE_REDESIGN_DEFAULT`, else off, so launch and rollback
- * are an env change and a redeploy. The flag definition, the head-script mark and the Explore
+ * `exploreRedesign` (GEO-3963): `NEXT_PUBLIC_EXPLORE_REDESIGN_DEFAULT`, else on in the debates build and off
+ * in Genesis, so launch and rollback are an env change and a redeploy. The flag definition, the head-script mark and the Explore
  * document's preloads all read this one value.
  */
 export const EXPLORE_REDESIGN_ENABLED_BY_DEFAULT = envFlagDefault(
   process.env.NEXT_PUBLIC_EXPLORE_REDESIGN_DEFAULT,
-  false
+  IS_DEBATES_APP
 );
