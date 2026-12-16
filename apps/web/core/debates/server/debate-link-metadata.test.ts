@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEBATE_TYPE_ID } from '~/core/debates/ontology';
 import { HIDDEN_PROPERTY_ID } from '~/core/moderation/hidden';
 
-import { debateLinkMetadata } from './debate-link-metadata';
+import { debateLinkMetadata, linkedDebateCard } from './debate-link-metadata';
 
 const mocks = vi.hoisted(() => ({ getEntityPage: vi.fn(), visibility: vi.fn() }));
 vi.mock('~/core/io/queries', () => ({ getEntityPage: mocks.getEntityPage }));
@@ -49,5 +49,17 @@ describe('the link preview of /explore?entry=<debate>', () => {
     expect(await debateLinkMetadata(ID, 'debates.geobrowser.io')).toEqual({});
     mocks.getEntityPage.mockReturnValue(Effect.fail(new Error('offline')));
     expect(await debateLinkMetadata(ID, 'debates.geobrowser.io')).toEqual({});
+  });
+
+  it('names the image the old app’s share images send to, and asks geo-chat alongside the graph', async () => {
+    let answerGraph!: (value: unknown) => void;
+    mocks.getEntityPage.mockReturnValue(Effect.promise(() => new Promise(resolve => (answerGraph = resolve))));
+    const card = linkedDebateCard(ID);
+    await vi.waitFor(() => expect(mocks.visibility).toHaveBeenCalledWith(ID));
+    answerGraph({ entity: debate, relations: [] });
+    expect((await card)?.imagePath).toBe(`/explore/debate-image/${SPACE}/${ID}`);
+    answer(debate);
+    mocks.visibility.mockRejectedValue(new Error('offline'));
+    expect((await linkedDebateCard(ID))?.imagePath).toBe(`/explore/debate-image/${SPACE}/${ID}`);
   });
 });

@@ -232,6 +232,11 @@ const nextConfig: NextConfig = {
           permanent: false,
         },
         { source: '/live', destination: '/explore', permanent: false },
+        // The old app's freebie links and campaign pages, in posts and sent emails: not carried over.
+        { source: '/get/:slug*', destination: '/explore', permanent: false },
+        { source: '/:page(landing|challenge|lp)/:rest*', destination: '/explore', permanent: false },
+        // Its freebie share images. A debate's, `/og/<id>`, is `app/og/[id]/route.ts`.
+        { source: '/og/get/:slug*', destination: '/opengraph-image', permanent: false },
       ];
     }
     return [
