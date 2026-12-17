@@ -16,7 +16,7 @@ import { PrefetchLink as Link } from '~/design-system/prefetch-link';
 
 import { useBrowseSidebarBackground } from '~/partials/browse-sidebar/use-browse-sidebar-background';
 
-import { BROWSER_LINKS, FEATURED_SPACES, type PanelSpace, browserSpaceHref } from './browser-links';
+import { BROWSER_LINKS, FEATURED_SPACES, type PanelSpace, panelSpaceHref } from './browser-links';
 import {
   BountiesIcon,
   BrandMark,
@@ -245,7 +245,7 @@ function PanelSpaces() {
     for (const row of [...editorOf, ...memberOfRows]) {
       if (seen.has(row.id)) continue;
       seen.add(row.id);
-      spaces.push({ id: row.id, name: row.name, href: browserSpaceHref(row.id), cover: row.image });
+      spaces.push({ id: row.id, name: row.name, href: panelSpaceHref(row.id), cover: row.image });
     }
     return spaces;
   }, [editorOf, memberOfRows]);

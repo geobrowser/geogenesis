@@ -185,7 +185,7 @@ describe('the panel’s spaces', () => {
     expect(screen.getByRole('link', { name: 'Politics' })).toHaveAttribute('href', `${BROWSER}/app/politics`);
   });
 
-  it('signed in: My spaces, edited then joined, each once, on the browser app', () => {
+  it('signed in: My spaces, edited then joined, each once, on this app unless featured', () => {
     mocks.authenticated = true;
     mocks.address = '0x1';
     const politics = { id: '184bb777-57b1-49be-a9c8-104914c98bbd', name: 'Politics', image: null };
@@ -194,8 +194,8 @@ describe('the panel’s spaces', () => {
     render(<DebatesPanel onSearch={vi.fn()} />);
     expect(screen.getByText('My spaces')).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'U.S. politics' })).toHaveLength(1);
-    expect(screen.getByRole('link', { name: 'U.S. politics' })).toHaveAttribute('href', `${BROWSER}/spaces/${SPACE}`);
-    // A featured space keeps its own page there; no cover falls back to the initial.
+    expect(screen.getByRole('link', { name: 'U.S. politics' })).toHaveAttribute('href', `/space/${SPACE}`);
+    // A featured space keeps its page on the browser app; no cover falls back to the initial.
     expect(screen.getByRole('link', { name: /Politics$/, description: '' })).toBeTruthy();
     expect(document.querySelector(`a[href="${BROWSER}/app/politics"]`)).toHaveTextContent('PPolitics');
   });
