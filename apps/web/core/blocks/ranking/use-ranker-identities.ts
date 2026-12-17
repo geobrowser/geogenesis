@@ -64,12 +64,9 @@ export function useRankerIdentities(spaceIds: string[], enabled = true) {
     enabled: enabled && spaceIds.length > 0,
     staleTime: IDENTITY_STALE_TIME,
     queryFn: async () => {
-      const batches = chunk(spaceIds, SPACE_ID_REQUEST_LIMIT);
-      const results = await Promise.all(batches.map(batch => Effect.runPromise(fetchProfilesBySpaceIds(batch))));
+      const profiles = await Effect.runPromise(fetchProfilesBySpaceIds(spaceIds));
       const map = new Map<string, Profile>();
-      for (const batch of results) {
-        for (const profile of batch) map.set(normId(profile.spaceId), profile);
-      }
+      for (const profile of profiles) map.set(normId(profile.spaceId), profile);
       return map;
     },
   });
