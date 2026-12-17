@@ -1,5 +1,6 @@
 import { BROWSER_ORIGIN } from '~/core/environment/app-variant';
 import { normId } from '~/core/utils/norm-id';
+import { NavUtils } from '~/core/utils/utils';
 
 /** Pages of the browser app, opened in the same tab. */
 export const BROWSER_LINKS = {
@@ -39,8 +40,11 @@ export const FEATURED_SPACES: PanelSpace[] = [
   },
 ];
 
-/** A space's page in the browser app. */
-export function browserSpaceHref(spaceId: string) {
+/**
+ * Where a panel space row opens: the browser app's page for a featured space, otherwise this app's
+ * own space page. "My spaces" are the reader's Gaia spaces, which the browser app (GeoDB) doesn't have.
+ */
+export function panelSpaceHref(spaceId: string) {
   const id = normId(spaceId);
-  return FEATURED_SPACES.find(space => space.id === id)?.href ?? `${BROWSER_ORIGIN}/spaces/${id}`;
+  return FEATURED_SPACES.find(space => space.id === id)?.href ?? NavUtils.toSpace(id);
 }

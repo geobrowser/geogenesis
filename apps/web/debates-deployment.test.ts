@@ -260,13 +260,13 @@ describe('debates deployment', () => {
         ['/profile', `${origin}/spaces/:space`],
       ]);
 
-      const { BROWSER_LINKS, FEATURED_SPACES, browserSpaceHref } =
+      const { BROWSER_LINKS, FEATURED_SPACES, panelSpaceHref } =
         await import('./partials/debates-panel/browser-links');
-      const hrefs = [
-        ...Object.values(BROWSER_LINKS),
-        ...FEATURED_SPACES.map(item => item.href),
-        browserSpaceHref(space),
-      ];
+      const hrefs = [...Object.values(BROWSER_LINKS), ...FEATURED_SPACES.map(item => item.href)];
+      // A featured space opens its browser app page; any other space stays on this app's space page.
+      expect(panelSpaceHref(FEATURED_SPACES[0].id)).toBe(FEATURED_SPACES[0].href);
+      expect(panelSpaceHref(space)).toBe(`/space/${space}`);
+      expect(redirected(`/space/${space}`)).toBeNull();
       for (const href of hrefs) {
         expect(new URL(href).origin).toBe(origin);
         // Nothing the panel opens there is on the forwarding list.
