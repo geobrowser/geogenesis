@@ -17,6 +17,10 @@ import { isHiddenEntity } from '~/core/moderation/hidden';
 import { firstLine } from '~/core/opengraph';
 import { RouteEditorProvider, type Tabs } from '~/core/state/editor/editor-provider';
 import { EntityStoreProvider } from '~/core/state/entity-page-store/entity-store-provider';
+import {
+  isGatedCustomGeoDbEntitySpace,
+  resolveGatedSpaceEntityTemplate,
+} from '~/core/templates/geodb-spaces-gate.server';
 import { PageTemplateAnalytics } from '~/core/templates/page-template-analytics';
 import { TabEntity } from '~/core/types';
 import { Entity, Relation } from '~/core/types';
@@ -56,6 +60,12 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 
   if (!IdUtils.isValid(spaceId) || !IdUtils.isValid(entityId)) {
     return { title: 'Not Found' };
+  }
+
+  const customSpace = await resolveGatedSpaceEntityTemplate(spaceId);
+  if (customSpace) {
+    const mod = await customSpace.loadEntityModule();
+    return mod.getEntityMetadata({ spaceId, entityId });
   }
 
   const result = await cachedFetchEntityPage(entityId, params.id);
@@ -103,6 +113,12 @@ export default async function ProfileLayout(props: Props) {
   }
 
   const { children } = props;
+
+  // Spaces migrated to the new GeoDB Knowledge API own their entity detail chrome and bypass
+  // legacy subgraph fetches completely.
+  if (await isGatedCustomGeoDbEntitySpace(spaceId)) {
+    return <>{children}</>;
+  }
   const result = await cachedFetchEntityPage(entityId, spaceId);
   const entityTypes = result?.entity?.types ?? [];
   const targetContext = entityActionScope(result?.entity);

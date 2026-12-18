@@ -4,6 +4,8 @@ import type { NextRequest } from 'next/server';
 import { debateRecordingFromPath } from '~/core/debates/recording-routes';
 import { IS_DEBATES_APP } from '~/core/environment/app-variant';
 import { expandShareLink } from '~/core/sharing/share-link';
+import { GEODB_SPACES_COOKIE, resolveGeoDbSpacesEnabled } from '~/core/templates/geodb-spaces-gate';
+import { isUnservedGeoDbSpacePath } from '~/core/templates/space-ids';
 import { isPossibleSpacePath, isValidId } from '~/core/utils/space-url';
 
 /**
@@ -55,6 +57,22 @@ export default function proxy(request: NextRequest): NextResponse | Promise<Next
   // not parse opens the page as it is.
   if (request.nextUrl.pathname.startsWith('/debate/') || request.nextUrl.pathname.startsWith('/explore/'))
     return NextResponse.next();
+
+  // Sub-routes of a gated GeoDB space: its layouts are bypassed, so the legacy page would run
+  // without chrome. Not cached, since the answer depends on the gate cookie.
+  const geoDbGate = { enabled: resolveGeoDbSpacesEnabled(request.cookies.get(GEODB_SPACES_COOKIE)?.value) };
+  if (isUnservedGeoDbSpacePath(request.nextUrl.pathname, geoDbGate)) {
+    if (isBrowserNavigation(request)) {
+      return NextResponse.rewrite(new URL('/_not-found', request.url), {
+        status: 404,
+        headers: { 'cache-control': 'private, no-store' },
+      });
+    }
+    return new NextResponse(request.method === 'HEAD' ? null : 'Not Found', {
+      status: 404,
+      headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'private, no-store' },
+    });
+  }
 
   const recording = debateRecordingFromPath(request.nextUrl.pathname);
   // A recording link's debate id is checked like the space's: one that cannot exist is rejected as

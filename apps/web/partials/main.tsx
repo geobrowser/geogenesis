@@ -10,6 +10,8 @@ import { usePathname } from 'next/navigation';
 import { useGraphExplorerActive } from '~/core/graph-explorer/use-graph-explorer-active';
 import { isSpaceCallPath } from '~/core/space-calls/routes';
 import { useDiff } from '~/core/state/diff-store';
+import { isCustomGeoDbEntitySpace, isCustomGeoDbSpace } from '~/core/templates/space-ids';
+import { useGeoDbSpacesEnabled } from '~/core/templates/use-geodb-spaces-enabled';
 
 import { claimPageOwnsHeadAtom, debateFullscreenActiveAtom } from '~/atoms';
 
@@ -29,11 +31,18 @@ export const Main = ({ children }: MainProps) => {
   // The redesigned claim page's own head and panel sit at the very top, full width, as Explore's do.
   const claimPageOwnsHead = useAtomValue(claimPageOwnsHeadAtom);
   const graphExplorerActive = useGraphExplorerActive();
+  const geoDbGate = { enabled: useGeoDbSpacesEnabled() };
+  const spaceHomeMatch = pathname.match(/^\/space\/([^/]+)\/?$/);
+  const spaceEntityMatch = pathname.match(/^\/space\/([^/]+)\/([^/]+)\/?$/);
+  const isCustomGeoDbRoute =
+    Boolean(spaceHomeMatch?.[1] && isCustomGeoDbSpace(spaceHomeMatch[1], geoDbGate)) ||
+    Boolean(spaceEntityMatch?.[1] && isCustomGeoDbEntitySpace(spaceEntityMatch[1], geoDbGate));
   const isFullWidth =
     debateFullscreenActive ||
     // The redesigned claim page draws its own full-width panel, as Explore's sits in the app frame.
     claimPageOwnsHead ||
     graphExplorerActive ||
+    isCustomGeoDbRoute ||
     /^\/space\/[^/]+\/community\/call\/[^/]+$/.test(pathname) ||
     // Debates and claims are both full-bleed browse surfaces — see `SpaceChromeGate`, which strips
     // the space header and tabs from the same two routes. The patterns are separate because that

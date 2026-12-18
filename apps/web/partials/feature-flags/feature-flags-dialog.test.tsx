@@ -11,11 +11,12 @@ import { FeatureFlagsDialog } from './feature-flags-dialog';
 const navigation = vi.hoisted(() => ({
   pathname: '/',
   replace: vi.fn(),
+  refresh: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
   usePathname: () => navigation.pathname,
-  useRouter: () => ({ replace: navigation.replace }),
+  useRouter: () => ({ replace: navigation.replace, refresh: navigation.refresh }),
 }));
 
 describe('FeatureFlagsDialog', () => {
@@ -23,9 +24,14 @@ describe('FeatureFlagsDialog', () => {
     window.localStorage.clear();
     navigation.pathname = '/';
     navigation.replace.mockReset();
+    navigation.refresh.mockReset();
+    document.cookie = 'geo-geodb-spaces=; path=/; max-age=0';
   });
 
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllEnvs();
+  });
 
   it('opens with Cmd/Ctrl+Shift+F and toggles local feature flags', async () => {
     render(
@@ -47,9 +53,11 @@ describe('FeatureFlagsDialog', () => {
     // Derived rather than listed: what this pins is that the dialog offers *every* flag in the
     // registry and nothing else, which is the property that breaks when one is added. A hand-copied
     // list only re-states the registry, and goes stale the first time someone adds a flag.
-    expect(featureFlagButtons.map(button => button.getAttribute('aria-label'))).toEqual(
-      featureFlagDefinitions.map(definition => definition.label)
-    );
+    // Plus the one cookie-backed server gate, which is not a localStorage flag.
+    expect(featureFlagButtons.map(button => button.getAttribute('aria-label'))).toEqual([
+      ...featureFlagDefinitions.map(definition => definition.label),
+      'Travel space (GeoDB)',
+    ]);
 
     fireEvent.click(screen.getByRole('button', { name: 'Debate debugging' }));
     fireEvent.click(screen.getByRole('button', { name: 'Debate format selector' }));
@@ -101,5 +109,27 @@ describe('FeatureFlagsDialog', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Close feature flags' }));
 
     expect(navigation.replace).toHaveBeenCalledWith('/explore');
+  });
+
+  it('toggles the Travel space gate as a cookie the server can read, and refreshes the route', async () => {
+    vi.stubEnv('NEXT_PUBLIC_VERCEL_ENV', 'preview');
+    render(
+      <Provider store={createStore()}>
+        <FeatureFlagsDialog defaultShortcutOpen />
+      </Provider>
+    );
+
+    const toggle = await screen.findByRole('button', { name: 'Travel space (GeoDB)' });
+    // A preview deployment, so the default is on.
+    await waitFor(() => expect(toggle.getAttribute('aria-pressed')).toBe('true'));
+
+    fireEvent.click(toggle);
+
+    expect(document.cookie).toContain('geo-geodb-spaces=0');
+    expect(navigation.refresh).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(toggle.getAttribute('aria-pressed')).toBe('false'));
+
+    fireEvent.click(toggle);
+    expect(document.cookie).toContain('geo-geodb-spaces=1');
   });
 });

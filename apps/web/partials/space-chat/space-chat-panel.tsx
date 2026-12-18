@@ -28,6 +28,7 @@ import {
   useSpaceChatRooms,
 } from '~/core/space-chat/hooks';
 import { mentionedIds } from '~/core/space-chat/mentions';
+import { SpaceChatLink, useSpaceChatPaths } from '~/core/space-chat/navigation';
 import { type ChatPerson, unknownPerson, useChatPeople, useSpaceChatParticipants } from '~/core/space-chat/people';
 import { spaceChatMessagePath, spaceChatTabPath } from '~/core/space-chat/routes';
 import {
@@ -131,6 +132,7 @@ export function SpaceChatPanel({
   const { ready: authReady, authenticated } = useGeoChatAuth();
   const { settingUp } = useSpaceChatAuth();
   const viewer = useChatViewer();
+  const nav = useSpaceChatPaths();
   const rooms = useSpaceChatRooms(spaceId, true);
   const row = channel ?? rooms.memberRoom;
   // The room's own rules (replies-only, slow mode, archived), on the Chat tab and in calls alike. A
@@ -297,9 +299,9 @@ export function SpaceChatPanel({
             reason: (
               <>
                 {SPACE_CHAT_COPY.callReadOnly}{' '}
-                <Link href={spaceChatTabPath(spaceId)} className="text-text underline">
+                <SpaceChatLink href={nav.tab(spaceId)} className="text-text underline">
                   {ALSO_POSTS_TO_CHANNEL}
-                </Link>
+                </SpaceChatLink>
                 .
               </>
             ),

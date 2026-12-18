@@ -33,7 +33,8 @@ describe('marketing routing', () => {
   it.each(['/root', '/explore', '/space/123', '/space/123/debates/456',
     '/help', '/docs', '/faq', '/downloads', '/api/help', '/api/downloads/desktop',
     '/api/chat', '/api/debates/publish-sweep', '/_next/image', '/_next/static/chunk.js',
-    '/early-access', '/curator-program', '/ending-homelessness', '/blog', '/unsubscribe', '/settings/notifications'])
+    '/early-access', '/curator-program', '/ending-homelessness', '/blog', '/unsubscribe', '/settings/notifications',
+    '/vendor/geo-maps/maps-web-1ac2eb9d4fe7.js'])
   ('does not capture existing Genesis or legacy route %s', async path => {
     expect((await marketingRoutes()).some(route => matches(route.source, path))).toBe(false);
   });
@@ -105,5 +106,34 @@ describe('security headers', () => {
 
   it('stops advertising the framework', () => {
     expect(config.poweredByHeader).toBe(false);
+  });
+});
+
+describe('vendored geo maps', () => {
+  it('caches the content-hashed module and wasm for a year', async () => {
+    const rules = (await config.headers!()).filter(rule => rule.source.startsWith('/vendor/'));
+    expect(rules.find(rule => matches(rule.source, '/vendor/geo-maps/maps_core-2795bc8f8b2a.wasm'))?.headers).toEqual([
+      { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
+    ]);
+  });
+});
+
+describe('fallback rewrite', () => {
+  async function fallbackRoutes() {
+    const rewrites = await config.rewrites!();
+    if (Array.isArray(rewrites)) throw new Error('Expected phased rewrites');
+    return rewrites.fallback!;
+  }
+
+  it('sends unknown paths to the old site, keeping the path', async () => {
+    const [route] = await fallbackRoutes();
+    const match = getPathMatch(route!.source)('/some/old-asset.png');
+    expect(match).toEqual({ path: 'some/old-asset.png' });
+    expect(route!.destination).toBe('https://geobrowser-v2.vercel.app/:path');
+  });
+
+  it('never proxies a missing vendored file to another host', async () => {
+    const routes = await fallbackRoutes();
+    expect(routes.some(route => matches(route.source, '/vendor/geo-maps/maps-web-000000000000.js'))).toBe(false);
   });
 });
