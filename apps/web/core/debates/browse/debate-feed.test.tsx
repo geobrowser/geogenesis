@@ -14,6 +14,7 @@ import {
   debateCardColumnWidth,
 } from './debate-card-column-width';
 import { DebatesBrowseFeed } from './debate-feed';
+import type { FullscreenQueue } from './use-fullscreen-queue';
 import { debateFeedPanelAtom, debateFullscreenActiveAtom, entitySidePanelAtom } from '~/atoms';
 
 const mocks = vi.hoisted(() => ({
@@ -46,6 +47,79 @@ const mocks = vi.hoisted(() => ({
   /** The page's path and query string, for the deep links the feed reads. */
   pathname: '/space/space-1/debate-1',
   search: '',
+  /** Each debate's moments read, by id; a debate not listed has no moments (GEO-3833). */
+  moments: {} as Record<string, { status: 'loading' | 'ready' | 'error'; moments: Array<{ id: string }> }>,
+  /** Whether the feed asked for the space's listing on its last render (not for a queue, GEO-3973). */
+  spaceListEnabled: true,
+  /** What `useQueuedDebates` reads back for a queue (GEO-3973). */
+  queued: {
+    debates: [] as Array<{ debate: Debate; spaceId: string }>,
+    firstSettled: true,
+    exhausted: false,
+  },
+  router: { back: vi.fn(), push: vi.fn() },
+  /** The debate's media read, which carries the turns that place a moment on the recordings. */
+  media: { data: undefined, isError: false } as { data: unknown; isError: boolean },
+}));
+
+// The viewer loads with next/dynamic in the app; here it is the module itself, drawn on the first render.
+vi.mock('./lazy-immersive-viewer', async () => {
+  const viewer = await import('./immersive-viewer');
+  return { ImmersiveViewerItem: viewer.ImmersiveViewerItem, ImmersiveViewerShell: viewer.ImmersiveViewerShell };
+});
+vi.mock('./use-queued-debates', () => ({
+  useQueuedDebates: (entries: readonly unknown[]) =>
+    entries.length > 0 ? mocks.queued : { debates: [], firstSettled: true, exhausted: true },
+}));
+
+/** 1 s into a clip cut at 40 s: 41 s on a debate whose two clocks agree. */
+const AT_41S = {
+  moment: {
+    id: 'm1',
+    debateStartMs: 40_000,
+    debateEndMs: 50_000,
+    cutStartMs: 40_000,
+    cutEndMs: 50_000,
+    durationMs: 10_000,
+    captions: [],
+  },
+  clipMs: 1_000,
+};
+
+vi.mock('../moments-player/use-debate-moments', () => ({
+  useDebateMoments: (id: string, { enabled }: { enabled?: boolean } = {}) =>
+    enabled
+      ? (mocks.moments[id] ?? { status: 'ready', moments: [], slotNames: {} })
+      : { status: 'loading', moments: [], slotNames: {} },
+}));
+vi.mock('~/core/debates/moments-player/moments-card-player', () => ({
+  MomentsCardPlayer: ({
+    debate,
+    active,
+    mountMedia,
+    barOverClip,
+    surface,
+    onShowFullDebate,
+  }: {
+    debate: Debate;
+    active: boolean;
+    mountMedia: boolean;
+    barOverClip?: boolean;
+    surface?: string;
+    onShowFullDebate: (start: unknown) => void;
+  }) => (
+    <div
+      data-testid={`reel-${debate.id}`}
+      data-active={String(active)}
+      data-mount-media={String(mountMedia)}
+      data-bar-over-clip={String(Boolean(barOverClip))}
+      data-surface={surface}
+    >
+      <button type="button" onClick={() => onShowFullDebate(AT_41S)}>
+        Full debate
+      </button>
+    </div>
+  ),
 }));
 
 vi.mock('~/core/analytics', () => ({
@@ -61,15 +135,18 @@ type ObserverRecord = {
 let observers: ObserverRecord[] = [];
 
 vi.mock('~/core/debates/hooks', () => ({
-  useSpaceDebates: () =>
+  useSpaceDebates: (_spaceId: string, enabled: boolean) => (
+    (mocks.spaceListEnabled = enabled),
     mocks.listLoading
       ? { data: undefined, isLoading: true, error: null }
-      : { data: { debates: mocks.debates }, isLoading: false, error: null },
+      : { data: { debates: mocks.debates }, isLoading: false, error: null }
+  ),
   useProcessedVideoDebateIds: () => ({
     processedIds: mocks.processedIds ?? mocks.debates.map(debate => debate.id),
     isLoading: mocks.mediaLoading,
     hasError: mocks.mediaError,
   }),
+  useDebateMedia: () => mocks.media,
   useDebate: (_id: string, enabled: boolean) => {
     mocks.anchorEnabled = enabled;
     return { data: mocks.anchorDebate, isLoading: mocks.anchorLoading, error: mocks.anchorError };
@@ -89,7 +166,10 @@ vi.mock('./use-debates-best-order', async () => {
 });
 
 vi.mock('~/core/hooks/use-space', () => ({
-  useSpace: () => ({ space: { entity: { name: 'Fashion', image: null } }, isLoading: false }),
+  useSpace: (spaceId: string) => ({
+    space: { entity: { name: spaceId === 'space-2' ? 'Travel' : 'Fashion', image: null } },
+    isLoading: false,
+  }),
 }));
 
 // PrefetchLink hydrates the entity it points at on hover, so it reaches for the sync engine and
@@ -101,7 +181,7 @@ vi.mock('next/navigation', async () => {
   const actual = await vi.importActual<typeof import('next/navigation')>('next/navigation');
   return {
     ...actual,
-    useRouter: () => ({ prefetch: vi.fn(), push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
+    useRouter: () => ({ prefetch: vi.fn(), push: mocks.router.push, replace: vi.fn(), back: mocks.router.back }),
     usePathname: () => mocks.pathname,
     useSearchParams: () => new URLSearchParams(mocks.search),
   };
@@ -124,6 +204,8 @@ vi.mock('./debate-feed-player', async () => {
       framed,
       onOpenClaims,
       onPlaybackState,
+      initialSeekSeconds,
+      topRight,
     }: {
       debate: Debate;
       active: boolean;
@@ -134,6 +216,8 @@ vi.mock('./debate-feed-player', async () => {
       framed?: boolean;
       onOpenClaims?: () => void;
       onPlaybackState?: (state: typeof mocks.playerState) => void;
+      initialSeekSeconds?: number | null;
+      topRight?: React.ReactNode;
     }) => {
       const state = JSON.stringify(mocks.playerState);
       React.useEffect(() => onPlaybackState?.(JSON.parse(state)), [onPlaybackState, state]);
@@ -146,7 +230,9 @@ vi.mock('./debate-feed-player', async () => {
           data-release-media={releaseMedia ? 'true' : 'false'}
           data-hold-full-playback={holdFullPlayback ? 'true' : 'false'}
           data-framed={framed ? 'true' : 'false'}
+          data-seek={String(initialSeekSeconds ?? null)}
         >
+          {topRight}
           {/* Stands in for the claims chip on the video, now the only way into the claims panel. */}
           <button type="button" onClick={onOpenClaims}>
             Claims on the video
@@ -159,7 +245,17 @@ vi.mock('./debate-feed-player', async () => {
 
 // The footer's own reads and pills are covered by debate-claim-footer.test.tsx. Here it only has
 // to place what the feed hands it, and say which claim it was handed.
+vi.mock('~/core/debates/use-drawable-debate-claims', () => ({
+  useDrawableDebateClaims: () => ({ transcript: { claims: { all: [] } } }),
+}));
+vi.mock('~/core/hooks/use-media-query', () => ({ useMediaQuery: () => false }));
 vi.mock('./debate-claim-footer', () => ({
+  // The full-screen viewer's vote overlay (GEO-3973): which claim it votes on.
+  ClaimPositions: ({ claim, actions }: { claim: Debate['claim']; actions: React.ReactNode }) => (
+    <div data-testid="viewer-positions" data-claim={claim.claim_entity_id}>
+      {actions}
+    </div>
+  ),
   DebateClaimFooter: ({
     claim,
     enabled,
@@ -211,7 +307,9 @@ vi.mock('./debate-overflow-menu', () => ({
 }));
 vi.mock('../moments-editor/hooks', () => ({ useIsMediaAdmin: () => mocks.isMediaAdmin }));
 vi.mock('~/partials/comments/entity-comments-panel', () => ({
-  EntityCommentsPanel: ({ entityId }: { entityId: string }) => <div>Comments panel for {entityId}</div>,
+  EntityCommentsPanel: ({ entityId, spaceId }: { entityId: string; spaceId: string }) => (
+    <div data-space={spaceId}>Comments panel for {entityId}</div>
+  ),
 }));
 
 vi.mock('~/core/hooks/use-comments', () => ({
@@ -240,6 +338,11 @@ beforeEach(() => {
   mocks.captured.length = 0;
   mocks.search = '';
   mocks.pathname = '/space/space-1/debate-1';
+  mocks.moments = {};
+  mocks.spaceListEnabled = true;
+  mocks.queued = { debates: [], firstSettled: true, exhausted: false };
+  mocks.router = { back: vi.fn(), push: vi.fn() };
+  mocks.media = { data: undefined, isError: false };
 
   class MockIntersectionObserver implements IntersectionObserver {
     readonly root = null;
@@ -1732,6 +1835,279 @@ describe('DebatesBrowseFeed comments deep link', () => {
     );
 
     expect(screen.queryByText(/Comments panel for/)).not.toBeInTheDocument();
+  });
+});
+
+// GEO-3833: the same Moments / Full debate button as an Explore card, on every card of the feed.
+describe('DebatesBrowseFeed — moments or the full debate', () => {
+  const READY = { status: 'ready' as const, moments: [{ id: 'clip-0' }, { id: 'clip-1' }] };
+
+  beforeEach(() => {
+    mocks.debates = [
+      completedDebate('debate-1', 'First claim', '2026-07-02T00:01:10.000Z'),
+      completedDebate('debate-2', 'Second claim', '2026-07-02T00:02:10.000Z'),
+    ];
+  });
+
+  it('starts a card with moments on its reel, drawn to the two-tile frame', () => {
+    mocks.moments = { 'debate-1': READY };
+    render(<DebatesBrowseFeed spaceId="space-1" />);
+    activateDebate('First claim');
+    const reel = screen.getByTestId('reel-debate-1');
+    expect(reel).toHaveAttribute('data-active', 'true');
+    expect(reel).toHaveAttribute('data-bar-over-clip', 'true');
+    expect(reel).toHaveAttribute('data-surface', 'debate_feed');
+    expect(screen.queryByTestId('player-debate-1')).toBeNull();
+    // No moments: the full debate, and no button.
+    expect(screen.getByTestId('player-debate-2')).toBeInTheDocument();
+    expect(within(screen.getByTestId('player-debate-2')).queryByRole('button', { name: 'Moments' })).toBeNull();
+  });
+
+  it('switches to the full debate at the moment on screen and back', () => {
+    mocks.moments = { 'debate-1': READY };
+    mocks.media = { data: { turn_segments: [] }, isError: false };
+    render(<DebatesBrowseFeed spaceId="space-1" />);
+    activateDebate('First claim');
+    fireEvent.click(within(screen.getByTestId('reel-debate-1')).getByRole('button', { name: 'Full debate' }));
+    expect(screen.queryByTestId('reel-debate-1')).toBeNull();
+    const player = screen.getByTestId('player-debate-1');
+    expect(player).toHaveAttribute('data-seek', '41');
+    expect(player).toHaveAttribute('data-hold-full-playback', 'false');
+    // Only the way back is offered on the full debate.
+    expect(within(player).queryByRole('button', { name: 'Full debate' })).toBeNull();
+    fireEvent.click(within(player).getByRole('button', { name: 'Moments' }));
+    expect(screen.queryByTestId('player-debate-1')).toBeNull();
+    expect(screen.getByTestId('reel-debate-1')).toBeInTheDocument();
+  });
+
+  it('holds Full debate pressed before the turns were read, then starts it at the moment', () => {
+    mocks.moments = { 'debate-1': READY };
+    const { rerender } = render(<DebatesBrowseFeed spaceId="space-1" />);
+    activateDebate('First claim');
+    fireEvent.click(within(screen.getByTestId('reel-debate-1')).getByRole('button', { name: 'Full debate' }));
+    const player = () => screen.getByTestId('player-debate-1');
+    expect(player()).toHaveAttribute('data-active', 'false');
+    expect(player()).toHaveAttribute('data-seek', 'null');
+    // It loads nothing meanwhile, so no saved place is resumed before the moment's is known.
+    expect(player()).toHaveAttribute('data-release-media', 'true');
+    expect(player()).toHaveAttribute('data-preload', 'false');
+    mocks.media = { data: { turn_segments: [] }, isError: false };
+    rerender(<DebatesBrowseFeed spaceId="space-1" />);
+    expect(player()).toHaveAttribute('data-active', 'true');
+    expect(player()).toHaveAttribute('data-seek', '41');
+  });
+
+  it('holds the full player on its stills, loading nothing, while the moments load', () => {
+    mocks.moments = { 'debate-1': { status: 'loading', moments: [] } };
+    render(<DebatesBrowseFeed spaceId="space-1" />);
+    activateDebate('First claim');
+    const player = screen.getByTestId('player-debate-1');
+    expect(player).toHaveAttribute('data-active', 'false');
+    expect(player).toHaveAttribute('data-release-media', 'true');
+    expect(player).toHaveAttribute('data-preload', 'false');
+    expect(screen.queryByTestId('reel-debate-1')).toBeNull();
+  });
+
+  it('opens the debate a link named on the full debate, with the button to its moments', () => {
+    mocks.moments = { 'debate-2': READY };
+    render(<DebatesBrowseFeed spaceId="space-1" initialDebateId="debate-2" fallback={<div>Entity page</div>} />);
+    const player = screen.getByTestId('player-debate-2');
+    expect(within(player).queryByRole('button', { name: 'Full debate' })).toBeNull();
+    fireEvent.click(within(player).getByRole('button', { name: 'Moments' }));
+    expect(screen.getByTestId('reel-debate-2')).toBeInTheDocument();
+  });
+});
+
+describe('DebatesBrowseFeed — full screen opened from Explore steps through its debates (GEO-3973)', () => {
+  const entries = [
+    { debateId: 'debate-1', spaceId: 'space-1' },
+    { debateId: 'debate-3', spaceId: 'space-2' },
+    { debateId: 'debate-2', spaceId: 'space-1' },
+  ];
+
+  function queue(overrides: Partial<FullscreenQueue> = {}): FullscreenQueue {
+    return {
+      entries,
+      ended: false,
+      loadingMore: false,
+      onNearEnd: vi.fn(),
+      onActiveChange: vi.fn(),
+      returnHref: '/explore',
+      backToSource: false,
+      historyMarker: null,
+      ...overrides,
+    };
+  }
+  const fromExplore = { backToSource: true, historyMarker: { geoFrom: 'explore' as const, geoFromQueue: 'abc' } };
+
+  beforeEach(() => {
+    // The space's own feed, which a queue must not show.
+    mocks.debates = [completedDebate('debate-9', 'From the space listing', newer)];
+    mocks.queued = {
+      debates: [
+        { debate: completedDebate('debate-1', 'Opened debate', older), spaceId: 'space-1' },
+        { debate: completedDebate('debate-3', 'Travel debate', newer), spaceId: 'space-2' },
+        { debate: completedDebate('debate-2', 'Third debate', newer), spaceId: 'space-1' },
+      ],
+      firstSettled: true,
+      exhausted: false,
+    };
+    mocks.processedIds = ['debate-1', 'debate-2', 'debate-3'];
+  });
+
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+  });
+
+  it("plays Explore's order across spaces instead of the space's feed, each debate with its own space", () => {
+    render(<DebatesBrowseFeed spaceId="space-1" initialDebateId="debate-1" surface="debate-page" queue={queue()} />);
+
+    expect(headings()).toEqual(['Opened debate', 'Travel debate', 'Third debate']);
+    expect(mocks.spaceListEnabled).toBe(false);
+    expect(screen.queryByText('From the space listing')).not.toBeInTheDocument();
+    // The dark viewer (GEO-3963 round 5): a modal dialog, each debate in the viewer's player.
+    expect(screen.getByRole('dialog')).toHaveAttribute('aria-modal', 'true');
+    expect(screen.getByTestId('player-debate-1')).toBeInTheDocument();
+    const travel = screen.getByRole('heading', { name: 'Travel debate' }).closest('section')!;
+    // Its vote overlay votes on the debate's own claim when no moment names another.
+    expect(within(travel).getByTestId('viewer-positions')).toHaveAttribute('data-claim', 'claim-entity-debate-3');
+
+    activateDebate('Travel debate');
+    fireEvent.click(within(travel).getByRole('button', { name: /^Open comments/ }));
+    expect(screen.getByText('Comments panel for debate-3')).toHaveAttribute('data-space', 'space-2');
+  });
+
+  it("names each debate under its own space in the URL, keeping the queue and Explore's Back marker", () => {
+    window.history.replaceState({ geoFrom: 'explore' }, '', '/space/space-1/debate-1?fq=abc');
+    const onActiveChange = vi.fn();
+    render(
+      <DebatesBrowseFeed
+        spaceId="space-1"
+        initialDebateId="debate-1"
+        surface="debate-page"
+        queue={queue({ onActiveChange })}
+      />
+    );
+
+    activateDebate('Travel debate');
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/space/space-2/debate3?fq=abc');
+    expect(window.history.state).toMatchObject({ geoFrom: 'explore' });
+    expect(onActiveChange).toHaveBeenLastCalledWith('debate-3');
+  });
+
+  it('steps with Previous and Next: Previous is off on the debate opened, and a press reads as manual', () => {
+    const scrollTo = vi.fn();
+    Element.prototype.scrollTo = scrollTo;
+    render(<DebatesBrowseFeed spaceId="space-1" initialDebateId="debate-1" surface="debate-page" queue={queue()} />);
+    activateDebate('Opened debate');
+
+    expect(screen.getByRole('button', { name: 'Previous debate' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Next debate' }));
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo.mock.calls[0]![0]).toMatchObject({ behavior: 'smooth' });
+
+    mocks.captured.length = 0;
+    activateDebate('Travel debate');
+    expect(mocks.captured).toEqual([
+      expect.objectContaining({
+        event: 'debate_navigation',
+        properties: expect.objectContaining({ debate_id: 'debate-3', trigger: 'manual' }),
+      }),
+    ]);
+    expect(screen.getByRole('button', { name: 'Previous debate' })).toBeEnabled();
+  });
+
+  it('asks for more as the viewer nears the end of what is queued, and Next stops at the last debate', () => {
+    mocks.queued = { ...mocks.queued, exhausted: true };
+    const onNearEnd = vi.fn();
+    render(
+      <DebatesBrowseFeed
+        spaceId="space-1"
+        initialDebateId="debate-1"
+        surface="debate-page"
+        queue={queue({ onNearEnd })}
+      />
+    );
+
+    activateDebate('Third debate');
+    expect(onNearEnd).toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Next debate' })).toBeDisabled();
+  });
+
+  it('does not ask for more while debates are still unread in the queue', () => {
+    const onNearEnd = vi.fn();
+    render(
+      <DebatesBrowseFeed
+        spaceId="space-1"
+        initialDebateId="debate-1"
+        surface="debate-page"
+        queue={queue({ onNearEnd })}
+      />
+    );
+
+    activateDebate('Third debate');
+    expect(onNearEnd).not.toHaveBeenCalled();
+  });
+
+  it('closes with Back when it was pushed from Explore, and to the Explore view otherwise', () => {
+    window.history.replaceState({ geoFrom: 'explore' }, '', '/space/space-1/debate-1?fq=abc');
+    const { unmount } = render(
+      <DebatesBrowseFeed
+        spaceId="space-1"
+        initialDebateId="debate-1"
+        surface="debate-page"
+        queue={queue(fromExplore)}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Close full view' }));
+    expect(mocks.router.back).toHaveBeenCalledTimes(1);
+    expect(mocks.router.push).not.toHaveBeenCalled();
+    unmount();
+
+    window.history.replaceState(null, '', '/space/space-1/debate-1?fq=abc');
+    render(
+      <DebatesBrowseFeed
+        spaceId="space-1"
+        initialDebateId="debate-1"
+        surface="debate-page"
+        queue={queue({ returnHref: '/explore?sort=top' })}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Close full view' }));
+    expect(mocks.router.push).toHaveBeenCalledWith('/explore?sort=top');
+  });
+
+  it("still goes Back, and puts the marker back, after Next's refresh dropped it from history.state", () => {
+    window.history.replaceState({ geoFrom: 'explore' }, '', '/space/space-1/debate-1?fq=abc');
+    render(
+      <DebatesBrowseFeed
+        spaceId="space-1"
+        initialDebateId="debate-1"
+        surface="debate-page"
+        queue={queue(fromExplore)}
+      />
+    );
+    // A sign-in's `router.refresh()` rewrites the entry with Next's keys only.
+    window.history.replaceState({ __NA: true }, '', window.location.href);
+
+    // Before any move puts it back: Close goes by what the page knew when it opened.
+    fireEvent.click(screen.getByRole('button', { name: 'Close full view' }));
+    expect(mocks.router.back).toHaveBeenCalledTimes(1);
+    expect(mocks.router.push).not.toHaveBeenCalled();
+
+    activateDebate('Travel debate');
+    expect(window.history.state).toMatchObject({ geoFrom: 'explore', geoFromQueue: 'abc' });
+  });
+
+  it('shows no pager or Close on a cold link, which keeps the space feed', () => {
+    mocks.debates = [completedDebate('debate-1', 'Opened debate', newer)];
+    render(<DebatesBrowseFeed spaceId="space-1" initialDebateId="debate-1" surface="debate-page" />);
+
+    expect(mocks.spaceListEnabled).toBe(true);
+    expect(screen.queryByRole('group', { name: 'Navigate debates' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Close full view' })).not.toBeInTheDocument();
+    // No dark viewer either: the cold debate page is today's.
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
 

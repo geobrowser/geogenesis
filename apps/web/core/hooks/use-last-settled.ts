@@ -24,6 +24,17 @@ import * as React from 'react';
  * carried into a list it was never about.
  */
 export function useLastSettled<T>(value: T, settling: boolean, resetKey: string): T {
+  return useLastSettledState(value, settling, resetKey).value;
+}
+
+/**
+ * {@link useLastSettled}, and whether anything has settled since `resetKey` last changed.
+ *
+ * `settled: false` is the first load: nothing is held, so a caller's loading and error states are
+ * the reads' own. Once true, a re-key or a failed read only holds the list that is drawn. Telling the
+ * two apart by the held list's length conflates "never settled" with "settled to nothing".
+ */
+export function useLastSettledState<T>(value: T, settling: boolean, resetKey: string): { value: T; settled: boolean } {
   const lastSettledRef = React.useRef<{ value: T } | null>(null);
   const resetRef = React.useRef(resetKey);
 
@@ -33,5 +44,6 @@ export function useLastSettled<T>(value: T, settling: boolean, resetKey: string)
   }
 
   if (!settling) lastSettledRef.current = { value };
-  return settling && lastSettledRef.current ? lastSettledRef.current.value : value;
+  const settled = lastSettledRef.current !== null;
+  return { value: settling && lastSettledRef.current ? lastSettledRef.current.value : value, settled };
 }

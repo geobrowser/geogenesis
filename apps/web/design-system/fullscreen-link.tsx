@@ -4,6 +4,8 @@ import * as React from 'react';
 
 import cx from 'classnames';
 
+import { EXPLORE_ROUND_TOOL_CLASS, ExploreExpandGlyph } from '~/core/debates/browse/explore-media-tools';
+
 import { Fullscreen } from '~/design-system/icons/full-screen';
 import { PrefetchLink as Link } from '~/design-system/prefetch-link';
 
@@ -25,6 +27,16 @@ type FullscreenLinkProps = {
   entityId?: string;
   spaceId?: string;
   className?: string;
+  /**
+   * `'round'` is the Explore debate card's video tool (GEO-3967): a white glyph in the 38px round
+   * button the media's other tools use, rather than the bare grey glyph.
+   */
+  variant?: 'bare' | 'round';
+  /**
+   * Runs before the navigation. It may take the navigation over (`preventDefault` and route
+   * itself); left alone, the link navigates as a link. Never called while {@link disabled}.
+   */
+  onClick?: React.MouseEventHandler<HTMLAnchorElement>;
 };
 
 /**
@@ -47,7 +59,10 @@ export function FullscreenLink({
   entityId,
   spaceId,
   className,
+  variant = 'bare',
+  onClick,
 }: FullscreenLinkProps) {
+  const round = variant === 'round';
   return (
     <Link
       href={href}
@@ -61,16 +76,19 @@ export function FullscreenLink({
       // Tab and `aria-disabled` only says so — none of them stop an activation that arrives some
       // other way: assistive tech, a programmatic `focus()` and Enter, a synthesized click. The
       // href has to stay for the enabled case, so refusing the navigation is what closes it.
-      onClick={disabled ? event => event.preventDefault() : undefined}
+      onClick={disabled ? event => event.preventDefault() : onClick}
       className={cx(
-        'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border-none bg-transparent text-grey-04',
+        round
+          ? EXPLORE_ROUND_TOOL_CLASS
+          : 'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border-none bg-transparent text-grey-04',
         disabled
           ? 'pointer-events-none'
-          : 'transition hover:bg-bg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-grey-04',
+          : !round && 'transition hover:bg-bg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-grey-04',
         className
       )}
     >
-      <Fullscreen color="grey-04" />
+      {/* The round tool draws the prototype's expand glyph, as its sound and share do. */}
+      {round ? <ExploreExpandGlyph /> : <Fullscreen color="grey-04" />}
     </Link>
   );
 }

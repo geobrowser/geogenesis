@@ -15,30 +15,11 @@ import { useDebateRequests } from './hooks';
 import { useDebatesHub } from './use-debates-hub';
 import { useRequestsTabCount } from './use-requests-tab-count';
 
-/**
- * Navbar entry point for the matchmaking hub.
- *
- * Shown to everyone, signed in or not (GEO-2725). It used to be hidden signed out, on the grounds
- * that every tab behind it needed an identity — true until Claims and People became readable
- * anonymously, at which point hiding it left the one way into them unreachable.
- *
- * The badge is still a signed-in thing: it counts requests addressed to somebody. Both lookups
- * behind it are gated on the session already — `useDebateActivity` on `authenticated`, and the
- * requests list is read-only here — so signed out nothing is fetched and the count is simply zero.
- *
- * `compact` draws a 22px pill inside a 44px target, keeping the "Debate" word and the live chip.
- * `placement` identifies the surface independently of its size. The debate feed leaves reminder
- * replay to the navbar mounted underneath it; Explore's compact navbar owns its own replay.
- */
-export function DebatesHubButton({
-  compact = false,
-  placement = 'navbar',
-}: {
-  compact?: boolean;
-  placement?: 'navbar' | 'debate_feed_bar';
-} = {}) {
+/** What an entry point to the hub shows: its open state, the pending requests and the live lobbies. */
+export function useDebatesHubStatus() {
   const { authenticated } = useGeoChatAuth();
-  const { isOpen, toggle } = useDebatesHub();
+  const hub = useDebatesHub();
+  const { isOpen } = hub;
   const { data: activity, dataUpdatedAt: activityUpdatedAt } = useDebateActivity();
   // Read-only: the coordinator already fetches this list whenever there is anything in it, and the
   // badge must agree with the one in the panel rather than counting requests that have expired.
@@ -63,6 +44,33 @@ export function DebatesHubButton({
   // the panel closed: it holds the matchmaking scope that carries `debate.lobbies_changed`.
   const { live } = useLobbyLineup();
   const liveLabel = liveLobbiesLabel(live);
+
+  return { ...hub, requestCount, live, liveLabel };
+}
+
+/**
+ * Navbar entry point for the matchmaking hub.
+ *
+ * Shown to everyone, signed in or not (GEO-2725). It used to be hidden signed out, on the grounds
+ * that every tab behind it needed an identity — true until Claims and People became readable
+ * anonymously, at which point hiding it left the one way into them unreachable.
+ *
+ * The badge is still a signed-in thing: it counts requests addressed to somebody. Both lookups
+ * behind it are gated on the session already — `useDebateActivity` on `authenticated`, and the
+ * requests list is read-only here — so signed out nothing is fetched and the count is simply zero.
+ *
+ * `compact` draws a 22px pill inside a 44px target, keeping the "Debate" word and the live chip.
+ * `placement` identifies the surface independently of its size. The debate feed leaves reminder
+ * replay to the navbar mounted underneath it; Explore's compact navbar owns its own replay.
+ */
+export function DebatesHubButton({
+  compact = false,
+  placement = 'navbar',
+}: {
+  compact?: boolean;
+  placement?: 'navbar' | 'debate_feed_bar';
+} = {}) {
+  const { isOpen, toggle, requestCount, live, liveLabel } = useDebatesHubStatus();
 
   const pillClassName = compact
     ? cx(
@@ -175,7 +183,7 @@ export function liveLobbiesLabel(live: { headcount: number }[]) {
 }
 
 /** The replay as a component, so the feed's button can leave it out without a conditional hook. */
-function LobbyReminderReplay() {
+export function LobbyReminderReplay() {
   useLobbyReminderReplay();
   return null;
 }

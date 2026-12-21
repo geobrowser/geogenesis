@@ -10,6 +10,7 @@ import { NavUtils } from '~/core/utils/utils';
 import { Text } from '~/design-system/text';
 
 import { EXPLORE_CARD_CLASS } from '~/partials/explore/explore-card-chrome';
+import { EXPLORE_CARD_SHELL_CLASS, type ExploreCardLook } from '~/partials/explore/explore-card/explore-card-shell';
 
 import { CallEntityLink } from '../call-entity-link';
 import { spaceCallPath } from '../routes';
@@ -45,14 +46,25 @@ export function pastCallLengthLabel({
  * A published past call on Explore (GEO-3421): its space, title, date and the recording. Nothing
  * is signed or fetched until the play button is tapped; the list's thumbnail is the poster.
  */
-export function PastCallCard({ call }: { call: PastCall }) {
+export function PastCallCard({
+  call,
+  look = 'default',
+}: {
+  call: PastCall;
+  /** Under Explore's redesign (GEO-3963) it stands in the same frame as the cards around it. */
+  look?: ExploreCardLook;
+}) {
   const { ref, nearViewport } = useNearViewport();
   const date = pastCallDateLabel(call.ended_at);
   const duration = pastCallLengthLabel(call);
   const meta = [PAST_CALL_CARD_COPY.kind, date, duration].filter(Boolean).join(' · ');
 
   return (
-    <article ref={ref} className={EXPLORE_CARD_CLASS} data-testid="past-call-card">
+    <article
+      ref={ref}
+      className={look === 'explore' ? `${EXPLORE_CARD_SHELL_CLASS} gap-2` : EXPLORE_CARD_CLASS}
+      data-testid="past-call-card"
+    >
       <Text as="p" variant="footnoteMedium" color="grey-04" className="flex flex-wrap items-center gap-1">
         <Link href={NavUtils.toSpace(call.space_id)} className="text-text hover:underline">
           {call.space_name ?? 'Space'}

@@ -90,6 +90,7 @@ import {
   replaceDebateSchedule,
   requestDebateMediaProcessing,
   requestDebateMomentExport,
+  restoreRematchClaim,
   retryDebatePhaseBoundaryRequest,
   saveOpenRoundPick,
   updateDebateAvailability,
@@ -1421,6 +1422,33 @@ export function useRejectDebateRematchRequest() {
       );
     },
   });
+}
+
+/**
+ * Makes a rejected claim available again in a rematch picker (GEO-4007). Either person may.
+ * `claimId` is the id as the session's `recently_rejected_claim_ids` holds it.
+ */
+export function useRestoreRematchClaim() {
+  const getContext = useActionContext('debate_matchmaking', 'claim', '');
+  const queryClient = useQueryClient();
+  const { accountKey, getPrivyIdentityToken } = useGeoChatAuth();
+
+  const mutation = useMutation({
+    mutationFn: ({ sessionId, claimId }: { sessionId: string; claimId: string }) =>
+      restoreRematchClaim(sessionId, claimId, getPrivyIdentityToken, accountKey),
+    onSuccess: session => {
+      queryClient.setQueryData(debateQueryKeys.rematch(accountKey, session.id), session);
+      void queryClient.invalidateQueries({ queryKey: debateQueryKeys.rematch(accountKey, session.id) });
+      // Every batch of the session: the batch keys spell the claim as the picker does, which need not
+      // be how the rejection stored it. A restore is rare, so the wider refresh costs little.
+      void refreshRematchClaimBatches(queryClient, {
+        queryKey: ['debates', 'account', accountKey, 'rematch', session.id, 'claims'],
+      });
+    },
+  });
+  return useObservedMutation(mutation, 'restore_rematch_claim', ({ claimId }) =>
+    getContext({ target_type: 'claim', target_id: claimId })
+  );
 }
 
 export function useDebateProfile(

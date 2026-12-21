@@ -28,6 +28,12 @@ const mocks = vi.hoisted(() => ({
 // Stands in for the claims panel so a test can see whether it is remounted or merely handed a new
 // debate: only a mount appends. Its content has its own suite.
 // Follow (GEO-3236) writes through the account and reads follows; both have their own suites.
+// These cards' debates have no moments here, so they play the two-tile player (GEO-3833); the
+// moments reel and its Moments / Full debate button are covered by their own suites.
+vi.mock('~/core/debates/moments-player/use-debate-moments', () => ({
+  useDebateMoments: () => ({ status: 'ready', moments: [], slotNames: {} }),
+  debateMomentsQueryKey: (id: string) => ['debate-moments', id],
+}));
 vi.mock('~/core/follows/follow-button', () => ({ FollowButton: () => null }));
 vi.mock('~/core/follows/person-follow-counts', () => ({
   usePersonFollowerCount: () => null,
@@ -142,6 +148,10 @@ vi.mock('~/core/debates/hooks', () => ({
 // The feed orders itself by the explore "Best" ranking. These tests are about readiness and
 // error states, so the ranking is settled and empty — which leaves the feed on recency, the order
 // they were written against.
+// The full-screen queue (GEO-3973) is not used by the Debates tab; it only needs to read as empty.
+vi.mock('~/core/debates/browse/use-queued-debates', () => ({
+  useQueuedDebates: () => ({ debates: [], firstSettled: true, exhausted: true }),
+}));
 vi.mock('~/core/debates/browse/use-debates-best-order', () => ({
   useDebatesBestOrder: () => ({ rankByDebateId: new Map(), isLoading: false, isError: false }),
 }));

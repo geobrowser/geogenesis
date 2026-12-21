@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { DebateLobbyMember } from '../api';
 import { ResizeObserverStub } from '../resize-observer-fixtures';
+import { LobbyBeforeOpenContext } from './lobby-before-open';
 import type { LobbyPageView } from './lobby-view';
 
 const mocks = vi.hoisted(() => ({
@@ -162,5 +163,30 @@ describe('LobbyPersonMenu for someone in a debate', () => {
 
     expect(screen.getByText('Daniel is in a debate. You can request them when they’re back.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Request a debate/ })).not.toBeInTheDocument();
+  });
+});
+
+// GEO-4010: geo-chat refuses a lobby-scoped request until the lobby opens.
+describe('LobbyPersonMenu for a host in the room before it opens', () => {
+  function renderBeforeOpen(opensAt: string | null) {
+    render(
+      <LobbyBeforeOpenContext.Provider value={opensAt}>
+        <LobbyPersonMenu lobby={lobby(true)} member={daniel} isSelf={false} viewerId="adam" disagreements={null}>
+          <button type="button">Daniel</button>
+        </LobbyPersonMenu>
+      </LobbyBeforeOpenContext.Provider>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Daniel' }));
+  }
+
+  it('draws no request row, not even its padding', () => {
+    renderBeforeOpen('2026-10-09T10:00:00Z');
+    expect(screen.getByTestId('lobby-person-card')).toBeInTheDocument();
+    expect(screen.queryByTestId('lobby-person-request')).toBeNull();
+  });
+
+  it('draws it once open', () => {
+    renderBeforeOpen(null);
+    expect(screen.getByTestId('lobby-person-request')).toBeInTheDocument();
   });
 });

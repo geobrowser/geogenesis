@@ -10,6 +10,7 @@ import { sameId } from '~/core/debates/rooms/room-presence';
 import { noticeRequestState } from '~/core/debates/rooms/scheduled-notice';
 import { useHoldScheduledNotice } from '~/core/debates/rooms/scheduled-notice-open';
 import {
+  type ScheduledDebateMinutes,
   useCreateScheduledDebate,
   useNoTimeWorks,
   useRescheduleScheduledDebate,
@@ -31,8 +32,8 @@ import { RescheduleCloseWarning } from './reschedule-close-warning';
  */
 export const CLOSE_WAIT_MS = 2500;
 
-/** A slot is 30 minutes, so a booking is one slot. */
-const SCHEDULED_DEBATE_MINUTES = 30;
+/** A new request is a half-hour unless the inviter picks an hour (GEO-4008). */
+const SCHEDULED_DEBATE_MINUTES: ScheduledDebateMinutes = 30;
 
 /**
  * A move keeps the debate's length: an admin can book an hour (GEO-3544), which a reschedule must
@@ -129,6 +130,8 @@ export function PeerAvailabilityBookingModal({
   const viewerTimezone = usePeerSchedule(rescheduleRequestId && warnsOnClose && props.open ? userId : null).schedule
     ?.viewerTimezone;
   const [step, setStep] = React.useState<'week' | 'warn' | 'cant'>('week');
+  // The length a new request asks for (GEO-4008). A move keeps the debate's own, so it has no say there.
+  const [length, setLength] = React.useState<ScheduledDebateMinutes>(SCHEDULED_DEBATE_MINUTES);
   // One request at a time: a move and "none of these work" racing would leave the other debater
   // with both emails and the move undone.
   const busy = mutation.isPending || noneWork.isPending;
@@ -143,6 +146,8 @@ export function PeerAvailabilityBookingModal({
   const close = () => {
     setCloseWaiting(false);
     setStep('week');
+    // The next person's week opens at a half-hour, whatever this one was asked for.
+    setLength(SCHEDULED_DEBATE_MINUTES);
     onClose();
     // Otherwise the next person's week opens already showing the last one's outcome.
     mutation.reset();
@@ -190,6 +195,7 @@ export function PeerAvailabilityBookingModal({
           startsAt: request.scheduled_start_at,
           peerName: peerDisplayName(props.peerName, userId),
           viewerTimezone,
+          minutes: debateMinutes(request),
         })}
       </span>
     );
@@ -207,8 +213,10 @@ export function PeerAvailabilityBookingModal({
     );
   }
 
-  // What the week offers and what is sent: a move keeps the debate's length, a request is a half-hour.
-  const minutes = rescheduleRequestId ? debateMinutes(active) : SCHEDULED_DEBATE_MINUTES;
+  // What the week offers and what is sent: a move keeps the debate's length, a request takes the
+  // length picked. Until the debate being moved has loaded its length is unknown, so the week fits
+  // half-hours and names no length rather than saying "30 min" about an hour.
+  const minutes = rescheduleRequestId ? debateMinutes(active) : length;
 
   return (
     <>
@@ -221,7 +229,19 @@ export function PeerAvailabilityBookingModal({
           mode,
           requestId: rescheduleRequestId,
           moving: active ? { startsAt: active.scheduled_start_at, agreed } : null,
-          minutes,
+          minutes: rescheduleRequestId && !active ? undefined : minutes,
+          lengthChoice: rescheduleRequestId
+            ? null
+            : {
+                value: length,
+                onChange: next => {
+                  setLength(next);
+                  // A refusal of the old length (a clash, say) is not about the new one. Never while
+                  // one is sending: a reset detaches its onSuccess, losing the toast and the close
+                  // and letting Send go out twice.
+                  if (!propose.isPending) propose.reset();
+                },
+              },
           // Kept while its refusal shows: the refetch it triggers can resolve the request, and the
           // error is the only thing saying why the screen changed.
           noTimeWorks:

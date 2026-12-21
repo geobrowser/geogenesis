@@ -17,6 +17,7 @@ import { trackAuthOnboarding } from '~/core/auth-attempt';
 import type { BrowseSpaceRow } from '~/core/browse/fetch-browse-sidebar-data';
 import { fetchBrowseSidebarData } from '~/core/browse/fetch-browse-sidebar-data';
 import { ROOT_SPACE } from '~/core/constants';
+import { APP_TERMS_URL } from '~/core/environment/app-variant';
 import { useImageWithFallback } from '~/core/hooks/use-image-with-fallback';
 import { useMediaQuery } from '~/core/hooks/use-media-query';
 import { SUPPRESS_ONBOARDING_PARAM, useOnboarding } from '~/core/hooks/use-onboarding';
@@ -86,7 +87,7 @@ const ONBOARDING_DESTINATION = NavUtils.toExplore();
 // How long the completion screen shows before we route the user onward. The
 // personal space keeps creating in the background regardless.
 const COMPLETION_ANIMATION_MS = 3000;
-const TERMS_AND_CONDITIONS_URL = 'https://www.geobrowser.io/terms';
+const TERMS_AND_CONDITIONS_URL = APP_TERMS_URL;
 
 const ONBOARDING_PERSONAL_SEARCH_TYPES = [SystemIds.SPACE_TYPE, SystemIds.PROJECT_TYPE, SystemIds.PERSON_TYPE];
 

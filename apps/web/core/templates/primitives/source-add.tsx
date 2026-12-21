@@ -219,12 +219,24 @@ export function SourceAddRows({ adds }: { adds: SourceAdds }) {
 }
 
 /** The `+` on a Sources section (GEO-3862). Opens for everyone; sign-up is asked for at submit (GEO-3861). */
-export function AddSourcePopover({ label, adds }: { label: string; adds: SourceAdds }) {
+export function AddSourcePopover({
+  label,
+  adds,
+  triggerClassName,
+  analyticsLabel,
+}: {
+  label: string;
+  adds: SourceAdds;
+  /** A labelled "+ Add source" trigger with these classes (see `AddFormSurface`). */
+  triggerClassName?: string;
+  /** The analytics label stem for the trigger, form and buttons (see `addFormAnalytics`). */
+  analyticsLabel?: string;
+}) {
   const [open, setOpen] = React.useState(false);
   const [url, setUrl] = React.useState('');
   const [error, setError] = React.useState<string | null>(null);
   const autoFocus = useAddFormAutoFocus();
-  const analytics = addFormAnalytics(label);
+  const analytics = addFormAnalytics(label, analyticsLabel);
   const errorId = React.useId();
   const descriptionId = React.useId();
 
@@ -261,6 +273,8 @@ export function AddSourcePopover({ label, adds }: { label: string; adds: SourceA
       heading={<span className="text-[17px] leading-[22px]">{label}</span>}
       open={open}
       align="end"
+      triggerClassName={triggerClassName}
+      analyticsLabel={analyticsLabel}
       onClose={close}
       onOpenChange={next => {
         setOpen(next);

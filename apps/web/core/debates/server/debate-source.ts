@@ -3,9 +3,9 @@ import {
   type DebateOgSpeaker,
   generateDebateOgImageResponse,
 } from '~/core/debates/debate-og-image';
+import { OG_GATEWAY_HOSTS, toSatoriImageSrc } from '~/core/og-share-image';
 import { responsePositionLabel } from '~/core/responses/entity-response';
 import { uploadGeoImage } from '~/core/sdk/geo-client';
-import { getImagePath } from '~/core/utils/utils';
 
 import type {
   Debate,
@@ -404,7 +404,8 @@ function cardSpeaker(participant: DebateSpeakerLike, stillSrc: string): DebateOg
     // word to land: it is generated once at publish time and never revisited, so a wrong label is
     // baked into the share image permanently. See `positionSummariesFromCounts`.
     stance: responsePositionLabel(participant.position),
-    avatarSrc: participant.avatar_cid ? getImagePath(participant.avatar_cid) : null,
+    // Profile images are free text, and the renderer fetches this URL from our server.
+    avatarSrc: toSatoriImageSrc(participant.avatar_cid, OG_GATEWAY_HOSTS),
     stillSrc,
   };
 }

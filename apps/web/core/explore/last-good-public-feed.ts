@@ -28,6 +28,16 @@ const MAX_SHARED_PAGE_BYTES = 900_000;
 
 const KEY = 'explore:feed:last-good-public';
 
+/**
+ * Which public page: the feed as it is (`all`), or the `exploreRedesign` mix's debates-only page
+ * (GEO-3964), whose rows and cursor differ and so can never stand in for each other.
+ */
+export type PublicFeedVariant = 'all' | 'debates';
+
+function keyOf(variant: PublicFeedVariant): string {
+  return variant === 'all' ? KEY : `${KEY}:debates`;
+}
+
 export type LastGoodPublicFeed<Body> = { asOfMs: number; body: Body };
 
 export type LastGoodPublicFeedStore = {
@@ -36,8 +46,8 @@ export type LastGoodPublicFeedStore = {
 };
 
 let store: LastGoodPublicFeedStore | null | undefined;
-let held: LastGoodPublicFeed<unknown> | null = null;
-let lastSharedWriteMs = 0;
+const held = new Map<PublicFeedVariant, LastGoodPublicFeed<unknown>>();
+const lastSharedWriteMs = new Map<PublicFeedVariant, number>();
 
 function sharedStore(): LastGoodPublicFeedStore | null {
   if (store !== undefined) return store;
@@ -55,8 +65,8 @@ function sharedStore(): LastGoodPublicFeedStore | null {
 
 export function resetLastGoodPublicFeedForTests(next: LastGoodPublicFeedStore | null) {
   store = next;
-  held = null;
-  lastSharedWriteMs = 0;
+  held.clear();
+  lastSharedWriteMs.clear();
 }
 
 /** The Upstash client parses JSON values itself; a test store may hand back the string. */
@@ -82,34 +92,37 @@ function decode<Body>(value: unknown): LastGoodPublicFeed<Body> | null {
  * Keeps `body` as the last good public page. Held at once; shared at most once a minute per
  * instance, and only awaited by a caller that wants to (the route runs it after its response).
  */
-export async function rememberPublicFeedPage<Body>(body: Body): Promise<void> {
+export async function rememberPublicFeedPage<Body>(body: Body, variant: PublicFeedVariant = 'all'): Promise<void> {
   const now = Date.now();
-  held = { asOfMs: now, body };
+  const record = { asOfMs: now, body };
+  held.set(variant, record);
   const current = sharedStore();
-  if (!current || now - lastSharedWriteMs < SHARED_WRITE_INTERVAL_MS) return;
-  lastSharedWriteMs = now;
-  const value = JSON.stringify(held);
+  if (!current || now - (lastSharedWriteMs.get(variant) ?? 0) < SHARED_WRITE_INTERVAL_MS) return;
+  lastSharedWriteMs.set(variant, now);
+  const value = JSON.stringify(record);
   if (value.length > MAX_SHARED_PAGE_BYTES) {
     console.warn(`explore feed: last good page not shared, ${value.length} bytes is over the limit`);
     return;
   }
   try {
-    await current.write(KEY, value, LAST_GOOD_PUBLIC_FEED_TTL_MS);
+    await current.write(keyOf(variant), value, LAST_GOOD_PUBLIC_FEED_TTL_MS);
   } catch (error) {
     console.error('explore feed: last good page write failed', error);
   }
 }
 
 /** This instance's copy if it has one, else the shared one, else null. */
-export async function readLastGoodPublicFeed<Body>(): Promise<LastGoodPublicFeed<Body> | null> {
-  const local = decode<Body>(held);
+export async function readLastGoodPublicFeed<Body>(
+  variant: PublicFeedVariant = 'all'
+): Promise<LastGoodPublicFeed<Body> | null> {
+  const local = decode<Body>(held.get(variant) ?? null);
   if (local) return local;
   const current = sharedStore();
   if (!current) return null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const value = await Promise.race([
-      current.read(KEY),
+      current.read(keyOf(variant)),
       new Promise<null>(resolve => {
         timer = setTimeout(() => resolve(null), LAST_GOOD_PUBLIC_FEED_READ_TIMEOUT_MS);
       }),
