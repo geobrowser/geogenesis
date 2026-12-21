@@ -1,15 +1,20 @@
 import * as React from 'react';
 
+import type { Metadata } from 'next';
+
+import { headers } from 'next/headers';
 import { preload } from 'react-dom';
 
 import { readWalletSession } from '~/core/auth/server/wallet-session';
+import { debateLinkMetadata } from '~/core/debates/server/debate-link-metadata';
+import { IS_DEBATES_APP } from '~/core/environment/app-variant';
 import {
   DEBATES_ONLY_PARAM,
   PUBLIC_BEST_FEED_PATH,
   PUBLIC_MIXED_BEST_FEED_PATH,
   parseExploreFeedSearch,
 } from '~/core/explore/explore-feed-params';
-import { readLeadPosterUrls } from '~/core/explore/lead-poster-preload';
+import { leadPosterPreconnectOrigins, readLeadPosterUrls } from '~/core/explore/lead-poster-preload';
 import { EXPLORE_REDESIGN_ENABLED_BY_DEFAULT } from '~/core/state/feature-flag-defaults';
 
 import { ExplorePage } from '~/partials/explore/explore-page';
@@ -49,7 +54,7 @@ async function LeadPosterPreload() {
   // Stills the server resolved sit on the storage origin, which the page has not talked to yet; the
   // handshake overlaps the document's remaining parse. The `<img>`s are not CORS requests, so the
   // connection is the anonymous-less pool, which a bare preconnect warms.
-  const origins = [...new Set(hrefs.map(href => new URL(href).origin))];
+  const origins = leadPosterPreconnectOrigins(hrefs);
   return (
     <>
       {origins.map(origin => (
@@ -75,15 +80,28 @@ function exploreViewSearch(params: Record<string, string | string[] | undefined>
   return sp.toString();
 }
 
-export default async function ExploreRoutePage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+/**
+ * The card a link opens Explore on. The debates app also takes `debate`, the parameter the app it
+ * replaced used in its shared feed links.
+ */
+function linkedEntryId(params: Awaited<SearchParams>): string | null {
+  const entry = params.entry ?? (IS_DEBATES_APP ? params.debate : undefined);
+  const id = typeof entry === 'string' ? entry.replace(/-/g, '').toLowerCase() : '';
+  return /^[0-9a-f]{32}$/.test(id) ? id : null;
+}
+
+/** In the debates app a debate's share link is this page, so it unfurls as the debate. */
+export async function generateMetadata({ searchParams }: { searchParams: SearchParams }): Promise<Metadata> {
+  if (!IS_DEBATES_APP) return {};
+  const entryId = linkedEntryId(await searchParams);
+  return entryId ? debateLinkMetadata(entryId, (await headers()).get('host')) : {};
+}
+
+export default async function ExploreRoutePage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  const entry = params.entry;
-  const normalizedEntry = typeof entry === 'string' ? entry.replace(/-/g, '').toLowerCase() : '';
-  const entryEntityId = /^[0-9a-f]{32}$/.test(normalizedEntry) ? normalizedEntry : null;
+  const entryEntityId = linkedEntryId(params);
   const wallet = (await readWalletSession()) ?? undefined;
   // A signed-in reader's Best request carries an identity token while interleaving is on, and a
   // preload can't send one, so the feed's fetch would ignore it and the request would run twice.

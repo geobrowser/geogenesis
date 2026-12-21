@@ -8,7 +8,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { Navbar } from './navbar';
 
-const mocks = vi.hoisted(() => ({ pathname: '/space/space-1', isPhone: false }));
+const mocks = vi.hoisted(() => ({ pathname: '/space/space-1', isPhone: false, debatesApp: false }));
+vi.mock('~/core/environment/app-variant', () => ({
+  get IS_DEBATES_APP() {
+    return mocks.debatesApp;
+  },
+  get APP_BRAND_LABEL() {
+    return mocks.debatesApp ? 'Geo Debates' : 'Geo';
+  },
+  get APP_BRAND_WORD() {
+    return mocks.debatesApp ? 'Debates' : 'Geo';
+  },
+}));
 
 vi.mock('~/core/hooks/use-media-query', () => ({ useMediaQuery: () => mocks.isPhone }));
 vi.mock('~/design-system/client-only', () => ({
@@ -40,9 +51,19 @@ afterEach(() => {
   cleanup();
   mocks.pathname = '/space/space-1';
   mocks.isPhone = false;
+  mocks.debatesApp = false;
 });
 
 describe('Navbar', () => {
+  it('keeps debates navigation reachable on mobile Explore', async () => {
+    mocks.pathname = '/explore';
+    mocks.isPhone = true;
+    mocks.debatesApp = true;
+    const onBrowseClick = vi.fn();
+    render(<Navbar onBrowseClick={onBrowseClick} onSearchClick={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Open browse menu' }));
+    expect(onBrowseClick).toHaveBeenCalledOnce();
+  });
   /**
    * The two groups are a fixed-size right and a variable-length left. At the 320px floor, even a
    * zero-width breadcrumb did not leave enough room for the fixed controls until the navbar and

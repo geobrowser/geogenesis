@@ -167,7 +167,7 @@ function DebateDiagnosticsCard({ debate, currentUserId }: { debate: Debate; curr
           )}
         </div>
 
-        <dl className="grid gap-x-6 gap-y-2 text-sm mobile:grid-cols-2 lg:grid-cols-4">
+        <dl className="grid gap-x-6 gap-y-2 text-sm lg:grid-cols-4 mobile:grid-cols-2">
           <DiagnosticField label="Debate ID" value={debate.id} code />
           <DiagnosticField label="Created" value={formatDate(debate.created_at)} />
           <div className="min-w-0">
@@ -193,7 +193,7 @@ function DebateDiagnosticsCard({ debate, currentUserId }: { debate: Debate; curr
         {[...debate.participants]
           .sort((a, b) => a.participant_slot - b.participant_slot)
           .map(participant => (
-            <div key={participant.user_id} className="rounded-lg bg-bg px-3 py-2">
+            <div key={participant.user_id} className="rounded-lg bg-bg px-3 py-2 wrap-anywhere">
               <Text as="p" variant="bodySemibold">
                 Slot {participant.participant_slot}: {participant.display_name ?? 'Unnamed participant'}
               </Text>

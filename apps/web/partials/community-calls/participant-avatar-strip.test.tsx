@@ -125,10 +125,7 @@ describe('ParticipantAvatarStrip avatars', () => {
   });
 
   it('only looks up the participants whose avatars are rendered', async () => {
-    // Eight cells render at most (four visible plus the 2x2 overflow). Asking for the
-    // whole room would fetch profiles nothing shows, and `fetchProfilesBySpaceIds` sends
-    // one unchunked request whose failure path returns defaults for every id — so a
-    // merely-popular call could lose all of its avatars.
+    // Eight cells render at most (four visible plus the 2x2 overflow).
     mocks.participants = Array.from({ length: 30 }, (_, i) => participant({ identity: `space-${i}`, name: `P${i}` }));
 
     renderStrip();

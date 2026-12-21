@@ -2,6 +2,11 @@
  * Global overlay z-index stack (low → high).
  */
 export const Z_LAYERS = {
+  // The debates app's phone tab bar, and its account button on the sticky heads (z-60) it sits on. A
+  // full-screen surface under them sets `data-full-screen-overlay`, which hides both (styles.css).
+  debatesTabBar: 60,
+  debatesAccount: 61,
+
   assistantLauncherMobile: 79,
 
   flowBar: 1000,
@@ -64,6 +69,8 @@ export const Z_LAYERS = {
 } as const;
 
 export const Z_LAYER_CLASS = {
+  debatesTabBar: 'z-[60]',
+  debatesAccountPhone: 'debates-phone:z-[61]',
   // Match the side panels' mobile layout breakpoint (lg: is max-width: 1023px). Keep the
   // launcher below their backdrops, including the comments sheet at z-80, so it cannot take
   // taps through an open panel. Both the initial and loaded launcher use this class.

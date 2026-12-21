@@ -52,6 +52,11 @@ type DebateRequestDialogProps = {
   participants: readonly DebateRequestDialogParticipant[];
   currentUserId: string;
   formatId: string | null | undefined;
+  /**
+   * The turns the debate or request stored when it was made (`turn_durations_ms`). The format box
+   * describes these rather than the catalog, which can change while a request waits (GEO-3911).
+   */
+  turnDurationsMs?: readonly number[] | null;
   /** The debate's `open_rounds` block, when there is a debate (the ready prompt). */
   openRounds?: OpenRoundsFormat | null;
   formatSelector?: DebateRequestDialogFormatSelector;
@@ -94,6 +99,7 @@ export function DebateRequestDialog({
   participants,
   currentUserId,
   formatId,
+  turnDurationsMs,
   openRounds,
   formatSelector,
   busy,
@@ -124,6 +130,7 @@ export function DebateRequestDialog({
   );
 
   const summaryFormat = debateFormatById(formatId || defaultDebateFormatId);
+  const storedTurns = turnDurationsMs?.length ? turnDurationsMs : null;
 
   const firstParticipant = positionParticipants[0];
   const secondParticipant = positionParticipants[1] ?? firstParticipant;
@@ -233,14 +240,15 @@ export function DebateRequestDialog({
                     isOpenRounds: isOpenRoundsFormatId(formatId),
                     label: isOpenRoundsFormatId(formatId) ? 'Open rounds' : (summaryFormat?.label ?? null),
                     turnDurationsMs: isOpenRoundsFormatId(formatId)
-                      ? openRoundsOpeningTurnDurationsMs
-                      : (summaryFormat?.turnDurationsMs ?? []),
+                      ? (storedTurns?.slice(0, 2) ?? openRoundsOpeningTurnDurationsMs)
+                      : (storedTurns ?? summaryFormat?.turnDurationsMs ?? []),
                     openRounds,
                   })}
                 </Text>
               ) : (
                 <DebateFormatDetails
                   formatId={formatId}
+                  turnDurationsMs={storedTurns}
                   openRounds={openRounds}
                   participants={turnParticipants}
                   currentUserId={currentUserId}

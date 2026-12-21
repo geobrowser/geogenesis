@@ -4,6 +4,7 @@ import * as React from 'react';
 
 import { useAtomValue } from 'jotai';
 
+import { IS_DEBATES_APP } from '~/core/environment/app-variant';
 import { DEFAULT_EXPLORE_TYPE_IDS, EXPLORE_ENTITY_TYPES } from '~/core/explore/explore-constants';
 import type { ExplorePageSort } from '~/core/explore/explore-feed-params';
 import { MAX_EXPLORE_TOPIC_SELECTIONS } from '~/core/explore/explore-topic-ids';
@@ -41,7 +42,8 @@ export const EXPLORE_FEED_PROPS = {
   feedTopSpacingClassName: '',
   sendIdentityToken: true,
   cdnFirstPage: true,
-  snapCards: true,
+  // The debates build scrolls freely (Preston, 15 Dec).
+  snapCards: !IS_DEBATES_APP,
 } satisfies React.ComponentProps<typeof EntityFeed>;
 
 /**

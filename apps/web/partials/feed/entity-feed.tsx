@@ -64,6 +64,7 @@ import { ExploreTrendingTopics } from '~/partials/explore/explore-trending-topic
 
 import { ExploreTypeFilterMenu } from './explore-type-filter-menu';
 import { feedEditionKey } from './feed-edition-key';
+import { OpenLinkedPage } from './open-linked-page';
 import {
   EXPLORE_DEBATE_SNAP_CLASS_NAME,
   EXPLORE_INTERLEAVED_SNAP_CLASS_NAME,
@@ -771,13 +772,15 @@ export function EntityFeed({
         signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
       });
       if (!response.ok) throw new Error('Could not load the selected card');
-      return ((await response.json()) as { item: ExploreFeedResult['items'][number] | null }).item;
+      return (await response.json()) as { item: ExploreFeedResult['items'][number] | null; page?: string };
     },
     staleTime: Infinity,
     retry: 1,
   });
-  const entryItem = showEntry ? entryQuery.data : null;
-  const awaitingEntry = showEntry && Boolean(entryEntityId) && entryQuery.isPending;
+  const entryItem = showEntry ? entryQuery.data?.item : null;
+  // Debates app: the linked debate isn't in this reader's Explore, so its own page opens instead.
+  const entryPage = showEntry ? entryQuery.data?.page : undefined;
+  const awaitingEntry = showEntry && Boolean(entryEntityId) && (entryQuery.isPending || entryPage !== undefined);
 
   React.useEffect(() => {
     const el = sentinelRef.current;
@@ -1179,6 +1182,7 @@ export function EntityFeed({
           <hr className={cx('border-t border-divider', compactHeader ? 'mt-2' : 'mt-5')} />
         ) : null}
         <div className={feedTopSpacingClassName ?? (showFilterRow ? 'mt-8' : '-mt-1')}>
+          {entryPage ? <OpenLinkedPage page={entryPage} /> : null}
           {error && items.length === 0 ? (
             <FeedRetry onRetry={() => void refetch()} retrying={isFetching}>
               Could not load the feed.

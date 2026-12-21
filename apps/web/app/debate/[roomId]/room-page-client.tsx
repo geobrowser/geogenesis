@@ -9,6 +9,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { toSignIn } from '~/core/auth/sign-in-deep-link';
 import { GeoChatRequestError } from '~/core/debates/api';
 import type { DebateRoomView } from '~/core/debates/api';
+import { isGeoChatDebateId } from '~/core/debates/debate-removal';
 import { toDebatesPanel } from '~/core/debates/debates-panel-deep-link';
 import { useGeoChatAuth } from '~/core/debates/hooks';
 import { LOBBY_LINK_VIA } from '~/core/debates/lobbies/lobby-analytics';
@@ -42,6 +43,8 @@ import { opponentName } from '~/core/debates/rooms/room-opponent';
 import { noticeFrom, roomPerson, sameId } from '~/core/debates/rooms/room-presence';
 import { debateRoomPath } from '~/core/debates/rooms/room-routes';
 import { useCurrentGeoChatUserId } from '~/core/debates/use-current-geo-chat-user-id';
+import { IS_DEBATES_APP } from '~/core/environment/app-variant';
+import { uuidToHex } from '~/core/id/normalize';
 import { useSpaceCallRedirect } from '~/core/space-calls/space-call-page';
 import { NavUtils } from '~/core/utils/utils';
 
@@ -80,11 +83,12 @@ export function DebateRoomPageClient({ roomId }: { roomId: string }) {
           ? roomAccessDenialForStatus(roomQuery.error.status)
           : null;
 
+  const missingRoomId = room ? null : roomId;
   React.useEffect(() => {
     if (!denial) return;
     // `replace`, so the back button does not walk them into the refusal again.
-    router.replace(toRoomAccess(denial));
-  }, [denial, router]);
+    router.replace(withLinkedDebate(toRoomAccess(denial), missingRoomId));
+  }, [denial, missingRoomId, router]);
 
   const admitted = room?.access.status === 'admitted';
   const { rejoin, refusal: joinRefusal } = useRoomPresence(roomId, admitted, room?.starts_at ?? null);
@@ -97,6 +101,16 @@ export function DebateRoomPageClient({ roomId }: { roomId: string }) {
   const knownLobby = isLobby || guestView.data !== undefined;
   // A space call (GEO-3419) answers as a lobby; it has its own page under its space.
   const toCall = useSpaceCallRedirect(roomId, knownLobby);
+  // Debates app, signed out: a version 7 id that isn't a lobby or call is a debate, never a room.
+  const debateNotRoom =
+    IS_DEBATES_APP &&
+    signedOut &&
+    isGeoChatDebateId(roomId) &&
+    guestView.error instanceof GeoChatRequestError &&
+    guestView.error.status === 404;
+  React.useEffect(() => {
+    if (debateNotRoom) router.replace(`/explore?entry=${uuidToHex(roomId)}`);
+  }, [debateNotRoom, roomId, router]);
 
   // A room whose debate is over would otherwise mount the picker, flash its claims and redirect
   // into the finished debate. Decided on the debate's own status: a session converts on acceptance,
@@ -127,7 +141,7 @@ export function DebateRoomPageClient({ roomId }: { roomId: string }) {
   // A room link is pasted into a calendar invite, so the person opening it is often signed out.
   // The room cannot say who they are, and an error card is a dead end.
   if (signedOut) {
-    if (guestView.isPending && guestView.fetchStatus !== 'idle') {
+    if ((guestView.isPending && guestView.fetchStatus !== 'idle') || debateNotRoom) {
       return <RoomNotice busy>Opening…</RoomNotice>;
     }
     const lobbyLink = searchParams?.get('via') === LOBBY_LINK_VIA;
@@ -211,6 +225,16 @@ export function DebateRoomPageClient({ roomId }: { roomId: string }) {
       <DebateRematchPageClient sessionId={room.rematch_session_id} />
     </DebateRoomProvider>
   );
+}
+
+/**
+ * geo-chat has no such room. In the debates app a version 7 id may be a debate `debateLinkPath` could
+ * not identify, so Explore is asked to open on it; it ignores an id it can't find.
+ */
+function withLinkedDebate(href: string, missingRoomId: string | null): string {
+  return IS_DEBATES_APP && missingRoomId && isGeoChatDebateId(missingRoomId)
+    ? `${href}&entry=${uuidToHex(missingRoomId)}`
+    : href;
 }
 
 /**

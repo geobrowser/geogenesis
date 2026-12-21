@@ -13,6 +13,7 @@ import {
   ROOT_SPACE,
 } from '~/core/constants';
 import { toDebatesPanel as toDebatesPanelLink } from '~/core/debates/debates-panel-deep-link';
+import { DEBATES_ORIGIN, IS_DEBATES_APP } from '~/core/environment/app-variant';
 import { EntityId, ProposalStatus } from '~/core/io/substream-schema';
 
 import { Proposal } from '../io/dto/proposals';
@@ -608,7 +609,10 @@ export const isRenderableImageSrc = (src: string) => {
  * class of image that renders unoptimized forever with nobody noticing.
  */
 const OPTIMIZABLE_HOSTS = new Set(
-  IPFS_GATEWAYS.map(gateway => new URL(gateway).hostname).concat(['geobrowser.io', 'www.geobrowser.io'])
+  IPFS_GATEWAYS.map(gateway => new URL(gateway).hostname).concat(
+    ['geobrowser.io', 'www.geobrowser.io'],
+    IS_DEBATES_APP ? [new URL(DEBATES_ORIGIN).hostname] : []
+  )
 );
 
 /**

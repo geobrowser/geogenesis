@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ENTITY_SIDE_PANEL_LAYER_SELECTOR } from '~/core/utils/entity-side-panel-link';
 import { Z_LAYER_CLASS } from '~/core/z-layers';
 
-import { VideoThumbnailWithPlay } from './editable-fields';
+import { FullScreenVideoViewer, VideoThumbnailWithPlay } from './editable-fields';
 
 afterEach(cleanup);
 
@@ -61,5 +61,12 @@ describe('FullScreenVideoViewer', () => {
     } finally {
       document.removeEventListener('pointerdown', onPointerDown, true);
     }
+  });
+
+  it('marks itself full-screen, so the debates app’s tab bar and account button step aside', () => {
+    render(<FullScreenVideoViewer videoSrc="https://example.com/a.mp4" onClose={() => {}} />);
+    const overlay = screen.getByRole('button', { name: 'Close video' }).parentElement;
+    expect(overlay).toHaveAttribute('data-full-screen-overlay');
+    expect(overlay).toHaveClass('fixed', 'inset-0');
   });
 });

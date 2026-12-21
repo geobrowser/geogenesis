@@ -7,6 +7,7 @@ import localFont from 'next/font/local';
 import 'react-medium-image-zoom/dist/styles.css';
 
 import { SIGN_IN_PENDING_SCRIPT } from '~/core/auth/sign-in-pending';
+import { APP_DESCRIPTION, APP_MANIFEST_PATH, APP_METADATA_ORIGIN, APP_NAME } from '~/core/environment/app-variant';
 import { EXPLORE_WELCOME_DISMISSED_SCRIPT } from '~/core/explore/explore-welcome';
 import { Providers } from '~/core/providers';
 
@@ -76,10 +77,10 @@ const geist = localFont({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.ENV_URL ?? 'https://geobrowser.io'),
-  title: 'Geo Genesis',
-  description: "Browse and organize the world's public knowledge and information in a decentralized way.",
-  manifest: '/static/site.webmanifest',
+  metadataBase: new URL(process.env.ENV_URL ?? APP_METADATA_ORIGIN),
+  title: APP_NAME,
+  description: APP_DESCRIPTION,
+  manifest: APP_MANIFEST_PATH,
   icons: {
     icon: '/static/favicon.png',
     shortcut: '/static/favicon.png',
@@ -112,7 +113,7 @@ export const metadata: Metadata = {
     creator: '@geobrowser',
   },
   appleWebApp: {
-    title: 'Geo Genesis',
+    title: APP_NAME,
   },
   robots: 'follow, index',
 };

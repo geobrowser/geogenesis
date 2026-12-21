@@ -2,6 +2,8 @@
 
 import * as React from 'react';
 
+import cx from 'classnames';
+
 import { NavigationMenu } from '~/design-system/icons/navigation-menu';
 
 import { useLeftNavDrawer } from '~/partials/left-nav/left-nav-drawer-context';
@@ -30,6 +32,7 @@ export const EXPLORE_HEAD_SCOPE_CLASS =
  * At `md:` and below: one sticky 60px row, ☰ (phones, where the navbar is not drawn on /explore and the
  * drawer is the way to the nav), the tabs scrolling sideways, then sort and filter, left of the account
  * cluster when a signed-in reader has one there. No Log in: signed out, sign-in is in the drawer.
+ * With no drawer (the debates app's tab bar) there is no ☰, and the tabs start at the edge.
  */
 export function ExploreFeedHead({ tabs, options }: { tabs: React.ReactNode; options: React.ReactNode }) {
   const drawer = useLeftNavDrawer();
@@ -48,7 +51,12 @@ export function ExploreFeedHead({ tabs, options }: { tabs: React.ReactNode; opti
           {options}
         </div>
       </div>
-      <header className="pointer-events-none relative flex h-[74px] w-full items-center justify-center bg-white mobile:pr-[calc(var(--account-cluster-width,0px)+94px)] mobile:pl-[50px] md:sticky md:top-[var(--app-frame-top,0px)] md:z-60 md:h-15 md:min-[640px]:pr-[94px]">
+      <header
+        className={cx(
+          'pointer-events-none relative flex h-[74px] w-full items-center justify-center bg-white mobile:pr-[calc(var(--account-cluster-width,0px)+94px)] md:sticky md:top-[var(--app-frame-top,0px)] md:z-60 md:h-15 md:min-[640px]:pr-[94px]',
+          drawer ? 'mobile:pl-[50px]' : 'mobile:pl-2'
+        )}
+      >
         <div className="pointer-events-auto absolute left-3 z-1 flex items-center mobile:left-1">
           {drawer ? (
             <button

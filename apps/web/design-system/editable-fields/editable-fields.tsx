@@ -659,6 +659,7 @@ export function FullScreenVideoViewer({ videoSrc, onClose }: FullScreenVideoView
   // Portalled so no stacking context around the field can hold it under the navbar.
   return createPortal(
     <div
+      data-full-screen-overlay
       role="dialog"
       aria-modal="true"
       aria-label="Video"

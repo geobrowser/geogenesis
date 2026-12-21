@@ -21,6 +21,8 @@ import type * as React from 'react';
  * vote row, as the prototype's does. From 717px up it is the full 480 (at 1280×720 the row ends at
  * about 717).
  *
+ * `--app-tab-bar-height` is the debates app's phone tab bar, 0px everywhere else.
+ *
  * Phones (`md:` and below): held so the whole card fits the window it is watched in:
  *
  *   `(100svh − head allowance − chrome) × 970/1044`
@@ -34,11 +36,11 @@ import type * as React from 'react';
  * downward from the vote row, so the card's top and everything above it stay where they were.
  */
 export const EXPLORE_DEBATE_MEDIA_WIDTH =
-  'clamp(240px, calc((100svh - var(--app-head-height,44px) - 32px - 160px) * 970 / 1044), 100%)';
+  'clamp(240px, calc((100svh - var(--app-head-height,44px) - var(--app-tab-bar-height,0px) - 32px - 160px) * 970 / 1044), 100%)';
 
 /** See {@link EXPLORE_DEBATE_MEDIA_WIDTH}: desktop, from 653px of window height. */
 export const EXPLORE_DEBATE_DESKTOP_FIT_WIDTH =
-  'clamp(420px, calc((100svh - var(--app-head-height,44px) - 184px) * 970 / 1044), 100%)';
+  'clamp(420px, calc((100svh - var(--app-head-height,44px) - var(--app-tab-bar-height,0px) - 184px) * 970 / 1044), 100%)';
 
 /**
  * The media's width classes. The desktop band is its own media query (768px and wider, 653px and

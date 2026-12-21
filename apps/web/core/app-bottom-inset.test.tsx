@@ -52,6 +52,17 @@ describe('useAppBottomInset', () => {
     expect(inset()).toBe('');
   });
 
+  it('puts floating and docked bars on top of the debates app’s tab bar', () => {
+    renderHook(() => useAppBottomInset('tab-bar', 68, true, BOTTOM_STACK.tabBar));
+    expect(inset()).toBe('68px');
+    const banner = renderHook(() => useAppBottomInset('banner', 28, true, BOTTOM_STACK.uploadBanner));
+    expect(inset()).toBe('96px');
+    expect(renderHook(() => useAppBottomInsetBelow(BOTTOM_STACK.lobbyControlBar)).result.current).toBe(96);
+    banner.unmount();
+    renderHook(() => useAppBottomInset('flow-bar', 96, true));
+    expect(inset()).toBe('164px');
+  });
+
   // Two bars can be up at once — the flow bar over a space with unsaved edits while a debate
   // recording uploads. A single `setProperty` let the second one overwrite the first.
   it('gives the bottom to the tallest of several bars', () => {

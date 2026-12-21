@@ -99,6 +99,11 @@ function useIsMobileNavbar() {
 
 const PROFILE_MENU_ACTION_CLASS =
   'flex w-full items-center px-3 py-2.5 text-left font-[family-name:var(--font-calibre)] text-[1rem] leading-[0.9375rem] font-medium tracking-[-0.03125rem] text-text not-italic transition-colors hover:bg-bg focus-visible:bg-bg focus-visible:outline-none mobile:min-h-11';
+// The debates app's side panel (`panel`): the browser app's account button and menu.
+const PANEL_MENU_ACTION_CLASS =
+  'flex min-h-9 w-full items-center rounded-lg px-2.5 py-2 text-left text-[14px] leading-5 font-medium tracking-[-0.01em] text-[#050608] transition-colors duration-[120ms] hover:bg-[#f3f4f6] focus-visible:bg-[#f3f4f6] focus-visible:outline-none active:bg-[#e5e7eb] debates-phone:min-h-11';
+const PANEL_MENU_CLASS =
+  'w-60 max-w-[calc(100vw-16px)] rounded-xl border-[rgba(0,0,0,0.032)] p-1 font-redesign shadow-[0_12px_32px_rgba(15,15,15,0.12),0_2px_8px_rgba(15,15,15,0.05)]';
 const PROFILE_MENU_DIVIDED_ACTION_CLASS = cx(PROFILE_MENU_ACTION_CLASS, 'border-t border-grey-02');
 
 type NavbarActionsProps = {
@@ -109,9 +114,14 @@ type NavbarActionsProps = {
   compact?: boolean;
   /** Where a sign-in from here was started, for its analytics; the navbar's own when left out. */
   signInComponent?: SaveVotesPressReason;
+  /**
+   * The debates app's account slot: the browser app's button (avatar, name, "…") from 900px and its
+   * avatar alone below, with edit mode and the Create items in the menu at every width.
+   */
+  panel?: boolean;
 };
 
-export function NavbarActions({ compact = false, signInComponent }: NavbarActionsProps = {}) {
+export function NavbarActions({ compact = false, signInComponent, panel = false }: NavbarActionsProps = {}) {
   const [open, onOpenChange] = React.useState(false);
   const [isEditProfileOpen, setIsEditProfileOpen] = React.useState(false);
   // Mounted from the first open onward rather than always: the dialog's hooks read
@@ -139,7 +149,9 @@ export function NavbarActions({ compact = false, signInComponent }: NavbarAction
   const walletStall = useWalletStall({ authenticated, address: signingAddress, error: smartAccountError });
   // The compact bar only exists on phones, so it always takes the phone layout: the edit mode toggle
   // in the menu, not beside the avatar, even between 640px and the bar's 767px edge.
-  const isMobileNavbar = useIsMobileNavbar() || compact;
+  const isMobileNavbar = useIsMobileNavbar() || compact || panel;
+  const actionClass = panel ? PANEL_MENU_ACTION_CLASS : PROFILE_MENU_ACTION_CLASS;
+  const dividedActionClass = panel ? PANEL_MENU_ACTION_CLASS : PROFILE_MENU_DIVIDED_ACTION_CLASS;
   const spaceId = useSpaceId();
   const { canCreateInSpace, createEntity, createProperty, createSpace } = useCreateEntityActions(spaceId);
   // Cleanup is registered once at the app root (useGeoLogoutCleanup); here we
@@ -227,6 +239,7 @@ export function NavbarActions({ compact = false, signInComponent }: NavbarAction
     }
 
     if (state === 'loading') {
+      if (panel) return <PanelAccountSkeleton key="navbar-content" />;
       return (
         <div key="navbar-content" className="flex items-center gap-4">
           {!isMobileNavbar ? <Skeleton className="h-7 w-[66px]" radius="rounded-full" /> : null}
@@ -253,9 +266,13 @@ export function NavbarActions({ compact = false, signInComponent }: NavbarAction
     const identityDetail = email ?? address;
 
     return (
-      <div key="navbar-content" className="flex items-center gap-4">
+      <div
+        key="navbar-content"
+        className={panel ? 'flex min-w-0 flex-1 flex-wrap items-center gap-2' : 'flex items-center gap-4'}
+      >
         {walletStall.stalled ? reconnectButton : null}
         <ModeToggle
+          menuActionClass={dividedActionClass}
           isMobile={isMobileNavbar}
           isProfileMenuOpen={open}
           spaceId={spaceId}
@@ -276,34 +293,43 @@ export function NavbarActions({ compact = false, signInComponent }: NavbarAction
                   // were already on phones and belong to GEO-2970's sweep.
                   <button
                     type="button"
-                    className={cx(
-                      'flex items-center justify-center p-0',
-                      compact ? 'h-11 w-11' : 'mobile:h-11 mobile:w-11'
-                    )}
+                    data-account-button={panel ? '' : undefined}
+                    className={
+                      panel
+                        ? PANEL_ACCOUNT_BUTTON_CLASS
+                        : cx('flex items-center justify-center p-0', compact ? 'h-11 w-11' : 'mobile:h-11 mobile:w-11')
+                    }
                   >
                     {/* The trigger is an image and nothing else: `FallbackImage` has an empty alt and
                         `Avatar` carries no label, so Radix's button announced as nothing at all. It is
                         the only way to a profile, personal space or sign out on a phone. Named the way
                         the debates button beside it is. */}
                     <span className="sr-only">Open profile menu</span>
-                    <div className="relative h-7 w-7 overflow-hidden rounded-full">
+                    <div className={cx('relative overflow-hidden rounded-full', panel ? 'size-8 shrink-0' : 'h-7 w-7')}>
                       {avatarValue ? (
-                        <FallbackImage value={avatarValue} sizes="28px" className="object-cover" />
+                        <FallbackImage value={avatarValue} sizes={panel ? '32px' : '28px'} className="object-cover" />
                       ) : (
-                        <Avatar value={address} size={28} />
+                        <Avatar value={address} size={panel ? 32 : 28} />
                       )}
                     </div>
+                    {panel ? (
+                      <>
+                        <span className="min-w-0 flex-1 truncate debates-phone:hidden">{displayName}</span>
+                        <PanelEllipsis />
+                      </>
+                    ) : null}
                   </button>
                 }
                 open={open}
                 onOpenChange={onOpenChange}
                 triggerRef={avatarTriggerRef}
-                sideOffset={12}
+                sideOffset={panel ? 8 : 12}
+                align={panel ? 'start' : undefined}
                 // No `mobile:w-[322px]`. A fixed 322 does not fit a 320px viewport once `Menu` takes its 8px
                 // collision padding on each side, and Radix repositions fixed-width content rather than
                 // shrinking it, so the menu was clipped. The base width is already viewport-calculated
                 // with 322 as a maximum, which is what phones want.
-                className="w-[calc(100vw-16px)] max-w-[322px] rounded-[20px]"
+                className={panel ? PANEL_MENU_CLASS : 'w-[calc(100vw-16px)] max-w-[322px] rounded-[20px]'}
               >
                 <IdentityHeader
                   address={address}
@@ -312,6 +338,7 @@ export function NavbarActions({ compact = false, signInComponent }: NavbarAction
                   detail={identityDetail}
                   href={personalHref}
                   onNavigate={() => onOpenChange(false)}
+                  panel={panel}
                 />
                 {personalSpaceId && (
                   <button
@@ -321,7 +348,7 @@ export function NavbarActions({ compact = false, signInComponent }: NavbarAction
                       setHasOpenedEditProfile(true);
                       setIsEditProfileOpen(true);
                     }}
-                    className={PROFILE_MENU_DIVIDED_ACTION_CLASS}
+                    className={dividedActionClass}
                   >
                     Edit profile
                   </button>
@@ -334,7 +361,7 @@ export function NavbarActions({ compact = false, signInComponent }: NavbarAction
                       onOpenChange(false);
                       createEntity();
                     }}
-                    className={PROFILE_MENU_DIVIDED_ACTION_CLASS}
+                    className={dividedActionClass}
                   >
                     Create new entity
                   </button>
@@ -346,7 +373,7 @@ export function NavbarActions({ compact = false, signInComponent }: NavbarAction
                       onOpenChange(false);
                       createProperty();
                     }}
-                    className={PROFILE_MENU_DIVIDED_ACTION_CLASS}
+                    className={dividedActionClass}
                   >
                     Create new property
                   </button>
@@ -358,7 +385,7 @@ export function NavbarActions({ compact = false, signInComponent }: NavbarAction
                       onOpenChange(false);
                       createSpace();
                     }}
-                    className={PROFILE_MENU_DIVIDED_ACTION_CLASS}
+                    className={dividedActionClass}
                   >
                     Create new space
                   </button>
@@ -375,14 +402,14 @@ export function NavbarActions({ compact = false, signInComponent }: NavbarAction
                     setHasOpenedSchedule(true);
                     setIsScheduleOpen(true);
                   }}
-                  className={PROFILE_MENU_DIVIDED_ACTION_CLASS}
+                  className={dividedActionClass}
                 >
                   Set my schedule
                 </button>
                 {/* GEO-3392. Needs a personal space to register against, and the service configured. */}
                 {personalSpaceId && geoNotificationsApiUrl() ? (
                   <EmailSettingsMenuItem
-                    className={PROFILE_MENU_DIVIDED_ACTION_CLASS}
+                    className={dividedActionClass}
                     onOpen={() => {
                       onOpenChange(false);
                       setIsEmailSettingsOpen(true);
@@ -391,9 +418,9 @@ export function NavbarActions({ compact = false, signInComponent }: NavbarAction
                 ) : null}
                 {/* Sign out keeps its own group below the divider — the destructive action
                   stays alone at the bottom where people expect it. */}
-                <div className="border-t border-grey-02">
-                  <button type="button" onClick={logout} className={PROFILE_MENU_ACTION_CLASS}>
-                    Sign out
+                <div className={panel ? 'mt-1 border-t border-[#e5e7eb] pt-1' : 'border-t border-grey-02'}>
+                  <button type="button" onClick={logout} className={actionClass}>
+                    {panel ? 'Log out' : 'Sign out'}
                   </button>
                 </div>
               </Menu>
@@ -439,6 +466,7 @@ function IdentityHeader({
   detail,
   href,
   onNavigate,
+  panel = false,
 }: {
   address: `0x${string}`;
   avatarValue: string;
@@ -446,7 +474,14 @@ function IdentityHeader({
   detail: string;
   href: string | null;
   onNavigate: () => void;
+  panel?: boolean;
 }) {
+  const boxClass = panel
+    ? 'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 transition-colors hover:bg-[#f3f4f6] focus-visible:bg-[#f3f4f6]'
+    : 'flex w-full flex-col items-start gap-3 px-3 py-2.5 transition-colors hover:bg-bg focus-visible:bg-bg';
+  const textClass = panel
+    ? 'text-[14px] leading-5 font-medium tracking-[-0.01em]'
+    : 'font-[family-name:var(--font-calibre)] text-[1rem] leading-5 font-medium tracking-[-0.03125rem] not-italic';
   const content = (
     <>
       <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded-full">
@@ -457,29 +492,61 @@ function IdentityHeader({
         )}
       </div>
       <div className="min-w-0">
-        <p className="truncate font-[family-name:var(--font-calibre)] text-[1rem] leading-5 font-medium tracking-[-0.03125rem] text-text not-italic">
-          {displayName}
-        </p>
-        <p className="truncate font-[family-name:var(--font-calibre)] text-[1rem] leading-5 font-medium tracking-[-0.03125rem] text-grey-04 not-italic">
-          {detail}
-        </p>
+        <p className={cx('truncate text-text', textClass)}>{displayName}</p>
+        <p className={cx('truncate text-grey-04', textClass)}>{detail}</p>
       </div>
     </>
   );
 
   if (href) {
     return (
-      <Link
-        href={href}
-        onClick={onNavigate}
-        className="flex w-full flex-col items-start gap-3 px-3 py-2.5 transition-colors hover:bg-bg focus-visible:bg-bg focus-visible:outline-none"
-      >
+      <Link href={href} onClick={onNavigate} className={cx(boxClass, 'focus-visible:outline-none')}>
         {content}
       </Link>
     );
   }
 
-  return <div className="flex w-full flex-col items-start gap-3 px-3 py-2.5">{content}</div>;
+  return (
+    <div
+      className={
+        panel ? 'flex w-full items-center gap-2.5 px-2.5 py-2' : 'flex w-full flex-col items-start gap-3 px-3 py-2.5'
+      }
+    >
+      {content}
+    </div>
+  );
+}
+
+// The browser app's `SidebarProfileBtn`, and on a phone its avatar alone in a 44px target.
+const PANEL_ACCOUNT_BUTTON_CLASS =
+  'flex min-h-12 w-full min-w-0 flex-1 items-center gap-2.5 rounded-[10px] px-2.5 py-1.5 text-left text-[14px] font-medium tracking-[-0.015em] text-[#050608] transition-[background-color,scale] duration-150 hover:bg-[#f3f4f6] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text active:scale-[0.97] active:bg-[#e5e7eb] motion-reduce:transition-none debates-phone:size-11 debates-phone:min-h-0 debates-phone:flex-none debates-phone:justify-center debates-phone:rounded-full debates-phone:p-0';
+
+/** The browser app's quiet placeholder, until the account answers. */
+export function PanelAccountSkeleton() {
+  return (
+    <div
+      aria-hidden
+      data-account-skeleton
+      className="h-12 w-full rounded-[10px] bg-[#f3f4f6] opacity-60 debates-phone:size-8 debates-phone:rounded-full"
+    />
+  );
+}
+
+function PanelEllipsis() {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      width={16}
+      height={16}
+      fill="currentColor"
+      className="shrink-0 text-[#1a1f29] debates-phone:hidden"
+    >
+      <circle cx="5" cy="12" r="1.75" />
+      <circle cx="12" cy="12" r="1.75" />
+      <circle cx="19" cy="12" r="1.75" />
+    </svg>
+  );
 }
 
 function shortAddress(address: string) {
@@ -510,12 +577,14 @@ function ModeToggle({
   isProfileMenuOpen,
   spaceId,
   registerShortcut = true,
+  menuActionClass,
   children,
 }: {
   isMobile: boolean;
   isProfileMenuOpen: boolean;
   spaceId: string | null | undefined;
   registerShortcut?: boolean;
+  menuActionClass: string;
   children: (slots: ModeToggleSlots) => React.ReactNode;
 }) {
   const controls = useAnimation();
@@ -647,9 +716,7 @@ function ModeToggle({
           animate={controls}
           variants={variants}
           className={
-            isMobile
-              ? cx(PROFILE_MENU_DIVIDED_ACTION_CLASS, 'justify-between')
-              : 'rounded-[47px] p-0 focus-visible:outline-none'
+            isMobile ? cx(menuActionClass, 'justify-between') : 'rounded-[47px] p-0 focus-visible:outline-none'
           }
         >
           {isMobile ? (
