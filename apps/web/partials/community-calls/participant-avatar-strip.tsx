@@ -51,10 +51,7 @@ export function ParticipantAvatarStrip({
   // token with `getStableProfileIdentity`, which returns `profile.spaceId`. That makes
   // it the same key the curator leaderboard resolves profiles with.
   //
-  // Only the avatars that actually render are looked up. A busy call can hold far more
-  // members than the eight cells below, and `fetchProfilesBySpaceIds` sends one
-  // unchunked request whose failure path returns defaults for the whole list — so asking
-  // for all of them risks losing every avatar to a call that is merely popular.
+  // Only the avatars that actually render are looked up.
   const renderedIdentities = React.useMemo(
     () => participants.slice(0, MAX_VISIBLE + OVERFLOW_VISIBLE).map(p => p.identity),
     [participants]

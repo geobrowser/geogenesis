@@ -2,6 +2,7 @@ import { Effect, Either, Schema } from 'effect';
 
 import { Environment } from '~/core/environment';
 import { Profile } from '~/core/types';
+import { chunk } from '~/core/utils/chunk';
 import { NavUtils } from '~/core/utils/utils';
 
 import {
@@ -146,22 +147,11 @@ export function fetchProfileBySpaceId(
   });
 }
 
-/**
- * Fetch multiple profiles by their space IDs in a single batch request.
- *
- * Uses the REST endpoint: POST /profile/batch
- *
- * More efficient than calling fetchProfileBySpaceId multiple times.
- * Returns profiles in the same order as the input array, preserving duplicates.
- */
-export function fetchProfilesBySpaceIds(spaceIds: string[]): Effect.Effect<Profile[], never, never> {
-  if (spaceIds.length === 0) {
-    return Effect.succeed([]);
-  }
+// The API rejects more than 100 ids per request.
+const PROFILE_BATCH_LIMIT = 100;
+const PROFILE_BATCH_CONCURRENCY = 4;
 
-  // Deduplicate for the API call, but preserve original order for return
-  const uniqueSpaceIds = [...new Set(spaceIds)];
-
+function fetchProfileBatch(spaceIds: string[]): Effect.Effect<Profile[], never, never> {
   return Effect.gen(function* () {
     const config = Environment.getConfig();
 
@@ -170,33 +160,49 @@ export function fetchProfilesBySpaceIds(spaceIds: string[]): Effect.Effect<Profi
         endpoint: config.api,
         path: '/profile/batch',
         method: 'POST',
-        body: { spaceIds: uniqueSpaceIds },
+        body: { spaceIds },
       })
     );
 
     if (Either.isLeft(result)) {
       console.error(`Failed to fetch profiles for spaceIds:`, result.left);
-      return spaceIds.map(spaceId => defaultProfile(spaceId, spaceId));
+      return [];
     }
 
     const decoded = Schema.decodeUnknownEither(ApiBatchProfileResponseSchema)(result.right);
 
     if (Either.isLeft(decoded)) {
       console.error(`Failed to decode profiles for spaceIds:`, decoded.left);
-      return spaceIds.map(spaceId => defaultProfile(spaceId, spaceId));
+      return [];
     }
 
-    // Keyed on the normalized id, not the raw one. REST may answer with the same bytes dashed or
-    // bare (see `validateSpaceId`), and callers ask with whichever spelling their own payload
-    // carried — so an exact match quietly substituted `defaultProfile` for every row whenever the
-    // two disagreed, which reads downstream as "this person has no profile".
-    const profileMap = new Map(
-      decoded.right.profiles.map(p => [validateSpaceId(p.spaceId) ?? p.spaceId, apiProfileToProfile(p)])
-    );
+    return decoded.right.profiles.map(apiProfileToProfile);
+  });
+}
 
-    // Return profiles in the original order (including duplicates)
+/** Returns profiles in the same order as the input array, preserving duplicates. */
+export function fetchProfilesBySpaceIds(spaceIds: string[]): Effect.Effect<Profile[], never, never> {
+  if (spaceIds.length === 0) {
+    return Effect.succeed([]);
+  }
+
+  const uniqueSpaceIds = [
+    ...new Set(spaceIds.map(validateSpaceId).filter((spaceId): spaceId is string => spaceId !== null)),
+  ];
+
+  return Effect.gen(function* () {
+    const results = yield* Effect.forEach(chunk(uniqueSpaceIds, PROFILE_BATCH_LIMIT), fetchProfileBatch, {
+      concurrency: PROFILE_BATCH_CONCURRENCY,
+    });
+
+    const profileMap = new Map<string, Profile>();
+    for (const profile of results.flat()) {
+      profileMap.set(validateSpaceId(profile.spaceId) ?? profile.spaceId, profile);
+    }
+
     return spaceIds.map(spaceId => {
-      const profile = profileMap.get(validateSpaceId(spaceId) ?? spaceId);
+      const normalized = validateSpaceId(spaceId);
+      const profile = normalized ? profileMap.get(normalized) : undefined;
       return profile ?? defaultProfile(spaceId, spaceId);
     });
   });
