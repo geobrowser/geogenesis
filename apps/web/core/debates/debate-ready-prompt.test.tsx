@@ -143,6 +143,24 @@ describe('DebateReadyPrompt', () => {
     expect(screen.queryByText(/clos/i)).not.toBeInTheDocument();
   });
 
+  // GEO-3911 doubled the catalog; a debate readied before that still runs the turns it stored.
+  it('shows the turns the debate stored, not today’s catalog', () => {
+    render(
+      <DebateReadyPrompt
+        debate={debate({
+          turn_format_id: 'standard',
+          turn_durations_ms: [60_000, 60_000, 45_000, 45_000, 30_000, 30_000],
+        })}
+        currentUserId="user-me"
+      />
+    );
+
+    expect(screen.getAllByText('1m')).toHaveLength(2);
+    expect(screen.getAllByText('45s')).toHaveLength(2);
+    expect(screen.getAllByText('30s')).toHaveLength(2);
+    expect(screen.queryByText('2m')).not.toBeInTheDocument();
+  });
+
   it('says so when the debate is already under way', () => {
     render(<DebateReadyPrompt debate={debate({ status: 'in_progress' })} currentUserId="user-me" />);
 

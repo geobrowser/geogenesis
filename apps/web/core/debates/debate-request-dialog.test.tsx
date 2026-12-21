@@ -113,7 +113,7 @@ describe('DebateRequestDialog', () => {
     );
 
     const dialog = screen.getByRole('dialog', { name: 'The protocol should ship debates' });
-    expect(within(dialog).getByText('Open rounds · at least 2 min')).toBeInTheDocument();
+    expect(within(dialog).getByText('Open rounds · at least 4 min')).toBeInTheDocument();
     expect(within(dialog).queryByText(/2 min total/)).not.toBeInTheDocument();
   });
 
@@ -266,8 +266,9 @@ describe('DebateRequestDialog', () => {
     expect(within(within(dialog).getByText('Remote speaker').parentElement!).getByText('Disagree')).toBeInTheDocument();
     expect(within(dialog).queryByText('Yes')).not.toBeInTheDocument();
     expect(within(dialog).queryByText('No')).not.toBeInTheDocument();
+    expect(within(dialog).getAllByText('2m')).toHaveLength(2);
+    expect(within(dialog).getAllByText('1m 30s')).toHaveLength(2);
     expect(within(dialog).getAllByText('1m')).toHaveLength(2);
-    expect(within(dialog).getAllByText('45s')).toHaveLength(2);
 
     fireEvent.change(within(dialog).getByLabelText('Debate format'), {
       target: { value: 'extended-standard' },

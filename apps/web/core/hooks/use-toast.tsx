@@ -71,7 +71,7 @@ export function Toast() {
       aria-atomic="true"
       className={cx(
         'pointer-events-none fixed right-0 left-0 flex w-full justify-center',
-        placement === 'top' ? 'top-0 px-4 pt-0.5' : 'bottom-0 p-4',
+        placement === 'top' ? 'top-0 px-4 pt-0.5' : 'bottom-[var(--app-tab-bar-height,0px)] p-4',
         Z_LAYER_CLASS.toast
       )}
     >

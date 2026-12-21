@@ -6,6 +6,7 @@ import cx from 'classnames';
 
 import type { OpenRoundPick } from './api';
 import { ROOM_LABEL_FONT, ROOM_UI_FONT, ROOM_WHITE_GLASS_CLASS } from './debate-room-stamps';
+import { formatTurnDuration } from './formats';
 
 export type OpenRoundPickContext = {
   previousPick: OpenRoundPick | null;
@@ -91,8 +92,6 @@ export function OpenRoundPickCard({
     );
   };
 
-  const rebuttalSeconds = Math.round(rebuttalTurnMs / 1_000);
-
   return (
     <section
       aria-labelledby={headingId}
@@ -114,7 +113,7 @@ export function OpenRoundPickCard({
         <PickChoice
           choice="extend"
           label="Extend"
-          detail={`+${rebuttalSeconds}s each`}
+          detail={`+${formatTurnDuration(rebuttalTurnMs)} each`}
           selectedPick={selectedPick}
           disabled={disabled}
           onPick={pick}

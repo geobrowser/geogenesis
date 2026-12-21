@@ -4,8 +4,9 @@ import { useAtomValue } from 'jotai';
 import { usePathname } from 'next/navigation';
 
 import { useMediaQuery } from '~/core/hooks/use-media-query';
+import { useFeatureFlag } from '~/core/state/feature-flags';
 
-import { debateFullscreenActiveAtom, entityTemplatePagesOnScreenAtom } from '~/atoms';
+import { claimPageOwnsHeadAtom, debateFullscreenActiveAtom, entityTemplatePagesOnScreenAtom } from '~/atoms';
 
 const FULLSCREEN_CHILD_ROUTE_SUFFIXES = ['/ranking-compose'] as const;
 
@@ -37,8 +38,13 @@ export function useHideAssistant(): boolean {
 
 /**
  * Whether only the floating button stays off: on an entity page that uses a v2 template (GEO-3846),
- * where it competes with the template. The panel itself still opens there, from Cmd/Ctrl+K.
+ * where it competes with the template, and on the Explore redesign's Explore and claim page
+ * (GEO-3999). The panel itself still opens there, from Cmd/Ctrl+K.
  */
 export function useHideAssistantLauncher(): boolean {
-  return useAtomValue(entityTemplatePagesOnScreenAtom) > 0;
+  const pathname = usePathname() ?? '';
+  const redesign = useFeatureFlag('exploreRedesign');
+  const claimPage = useAtomValue(claimPageOwnsHeadAtom);
+  const templatePages = useAtomValue(entityTemplatePagesOnScreenAtom);
+  return templatePages > 0 || (redesign && (pathname === '/explore' || claimPage));
 }

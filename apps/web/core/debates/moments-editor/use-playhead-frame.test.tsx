@@ -15,6 +15,9 @@ function handleAt(position: { ms: number }) {
       livePositionMs: () => position.ms,
       endMs: () => null,
       unmute: vi.fn(),
+      scrub: vi.fn(),
+      replay: vi.fn(),
+      togglePlayback: vi.fn(),
     } satisfies DebateFeedPlayerHandle,
   };
 }

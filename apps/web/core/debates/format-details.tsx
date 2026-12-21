@@ -14,8 +14,9 @@ import {
   hasNumberedOpenRoundsTurns,
   isOpenRoundsFormatId,
   openRoundsDefaultRebuttalTurnMs,
-  openRoundsExtraTurnMs,
+  openRoundsExtensionTurnMs,
   openRoundsInitialTurnDurationsMs,
+  openRoundsOpeningTurnDurationsMs,
 } from './formats';
 import { openRoundIndexForTurn, openRoundNumber, openRoundsRequiredRebuttalRounds } from './open-rounds';
 import { speakerLabel } from './playback-utils';
@@ -36,23 +37,31 @@ export function requestOpenRounds(
   request: Pick<DebateRequest, 'max_rebuttal_rounds' | 'required_rebuttal_rounds' | 'turn_durations_ms'>
 ): OpenRoundsFormat | null {
   if (request.max_rebuttal_rounds == null) return null;
-  return {
+  const format: OpenRoundsFormat = {
     max_rebuttal_rounds: request.max_rebuttal_rounds,
     required_rebuttal_rounds: request.required_rebuttal_rounds ?? 0,
     ...(request.turn_durations_ms && { turn_durations_ms: request.turn_durations_ms }),
-    rebuttal_turn_ms: hasNumberedOpenRoundsTurns(request.turn_durations_ms ?? [])
-      ? openRoundsExtraTurnMs
-      : openRoundsDefaultRebuttalTurnMs,
+    rebuttal_turn_ms: 0,
   };
+  // The Extend length follows the request's own turns, whichever timing it was made under; one too
+  // old to have turns gets the original timing they would have held.
+  return { ...format, rebuttal_turn_ms: openRoundsExtensionTurnMs(openRoundsInitialTurnDurationsMs(format)) };
 }
 
 export function DebateFormatDetails({
   formatId,
+  turnDurationsMs,
   openRounds,
   participants,
   currentUserId,
 }: {
   formatId: string | null | undefined;
+  /**
+   * The turns the debate or request stored when it was made. They are what will run, so a fixed
+   * format reads them over the catalog, which may have changed since (GEO-3911). Leave unset only
+   * for a debate that has not been asked for yet.
+   */
+  turnDurationsMs?: readonly number[] | null;
   /**
    * The debate's own `open_rounds` block, when there is a debate. It carries the cap the server
    * snapshotted for this debate. For a pending request, build it with `requestOpenRounds`.
@@ -70,15 +79,17 @@ export function DebateFormatDetails({
   const isOpenRounds = Boolean(openRounds) || isOpenRoundsFormatId(formatId);
   // No id means the server default. An id this build does not know is not the default, though,
   // and showing the default's turns for it would describe a different debate.
-  const fixedFormat = isOpenRounds ? null : debateFormatById(formatId || defaultDebateFormatId);
+  const storedTurns = turnDurationsMs?.length ? turnDurationsMs : null;
+  const fixedTurns = isOpenRounds
+    ? null
+    : (storedTurns ?? debateFormatById(formatId || defaultDebateFormatId)?.turnDurationsMs ?? null);
   const rebuttalTurnMs = openRounds?.rebuttal_turn_ms ?? openRoundsDefaultRebuttalTurnMs;
   const requiredRebuttalRounds = openRounds ? openRoundsRequiredRebuttalRounds(openRounds) : 0;
-  const initialTurns = openRoundsInitialTurnDurationsMs(
-    openRounds ?? { max_rebuttal_rounds: 0, rebuttal_turn_ms: rebuttalTurnMs }
-  );
+  // No block yet is a debate still to be asked for, which the server will open on today's timing.
+  const initialTurns = openRounds ? openRoundsInitialTurnDurationsMs(openRounds) : openRoundsOpeningTurnDurationsMs;
   const numberedOnly = isOpenRounds && hasNumberedOpenRoundsTurns(initialTurns);
   const maxRebuttalRounds = openRounds?.max_rebuttal_rounds ?? null;
-  if (!isOpenRounds && !fixedFormat) {
+  if (!isOpenRounds && !fixedTurns) {
     return (
       <Text as="p" variant="metadata" color="grey-04" className="px-3 py-3">
         This version of Geo can’t show this debate’s format. Refresh to see its turns.
@@ -86,8 +97,8 @@ export function DebateFormatDetails({
     );
   }
 
-  const turns: { durationMs: number; role: DebateTurnRole }[] = fixedFormat
-    ? fixedFormat.turnDurationsMs.map((durationMs, index, all) => ({
+  const turns: { durationMs: number; role: DebateTurnRole }[] = fixedTurns
+    ? fixedTurns.map((durationMs, index, all) => ({
         durationMs,
         role: debateTurnRole(index, all.length),
       }))
@@ -144,7 +155,7 @@ function FormatRow({
         className={
           perSpeaker
             ? 'order-last ml-auto grid h-7 shrink-0 place-items-center text-metadata text-grey-04'
-            : 'grid h-7 w-7 shrink-0 place-items-center rounded-full border border-text text-smallButton text-text'
+            : 'grid h-7 min-w-7 shrink-0 place-items-center rounded-full border border-text px-1.5 text-smallButton whitespace-nowrap text-text'
         }
       >
         {`${formatTurnDuration(durationMs)}${perSpeaker ? ' each' : ''}`}
@@ -189,7 +200,7 @@ function OpenRoundsRebuttalRow({
 
   return (
     <div className="mt-1 flex items-start gap-5 rounded-md border border-dashed border-grey-03 px-3 py-3">
-      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-dashed border-grey-04 text-smallButton text-grey-04">
+      <span className="grid h-7 min-w-7 shrink-0 place-items-center rounded-full border border-dashed border-grey-04 px-1.5 text-smallButton whitespace-nowrap text-grey-04">
         {formatTurnDuration(rebuttalTurnMs)}
       </span>
       <div className="flex min-w-0 flex-col gap-0.5">

@@ -117,6 +117,10 @@ export function hideSeenInPage<T>(args: {
  * not plain Best) passes through untouched, and its cards still count as shown. With no snapshot (no
  * storage) nothing is hidden and nothing changes. Cards on a composed page report
  * `<version>+seen.<n>` and, when any were hidden, how many (`seenHidden`).
+ *
+ * A caller composing only a later page of a feed (full screen's next page, GEO-3973) passes the ids
+ * already on screen as `shown` and `leadOnFirstPage: false`, so the page comes out as it would among
+ * the rest: no lead swap, and reserve cards an earlier page took are not taken again.
  */
 export function composeSeenPages(
   pages: readonly {
@@ -124,9 +128,16 @@ export function composeSeenPages(
     reserve?: readonly ExploreFeedItem[];
     config: SeenDemotionPageConfig | null;
   }[],
-  args: { snapshot: SeenSnapshot | null; nowSec: number }
+  args: {
+    snapshot: SeenSnapshot | null;
+    nowSec: number;
+    /** Ids an earlier page already put on screen. */
+    shown?: Iterable<string>;
+    /** Whether `pages[0]` is the feed's first page, the one the lead rule applies to. Default true. */
+    leadOnFirstPage?: boolean;
+  }
 ): ExploreFeedItem[] {
-  const shown = new Set<string>();
+  const shown = new Set<string>(Array.from(args.shown ?? [], normId));
   const flat: ExploreFeedItem[] = [];
   pages.forEach((page, index) => {
     const { config } = page;
@@ -145,7 +156,7 @@ export function composeSeenPages(
       typeOf: exploreItemTypeKey,
       isPinned: item => item.ranking?.slot === 'fresh',
       isDebate: item => exploreItemTypeKey(item) === normId(DEBATE_TYPE_ID),
-      hasLead: index === 0 && page.items[0]?.playableLead === true,
+      hasLead: (args.leadOnFirstPage ?? true) && index === 0 && page.items[0]?.playableLead === true,
       canLead: item => item.playableLead === true,
       createdAtSec: item => item.createdAtSec,
     });

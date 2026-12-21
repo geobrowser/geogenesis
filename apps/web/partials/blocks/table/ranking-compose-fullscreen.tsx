@@ -71,6 +71,7 @@ export function RankingComposeFullscreen({ children, style, coverNavbar = false 
       ref={fullscreenRef}
       role="region"
       aria-label="Ranking"
+      data-full-screen-overlay
       tabIndex={-1}
       className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-white focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text"
       style={{
