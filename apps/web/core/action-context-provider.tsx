@@ -98,12 +98,18 @@ export function ActionSurface({
   className,
   trackImpression = true,
   asChild = false,
+  rootAttribute,
 }: {
   value: ActionScope & { component: ActionComponent; target_id: string; target_type: string };
   children: React.ReactNode;
   className?: string;
   trackImpression?: boolean;
   asChild?: boolean;
+  /**
+   * One attribute set on the surface's DOM root, wherever that root is drawn (with `asChild`, by a
+   * descendant), so a page can find the element without wrapping it.
+   */
+  rootAttribute?: { name: `data-${string}`; value: string };
 }) {
   const parent = React.useContext(Context);
   const depth = React.useContext(DepthContext) + 1;
@@ -121,6 +127,13 @@ export function ActionSurface({
     return () => observer.disconnect();
   }, [measureContents, root]);
   const measurementNode = measureContents ? contentsNode : root;
+  const rootAttributeName = rootAttribute?.name;
+  const rootAttributeValue = rootAttribute?.value;
+  React.useLayoutEffect(() => {
+    if (!root || !rootAttributeName || rootAttributeValue === undefined) return;
+    root.setAttribute(rootAttributeName, rootAttributeValue);
+    return () => root.removeAttribute(rootAttributeName);
+  }, [root, rootAttributeName, rootAttributeValue]);
   const pageId = React.useSyncExternalStore(subscribeToActionPageViews, getPageViewId, getServerPageViewId);
   const key = [
     pageId,

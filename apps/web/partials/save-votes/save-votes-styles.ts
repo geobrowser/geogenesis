@@ -16,7 +16,7 @@ const SURFACE_CLASS =
   'animate-rise-in overflow-clip rounded-xl border border-grey-02 bg-white shadow-[0_12px_32px_rgba(21,21,21,0.12)] motion-reduce:animate-fade-in mobile:rounded-none mobile:rounded-t-[20px] mobile:border-x-0 mobile:border-b-0 mobile:shadow-none';
 
 /** `z-1101` is one above the chat launcher's `z-1100`, which shares this corner. */
-export const CORNER_CARD_CLASS = `${SURFACE_CLASS} fixed right-4 bottom-4 z-1101 w-[320px] mobile:inset-x-0 mobile:bottom-0 mobile:w-auto`;
+export const CORNER_CARD_CLASS = `${SURFACE_CLASS} fixed right-4 bottom-[calc(1rem+var(--app-tab-bar-height,0px))] z-1101 w-[320px] mobile:inset-x-0 mobile:bottom-0 mobile:w-auto`;
 
 /** Positioned by the full-screen layer it sits in, so it carries no offsets of its own. */
 export const CENTERED_CARD_CLASS = `${SURFACE_CLASS} relative w-[360px] max-w-full mobile:w-full`;

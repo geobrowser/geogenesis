@@ -30,10 +30,16 @@ import { Input } from '~/design-system/input';
 import { useElevatedPopoverPortal } from '~/design-system/use-elevated-popover-portal';
 
 import { AdvancedSearchFilters, type FacetScope, type SearchFilterTag } from './advanced-search-filters';
+import { SearchTypingPrompt } from './search-typing-prompt';
 
 type Props = {
   open: boolean;
   onDone: () => void;
+  /**
+   * The left nav's search (GEO-3965, `exploreRedesign`): an empty field shows the prototype's
+   * rotating "Try ‘…’" examples in place of a blank one.
+   */
+  typingPrompt?: boolean;
 };
 
 type View = 'selectEntity' | 'selectSpace' | 'createEntity';
@@ -63,13 +69,13 @@ const persistCanonicalOnly = (canonicalOnly: boolean) => {
 
 type SearchScope = { kind: 'canonical' } | { kind: 'all' } | { kind: 'space'; id: string };
 
-export const SearchDialog = ({ open, onDone }: Props) => {
+export const SearchDialog = ({ open, onDone, typingPrompt = false }: Props) => {
   if (!open) return null;
 
-  return <SearchDialogComponent open={open} onDone={onDone} />;
+  return <SearchDialogComponent open={open} onDone={onDone} typingPrompt={typingPrompt} />;
 };
 
-const SearchDialogComponent = ({ open, onDone }: Props) => {
+const SearchDialogComponent = ({ open, onDone, typingPrompt = false }: Props) => {
   const trackSelection = useSearchResultAction({ overlay: 'modal' });
   const router = useRouter();
   const [scope, setScope] = useState<SearchScope>(() =>
@@ -274,9 +280,16 @@ const SearchDialogComponent = ({ open, onDone }: Props) => {
                   </AnimatePresence>
                   <Input
                     withExternalSearchIcon
+                    aria-label={typingPrompt ? 'Search Geo' : undefined}
                     onChange={e => onQueryChange(e.currentTarget.value)}
                     value={search.query}
                   />
+                  {typingPrompt ? (
+                    <SearchTypingPrompt
+                      active={search.query === ''}
+                      className="pointer-events-none absolute inset-y-1 right-4 left-10 flex items-center gap-[0.38em] overflow-hidden text-input whitespace-nowrap text-grey-04"
+                    />
+                  ) : null}
                 </div>
                 <div className="w-full">
                   <button

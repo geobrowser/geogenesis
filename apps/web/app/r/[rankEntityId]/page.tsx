@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import { buildPersonalRankingMetadata } from '~/core/blocks/ranking/ranking-og-metadata';
 import { buildShortPersonalRankingSharePath } from '~/core/blocks/ranking/ranking-share';
 import { resolvePersonalRankingShare } from '~/core/blocks/ranking/resolve-ranking-share';
+import { APP_METADATA_ORIGIN } from '~/core/environment/app-variant';
 
 import { RankingComposeClientPage } from '~/app/space/(entity)/[id]/[entityId]/ranking-compose/ranking-compose-client-page';
 
@@ -17,7 +18,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const resolved = await resolvePersonalRankingShare(rankEntityId);
   if (!resolved) return {};
 
-  const siteUrl = new URL(process.env.ENV_URL ?? 'https://geobrowser.io');
+  const siteUrl = new URL(process.env.ENV_URL ?? APP_METADATA_ORIGIN);
   return buildPersonalRankingMetadata(resolved, siteUrl, buildShortPersonalRankingSharePath(rankEntityId));
 }
 

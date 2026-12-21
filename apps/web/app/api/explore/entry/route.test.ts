@@ -4,7 +4,15 @@ import { DEBATE_TYPE_ID } from '~/core/debates/ontology';
 
 import { GET } from './route';
 
-const mocks = vi.hoisted(() => ({ context: vi.fn(), feed: vi.fn(), playable: vi.fn(), spaces: vi.fn(), ids: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  debatesApp: false,
+  linkedDebate: vi.fn(),
+  context: vi.fn(),
+  feed: vi.fn(),
+  playable: vi.fn(),
+  spaces: vi.fn(),
+  ids: vi.fn(),
+}));
 vi.mock('~/core/explore/resolve-explore-feed-request-context', () => ({
   resolveExploreFeedRequestContext: mocks.context,
 }));
@@ -15,6 +23,13 @@ vi.mock('~/core/explore/fetch-explore-feed', () => ({
 }));
 
 vi.mock('~/core/explore/fetch-explore-entry-ids', () => ({ fetchExploreEntryIds: mocks.ids }));
+vi.mock('~/core/debates/server/debate-link', () => ({ fetchLinkedDebate: mocks.linkedDebate }));
+vi.mock('~/core/environment/app-variant', async importOriginal => ({
+  ...(await importOriginal<object>()),
+  get IS_DEBATES_APP() {
+    return mocks.debatesApp;
+  },
+}));
 
 const ID = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const DEBATE = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
@@ -24,6 +39,7 @@ const debate = { entityId: DEBATE, types: [{ id: DEBATE_TYPE_ID }] };
 const request = (id = ID) => new Request(`https://www.geobrowser.io/api/explore/entry?entityId=${id}`);
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.debatesApp = false;
   mocks.context.mockResolvedValue({
     browse: { featured: [] },
     memberOrEditorSpaceIds: ['member'],
@@ -97,5 +113,48 @@ describe('selected Explore entry', () => {
     mocks.feed.mockRejectedValue(new Error('unavailable'));
     expect((await GET(request())).status).toBe(503);
     log.mockRestore();
+  });
+});
+
+describe('a debate this reader’s Explore has no card for', () => {
+  const DEBATE_ID = '01a13b2c93b4702384da0926a56c265a';
+  const ask = () => GET(request(DEBATE_ID));
+  beforeEach(() => {
+    mocks.feed.mockResolvedValue({ items: [] });
+    mocks.linkedDebate.mockResolvedValue({ spaces: [SPACE] });
+  });
+
+  it('names the debate’s own page in the debates app, and changes nothing in Genesis', async () => {
+    expect(await (await ask()).json()).toEqual({ item: null });
+    expect(mocks.linkedDebate).not.toHaveBeenCalled();
+    mocks.debatesApp = true;
+    expect(await (await ask()).json()).toEqual({ item: null, page: `/space/${SPACE}/${DEBATE_ID}` });
+  });
+  it('asks nothing more when there is a card', async () => {
+    mocks.debatesApp = true;
+    const card = { ...claim, entityId: DEBATE_ID };
+    mocks.feed.mockResolvedValue({ items: [card] });
+    mocks.playable.mockResolvedValue(false);
+    expect(await (await ask()).json()).toEqual({ item: card });
+    expect(mocks.linkedDebate).not.toHaveBeenCalled();
+  });
+  it('names no page for an id that is not a visible debate, or has no space', async () => {
+    mocks.debatesApp = true;
+    for (const debate of [null, { spaces: [] }]) {
+      mocks.linkedDebate.mockResolvedValue(debate);
+      expect(await (await ask()).json()).toEqual({ item: null });
+    }
+  });
+  it('answers no card and no page, not a failure, when the lookup fails', async () => {
+    mocks.debatesApp = true;
+    mocks.linkedDebate.mockRejectedValue(new Error('offline'));
+    const response = await ask();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ item: null });
+  });
+  it('asks nothing about an id that cannot be a debate', async () => {
+    mocks.debatesApp = true;
+    expect(await (await GET(request())).json()).toEqual({ item: null });
+    expect(mocks.linkedDebate).not.toHaveBeenCalled();
   });
 });

@@ -1189,6 +1189,8 @@ type RequestOptions = {
   keepalive?: boolean;
   /** Send and accept cookies cross-origin, for a route that binds a cookie to the browser. */
   credentials?: RequestCredentials;
+  /** The fetch's priority hint, e.g. `low` for a read that must not compete with images. */
+  priority?: RequestPriority;
 };
 
 const geoChatSessionStorageKey = 'geo:chat-session';
@@ -4222,13 +4224,15 @@ export async function getDebateExtractedClaims(
   debateId: string,
   getPrivyIdentityToken?: GetPrivyIdentityToken,
   accountKey?: string | null,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  priority?: RequestPriority
 ) {
   return geoChatRequest<DebateExtractedClaimsResponse>(`/debates/${debateId}/claims`, {
     auth: 'optional',
     getPrivyIdentityToken,
     accountKey,
     signal,
+    priority,
   });
 }
 
@@ -4333,6 +4337,7 @@ export async function geoChatRequest<T>(path: string, options: RequestOptions = 
     signal: options.signal,
     keepalive: options.keepalive,
     credentials: options.credentials,
+    priority: options.priority,
   });
 
   if (!response.ok) {

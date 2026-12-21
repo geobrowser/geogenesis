@@ -1,6 +1,6 @@
 import { generateDebateOgImageResponse } from '~/core/debates/debate-og-image';
 import { GeoChatRequestError, loadDebateOgPreview } from '~/core/debates/server/debate-source';
-import { getImagePath } from '~/core/utils/utils';
+import { OG_GATEWAY_HOSTS, toSatoriImageSrc } from '~/core/og-share-image';
 
 import { checkRankingOgIpRateLimit, getClientIp } from '../../ranking-og/rate-limit';
 import { jsonResponse } from '../../ranking-og/route-utils';
@@ -26,14 +26,10 @@ export const runtime = 'nodejs';
  * Without it, every piece is a query parameter, which is what allows the design to be checked
  * against claim strings no debate has produced yet.
  *
- * `avatar1`/`avatar2` and `still1`/`still2` accept either an `ipfs://` URI or an `https://` URL.
- * The stills are the one part of the card that cannot be previewed from real data yet: they are
- * meant to come from each speaker's own recording, seeked into their first speaking turn, and that
- * needs a processed debate. Passing them here is what lets the divider and scrim be judged over
- * real imagery instead of the placeholder field. Satori can only fetch
- * `https:` and `data:`, so an IPFS URI is resolved to a gateway URL here rather than handed
- * through — passing one straight to the card renders the initials fallback and looks like the
- * avatar simply failed.
+ * `avatar1`/`avatar2` and `still1`/`still2` accept an `ipfs://` URI, a URL on one of our IPFS
+ * gateways, or an image `data:` URL. Any other URL is dropped and the card draws its fallback:
+ * this route is public and the renderer fetches whatever it is handed, so accepting a caller's
+ * URL would let anyone make our server request a host of their choosing.
  */
 export async function GET(req: Request): Promise<Response> {
   const rateLimit = await checkRankingOgIpRateLimit(getClientIp(req));
@@ -89,8 +85,7 @@ export async function GET(req: Request): Promise<Response> {
   });
 }
 
-/** Absent stays absent, so the card falls back rather than rendering a broken image. */
+/** Absent or refused is null, so the card falls back rather than rendering a broken image. */
 function resolveImage(value: string | null): string | null {
-  const trimmed = value?.trim();
-  return trimmed ? getImagePath(trimmed) : null;
+  return toSatoriImageSrc(value, OG_GATEWAY_HOSTS);
 }

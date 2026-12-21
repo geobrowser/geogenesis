@@ -5,6 +5,7 @@ import * as React from 'react';
 import { ActionSurface, useActionScope } from '~/core/action-context-provider';
 import { entityActionType } from '~/core/action-entity-context';
 import type { ExploreFeedItem } from '~/core/explore/explore-card-item';
+import { EXPLORE_MIX_VERSION } from '~/core/explore/explore-mix-version';
 import { NavUtils } from '~/core/utils/utils';
 
 import { FallbackImage } from '~/design-system/fallback-image';
@@ -14,6 +15,8 @@ import { ENTITY_COMMENTS_ANCHOR_ID } from '~/partials/comments/entity-comments-a
 import { EntityRowActions } from '~/partials/entity-page/entity-row-actions';
 
 import { ExploreCardTitle } from './explore-card-title';
+import { DEBATE_ORDINAL_ATTRIBUTE } from './explore-debate-ordinal';
+import type { ExploreClaimPageTarget } from './explore-claim-page-link';
 import { ExploreFeedCommentLink } from './explore-feed-comment-link';
 
 /**
@@ -36,18 +39,27 @@ export function ExploreCardSurface({
   itemPosition,
   listId,
   variant = 'default',
+  mixed = false,
+  debateOrdinal,
   children,
 }: {
   item: ExploreFeedItem;
   itemPosition?: number;
   listId?: string;
   variant?: string;
+  /** GEO-3964. See `ExploreFeedCard`'s `mixed`. */
+  mixed?: boolean;
+  /** Stamped on the card's root for Explore's Save to Geo prompt; see `DEBATE_ORDINAL_ATTRIBUTE`. */
+  debateOrdinal?: number;
   children: React.ReactNode;
 }) {
   const parentScope = useActionScope();
   return (
     <ActionSurface
       asChild
+      rootAttribute={
+        debateOrdinal === undefined ? undefined : { name: DEBATE_ORDINAL_ATTRIBUTE, value: String(debateOrdinal) }
+      }
       value={{
         component: 'explore_feed_card',
         target_id: item.entityId,
@@ -57,7 +69,8 @@ export function ExploreCardSurface({
         list_id: listId ?? parentScope.list_id ?? 'entity_feed',
         variant,
         // GEO-3140 / GEO-3144: credit what happens on this card to the feed version behind it.
-        feed_version: item.ranking?.version,
+        feed_version:
+          mixed && item.ranking?.version ? `${item.ranking.version}+${EXPLORE_MIX_VERSION}` : item.ranking?.version,
         feed_arm: item.ranking?.arm,
         feed_experiment_id: item.ranking?.experimentId,
         feed_exploration: item.ranking?.exploration || undefined,
@@ -94,6 +107,9 @@ export function ExploreCardDefaultBody({
   titleOpensSidePanel,
   compactTitle = false,
   meta,
+  titleAs,
+  titleLinked,
+  claimPage,
 }: {
   item: ExploreFeedItem;
   /** The vote / comment row, owned by the card so bodies render it identically. */
@@ -109,6 +125,12 @@ export function ExploreCardDefaultBody({
    * rather than a second copy of this body: the copy is what drifts.
    */
   meta?: React.ReactNode;
+  /** See `ExploreCardTitle`'s `as`. */
+  titleAs?: 'h2' | 'h1';
+  /** See `ExploreCardTitle`'s `linked`. */
+  titleLinked?: boolean;
+  /** See `ExploreCardTitle`'s `claimPage`. */
+  claimPage?: ExploreClaimPageTarget;
 }) {
   return (
     <div className="flex items-start gap-4">
@@ -127,6 +149,9 @@ export function ExploreCardDefaultBody({
             opensSidePanel={titleOpensSidePanel}
             clamped={compactTitle}
             showFullTextOnHover={compactTitle}
+            as={titleAs}
+            linked={titleLinked}
+            claimPage={claimPage}
           />
           {item.description ? (
             <p className="mt-1 line-clamp-2 text-[16px]! leading-[20px]! font-normal! tracking-[-0.03em] text-grey-04">
