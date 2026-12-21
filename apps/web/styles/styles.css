@@ -314,17 +314,16 @@
    `--breakpoint-*: initial` above also means the built-in `max-*` modifier has no breakpoint left
    to resolve against, so `max-md:pt-2` and friends silently compile to nothing. Use the variants
    below instead; there is no working `max-md:`. */
-@custom-variant mobile (@media (max-width: 639px));
-@custom-variant md (@media (max-width: 767px));
-@custom-variant lg (@media (max-width: 1023px));
-@custom-variant xl (@media (max-width: 1279px));
-@custom-variant 2xl (@media (max-width: 1535px));
 @custom-variant 3xl (@media (max-width: 1920px));
-
+@custom-variant 2xl (@media (max-width: 1535px));
+@custom-variant xl (@media (max-width: 1279px));
+@custom-variant lg (@media (max-width: 1023px));
 /* The debates app's phone layout, the browser app's own breakpoint: the tab bar below 900px, the side
-   panel from 900px (`debates-wide:`). */
+   panel from 900px (`debates-wide:`). It sits between lg and md so the order stays widest first. */
 @custom-variant debates-phone (@media (max-width: 899px));
 @custom-variant debates-wide (@media not all and (max-width: 899px));
+@custom-variant md (@media (max-width: 767px));
+@custom-variant mobile (@media (max-width: 639px));
 
 /* The debates app's tab bar is exactly this tall. Every reader falls back to 0px, so it is only ever
    set where the bar is in the page. */
