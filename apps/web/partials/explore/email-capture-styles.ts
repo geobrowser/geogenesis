@@ -49,7 +49,7 @@ export const CONTROL_LABEL_CLASS = 'text-[16px] leading-none tracking-[-0.35px] 
 const CARD_SURFACE_CLASS =
   'animate-rise-in overflow-clip rounded-xl border border-grey-02 bg-white shadow-lg motion-reduce:animate-fade-in mobile:rounded-none mobile:rounded-t-xl mobile:shadow-none';
 
-export const CARD_CLASS = `${CARD_SURFACE_CLASS} fixed right-4 bottom-4 z-1101 w-[308px] mobile:inset-x-0 mobile:bottom-0 mobile:w-auto`;
+export const CARD_CLASS = `${CARD_SURFACE_CLASS} fixed right-4 bottom-[calc(1rem+var(--app-tab-bar-height,0px))] z-1101 w-[308px] mobile:inset-x-0 mobile:bottom-0 mobile:w-auto`;
 
 /**
  * The 12px close glyph, 11px in from the top-right corner, padded to a 20px target (a touch-sized

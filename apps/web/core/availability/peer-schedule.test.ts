@@ -525,6 +525,16 @@ describe('fitLength (GEO-3544)', () => {
     // 10:30 is theirs alone, so a move to 10 is not mutual; the held 10 says nothing either way.
     expect(fitted(spans, 60, { start: '2026-09-22T13:30:00Z', minutes: 60 })).toEqual(['9am mutual', '10am']);
   });
+
+  // GEO-4008, on purpose: the week ends at the viewer's midnight after day seven, and a start whose
+  // second half-hour falls past it is dropped even if they are free then, since the week can't say.
+  // geo-chat would take it; a half-hour can still be booked there, and the next week offers the hour.
+  it("drops the window's last start at an hour, though they are free past its end", () => {
+    // New York: 11pm and 11:30pm on Sunday the 27th, and midnight into the 28th, outside the week.
+    const spans = their(['2026-09-28T03:00:00Z', '2026-09-28T05:00:00Z']);
+    expect(fitted(spans, 30)).toEqual(['11pm mutual', '11:30pm mutual']);
+    expect(fitted(spans, 60)).toEqual(['11pm mutual']);
+  });
 });
 
 describe('viewerDayAndTime', () => {

@@ -238,10 +238,7 @@ export function CenteredSignInDialog({
 }: {
   title: string;
   hidden: boolean;
-  /**
-   * Escape or a press beside the card. Without it neither closes the dialog: the save-votes sheet
-   * can't be dismissed (GEO-3846).
-   */
+  /** Escape or a press beside the card. Without it neither closes the dialog. */
   onClose?: () => void;
   /** Whether closing may hand focus back to what had it; not while Privy's dialog takes over. */
   restoreFocus: () => boolean;

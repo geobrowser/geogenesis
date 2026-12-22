@@ -8,16 +8,14 @@ import type { QuerySeedEntry } from '~/core/query-seed';
 import {
   RECENT_AGENDA_CLAIMS_QUERY_KEY,
   type RecentAgendaClaim,
-  agendaClaimsForTopic,
   fetchRecentAgendaClaims,
 } from '~/core/templates/adapters/recent-agenda-claims';
+import { buildTopicClaimSeeds } from '~/core/templates/adapters/topic-claim-order';
 import {
   LIVE_COVERAGE_LIMIT,
   type TopicBestDebates,
   type TopicFeedSlice,
-  buildOrderedClaimSeeds,
   fetchTopicClaimVotes,
-  keepTaggedItems,
   topicBestDebatesQueryKey,
   topicClaimVotesQueryKey,
   topicFeedEntityIds,
@@ -213,16 +211,19 @@ async function readSections({
   if (!agenda) return;
 
   // The claim set the first client render draws: no linked or viewer claims yet, which the client
-  // reads from its local store after mount.
-  const bestDebates = keepTaggedItems(debates.items, tagged, false);
-  const seeds = buildOrderedClaimSeeds({
+  // reads from its local store after mount. The seeds step only: the vote order is the client's.
+  const { seeds, bestDebates } = buildTopicClaimSeeds({
     spaceId,
-    bestClaims: keepTaggedItems(bestClaimsItems, tagged, false),
-    topClaims: keepTaggedItems(topClaimsItems, tagged, false),
-    bestDebates,
+    topicId,
+    bestClaims: bestClaimsItems,
+    topClaims: topClaimsItems,
+    bestDebates: debates.items,
+    debatesFromSpaceFeed: false,
+    taggedInSpace: tagged,
+    isTaggedLoading: false,
     linkedClaims: [],
     directClaimRels: readEntityRelations(topic, TEMPLATE_ONTOLOGY.TOPIC_CLAIMS_PROPERTY_ID),
-    agendaClaims: agendaClaimsForTopic(agenda, topicId, spaceId),
+    recentAgendaClaims: agenda,
     viewerLinkedClaims: [],
   });
   const voteIds = topicVoteClaimIds(seeds, bestDebates);

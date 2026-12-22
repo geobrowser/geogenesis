@@ -38,9 +38,8 @@ export type LocalVote = {
 export type LocalVotesState = {
   votes: LocalVote[];
   /**
-   * How many times the save sheet has opened on its own, which drives when it asks again. Nothing
-   * counts closes any more, as the sheet can't be dismissed (GEO-3846); `dismissCount` stays so
-   * state saved before then still reads.
+   * How many times the save sheet has opened on its own, which drives when it asks again. Closes
+   * aren't counted; `dismissCount` stays so older saved state still reads.
    */
   prompt: { shownCount: number; dismissCount: number };
   /**

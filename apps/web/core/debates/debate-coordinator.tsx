@@ -58,7 +58,7 @@ import { debateRoomIdFromPath } from './rooms/room-routes';
 import { SocialVideoCaptionChoiceRows, useSocialVideoCaptionChoice } from './social-video-caption-choice';
 import {
   type PreparedSocialVideo,
-  type SocialVideoCaptions,
+  type SocialVideoVariant,
   getPreparedSocialVideoHandoffMethod,
   handoffPreparedSocialVideo,
   isAbortError,
@@ -67,6 +67,7 @@ import {
 import { useCurrentGeoChatUserId } from './use-current-geo-chat-user-id';
 import { useDebateInteractionReporter } from './use-debate-interaction-reporter';
 import { useGeoChatAccountRecovery } from './use-geo-chat-account-recovery';
+import { useMomentExportOnOpen } from './use-moment-export-on-open';
 import { useScrollLock } from './use-scroll-lock';
 import { opponentLeftNoticeAtom } from '~/atoms';
 
@@ -702,7 +703,10 @@ function DebateSharePromptDialog({
   const [choosingCaptions, setChoosingCaptions] = React.useState(false);
   const sharingRef = React.useRef(false);
   const promptActionRef = React.useRef(false);
-  const media = useDebateMedia(prompt.debate_id, true);
+  const media = useDebateMedia(prompt.debate_id, true, { pollMomentExport: choosingCaptions });
+  // Unlike the share dialog, nothing re-read the media when this step opened. It reads it now, and
+  // asks for the moments files in the rare case this debate has none coming (GEO-3925).
+  useMomentExportOnOpen(prompt.debate_id, choosingCaptions, media.refetch);
 
   useScrollLock();
 
@@ -743,7 +747,7 @@ function DebateSharePromptDialog({
     finishPrompt(handoffCompleted ? 'shared' : 'dismissed');
   };
   // Called from the caption row's click, so the system share sheet still has its gesture.
-  const shareVideo = async (video: PreparedSocialVideo, captions: SocialVideoCaptions) => {
+  const shareVideo = async (video: PreparedSocialVideo, variant: SocialVideoVariant) => {
     if (!video.file || !video.downloadUrl) return;
     if (sharingRef.current) return;
     sharingRef.current = true;
@@ -755,7 +759,7 @@ function DebateSharePromptDialog({
         title: prompt.claim,
         file: video.file,
         downloadUrl: video.downloadUrl,
-        captions,
+        variant,
       });
       setChoosingCaptions(false);
       setHandoffCompleted(true);
@@ -773,7 +777,8 @@ function DebateSharePromptDialog({
     media: media.data,
     enabled: true,
     includePreview: true,
-    handoff: (video, captions) => void shareVideo(video, captions),
+    handoff: (video, variant) => void shareVideo(video, variant),
+    refetchMedia: () => void media.refetch(),
     // A file that finishes after the tap may still download, but must not open the share sheet:
     // browsers refuse that outside a gesture. The ready row then asks for one more tap.
     canHandoffWithoutGesture: video =>
@@ -914,6 +919,7 @@ function DebateSharePromptDialog({
           <div className="mt-5">
             <SocialVideoCaptionChoiceRows
               options={captionChoice.options}
+              moments={captionChoice.moments}
               onChoose={captionChoice.choose}
               readyAction={handoffMethod === 'native_share' ? 'share' : 'download'}
               disabled={isSharing || isUpdatingPrompt || handlePrompt.isPending}

@@ -132,7 +132,7 @@ describe('DebateRoundBadge', () => {
     const { container } = render(<DebateRoundBadge cue={cue('Round 2', 'Rebuttal')} />);
     expect(screen.getByText('Round 2 · Rebuttal')).toBeInTheDocument();
     // Left of the timer, which keeps the corner it has always had.
-    expect([...(container.firstElementChild as HTMLElement).classList]).toContain('right-13');
+    expect([...(container.firstElementChild as HTMLElement).classList]).toContain('right-15');
   });
 
   it('sits on a surface rather than being outlined over the picture', () => {

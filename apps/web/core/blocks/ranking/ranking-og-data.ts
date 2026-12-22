@@ -6,7 +6,6 @@ import { fetchProfileBySpaceId } from '~/core/io/subgraph/fetch-profile';
 import { RANK_TYPE_ID } from '~/core/ranking-block-ids';
 import { RANK_POSITION_PROPERTY_ID } from '~/core/ranking-block-ids';
 import type { Entity, Profile, Relation } from '~/core/types';
-import { Entities } from '~/core/utils/entity';
 
 import {
   type FetchRankingPendingEntitiesOptions,
@@ -15,6 +14,7 @@ import {
 import { getMyRankingOrderedEntityIds, isRankSubmittedToBlock } from './my-ranking-entity';
 import { toRankingDate } from './ranking-block-dates';
 import { getAggregatedRankingSubmitterSpaceIds, getOrderedRelationTargetIds } from './ranking-block-relations';
+import { toRankingEntryDisplay } from './ranking-entry-display';
 import { type RankingPendingProposalData, isPlaceholderRankingEntry } from './ranking-pending-proposal-entries';
 import { formatRankingPeriodLabel, getRankingPeriodState } from './ranking-period';
 
@@ -63,7 +63,8 @@ export type GlobalRankingOgDataInput = {
 type RankingOgDataDeps = {
   fetchEntity: (entityId: string, spaceId?: string) => Promise<Entity | null>;
   fetchEntityPage: (entityId: string, spaceId?: string) => Promise<{ entity: Entity; relations: Relation[] } | null>;
-  fetchEntities: (entityIds: string[], spaceId?: string) => Promise<Entity[]>;
+  /** Unscoped: ranked entries can live in any space. */
+  fetchEntities: (entityIds: string[]) => Promise<Entity[]>;
   fetchProfile: (spaceId: string) => Promise<Profile>;
   fetchPendingEntries?: (options: FetchRankingPendingEntitiesOptions) => Promise<RankingPendingProposalData>;
 };
@@ -75,12 +76,11 @@ const defaultDeps: RankingOgDataDeps = {
     if (!page?.entity) return null;
     return { entity: page.entity, relations: page.relations };
   },
-  fetchEntities: async (entityIds, spaceId) => {
+  fetchEntities: async entityIds => {
     if (entityIds.length === 0) return [];
     const { entities } = await Effect.runPromise(
       getAllEntities({
         filter: { id: { in: entityIds } },
-        spaceId,
         limit: entityIds.length,
       })
     );
@@ -120,13 +120,17 @@ function profileAvatar(profile: Profile): string | null {
   return profile.avatarUrl;
 }
 
-function entityDisplay(entity: Entity | undefined, entityId: string): RankingOgEntryData {
-  return {
-    entityId,
-    name: entity?.name?.trim() || 'Untitled',
-    description: entity?.description?.trim() || Entities.description(entity?.values ?? [])?.trim() || null,
-    image: Entities.cover(entity?.relations) ?? Entities.avatar(entity?.relations) ?? null,
-  };
+// Ranked entries usually live in other spaces than the ranking block (topics in Root,
+// claims in their own space), so they're fetched unscoped and displayed the way the
+// in-app list does: block-space values first, then the highest-ranked space.
+export function toRankingOgEntry(
+  entity: Entity | undefined,
+  entityId: string,
+  blockSpaceId: string
+): RankingOgEntryData {
+  if (!entity) return { entityId, name: 'Untitled', description: null, image: null };
+  const { name, description, image } = toRankingEntryDisplay(entity, blockSpaceId);
+  return { entityId, name, description, image };
 }
 
 // Server-side OG generation only sees the published index, so a ranked entity
@@ -181,11 +185,13 @@ export async function getRankingOgCardData(
     input.authorSpaceId
   ).slice(0, 5);
   const [entities, profile] = await Promise.all([
-    deps.fetchEntities(orderedEntityIds, input.blockEntitySpaceId),
+    deps.fetchEntities(orderedEntityIds),
     deps.fetchProfile(input.authorSpaceId),
   ]);
   const entitiesById = new Map(entities.map(entity => [entity.id, entity]));
-  const baseEntries = orderedEntityIds.map(entityId => entityDisplay(entitiesById.get(entityId), entityId));
+  const baseEntries = orderedEntityIds.map(entityId =>
+    toRankingOgEntry(entitiesById.get(entityId), entityId, input.blockEntitySpaceId)
+  );
   // The author is the proposer for their own pending entries; look in the block's space.
   const entries = await backfillPendingNames(deps, baseEntries, input.blockEntitySpaceId, [input.authorSpaceId]);
   const authorName = profileName(profile, input.authorSpaceId);
@@ -221,10 +227,12 @@ export async function getGlobalRankingOgCardData(
     RANK_POSITION_PROPERTY_ID,
     input.blockEntitySpaceId
   ).slice(0, 5);
-  const [entities] = await Promise.all([deps.fetchEntities(orderedEntityIds, input.blockEntitySpaceId)]);
+  const entities = await deps.fetchEntities(orderedEntityIds);
   const entitiesById = new Map(entities.map(entity => [entity.id, entity]));
   const rankingName = blockPage.entity.name?.trim() || 'Untitled ranking';
-  const baseEntries = orderedEntityIds.map(entityId => entityDisplay(entitiesById.get(entityId), entityId));
+  const baseEntries = orderedEntityIds.map(entityId =>
+    toRankingOgEntry(entitiesById.get(entityId), entityId, input.blockEntitySpaceId)
+  );
   // Submitters (their `to_space`) are the proposers for the global leaderboard's pending entries.
   const submitterSpaceIds = getAggregatedRankingSubmitterSpaceIds(
     blockPage.relations,

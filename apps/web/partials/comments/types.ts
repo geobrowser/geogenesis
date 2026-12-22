@@ -1,5 +1,7 @@
 import type * as React from 'react';
 
+import type { FlagStance } from '~/core/lens/ontology';
+
 export interface CommentEntity {
   id: string;
   name: string | null;
@@ -25,6 +27,14 @@ export interface CommentEntity {
   spaceId: string;
   /** Whether this comment has been resolved */
   resolved: boolean;
+  /** Set when the comment is a Geo Lens flag on a page, read from its author's space (`readFlagSlice`). */
+  flag?: {
+    quote: string;
+    /** The page, as `lensPageAddress` stores it. */
+    url: string;
+    pageTitle: string | null;
+    stance: FlagStance;
+  };
   /**
    * True while the chain publish (IPFS upload + userOp) is in flight. Surfaces as the
    * "Publishing…" tag. Cleared as soon as the publish Effect resolves, even though the

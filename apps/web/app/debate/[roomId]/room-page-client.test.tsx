@@ -5,6 +5,8 @@ import * as React from 'react';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { GeoChatRequestError } from '~/core/debates/api';
+
 type Query<T> = { data: T | undefined; isLoading: boolean };
 
 const mocks = vi.hoisted(() => ({
@@ -15,6 +17,9 @@ const mocks = vi.hoisted(() => ({
   debateStatus: { data: undefined, isLoading: false } as { data: string | undefined; isLoading: boolean },
   replace: vi.fn(),
   joinRefusal: null as string | null,
+  /** geo-chat's answer for an id it has no room for. */
+  noRoom: false,
+  debatesApp: false,
   access: { status: 'admitted' } as { status: string; opens_at?: string },
   kind: 'debate' as 'debate' | 'lobby',
   authenticated: true,
@@ -80,24 +85,33 @@ vi.mock('~/core/debates/hooks', () => ({
   }),
 }));
 
+vi.mock('~/core/environment/app-variant', async importOriginal => ({
+  ...(await importOriginal<object>()),
+  get IS_DEBATES_APP() {
+    return mocks.debatesApp;
+  },
+}));
+
 vi.mock('~/core/debates/rooms/hooks', () => ({
   useDebateRoom: () => ({
-    data: {
-      room_id: 'room-1',
-      kind: mocks.kind,
-      access: mocks.access,
-      starts_at: '2026-09-24T13:00:00.000Z',
-      opens_at: '2026-09-24T12:50:00.000Z',
-      scheduled_end_at: null,
-      participants: mocks.participants,
-      occupants: [],
-      waiting: null,
-      rematch_session_id: 'session-1',
-      notices: mocks.notices,
-      people: mocks.people,
-    },
-    error: null,
-    isError: false,
+    data: mocks.noRoom
+      ? undefined
+      : {
+          room_id: 'room-1',
+          kind: mocks.kind,
+          access: mocks.access,
+          starts_at: '2026-09-24T13:00:00.000Z',
+          opens_at: '2026-09-24T12:50:00.000Z',
+          scheduled_end_at: null,
+          participants: mocks.participants,
+          occupants: [],
+          waiting: null,
+          rematch_session_id: 'session-1',
+          notices: mocks.notices,
+          people: mocks.people,
+        },
+    error: mocks.noRoom ? new GeoChatRequestError('no such room', 'room_not_found', 404) : null,
+    isError: mocks.noRoom,
   }),
   useRoomPresence: () => ({ connectionId: 'c', rejoin: vi.fn(), refusal: mocks.joinRefusal }),
   useDebateRoomPresence: () => null,
@@ -460,5 +474,54 @@ describe('DebateRoomPageClient: the other debater can’t make it', () => {
 
     expect(screen.queryByText(/can’t make it/)).not.toBeInTheDocument();
     expect(mocks.replace).toHaveBeenCalled();
+  });
+});
+
+describe('an id geo-chat has no room for', () => {
+  afterEach(() => {
+    mocks.noRoom = false;
+    mocks.debatesApp = false;
+  });
+
+  it('goes to Explore, which the debates app opens on the id in case it is an old recording share', () => {
+    const id = '01A13B2C-93B4-7023-84DA-0926A56C265A';
+    mocks.noRoom = true;
+    render(<DebateRoomPageClient roomId={id} />);
+    expect(mocks.replace).toHaveBeenLastCalledWith('/explore?modal=room-access&modalTarget=ended');
+    cleanup();
+    mocks.debatesApp = true;
+    render(<DebateRoomPageClient roomId={id} />);
+    expect(mocks.replace).toHaveBeenLastCalledWith(
+      '/explore?modal=room-access&modalTarget=ended&entry=01a13b2c93b4702384da0926a56c265a'
+    );
+  });
+
+  it('asks Explore about no room id that is random (v4): those are rooms, lobbies and one-off calls', () => {
+    mocks.noRoom = true;
+    mocks.debatesApp = true;
+    render(<DebateRoomPageClient roomId="9c4e7b1a-3d2f-4a6e-8b5c-0f1e2d3c4b5a" />);
+    expect(mocks.replace).toHaveBeenLastCalledWith('/explore?modal=room-access&modalTarget=ended');
+  });
+
+  it('sends a signed-out reader of a version 7 id that is no lobby or call to Explore, never to sign-in', () => {
+    const id = '01A13B2C-93B4-7023-84DA-0926A56C265A';
+    const notFound = new GeoChatRequestError('missing', 'lobby_not_found', 404);
+    mocks.authenticated = false;
+    mocks.guestView = { data: undefined, isPending: false, fetchStatus: 'idle', error: notFound } as never;
+    mocks.debatesApp = true;
+    render(<DebateRoomPageClient roomId={id} />);
+    expect(mocks.replace).toHaveBeenLastCalledWith('/explore?entry=01a13b2c93b4702384da0926a56c265a');
+    expect(screen.queryByText('Sign in to join your debate.')).not.toBeInTheDocument();
+    cleanup();
+    // A random id is a debate room: its people sign in.
+    mocks.replace.mockReset();
+    render(<DebateRoomPageClient roomId="9c4e7b1a-3d2f-4a6e-8b5c-0f1e2d3c4b5a" />);
+    expect(screen.getByText('Sign in to join your debate.')).toBeInTheDocument();
+    expect(mocks.replace).not.toHaveBeenCalled();
+    cleanup();
+    // Genesis is unchanged.
+    mocks.debatesApp = false;
+    render(<DebateRoomPageClient roomId={id} />);
+    expect(screen.getByText('Sign in to join your debate.')).toBeInTheDocument();
   });
 });

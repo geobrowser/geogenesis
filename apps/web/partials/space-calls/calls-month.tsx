@@ -9,6 +9,7 @@ import { HUB_ICON_BUTTON_CLASS_NAME, HubPillButton } from '~/core/debates/matchm
 import type { PastCall } from '~/core/space-calls/recording/api';
 import { spaceCallPath } from '~/core/space-calls/routes';
 import type { CallListItem } from '~/core/space-calls/series/call-list';
+import { callBadgeTime } from '~/core/space-calls/series/format';
 import {
   type CalendarCall,
   type CalendarMonth,
@@ -28,6 +29,7 @@ export const CALLS_MONTH_COPY = {
   next: 'Next month',
   today: 'Today',
   live: 'Live now',
+  liveChip: 'live',
   recording: 'Recording',
   ended: 'Ended',
   none: 'No calls this month.',
@@ -178,7 +180,7 @@ export function CallsMonth({
                   </span>
                   <span className="flex min-w-0 flex-col">
                     <span className="truncate text-metadataMedium">{call.name}</span>
-                    <span className={cx('text-footnote', call.kind === 'live' ? 'text-red-01' : 'text-grey-04')}>
+                    <span className={cx('text-footnote', call.kind === 'live' ? 'text-green-ink' : 'text-grey-04')}>
                       {callStatusLabel(call)}
                     </span>
                   </span>
@@ -226,18 +228,19 @@ function MonthChip({ spaceId, call }: { spaceId: string; call: CalendarCall }) {
   return (
     <Link
       href={spaceCallPath(spaceId, call.callId)}
+      title={call.name}
       className={cx(
-        'block truncate rounded px-1.5 py-0.5 text-footnote hover:underline',
-        call.kind === 'live' && 'bg-red-01 text-white',
-        call.kind === 'upcoming' && 'bg-grey-01 text-text',
-        call.kind === 'past' && 'text-grey-04'
+        'line-clamp-2 rounded px-1.5 py-0.5 text-footnoteMedium wrap-anywhere hover:underline',
+        call.kind === 'live' && 'bg-live-bg text-green-ink',
+        call.kind === 'upcoming' && 'bg-ctaTertiary text-ctaPrimary',
+        call.kind === 'past' && 'bg-grey-01 text-grey-04'
       )}
       data-testid="calls-month-chip"
     >
       {call.kind === 'live'
-        ? `● ${call.name}`
+        ? `● ${call.name} · ${CALLS_MONTH_COPY.liveChip}`
         : call.kind === 'upcoming'
-          ? `${timeLabel(call.startsAt)} ${call.name}`
+          ? `${callBadgeTime(call.startsAt)} ${call.name}`
           : call.name}
     </Link>
   );

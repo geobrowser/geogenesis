@@ -6,7 +6,7 @@ import * as React from 'react';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { PeerSchedule, PeerSlot } from '~/core/availability/peer-schedule';
+import { type PeerSchedule, type PeerSlot, formatViewerInstant } from '~/core/availability/peer-schedule';
 
 import {
   MUTUAL_SLOT,
@@ -950,5 +950,155 @@ describe('moving a debate', () => {
     );
     expect(screen.getByRole('button', { name: 'Sending…' })).toBeDisabled();
     expect(screen.getByText('This debate is no longer on.')).toBeInTheDocument();
+  });
+});
+
+// GEO-4008: a new request can be a half-hour or an hour, picked above the week.
+describe('choosing a length', () => {
+  const halfPast = (hour: number, viewerIsFree = true): PeerSlot => ({
+    start: `2026-09-23T${hour}:30:00Z`,
+    end: `2026-09-23T${hour + 1}:00:00Z`,
+    viewerIsFree,
+  });
+  // Wednesday: free 1pm–2pm, and 3pm alone.
+  const slots = [slot(13, true, 23), halfPast(13), slot(15, true, 23)];
+  const wednesday = () => within(day('2026-09-23'));
+
+  /** The modal's side of it: the length lives with the caller, which re-renders the week. */
+  function Choosing({
+    book = {},
+    overrides = { slots },
+    initialSelectedStart = null,
+  }: {
+    book?: Partial<PeerAvailabilityBooking>;
+    overrides?: Partial<PeerSchedule>;
+    initialSelectedStart?: string | null;
+  }) {
+    const [length, setLength] = React.useState<30 | 60>(30);
+    return (
+      <PeerAvailabilityView
+        schedule={schedule(overrides)}
+        peerName="Ada"
+        now={NOW}
+        initialSelectedStart={initialSelectedStart}
+        booking={booking({ minutes: length, lengthChoice: { value: length, onChange: setLength }, ...book })}
+      />
+    );
+  }
+  const setupChoosing = (props: React.ComponentProps<typeof Choosing> = {}) => ({
+    user: userEvent.setup(),
+    ...render(<Choosing {...props} />),
+  });
+  const lengthGroup = () => screen.getByRole('radiogroup', { name: 'Debate length' });
+
+  it('offers 30 min or 1 hour under a visible Length label, 30 min first', () => {
+    setupChoosing();
+
+    expect(screen.getByText('Length')).toBeInTheDocument();
+    expect(within(lengthGroup()).getByRole('radio', { name: '30 min' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(lengthGroup()).getByRole('radio', { name: '1 hour' })).toHaveAttribute('aria-checked', 'false');
+    expect(within(lengthGroup()).getByRole('radio', { name: '1 hour' })).toHaveAttribute(
+      'data-geo-analytics-intent',
+      'choose_debate_length'
+    );
+  });
+
+  it('shows no length choice when moving a debate, or on a read-only week', () => {
+    setupBooking(booking({ mode: 'reschedule', minutes: 60 }), { slots });
+    expect(screen.queryByRole('radiogroup', { name: 'Debate length' })).not.toBeInTheDocument();
+    cleanup();
+
+    setup({ slots });
+    expect(screen.queryByRole('radiogroup', { name: 'Debate length' })).not.toBeInTheDocument();
+  });
+
+  it('offers only the starts a whole hour fits from at 1 hour, and every half-hour back at 30 min', async () => {
+    const { user } = setupChoosing();
+    expect(wednesday().getAllByRole('button', { name: /at (1pm|1:30pm|3pm)/ })).toHaveLength(3);
+
+    await user.click(screen.getByRole('radio', { name: '1 hour' }));
+    expect(wednesday().getByRole('button', { name: /at 1pm/ })).toBeInTheDocument();
+    // 1:30 runs into 2, and 3 into 3:30, which they are not free for.
+    expect(wednesday().queryByRole('button', { name: /at 1:30pm/ })).not.toBeInTheDocument();
+    expect(wednesday().queryByRole('button', { name: /at 3pm/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: '30 min' }));
+    expect(wednesday().getAllByRole('button', { name: /at (1pm|1:30pm|3pm)/ })).toHaveLength(3);
+  });
+
+  it('marks an hour mutual only when the viewer is free for all of it', async () => {
+    const { user } = setupChoosing({
+      overrides: { slots: [slot(13, true, 23), halfPast(13, false)] },
+    });
+    await user.click(screen.getByRole('radio', { name: '1 hour' }));
+    await user.click(wednesday().getByRole('button', { name: /at 1pm/ }));
+
+    expect(screen.getByText(/This is outside the times you set/)).toBeInTheDocument();
+  });
+
+  it('names the length beside the picked time', async () => {
+    const { user } = setupChoosing();
+    await user.click(wednesday().getByRole('button', { name: /at 1pm/ }));
+    expect(screen.getByText('Wed, Sep 23 · 1pm · 30 min')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: '1 hour' }));
+    expect(screen.getByText('Wed, Sep 23 · 1pm · 1 hour')).toBeInTheDocument();
+  });
+
+  it('unselects a time with no free hour after it, says why, and brings it back at 30 min', async () => {
+    const book = { onRequest: vi.fn() };
+    const { user } = setupChoosing({ book });
+    await user.click(wednesday().getByRole('button', { name: /at 3pm/ }));
+    expect(screen.getByText('Wed, Sep 23 · 3pm · 30 min')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: '1 hour' }));
+    expect(screen.queryByText('Selected time')).not.toBeInTheDocument();
+    expect(screen.getByText('That time doesn’t have a free hour. Pick another time.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send request' })).toBeDisabled();
+
+    await user.click(screen.getByRole('radio', { name: '30 min' }));
+    expect(screen.getByText('Wed, Sep 23 · 3pm · 30 min')).toBeInTheDocument();
+    expect(screen.queryByText(/doesn.t have a free hour/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send request' })).toBeEnabled();
+  });
+
+  it('keeps a time that fits an hour selected, with no hint', async () => {
+    const { user } = setupChoosing();
+    await user.click(wednesday().getByRole('button', { name: /at 1pm/ }));
+    await user.click(screen.getByRole('radio', { name: '1 hour' }));
+
+    expect(screen.getByText('Selected time')).toBeInTheDocument();
+    expect(screen.queryByText(/doesn.t have a free hour/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send request' })).toBeEnabled();
+  });
+
+  it('stays on an empty hour week, so 30 min is still in reach', async () => {
+    const { user } = setupChoosing({ overrides: { slots: [slot(13, true, 23), slot(15, true, 23)] } });
+    await user.click(screen.getByRole('radio', { name: '1 hour' }));
+
+    expect(screen.getByText('Ada has no whole hour free in the next 7 days.')).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: '30 min' }));
+    expect(wednesday().getAllByRole('button', { name: /at (1pm|3pm)/ })).toHaveLength(2);
+  });
+
+  it('names no length while the debate being moved has not loaded', async () => {
+    const { user } = setupBooking(booking({ mode: 'reschedule', minutes: undefined }), { slots });
+    await user.click(wednesday().getByRole('button', { name: /at 1pm/ }));
+    expect(screen.getByText('Wed, Sep 23 · 1pm')).toBeInTheDocument();
+  });
+
+  it('names the length in the confirmation, for a request and a move', () => {
+    const at = (mode: 'request' | 'reschedule', minutes?: number) =>
+      requestSentMessage({ mode, startsAt: '2026-09-23T13:00:00Z', peerName: 'Ada', viewerTimezone: 'UTC', minutes });
+
+    // The time is spelled by `formatViewerInstant`, whose locale default varies; the length follows it.
+    const when = formatViewerInstant('2026-09-23T13:00:00Z', 'UTC');
+    expect(at('request', 60)).toBe(`Requested ${when} for 1 hour. Ada has to accept before the room is booked.`);
+    expect(at('request', 30)).toBe(`Requested ${when} for 30 min. Ada has to accept before the room is booked.`);
+    expect(at('reschedule', 60)).toBe(
+      `Proposed ${when} for 1 hour instead. Ada has to accept the new time before the room is booked.`
+    );
+    // Without a length it reads as it always has.
+    expect(at('request')).toBe(`Requested ${when}. Ada has to accept before the room is booked.`);
   });
 });

@@ -25,6 +25,7 @@ vi.mock('../matchmaking/hooks', () => ({ useDebateRequests: () => ({ data: undef
 vi.mock('../matchmaking/use-live-request-block', () => ({ useLiveRequestBlock: () => mocks.block }));
 
 const { LobbyRequestDebate, canRequestLobbyMember } = await import('./lobby-request-debate');
+const { LobbyBeforeOpenContext } = await import('./lobby-before-open');
 
 function member(overrides: Partial<DebateLobbyMember> = {}): DebateLobbyMember {
   return {
@@ -91,6 +92,16 @@ describe('LobbyRequestDebate', () => {
     expect(screen.getByRole('alert').textContent).toBe(
       'You’re already in another debate session. Finish or leave it first.'
     );
+  });
+
+  // GEO-4010: geo-chat refuses a lobby-scoped request until the lobby opens.
+  it('renders nothing for a host in the room before it opens', () => {
+    const { container } = render(
+      <LobbyBeforeOpenContext.Provider value="2026-10-06T11:00:00Z">
+        <LobbyRequestDebate lobbyId="LOBBY-1" member={member()} />
+      </LobbyBeforeOpenContext.Provider>
+    );
+    expect(container.innerHTML).toBe('');
   });
 
   it('renders nothing for someone in a debate', () => {

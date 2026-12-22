@@ -10,6 +10,7 @@ import {
   parseSchedule,
   serializeSchedule,
   validateSchedule,
+  viewerWeekdays,
 } from './schedule';
 
 // geo-chat's `parse_time`: a repeated hour takes its earlier instant, a skipped one reads an hour on.
@@ -444,5 +445,31 @@ describe('formatSchedule', () => {
     expect(formatted).toContain('10:00 AM');
     expect(formatted).not.toContain('UTC');
     expect(formatted).toMatch(/P[SD]T/);
+  });
+});
+
+describe('viewerWeekdays', () => {
+  // Monday 2026-11-02 01:00 UTC is Sunday evening in New York.
+  const next = Date.parse('2026-11-02T01:00:00Z');
+
+  it('shifts each BYDAY day by the next call’s day in the viewer’s zone', () => {
+    expect(viewerWeekdays({ byDay: ['MO', 'WE'] }, next, 'UTC')).toEqual(['Monday', 'Wednesday']);
+    expect(viewerWeekdays({ byDay: ['MO', 'WE'] }, next, 'America/New_York')).toEqual(['Sunday', 'Tuesday']);
+    // Wraps past Sunday, listed Sunday first.
+    expect(viewerWeekdays({ byDay: ['SU', 'MO'] }, next, 'America/New_York')).toEqual(['Sunday', 'Saturday']);
+  });
+
+  it('reads the rule’s own TZID, and the next call’s day without BYDAY', () => {
+    expect(viewerWeekdays({ byDay: ['SU'], timezone: 'America/New_York' }, next, 'America/New_York')).toEqual([
+      'Sunday',
+    ]);
+    expect(viewerWeekdays({ byDay: [] }, next, 'America/New_York')).toEqual(['Sunday']);
+  });
+
+  it('reads an invalid rule TZID as UTC and an invalid viewer zone as the default', () => {
+    const rule = { byDay: ['MO', 'WE'], timezone: 'Pacific Standard Time' };
+    expect(viewerWeekdays(rule, next, 'America/New_York')).toEqual(['Sunday', 'Tuesday']);
+    expect(() => viewerWeekdays(rule, next, 'Not/AZone')).not.toThrow();
+    expect(viewerWeekdays({ byDay: [] }, next, 'Not/AZone')).toHaveLength(1);
   });
 });

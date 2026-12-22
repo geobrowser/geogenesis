@@ -48,7 +48,7 @@ describe('PhonePanelSheet', () => {
     expect(sheet.contains(screen.getByTestId('panel-popover'))).toBe(true);
 
     fireEvent.keyDown(screen.getByTestId('panel-popover'), { key: 'Escape' });
-    fireEvent.click(screen.getByRole('button', { name: 'Close alpha' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close Alpha' }));
     expect(screen.queryByTestId('bottom-sheet')).toBeNull();
     expect(store.get(slideUpPopoverContainerAtom)).toBeNull();
   });

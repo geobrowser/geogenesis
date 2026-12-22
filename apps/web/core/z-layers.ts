@@ -2,6 +2,11 @@
  * Global overlay z-index stack (low → high).
  */
 export const Z_LAYERS = {
+  // The debates app's phone tab bar, and its account button on the sticky heads (z-60) it sits on. A
+  // full-screen surface under them sets `data-full-screen-overlay`, which hides both (styles.css).
+  debatesTabBar: 60,
+  debatesAccount: 61,
+
   assistantLauncherMobile: 79,
 
   flowBar: 1000,
@@ -61,6 +66,8 @@ export const Z_LAYERS = {
 } as const;
 
 export const Z_LAYER_CLASS = {
+  debatesTabBar: 'z-[60]',
+  debatesAccountPhone: 'debates-phone:z-[61]',
   // Match the side panels' mobile layout breakpoint (lg: is max-width: 1023px). Keep the
   // launcher below their backdrops, including the comments sheet at z-80, so it cannot take
   // taps through an open panel. Both the initial and loaded launcher use this class.
@@ -83,3 +90,11 @@ export const Z_LAYER_CLASS = {
   bottomSheet: 'z-[10009]',
   saveVotesDialog: 'z-[10010]',
 } as const;
+
+/**
+ * Modals a keyboard shortcut can open from any screen (the feature-flags dialog), kept apart from
+ * the app layers above. Over all of them and the sign-in pending overlay (10011), below Privy: a Radix
+ * modal with anything on top of it leaves a page that ignores input.
+ */
+export const GLOBAL_MODAL_Z = { backdrop: 10012, dialog: 10013 } as const;
+export const GLOBAL_MODAL_Z_CLASS = { backdrop: 'z-[10012]', dialog: 'z-[10013]' } as const;

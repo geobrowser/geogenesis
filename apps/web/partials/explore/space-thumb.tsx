@@ -9,6 +9,7 @@ export function SpaceThumb({ image, name, className }: { image: string | null; n
     const initial = name.trim().slice(0, 1).toUpperCase() || '?';
     return (
       <span
+        aria-hidden
         className={cx(
           'flex h-3 w-3 shrink-0 items-center justify-center rounded-[4px] bg-grey-01 text-[8px] font-medium text-grey-04',
           className

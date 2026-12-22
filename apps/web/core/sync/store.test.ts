@@ -1379,3 +1379,70 @@ describe('GeoStore', () => {
     });
   });
 });
+
+describe('relation target names per space', () => {
+  const PODCASTS = 'b5a31f8182b042437ede0f84ee02f104';
+  const ROOT = 'a19c345ab9866679b001d7d2138d88a1';
+
+  function targetName(id: string, spaceId: string, value: string, isDeleted = false): Value {
+    return {
+      id,
+      entity: { id: 'entity-2', name: null },
+      property: { id: SystemIds.NAME_PROPERTY, name: null, dataType: 'TEXT' as DataType },
+      value,
+      spaceId,
+      isDeleted,
+    } as unknown as Value;
+  }
+
+  function chipNames(store: GeoStore) {
+    return store.getEntity('entity-1')!.relations[0]!.toEntity.names;
+  }
+
+  beforeEach(() => {
+    reactiveValues.set([]);
+    syncedEntities.clear();
+    reactiveRelations.set([
+      {
+        ...mockRelation1,
+        toEntity: {
+          ...mockRelation1.toEntity,
+          names: [
+            { spaceId: ROOT, text: 'AI for cyber defense' },
+            { spaceId: PODCASTS, text: 'AI cybersecurity' },
+          ],
+        },
+      },
+    ]);
+  });
+
+  it('keeps the fetched names when the store holds none for the target', () => {
+    expect(chipNames(new GeoStore(mockStream))).toEqual([
+      { spaceId: ROOT, text: 'AI for cyber defense' },
+      { spaceId: PODCASTS, text: 'AI cybersecurity' },
+    ]);
+  });
+
+  it('follows a live rename of the target in one space', () => {
+    reactiveValues.set([targetName('n-podcasts', PODCASTS, 'Cyber defense with AI')]);
+
+    expect(chipNames(new GeoStore(mockStream))).toEqual([
+      { spaceId: ROOT, text: 'AI for cyber defense' },
+      { spaceId: PODCASTS, text: 'Cyber defense with AI' },
+    ]);
+  });
+
+  it("drops a space's name once it is deleted, keeping a live value over a tombstone", () => {
+    reactiveValues.set([targetName('n-podcasts', PODCASTS, 'AI cybersecurity', true)]);
+    expect(chipNames(new GeoStore(mockStream))).toEqual([{ spaceId: ROOT, text: 'AI for cyber defense' }]);
+
+    reactiveValues.set([
+      targetName('n-podcasts-new', PODCASTS, 'Cyber defense with AI'),
+      targetName('n-podcasts', PODCASTS, 'AI cybersecurity', true),
+    ]);
+    expect(chipNames(new GeoStore(mockStream))).toEqual([
+      { spaceId: ROOT, text: 'AI for cyber defense' },
+      { spaceId: PODCASTS, text: 'Cyber defense with AI' },
+    ]);
+  });
+});

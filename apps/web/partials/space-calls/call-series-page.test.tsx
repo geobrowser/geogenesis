@@ -45,10 +45,15 @@ vi.mock('~/core/space-calls/series/past-calls', async importOriginal => {
 });
 vi.mock('~/core/debates/lobbies/lobby-people', () => ({ LobbyAvatarStack: () => null }));
 vi.mock('~/core/space-calls/call-entity-link', () => ({ CallEntityLink: () => null }));
-vi.mock('./call-remind', () => ({ CallRemind: () => <button type="button">Remind me</button> }));
-vi.mock('./delete-call-dialog', () => ({ DeleteCallDialog: () => <div role="dialog" /> }));
+vi.mock('./call-remind', () => ({
+  CallRemind: () => <button type="button">Remind me</button>,
+  SeriesRemind: ({ weekly }: { weekly: boolean }) => (
+    <button type="button">{weekly ? 'Remind me every week' : 'Remind me every call'}</button>
+  ),
+}));
+vi.mock('./delete-call-dialog', () => ({ DeleteCallDialog: () => <div role="dialog" />, CallManageMenu: () => null }));
 
-const { CallSeriesPage } = await import('./call-series-page');
+const { CallSeriesPage, meetsWeekly } = await import('./call-series-page');
 
 afterEach(() => {
   cleanup();
@@ -94,6 +99,18 @@ const past = (call_id: string, series_id: string | null): PastCall => ({
   recording: null,
 });
 
+describe('meetsWeekly', () => {
+  const series = (rule: string) => ({ schedule: `DTSTART:20261104T170000Z\nRRULE:${rule}`, one_off: false });
+  it('holds only for one day every week', () => {
+    expect(meetsWeekly(series('FREQ=WEEKLY'))).toBe(true);
+    expect(meetsWeekly(series('FREQ=WEEKLY;BYDAY=WE'))).toBe(true);
+    expect(meetsWeekly(series('FREQ=WEEKLY;INTERVAL=2'))).toBe(false);
+    expect(meetsWeekly(series('FREQ=WEEKLY;BYDAY=SU,MO'))).toBe(false);
+    expect(meetsWeekly(series('FREQ=MONTHLY'))).toBe(false);
+    expect(meetsWeekly({ ...series('FREQ=WEEKLY'), one_off: true })).toBe(false);
+  });
+});
+
 describe('CallSeriesPage', () => {
   it('shows the series, its upcoming calls and past calls, and no other series’', () => {
     mocks.calls = {
@@ -108,18 +125,25 @@ describe('CallSeriesPage', () => {
     render(<CallSeriesPage spaceId="s1" seriesId={SERIES} />);
     expect(screen.getByRole('heading', { level: 1, name: 'Weekly call' })).toBeInTheDocument();
     const header = document.querySelector('header')!;
-    expect(within(header).getByText('Weekly')).toBeInTheDocument();
+    expect(within(header).getByTestId('call-series-schedule')).toHaveTextContent(
+      /^Every \w+day · \d.+ · chat in # general$/
+    );
+    expect(within(header).getByRole('link', { name: '# general' })).toHaveAttribute('href', '/space/s1/chat');
     expect(within(header).getByText('Wednesday')).toBeInTheDocument();
+    expect(within(header).getByRole('button', { name: 'Remind me every week' })).toBeInTheDocument();
     const upcoming = screen.getByTestId('call-series-upcoming');
     expect(within(upcoming).getAllByRole('listitem')).toHaveLength(1);
     expect(screen.getByRole('region', { name: 'Upcoming' })).toBe(upcoming);
+    // Each upcoming row has its own Remind me.
+    expect(within(upcoming).getByRole('button', { name: 'Remind me' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Past calls · 1' })).toBeInTheDocument();
     expect(within(screen.getByTestId('call-series-past')).getByText('Past p1')).toBeInTheDocument();
     expect(screen.queryByText('Past p2')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Calls' })).toHaveAttribute('href', '/space/s1/calls');
-    expect(screen.queryByRole('link', { name: 'Edit schedule' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Series settings' })).not.toBeInTheDocument();
   });
 
-  it('puts a live call of the series first, as a live card under Live and upcoming', () => {
+  it('puts a live call of the series first, as its own card under Live now', () => {
     mocks.calls = {
       space_id: 's1',
       supported: true,
@@ -129,11 +153,12 @@ describe('CallSeriesPage', () => {
       viewer: null,
     };
     render(<CallSeriesPage spaceId="s1" seriesId={SERIES} />);
-    const section = screen.getByTestId('call-series-upcoming');
-    expect(screen.getByRole('region', { name: 'Live and upcoming' })).toBe(section);
-    const cards = within(section).getAllByRole('listitem');
-    expect(cards.map(card => card.dataset.testid)).toEqual(['calls-tab-live-row', 'calls-tab-upcoming-row']);
-    expect(within(cards[0]!).getByText('Live · 2 here')).toBeInTheDocument();
+    const live = screen.getByRole('region', { name: 'Live now' });
+    expect(within(live).getByText('2 here')).toBeInTheDocument();
+    expect(within(live).getByRole('link', { name: 'Join call' })).toHaveAttribute('href', '/space/s1/calls/now');
+    const upcoming = screen.getByTestId('call-series-upcoming');
+    expect(within(upcoming).getAllByTestId('call-series-upcoming-row')).toHaveLength(1);
+    expect(live.compareDocumentPosition(upcoming) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('reads at most three past pages per Show more while none is the series’', async () => {
@@ -183,7 +208,7 @@ describe('CallSeriesPage', () => {
     mocks.editor = true;
     mocks.calls = { space_id: 's1', supported: true, viewer_can_start: true, calls: [], series: [weekly] };
     const { rerender } = render(<CallSeriesPage spaceId="s1" seriesId={SERIES} />);
-    expect(screen.getByRole('link', { name: 'Edit schedule' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Series settings' })).toHaveAttribute(
       'href',
       `/space/s1/community/${SERIES}/edit`
     );

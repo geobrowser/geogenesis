@@ -209,7 +209,7 @@ describe('SaveVotesSheet', () => {
       view?.rerender(sheet);
       expect(mocks.impression).toHaveBeenCalledOnce();
 
-      // It can't be dismissed; it steps aside on its own (Privy's dialog taking over, say).
+      // Closed: the next vote doesn't ask again.
       act(() => closeSaveVotesPrompt());
       expect(readLocalVotes().votes).toHaveLength(1);
       cast('a', firstDirection === 'positive' ? 'negative' : 'positive');
@@ -303,7 +303,7 @@ describe('SaveVotesSheet', () => {
     expect(dialog).toHaveTextContent('You’ll stay in Onboarding with Adam, and your audio keeps playing.');
     expect(dialog).toHaveTextContent('Saved for after sign-up');
     expect(screen.getByRole('list', { name: 'Your votes' })).toHaveTextContent('Couples should keep separate finances');
-    // Lobbies are exempt from the no-dismiss rule for now: "Not now" closes it, and the vote stays.
+    // "Not now" closes it, and the vote stays.
     fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
     expect(screen.queryByRole('dialog', { name: 'Join the discussion' })).not.toBeInTheDocument();
     expect(readLocalVotes().votes).toHaveLength(1);
@@ -313,7 +313,10 @@ describe('SaveVotesSheet', () => {
     act(() => openSaveVotesPrompt('single_claim'));
     expect(screen.getByRole('dialog', { name: HEADING })).not.toHaveTextContent('Join the discussion');
     expect(screen.getByRole('dialog', { name: HEADING })).toHaveTextContent(SUBTEXT);
-    expect(screen.queryByRole('button', { name: 'Not now' })).not.toBeInTheDocument();
+    // Outside a lobby it closes the same way.
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+    expect(screen.queryByRole('dialog', { name: HEADING })).not.toBeInTheDocument();
+    expect(readLocalVotes().votes).toHaveLength(1);
   });
 
   it('counts an automatic ask toward the next one', () => {
@@ -361,8 +364,7 @@ describe('SaveVotesSheet', () => {
     expect(screen.getByText('Enter the code we sent to sam@hey.com')).toBeInTheDocument();
   });
 
-  // GEO-3846: the corner card can't be dismissed either.
-  it('has no close button and stays up on Escape, on either step', () => {
+  it('closes the corner card on Escape and from its close button, on either step', () => {
     vote('a');
     vote('b');
     markPromptedThisSession();
@@ -374,20 +376,23 @@ describe('SaveVotesSheet', () => {
     expect(
       within(card)
         .getAllByRole('button')
-        .map(button => button.textContent)
-    ).toEqual(['Save votes']);
+        .map(button => button.textContent || button.getAttribute('aria-label'))
+    ).toEqual(['Not now', 'Save votes']);
 
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Email address' }), { key: 'Escape' });
-    expect(screen.getByRole('region', { name: HEADING })).toBeInTheDocument();
+    expect(readSaveVotesPrompt()).toBeNull();
+    expect(screen.queryByRole('region', { name: HEADING })).not.toBeInTheDocument();
+    expect(mocks.cancelPrivyAuth).not.toHaveBeenCalled();
 
+    // On the code step, closing withdraws the email sign-in.
+    act(() => openSaveVotesPrompt('inline_save'));
     fireEvent.change(screen.getByRole('textbox', { name: 'Email address' }), { target: { value: 'sam@hey.com' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save votes' }));
-    expect(screen.queryByRole('button', { name: /not now|close/i })).not.toBeInTheDocument();
-    fireEvent.keyDown(screen.getByRole('region', { name: HEADING }), { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
 
-    expect(readSaveVotesPrompt()).toBe('inline_save');
-    expect(screen.getByText('Enter the code we sent to sam@hey.com')).toBeInTheDocument();
-    expect(mocks.cancelPrivyAuth).not.toHaveBeenCalled();
+    expect(readSaveVotesPrompt()).toBeNull();
+    expect(screen.queryByRole('region', { name: HEADING })).not.toBeInTheDocument();
+    expect(mocks.cancelPrivyAuth).toHaveBeenCalledOnce();
     expect(readLocalVotes().votes).toHaveLength(2);
   });
 
@@ -495,7 +500,7 @@ describe('SaveVotesSheet', () => {
     expect(screen.getByRole('region', { name: HEADING })).not.toHaveTextContent('Other ways to sign in');
     expect(
       screen.getAllByRole('button').map(button => button.textContent || button.getAttribute('aria-label'))
-    ).toEqual(['Save vote']);
+    ).toEqual(['Not now', 'Save vote']);
   });
 
   // GEO-3555: Google sign-in on, the sheet offers it beside the email, as a save sign-in.
@@ -862,8 +867,7 @@ describe('SaveVotesSheet from the navbar', () => {
     opener.remove();
   });
 
-  // GEO-3846: it can't be dismissed.
-  it('has no close button, and stays up on Escape', () => {
+  it('closes on Escape and from its close button, keeping the votes', () => {
     openFromNavbar();
     const dialog = screen.getByRole('dialog', { name: HEADING });
     expect(dialog).toHaveTextContent(HEADING);
@@ -871,13 +875,17 @@ describe('SaveVotesSheet from the navbar', () => {
     expect(
       within(dialog)
         .getAllByRole('button')
-        .map(button => button.textContent)
-    ).toEqual(['Save votes']);
+        .map(button => button.textContent || button.getAttribute('aria-label'))
+    ).toEqual(['Not now', 'Save votes']);
 
     fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(readSaveVotesPrompt()).toBeNull();
+    expect(screen.queryByRole('dialog', { name: HEADING })).not.toBeInTheDocument();
 
-    expect(readSaveVotesPrompt()).toBe('navbar');
-    expect(screen.getByRole('dialog', { name: HEADING })).toBeInTheDocument();
+    act(() => openSaveVotesPrompt('navbar'));
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+    expect(readSaveVotesPrompt()).toBeNull();
+    expect(screen.queryByRole('dialog', { name: HEADING })).not.toBeInTheDocument();
     expect(readLocalVotes().votes).toHaveLength(2);
   });
 
@@ -904,7 +912,7 @@ describe('SaveVotesSheet from the navbar', () => {
 
   // Copilot on #2933: Radix puts `pointer-events: auto` on its content, so content that filled the
   // screen took every press beside the card as a press inside it.
-  it('stays up on a press beside the card (GEO-3846)', async () => {
+  it('closes on a press beside the card', async () => {
     openFromNavbar();
     const card = screen.getByRole('dialog', { name: HEADING });
     // Radix starts listening for outside presses a tick after it opens.
@@ -915,14 +923,14 @@ describe('SaveVotesSheet from the navbar', () => {
     fireEvent.pointerDown(beside, { button: 0 });
     fireEvent.click(beside);
 
-    expect(readSaveVotesPrompt()).toBe('navbar');
-    expect(screen.getByRole('dialog', { name: HEADING })).toBeInTheDocument();
+    expect(readSaveVotesPrompt()).toBeNull();
+    expect(screen.queryByRole('dialog', { name: HEADING })).not.toBeInTheDocument();
     expect(readLocalVotes().votes).toHaveLength(2);
   });
 
   // Pins the structure, deliberately: jsdom does no hit-testing, so the press above lands on the
   // backdrop whatever is drawn over it. In a browser, a dialog element that fills the screen takes
-  // every press beside the card (Radix sets `pointer-events: auto` on it), and none of them dismiss.
+  // every press beside the card (Radix sets `pointer-events: auto` on it), so none of them would close it.
   it('makes the card itself the dialog, with nothing full-screen inside the backdrop', () => {
     openFromNavbar();
     const dialog = screen.getByRole('dialog', { name: HEADING });
@@ -932,8 +940,8 @@ describe('SaveVotesSheet from the navbar', () => {
     expect(dialog.parentElement).toHaveClass('fixed', 'inset-0');
   });
 
-  // Copilot on #2933: with no Radix trigger, closing left focus on the page body. It closes on its own
-  // now (GEO-3846), here once every vote is taken back.
+  // Copilot on #2933: with no Radix trigger, closing left focus on the page body. Here it closes
+  // once every vote is taken back.
   it('hands focus back to what opened it', async () => {
     const opener = document.createElement('button');
     document.body.append(opener);

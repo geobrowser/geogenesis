@@ -4,12 +4,15 @@ import {
   ExtensionUnreachableError,
   type LensChannel,
   allowedExtensionIds,
+  bindAccount,
   chromeChannel,
   forgetHandoff,
+  markAttempted,
   report,
   reportPublished,
   requestDraft,
   takeHandoff,
+  wasAttempted,
 } from './handoff';
 import { parseHandoffFragment } from './handoff-fragment';
 import { testDraft, testWire } from './test-draft';
@@ -98,11 +101,24 @@ describe('takeHandoff', () => {
     expect(takeHandoff(win, [EXT])).toEqual({ kind: 'invalid', reason: 'missing' });
   });
 
-  it('forgets the handoff', () => {
+  it('forgets the handoff and its attempt', () => {
     const win = fakeWindow(`https://www.geobrowser.io/lens/publish#n=${NONCE}&x=${EXT}`);
     takeHandoff(win, [EXT]);
+    markAttempted(win, NONCE);
     forgetHandoff(win);
     expect(win.storage.size).toBe(0);
+    expect(wasAttempted(win, NONCE)).toBe(false);
+  });
+
+  it('remembers an attempt for its nonce only, across a reload', () => {
+    const win = fakeWindow(`https://www.geobrowser.io/lens/publish#n=${NONCE}&x=${EXT}`);
+    takeHandoff(win, [EXT]);
+    expect(wasAttempted(win, NONCE)).toBe(false);
+    markAttempted(win, NONCE);
+    const reloaded = fakeWindow('https://www.geobrowser.io/lens/publish', Object.fromEntries(win.storage));
+    expect(takeHandoff(reloaded, [EXT])).toMatchObject({ kind: 'ok' });
+    expect(wasAttempted(reloaded, NONCE)).toBe(true);
+    expect(wasAttempted(reloaded, 'another-nonce')).toBe(false);
   });
 });
 
@@ -175,11 +191,18 @@ describe('chromeChannel', () => {
 });
 
 describe('report', () => {
+  const failed = { type: 'failed', v: 1, nonce: NONCE, reason: 'Error' } as const;
+
+  it('is true when the extension takes the report, and false when it refuses it', async () => {
+    expect(await report(async () => ({ type: 'ok', v: 1 }), failed)).toBe(true);
+    expect(await report(async () => ({ type: 'error', v: 1, code: 'expired' }), failed)).toBe(false);
+  });
+
   it('never throws', async () => {
     const failing: LensChannel = async () => {
       throw new Error('gone');
     };
-    expect(await report(failing, { type: 'cancelled', v: 1, nonce: NONCE })).toBe(false);
+    expect(await report(failing, { type: 'cancelled', v: 1, nonce: NONCE, attempted: false })).toBe(false);
   });
 });
 
@@ -197,11 +220,44 @@ describe('reportPublished', () => {
     expect(calls).toBe(3);
   });
 
+  it('stops at a refusal: sending it again would be refused again', async () => {
+    const refusing = vi.fn(async () => ({ type: 'error', v: 1, code: 'unknown' }));
+    expect(await reportPublished(refusing, message, { attempts: 3, delayMs: 0 })).toBe(false);
+    expect(refusing).toHaveBeenCalledTimes(1);
+  });
+
   it('gives up after the last attempt without throwing', async () => {
     const down = vi.fn(async () => {
       throw new ExtensionUnreachableError('gone');
     });
     expect(await reportPublished(down, message, { attempts: 3, delayMs: 0 })).toBe(false);
     expect(down).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('bindAccount', () => {
+  const SPACE = '6'.repeat(32);
+
+  it('sends the space and allows a write only on bound', async () => {
+    const send = vi.fn(async () => ({ type: 'bound', v: 1 }));
+    expect(await bindAccount(send, NONCE, SPACE)).toBe('bound');
+    expect(send).toHaveBeenCalledWith({ type: 'account', v: 1, nonce: NONCE, spaceId: SPACE });
+  });
+
+  it.each([
+    [{ type: 'error', v: 1, code: 'wrong-account' }, 'wrong-account'],
+    [{ type: 'error', v: 1, code: 'expired' }, 'refused'],
+    [{ type: 'ok', v: 1 }, 'refused'],
+    [{ type: 'bound', v: 2 }, 'refused'],
+    [null, 'refused'],
+  ])('reads %j as %s', async (reply, binding) => {
+    expect(await bindAccount(async () => reply, NONCE, SPACE)).toBe(binding);
+  });
+
+  it('is unreachable when the extension is', async () => {
+    const down: LensChannel = async () => {
+      throw new ExtensionUnreachableError('gone');
+    };
+    expect(await bindAccount(down, NONCE, SPACE)).toBe('unreachable');
   });
 });

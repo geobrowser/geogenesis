@@ -5,14 +5,14 @@ import * as React from 'react';
 import cx from 'classnames';
 import Link from 'next/link';
 
-import type { DebateCallPast } from '~/core/debates/api';
+import { type DebateCallPast, dashlessId } from '~/core/debates/api';
 import { hostsLabel, personName } from '~/core/debates/lobbies/lobby-format';
 import { useCopyLink } from '~/core/debates/lobbies/lobby-header';
 import { LobbyHostLists } from '~/core/debates/lobbies/lobby-moderation';
 import { LobbyPersonName } from '~/core/debates/lobbies/lobby-people';
 import { type LobbyPageView, isMemberView } from '~/core/debates/lobbies/lobby-view';
 import { HubPillButton, hubPillClassName } from '~/core/debates/matchmaking/hub-pill-button';
-import { CallEntityLink } from '~/core/space-calls/call-entity-link';
+import { liveCallAgenda } from '~/core/space-calls/call-aside';
 import { useFlaggedCallRecording } from '~/core/space-calls/recording/call-recording-room';
 import {
   EndedRecordingBody,
@@ -23,7 +23,8 @@ import {
 import { pastCallDateLabel, pastCallLengthLabel } from '~/core/space-calls/recording/past-call-card';
 import { spaceCallSeriesPath, spaceCallsTabPath } from '~/core/space-calls/routes';
 import { callTimeLabel, callTitle } from '~/core/space-calls/series/format';
-import { useCallChatReplyCount } from '~/core/space-chat/hooks';
+import { useSpacePastCalls } from '~/core/space-calls/series/past-calls';
+import { useCallChatReplyTotal } from '~/core/space-chat/hooks';
 import { renderMarkdownDocument } from '~/core/state/editor/markdown-render';
 import { useFeatureFlag } from '~/core/state/feature-flags';
 import { NavUtils } from '~/core/utils/utils';
@@ -48,6 +49,9 @@ export const ENDED_CALL_COPY = {
   noAgenda: 'No agenda was written for this call.',
   chat: 'Chat',
   side: 'About this call',
+  publishedTo: (space: string) => `Published to ${space}`,
+  openEntity: 'Open entity',
+  fromSeries: 'From the series description.',
 } as const;
 
 /** What the call's chat needs, passed to the page's one mount point for it. */
@@ -69,10 +73,17 @@ export function EndedCallPage({
   const recording = useEndedCallRecording(lobby);
   const call = lobby.call;
   const roomId = call?.chat_room_id ?? null;
-  // From the chat's own reads; no stat without a chat.
-  const messageCount = useCallChatReplyCount(chat ? roomId : null, lobby.lobby_id);
+  // From the chat's reads once open, else one read of its root; no stat without a chat.
+  const messageCount = useCallChatReplyTotal(chat ? roomId : null, lobby.lobby_id);
+  // The past calls list carries a published recording's still, for the poster.
+  const ready = recording?.recording.status === 'ready';
+  const pastList = useSpacePastCalls(call?.space_id ?? '', Boolean(call) && ready);
+  const still =
+    pastList.data?.pages
+      .flatMap(page => page.calls)
+      .find(item => dashlessId(item.call_id) === dashlessId(lobby.lobby_id))?.recording?.thumbnail_url ?? null;
   if (!call) return null;
-  const description = call.series?.description?.trim() ?? '';
+  const agenda = liveCallAgenda(call);
 
   return (
     <div
@@ -81,11 +92,6 @@ export function EndedCallPage({
     >
       <EndedCallHeader lobby={lobby} past={past} />
       <div className="flex min-w-0 flex-col gap-8">
-        {description ? (
-          <section aria-label={ENDED_CALL_COPY.description} className="text-body wrap-anywhere text-text">
-            {renderMarkdownDocument(description)}
-          </section>
-        ) : null}
         {recording ? (
           <section aria-label="Recording" className="flex flex-col gap-4" data-testid="ended-call-recording">
             {canPublishEndedRecording(recording) ? (
@@ -93,15 +99,19 @@ export function EndedCallPage({
                 <PublishToggle callId={lobby.lobby_id} published={recording.recording.published} />
               </div>
             ) : null}
-            <EndedRecordingBody callId={lobby.lobby_id} recording={recording.recording} />
+            <EndedRecordingBody callId={lobby.lobby_id} recording={recording.recording} poster={still} />
           </section>
+        ) : null}
+        {call.entity_id ? (
+          <EndedCallEntity spaceId={call.space_id} spaceName={call.space_name ?? null} entityId={call.entity_id} />
         ) : null}
         <EndedCallPeople past={past} messageCount={messageCount} />
         {/* Hosts can still look up who was banned and what was done. */}
         {isMemberView(lobby) && lobby.viewer.role === 'host' ? <LobbyHostLists lobby={lobby} /> : null}
       </div>
       <EndedCallSide
-        agenda={call.agenda?.body ?? ''}
+        agenda={agenda.markdown}
+        fromSeries={agenda.fromSeries}
         chat={roomId ? chat?.({ callId: lobby.lobby_id, spaceId: call.space_id, roomId }) : null}
       />
     </div>
@@ -162,7 +172,6 @@ function EndedCallHeader({ lobby, past }: { lobby: LobbyPageView; past: DebateCa
         </Text>
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-3">
-        <CallEntityLink spaceId={call.space_id} entityId={call.entity_id} />
         {seriesHref ? (
           <Link
             href={seriesHref}
@@ -177,6 +186,38 @@ function EndedCallHeader({ lobby, past }: { lobby: LobbyPageView; past: DebateCa
         </HubPillButton>
       </div>
     </header>
+  );
+}
+
+/** Where the call's entity went, behind `spaceCalls`. */
+function EndedCallEntity({
+  spaceId,
+  spaceName,
+  entityId,
+}: {
+  spaceId: string;
+  spaceName: string | null;
+  entityId: string;
+}) {
+  const enabled = useFeatureFlag('spaceCalls');
+  if (!enabled) return null;
+  return (
+    <div
+      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-grey-02 px-4 py-3"
+      data-testid="ended-call-entity"
+    >
+      <Text as="p" variant="metadata" color="grey-04">
+        {ENDED_CALL_COPY.publishedTo(spaceName ?? 'the space')}
+      </Text>
+      <Link
+        href={NavUtils.toEntity(spaceId, entityId)}
+        className="inline-flex items-center gap-1 text-metadataMedium text-ctaPrimary hover:underline"
+        data-testid="call-entity-link"
+        data-geo-analytics-label="Call entity link"
+      >
+        {ENDED_CALL_COPY.openEntity} <span aria-hidden>↗</span>
+      </Link>
+    </div>
   );
 }
 
@@ -241,12 +282,19 @@ function EndedCallPeople({ past, messageCount }: { past: DebateCallPast; message
 }
 
 /** Agenda and, once the call's chat is mounted, Chat. With only the agenda, a heading and no tabs. */
-function EndedCallSide({ agenda, chat }: { agenda: string; chat: React.ReactNode }) {
+function EndedCallSide({ agenda, fromSeries, chat }: { agenda: string; fromSeries: boolean; chat: React.ReactNode }) {
   const [tab, setTab] = React.useState<'agenda' | 'chat'>('agenda');
   const id = React.useId();
   const hasChat = chat !== null && chat !== undefined && chat !== false;
   const agendaBody = agenda.trim() ? (
-    <div className="text-metadata wrap-anywhere text-text">{renderMarkdownDocument(agenda)}</div>
+    <div className="flex flex-col gap-2">
+      <div className="text-metadata wrap-anywhere text-text">{renderMarkdownDocument(agenda)}</div>
+      {fromSeries ? (
+        <Text as="p" variant="footnote" color="grey-04">
+          {ENDED_CALL_COPY.fromSeries}
+        </Text>
+      ) : null}
+    </div>
   ) : (
     <Text as="p" variant="metadata" color="grey-04">
       {ENDED_CALL_COPY.noAgenda}

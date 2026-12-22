@@ -389,3 +389,37 @@ export function applyTargetMix<T>(
 
   return [...ordered, ...residual];
 }
+
+/**
+ * GEO-3964. How Explore mixes text cards (claims and topics) between its debates once the
+ * `exploreRedesign` flag is on. The only knobs for the rhythm.
+ *
+ * Debates are never replaced: text is inserted between them. About one text card per 1.5 debates
+ * (Preston, 8 Dec: `textPerDebate = 2 / 3`), spaced unevenly so the feed reads as a mix rather than a
+ * pattern. Each gap between two debates takes a card or not by a seeded coin (the feed key and the
+ * gap's place in the feed), so the same feed always composes the same rows. The coin's odds are worked
+ * out from `textPerDebate` and `maxDebatesWithoutText`: no more than that many debates run without a
+ * text card while inserts are there to place. A 22-debate page then carries about 14 text cards.
+ * The first text card follows the lead debate. Claims and topics mostly alternate: a card repeats the
+ * last kind with `kindRepeatChance`, never more than `maxSameKindInARow` times, and a slot takes the
+ * other stream when one is empty.
+ *
+ * Two text cards are never adjacent: any non-debate row the debate feed itself serves (an `?entry=`
+ * claim, a fresh-slot claim, a For you claim) counts as text, so no slot opens next to one.
+ */
+export const EXPLORE_MIX = {
+  textPerDebate: 2 / 3,
+  maxDebatesWithoutText: 3,
+  /** The gap after the lead debate takes a card whenever one is there. */
+  firstTextAfterLead: true,
+  firstKind: 'claim' as 'claim' | 'topic',
+  kindRepeatChance: 0.25,
+  maxSameKindInARow: 2,
+  /**
+   * Until the first inserts answer arrives (or fails, at most 2.5 s), slots after debate rows from
+   * this index on wait undecided rather than closing empty; slots above it close at once. The debate
+   * rows themselves never wait. Below the first screen, so no card a reader can see moves. `null`
+   * closes every slot at once, which on a cold load leaves page 1 with no text at all.
+   */
+  holdForFirstInsertsFromRow: 1 as number | null,
+};

@@ -1,0 +1,11 @@
+{
+  "name": "Geo Debates",
+  "short_name": "Geo Debates",
+  "description": "Explore ideas, debate politics, and connect with your community.",
+  "start_url": "/explore",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [{ "src": "/static/favicon.png", "sizes": "32x32", "type": "image/png" }]
+}

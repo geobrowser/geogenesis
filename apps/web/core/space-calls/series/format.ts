@@ -1,4 +1,4 @@
-import { parseSchedule } from '~/core/utils/schedule';
+import { parseSchedule, viewerWeekdays } from '~/core/utils/schedule';
 
 const CADENCE: Record<string, [string, string]> = {
   DAILY: ['Daily', 'days'],
@@ -65,4 +65,70 @@ export function callTimeLabel(startsAt: string, endsAt: string | null, timeZone?
       ...(zone ? { timeZoneName: 'short' } : {}),
     });
   return Number.isNaN(end) ? time(start, true) : `${time(start, false)} – ${time(end, true)}`;
+}
+
+/** "58:10" or "1:02:03", for a video's length badge; `null` when unknown. */
+export function pastCallClockLabel(seconds: number | null | undefined): string | null {
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds <= 0) return null;
+  const total = Math.max(1, Math.round(seconds));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = String(total % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+}
+
+/** "Thursday · 5:00 PM EST", in `timeZone` (the viewer's when omitted). */
+export function callWeekdayTimeLabel(startsAt: string, timeZone?: string): string | null {
+  const at = Date.parse(startsAt);
+  if (Number.isNaN(at)) return null;
+  const day = new Date(at).toLocaleDateString('en-US', { weekday: 'long', timeZone });
+  return `${day} · ${callTimeLabel(startsAt, null, timeZone)}`;
+}
+
+/**
+ * A series' subline from its rule and its next call, in `timeZone` (the viewer's when omitted):
+ * "Every Wednesday · 12:00 PM – 1:00 PM EST". Without a next call, its cadence alone.
+ */
+export function seriesScheduleLabel(
+  series: { schedule: string; one_off: boolean },
+  next: { startsAt: string; endsAt: string | null } | null,
+  timeZone?: string
+): string | null {
+  const cadence = seriesCadenceLabel(series);
+  const at = next ? Date.parse(next.startsAt) : Number.NaN;
+  if (!next || Number.isNaN(at)) return cadence;
+  const time = callTimeLabel(next.startsAt, next.endsAt, timeZone);
+  const parsed = parseSchedule(series.schedule);
+  const { freq, interval } = parsed;
+  const days = viewerWeekdays(parsed, at, timeZone).join(' and ');
+  const when =
+    series.one_off || freq !== 'WEEKLY'
+      ? cadence
+      : interval > 1
+        ? `Every ${interval} weeks on ${days}`
+        : `Every ${days}`;
+  return [when, time].filter(Boolean).join(' · ');
+}
+
+/**
+ * "The room opens 10 min before · in 2 days", from the call's own open and start times; `null`
+ * when either is unreadable.
+ */
+export function roomOpensLabel(startsAt: string, opensAt: string, until: string): string | null {
+  const start = Date.parse(startsAt);
+  const open = Date.parse(opensAt);
+  if (Number.isNaN(start) || Number.isNaN(open)) return null;
+  const minutes = Math.round((start - open) / 60_000);
+  const when = minutes > 0 ? `The room opens ${minutes} min before` : 'The room opens at the start';
+  return `${when} · ${until}`;
+}
+
+/** "8:00", "17:30": a start on a 24-hour clock for a small badge, in `timeZone` (the viewer's when omitted). */
+export function callBadgeTime(iso: string, timeZone?: string): string | null {
+  const at = Date.parse(iso);
+  if (Number.isNaN(at)) return null;
+  const parts = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hourCycle: 'h23', timeZone })
+    .formatToParts(at)
+    .reduce<Record<string, string>>((acc, part) => ({ ...acc, [part.type]: part.value }), {});
+  return `${Number(parts.hour)}:${parts.minute}`;
 }

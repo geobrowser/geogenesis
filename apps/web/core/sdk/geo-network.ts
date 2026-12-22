@@ -3,6 +3,7 @@ import { GeoTestnetConfig, defineGeoNetworkConfig } from '@geoprotocol/geo-sdk';
 import { type Hex, createPublicClient, http } from 'viem';
 
 import { Environment } from '../environment';
+import { APP_ORIGIN } from '../environment/app-variant';
 import { GEOGENESIS } from '../wallet/geo-chain';
 
 /**
@@ -77,7 +78,7 @@ export const GEO_NETWORK = defineGeoNetworkConfig({
 export const GEO_WEB_ORIGIN: string | null = (() => {
   const override = Environment.variables.webOrigin ? new URL(Environment.variables.webOrigin) : null;
   if (override && (override.protocol === 'https:' || override.protocol === 'http:')) return override.origin;
-  return IS_TESTNET ? 'https://www.geobrowser.io' : null;
+  return IS_TESTNET ? APP_ORIGIN : null;
 })();
 
 export const SPACE_REGISTRY_ADDRESS = contracts.SPACE_REGISTRY_ADDRESS;

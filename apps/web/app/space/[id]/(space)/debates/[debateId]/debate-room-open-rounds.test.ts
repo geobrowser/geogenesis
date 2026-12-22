@@ -104,6 +104,7 @@ function legacyLocalTurnStartsInSeconds(
 
   if (countdown.effectiveStatus !== 'in_progress' || countdown.turnIndex === null) return null;
   if (countdown.yieldingSlot !== null) {
+    if (!countdown.preservesExistingCountIn && countdown.remainingSeconds > 3) return null;
     return countdown.incomingSlot === localSlot ? countdown.remainingSeconds : null;
   }
   if (countdown.activeSlot === localSlot) return null;

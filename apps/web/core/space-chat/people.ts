@@ -22,7 +22,11 @@ export type ChatPerson = {
   avatarUrl: string | null;
   /** Seeds the generated avatar. */
   avatarSeed: string;
+  /** Personal space id, when the graph has a profile; what a call's hosts are matched on. */
+  spaceId?: string;
   profileLink: string | null;
+  /** Among the space's editors (first page), for the Editor pill. */
+  editor?: boolean;
 };
 
 const EMPTY: SpaceParticipantProfile[] = [];
@@ -35,6 +39,7 @@ function personFromProfile(
     name: profile.name || (profile.address.startsWith('0x') ? formatShortAddress(profile.address) : 'Anonymous'),
     avatarUrl: profile.avatarUrl,
     avatarSeed: profile.spaceId,
+    spaceId: normId(profile.spaceId),
     profileLink: profile.profileLink,
   };
 }
@@ -55,7 +60,11 @@ export function useSpaceChatParticipants(spaceId: string, enabled: boolean) {
   const memberList = members.participants ?? EMPTY;
   return React.useMemo(() => {
     const byId = new Map<string, ChatPerson>();
-    for (const profile of [...editorList, ...memberList]) {
+    for (const profile of editorList) {
+      const person = personFromProfile(profile);
+      if (!byId.has(person.id)) byId.set(person.id, { ...person, editor: true });
+    }
+    for (const profile of memberList) {
       const person = personFromProfile(profile);
       if (!byId.has(person.id)) byId.set(person.id, person);
     }

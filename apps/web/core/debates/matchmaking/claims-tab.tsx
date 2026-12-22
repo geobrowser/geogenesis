@@ -354,9 +354,10 @@ export function ClaimsTab({
   /**
    * Above the list, under the filters: what the panel wants said about this list (GEO-3463). As a
    * function, told whether the list has rows, for a line about the rows that must not sit over the
-   * list's own empty state.
+   * list's own empty state, and whether a search, space or topic narrows it (GEO-3995: the lobby's
+   * highlights stand above an unnarrowed list only).
    */
-  notice?: React.ReactNode | ((listHasRows: boolean) => React.ReactNode);
+  notice?: React.ReactNode | ((listHasRows: boolean, narrowed: boolean) => React.ReactNode);
   /** Leaves out rows the list's source cannot narrow by itself, e.g. claims with nobody on the other side. */
   keepClaim?: (entry: MatchmakingClaim) => boolean;
   /**
@@ -1348,7 +1349,9 @@ export function ClaimsTab({
       </HubStickyControls>
 
       <div className="flex flex-col gap-3 px-4 py-3">
-        {typeof notice === 'function' ? notice(visibleClaims.length > 0) : notice}
+        {typeof notice === 'function'
+          ? notice(visibleClaims.length > 0, Boolean(search.trim()) || hasNarrowingFilters)
+          : notice}
         <HubQueryState
           analyticsSurface={analyticsSurface}
           // Plus the answers, where the list hides some of them. Drawing before they land shows a

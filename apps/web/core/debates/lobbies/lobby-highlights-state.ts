@@ -1,4 +1,5 @@
 import type { EntityResponseIndexingState } from '~/core/hooks/use-entity-vote';
+import { normId } from '~/core/utils/norm-id';
 
 import type { DebateLobbyHighlight, DebateLobbyHighlights, DebateLobbyHighlightsResponse } from '../api';
 
@@ -103,6 +104,58 @@ export function listedHighlights(
   if (!state) return [];
   const votedId = state.room_vote?.claim.id;
   return state.highlights.filter(highlight => highlight.claim.id !== votedId);
+}
+
+/**
+ * Highlights and room votes key on geo-chat's claim row. Explore falls back to the entity id for a
+ * claim geo-chat has no row for yet, which the row endpoints refuse; GEO-3995 adds those by graph id.
+ */
+export function hasDebateClaimRow(claim: { id: string; claim_entity_id: string }) {
+  return normId(claim.id) !== normId(claim.claim_entity_id);
+}
+
+/**
+ * GEO-3995. The highlight on a claim, by its row or by its graph id: an Explore card keeps the entity
+ * id as its `id` until the room's rows are read again, so after an add only the entity id matches.
+ * Moves, removals and votes use the highlight's own `claim.id`, never the card's.
+ */
+export function findLobbyHighlight(
+  state: Pick<DebateLobbyHighlights, 'highlights'> | undefined,
+  claim: { id: string; claim_entity_id: string }
+): DebateLobbyHighlight | undefined {
+  return state?.highlights.find(highlight => isSameLobbyClaim(highlight.claim, claim));
+}
+
+/** Whether two claims are the same one, by geo-chat's row or by graph id (see `findLobbyHighlight`). */
+export function isSameLobbyClaim(
+  a: { id: string; claim_entity_id: string },
+  b: { id: string; claim_entity_id: string }
+): boolean {
+  return a.id === b.id || normId(a.claim_entity_id) === normId(b.claim_entity_id);
+}
+
+/** GEO-3995. A host's move of one highlight: right after `after`, or to the top for `null`. */
+export type LobbyHighlightMove = { claimId: string; after: string | null };
+
+/**
+ * `highlights` with the host's moves still on their way to geo-chat laid over them, by anchor, so a
+ * state that overtakes a move (a tally tick, another host's change) can't snap the row back. A move
+ * whose row or anchor has gone since is skipped: geo-chat refuses or ignores it too.
+ */
+export function applyLobbyHighlightMoves<T extends { claim: { id: string } }>(
+  highlights: readonly T[],
+  moves: readonly LobbyHighlightMove[]
+): readonly T[] {
+  let list = highlights;
+  for (const move of moves) {
+    const from = list.findIndex(highlight => highlight.claim.id === move.claimId);
+    if (from < 0) continue;
+    const rest = list.filter((_, index) => index !== from);
+    const at = move.after === null ? 0 : rest.findIndex(highlight => highlight.claim.id === move.after) + 1;
+    if (at === 0 && move.after !== null) continue;
+    list = [...rest.slice(0, at), list[from]!, ...rest.slice(at)];
+  }
+  return list;
 }
 
 /** Every highlighted claim id, the voted one included, for lists that follow to drop. */

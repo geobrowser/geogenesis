@@ -269,6 +269,18 @@ export function markSpaceChatRoomRead(roomId: string, lastReadMessageId: string,
   });
 }
 
+/**
+ * Moves the viewer's thread cursor forward (a thread or a call's chat); geo-chat never moves it back.
+ * 204, also for a non-member, so a mention in the thread is cleared.
+ */
+export function markSpaceChatThreadRead(rootId: string, lastReadMessageId: string, auth: SpaceChatAuth) {
+  return geoChatRequest<unknown>(`/messages/${encodeURIComponent(rootId)}/thread/read-state`, {
+    ...writeOptions(auth),
+    method: 'PUT',
+    body: { last_read_message_id: lastReadMessageId },
+  });
+}
+
 /** Editors only. `member_ids` only with `read_policy: 'invited'`. */
 export function createSpaceChannel(
   spaceId: string,

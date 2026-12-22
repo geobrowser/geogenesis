@@ -80,8 +80,10 @@ function scheduleReadinessRefresh(queryClient: QueryClient, accountKey: string, 
  * because the readiness reads it then refetches report `viewer_debate_ready`. The endpoint is rate
  * limited per user/space/claim besides.
  *
- * No user intent is overridden: `user_disabled` rows were flipped by migration 0038, and with the
- * toggle gone there is no way to be deliberately not-ready on a claim you hold a position on.
+ * No user intent is overridden: a `user_disabled` row is never repaired here, because that reason
+ * is a deliberate choice. "Dismiss forever" on a debate request sets it while the viewer keeps their
+ * position, and only the viewer's own Undo / "Turn back on" (`useEnableClaimDebates`) clears it
+ * (GEO-4007). Backfilling it would silently undo the dismiss, so keep skipping it.
  *
  * Wire it wherever a claim's pills are drawn, not only on the claim page. Readiness is what puts a
  * viewer in geo-chat's presence view, so a surface that draws a held position without repairing it

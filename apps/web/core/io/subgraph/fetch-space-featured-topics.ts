@@ -4,6 +4,7 @@ import { Effect, Either } from 'effect';
 
 import { FEATURED_TAG_ID, TAG_PROPERTY_ID, TOPIC_TYPE_ID } from '~/core/constants';
 import { Environment } from '~/core/environment';
+import { Entities } from '~/core/utils/entity';
 
 import { graphql } from './graphql';
 
@@ -85,25 +86,12 @@ function newestTagTime(node: FeaturedTopicNode): number {
 }
 
 /**
- * The name this space gave the topic, falling back to the graph's name: the rule the topic page's
- * title follows (`Entities.nameInSpace`, GEO-2778), so the chip reads like the page it opens. An
- * empty value counts as unnamed there too.
- */
-function nameInSpace(node: FeaturedTopicNode): string | undefined {
-  for (const value of node.valuesList ?? []) {
-    const text = value.text?.trim();
-    if (text) return text;
-  }
-  return node.name?.trim() || undefined;
-}
-
-/**
  * Newest tag first, so this week's picks lead a list that also holds older curation, then by name.
  *
  * Not the tag relation's `position`: that orders the tag among one topic's own tags, not the space's
  * featured topics against each other, and no UI lets a curator set it for this.
  *
- * Labels are this space's name for the topic (`nameInSpace`), trimmed (some carry a trailing space
+ * Labels are this space's name for the topic (`Entities.nameInSpaceOr`), trimmed (some carry a trailing space
  * or newline), and nameless topics dropped, since a chip needs a
  * label. One chip per entity, and one per name, as the subtopic chips do: two entities sharing a
  * name would read as a duplicate. The space's own topic is left out, since the page already is it.
@@ -115,7 +103,10 @@ export function decodeSpaceFeaturedTopics(
   const candidates: Array<SpaceFeaturedTopic & { taggedAt: number }> = [];
 
   for (const node of nodes) {
-    const name = nameInSpace(node);
+    const name = Entities.nameInSpaceOr(
+      (node.valuesList ?? []).map(value => value.text),
+      node.name
+    );
     if (!node.id || !name || node.id === excludeTopicId) continue;
     candidates.push({ id: node.id, name, taggedAt: newestTagTime(node) });
   }

@@ -75,7 +75,16 @@ export function EndedCallRecording({ lobby }: { lobby: LobbyPageView }) {
   );
 }
 
-export function EndedRecordingBody({ callId, recording }: { callId: string; recording: CallRecordingState }) {
+export function EndedRecordingBody({
+  callId,
+  recording,
+  poster,
+}: {
+  callId: string;
+  recording: CallRecordingState;
+  /** A still to show behind a centred play button; signs the video only once played. */
+  poster?: string | null;
+}) {
   const interrupted =
     recording.end_reason === 'interrupted' ? <Note>{interruptedMessage(recording.end_detail)}</Note> : null;
   switch (recording.status) {
@@ -112,7 +121,11 @@ export function EndedRecordingBody({ callId, recording }: { callId: string; reco
     case 'ready':
       return (
         <>
-          <CallRecordingPlayer callId={callId} />
+          {poster === undefined ? (
+            <CallRecordingPlayer callId={callId} />
+          ) : (
+            <CallRecordingPlayer callId={callId} poster={poster} signOnPlay preload="none" />
+          )}
           {interrupted}
         </>
       );

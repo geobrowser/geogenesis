@@ -10,6 +10,7 @@ export function CallChatPanel({
   className,
   onArrival,
   shown,
+  untitled = false,
 }: {
   callId: string;
   spaceId: string;
@@ -18,6 +19,8 @@ export function CallChatPanel({
   onArrival?: () => void;
   /** False while mounted on a tab that is not open. */
   shown?: boolean;
+  /** Under a tab already named Chat: the header keeps only where the messages also go. */
+  untitled?: boolean;
 }) {
   return (
     <SpaceChatPanel
@@ -27,6 +30,7 @@ export function CallChatPanel({
       className={className}
       onArrival={onArrival}
       shown={shown}
+      title={untitled ? null : undefined}
     />
   );
 }

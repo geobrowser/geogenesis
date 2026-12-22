@@ -45,19 +45,45 @@ export function takeHandoff(
   return { kind: 'ok', handoff };
 }
 
-/** Forgets the handoff once the flag is published or cancelled. */
+/** The nonce whose write has started in this tab, so a reload still knows the flag may land. */
+const ATTEMPT_SESSION_KEY = 'geo-lens-attempted';
+
+export function markAttempted(win: Pick<Window, 'sessionStorage'>, nonce: string) {
+  try {
+    win.sessionStorage.setItem(ATTEMPT_SESSION_KEY, nonce);
+  } catch {
+    /* Storage is off: only this page load remembers the attempt. */
+  }
+}
+
+export function wasAttempted(win: Pick<Window, 'sessionStorage'>, nonce: string): boolean {
+  try {
+    return win.sessionStorage.getItem(ATTEMPT_SESSION_KEY) === nonce;
+  } catch {
+    return false;
+  }
+}
+
+/** Forgets the handoff and its attempt once the flag is published or cancelled. */
 export function forgetHandoff(win: Pick<Window, 'sessionStorage'>) {
   try {
     win.sessionStorage.removeItem(HANDOFF_SESSION_KEY);
+    win.sessionStorage.removeItem(ATTEMPT_SESSION_KEY);
   } catch {
     /* Nothing kept. */
   }
 }
 
+/** Why a delivered draft ended without a publish; the extension shows a fixed message for each. */
+export type EndReason = 'claim-missing' | 'claim-wrong-space' | 'claim-unavailable' | 'malformed';
+
 export type PageMessage =
   | { type: 'hello'; v: typeof PROTOCOL_VERSION; nonce: string }
+  /** Sent on Publish, before any write: binds the draft to the signer's personal space. */
+  | { type: 'account'; v: typeof PROTOCOL_VERSION; nonce: string; spaceId: string }
   | { type: 'published'; v: typeof PROTOCOL_VERSION; nonce: string; id: string; spaceId: string }
-  | { type: 'cancelled'; v: typeof PROTOCOL_VERSION; nonce: string }
+  /** `attempted`: a publish was sent from this window, so the extension checks before calling it cancelled. */
+  | { type: 'cancelled'; v: typeof PROTOCOL_VERSION; nonce: string; attempted: boolean; reason?: EndReason }
   | { type: 'failed'; v: typeof PROTOCOL_VERSION; nonce: string; reason: string };
 
 /** Sends one message to the extension and resolves with its reply. */
@@ -122,19 +148,45 @@ export async function requestDraft(channel: LensChannel, nonce: string): Promise
   return parsed ? { kind: 'draft', draft: parsed } : { kind: 'malformed' };
 }
 
-/** Tells the extension how the window ended. Never throws: the extension also watches the window close. */
-export async function report(channel: LensChannel, message: Exclude<PageMessage, { type: 'hello' }>): Promise<boolean> {
+export type Binding = 'bound' | 'wrong-account' | 'refused' | 'unreachable';
+
+/** Binds the draft to the signer's personal space. Only `bound` allows a write. */
+export async function bindAccount(channel: LensChannel, nonce: string, spaceId: string): Promise<Binding> {
+  let reply: unknown;
   try {
-    await channel(message);
-    return true;
+    reply = await channel({ type: 'account', v: PROTOCOL_VERSION, nonce, spaceId });
   } catch {
-    return false;
+    return 'unreachable';
+  }
+  if (!reply || typeof reply !== 'object') return 'refused';
+  const { type, v, code } = reply as Record<string, unknown>;
+  if (type === 'bound' && v === PROTOCOL_VERSION) return 'bound';
+  return type === 'error' && code === 'wrong-account' ? 'wrong-account' : 'refused';
+}
+
+type Delivery = 'taken' | 'refused' | 'unreachable';
+
+async function deliver(channel: LensChannel, message: PageMessage): Promise<Delivery> {
+  try {
+    const reply = await channel(message);
+    const refused = !!reply && typeof reply === 'object' && (reply as { type?: unknown }).type === 'error';
+    return refused ? 'refused' : 'taken';
+  } catch {
+    return 'unreachable';
   }
 }
 
 /**
- * Reports a publish, trying again if the extension doesn't take it. If every attempt fails, the
- * extension learns the outcome by looking the flag up by id.
+ * Tells the extension how the window ended. True only if the extension took it; never throws,
+ * because the extension also watches the window close.
+ */
+export async function report(channel: LensChannel, message: Exclude<PageMessage, { type: 'hello' }>): Promise<boolean> {
+  return (await deliver(channel, message)) === 'taken';
+}
+
+/**
+ * Reports a publish, trying again while the extension can't be reached; a refusal is final. If
+ * none is taken, the extension learns the outcome by looking the flag up by id.
  */
 export async function reportPublished(
   channel: LensChannel,
@@ -142,7 +194,8 @@ export async function reportPublished(
   { attempts = 3, delayMs = 500 }: { attempts?: number; delayMs?: number } = {}
 ): Promise<boolean> {
   for (let attempt = 1; attempt <= attempts; attempt++) {
-    if (await report(channel, message)) return true;
+    const delivery = await deliver(channel, message);
+    if (delivery !== 'unreachable') return delivery === 'taken';
     if (attempt < attempts) await new Promise(resolve => setTimeout(resolve, delayMs * attempt));
   }
   return false;

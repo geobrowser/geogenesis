@@ -173,6 +173,33 @@ export function useCallChatReplyCount(roomId: string | null, callId: string): nu
 }
 
 /**
+ * Replies in a call's chat: from a mounted chat's room state while it holds them, else one read of
+ * the call's chat root, so the count shows before the chat is opened. `null` until known.
+ */
+export function useCallChatReplyTotal(roomId: string | null, callId: string): number | null {
+  const mounted = useCallChatReplyCount(roomId, callId);
+  const { ready, auth } = useSpaceChatAuth();
+  const roomKey = roomQueryKey(auth, roomId);
+  const read = useQuery({
+    queryKey: [...(roomKey ?? ['space-chat-none']), 'call-reply-count', dashlessId(callId)],
+    queryFn: async ({ signal }) => {
+      try {
+        const page = await getSpaceChatThread({ kind: 'call', callId }, { auth, limit: 1, signal });
+        return page.root?.thread?.reply_count ?? 0;
+      } catch (error) {
+        // No chat yet for the call.
+        if (error instanceof GeoChatRequestError && error.status === 404) return 0;
+        throw error;
+      }
+    },
+    enabled: ready && roomKey !== null && mounted === null,
+    staleTime: 60_000,
+    retry: false,
+  });
+  return mounted ?? read.data ?? null;
+}
+
+/**
  * One room's messages (GEO-3422). Signed in, the gateway's room events patch the cache; signed
  * out, or while the room is not confirmed on a ready gateway, it polls while the page is visible.
  */

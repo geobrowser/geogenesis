@@ -16,6 +16,10 @@ export interface RecentDebatesGalleryProps {
   seeAllHref?: string;
   onSeeAll?: () => void;
   className?: string;
+  /** The section's anchor id. */
+  id?: string;
+  /** Each card's `data-geo-analytics-label`, for a surface that names its own. */
+  cardAnalyticsLabel?: string;
 }
 
 /**
@@ -30,6 +34,8 @@ export function RecentDebatesGallery({
   seeAllHref,
   onSeeAll,
   className,
+  id = 'recent-debates',
+  cardAnalyticsLabel = 'Template debate card',
 }: RecentDebatesGalleryProps) {
   const scrollerRef = React.useRef<HTMLDivElement | null>(null);
   const [nav, setNav] = React.useState({ left: false, right: debates.length > 3 });
@@ -105,7 +111,7 @@ export function RecentDebatesGallery({
   const displayDebates = ranking.orderedItems;
 
   return (
-    <section id="recent-debates" aria-label={title} className={cx('flex flex-col gap-3', className)}>
+    <section id={id} aria-label={title} className={cx('flex flex-col gap-3', className)}>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="m-0 text-mediumTitle font-semibold text-text">{title}</h2>
 
@@ -178,7 +184,7 @@ export function RecentDebatesGallery({
           className="-mx-2 flex snap-x snap-mandatory scroll-px-2 [scrollbar-width:none] items-stretch gap-4 overflow-x-auto px-2 py-2 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
         >
           {displayDebates.map(debate => (
-            <DebateGalleryCard key={debate.id} debate={debate} analyticsLabel="Template debate card" />
+            <DebateGalleryCard key={debate.id} debate={debate} analyticsLabel={cardAnalyticsLabel} />
           ))}
         </div>
       </div>

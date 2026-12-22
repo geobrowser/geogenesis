@@ -13,8 +13,11 @@ import { useJoinSpace } from '~/core/hooks/use-join-space';
 import { useIsMembershipPending } from '~/core/hooks/use-pending-memberships';
 import { usePrivySignIn } from '~/core/hooks/use-privy-sign-in';
 import { useSpace } from '~/core/hooks/use-space';
+import { useSpaceCalls } from '~/core/space-calls/hooks';
+import { callDateLabel } from '~/core/space-calls/series/format';
+import { useSpacePastCalls } from '~/core/space-calls/series/past-calls';
 import type { SpaceChatMessage, SpaceChatRoom, SpaceChatThreadTarget } from '~/core/space-chat/api';
-import { useMarkChannelRead } from '~/core/space-chat/channel-hooks';
+import { useMarkChannelRead, useMarkThreadRead } from '~/core/space-chat/channel-hooks';
 import { GENERAL_CHANNEL, channelName, postPolicy } from '~/core/space-chat/channels';
 import { isSlowModeError, retryAfterSeconds, spaceChatErrorMessage } from '~/core/space-chat/errors';
 import {
@@ -42,6 +45,7 @@ import { normId } from '~/core/utils/norm-id';
 import { CloseSmall } from '~/design-system/icons/close-small';
 
 import { CallMessageCard } from './call-message-card';
+import { CommentIcon } from './chat-icons';
 import { SPACE_CHAT_VIEW_COPY, SpaceChatView } from './space-chat-view';
 import type { ChatViewAuthor, ChatViewComposer, ChatViewMessage } from './types';
 
@@ -65,6 +69,9 @@ export const SPACE_CHAT_COPY = {
   threadIn: (name: string) => `# ${name}`,
   emptyThread: 'No replies yet.',
   replyInThread: 'Reply…',
+  replyInCallThread: 'Message the call thread',
+  callLive: 'live',
+  callCancelled: 'cancelled',
   threadGone: 'That message is gone.',
   emptyCall: 'No messages in this call yet. Say hello.',
   messageCall: 'Message the call',
@@ -93,6 +100,7 @@ export function SpaceChatPanel({
   onThreadRoom,
   callId = null,
   shown = true,
+  fillPeople,
   className,
 }: {
   spaceId: string;
@@ -116,6 +124,8 @@ export function SpaceChatPanel({
   callId?: string | null;
   /** Whether the panel can be seen: false while mounted on a tab that is not open. */
   shown?: boolean;
+  /** Fills a quiet channel's header faces. */
+  fillPeople?: readonly ChatPerson[];
   className?: string;
 }) {
   const { ready: authReady, authenticated } = useGeoChatAuth();
@@ -176,6 +186,8 @@ export function SpaceChatPanel({
   // What can be seen now: a narrow screen's open thread covers the list.
   const onScreen = { list: shown && !(pane && narrow), thread: shown && (callMode || pane !== null) };
   useMarkChannelRead(channel, newestId, channel !== null && onScreen.list);
+  const newestReplyId = thread?.status === 'ready' ? (replies[0]?.id ?? null) : null;
+  useMarkThreadRead(threadRootId, newestReplyId, onScreen.thread);
   const participants = useSpaceChatParticipants(spaceId, true);
 
   const selfId = viewerPersonId(viewer);
@@ -186,6 +198,11 @@ export function SpaceChatPanel({
     [people, selfId]
   );
   const draw = React.useMemo(() => messageDrawer(state, people, self, viewer), [people, self, state, viewer]);
+  // A call's chat, or a call's thread on the Chat tab, pills its hosts.
+  const rootCallId = threadRootId
+    ? (state?.messages.find(message => sameMessageId(message.id, threadRootId))?.call?.call_id ?? null)
+    : null;
+  const hostSpaces = useCallHostSpaces(spaceId, callId ?? rootCallId);
   const messages = React.useMemo(
     () =>
       draw(
@@ -193,24 +210,32 @@ export function SpaceChatPanel({
         callMode
           ? entry => Boolean(entry.call_id && callId && sameMessageId(entry.call_id, callId))
           : entry => !entry.call_id && !entry.thread_root_id,
-        callMode ? threadRootId : null
+        callMode ? threadRootId : null,
+        callMode ? hostSpaces : undefined
       ),
-    [callId, callMode, draw, drawn, threadRootId]
+    [callId, callMode, draw, drawn, hostSpaces, threadRootId]
   );
   const threadMessages = React.useMemo(
     () =>
       draw(
         replies,
         entry => Boolean(entry.thread_root_id && threadRootId && sameMessageId(entry.thread_root_id, threadRootId)),
-        threadRootId
+        threadRootId,
+        hostSpaces
       ),
-    [draw, replies, threadRootId]
+    [draw, hostSpaces, replies, threadRootId]
   );
   const threadRoot = React.useMemo(() => {
     const root = threadRootId ? state?.messages.find(message => sameMessageId(message.id, threadRootId)) : undefined;
     return root ? (draw([root], () => false, null)[0] ?? null) : null;
   }, [draw, state, threadRootId]);
-  const recentAuthors = React.useMemo(() => recentPeople(drawn, people), [drawn, people]);
+  const recentAuthors = React.useMemo(() => {
+    const recent = recentPeople(drawn, people);
+    // A quiet channel's faces fill from the space's people, editors first.
+    if (!fillPeople || recent.length >= HEADER_FILL) return recent;
+    const shown = new Set(recent.map(person => person.id));
+    return [...recent, ...fillPeople.filter(person => !shown.has(person.id))].slice(0, HEADER_FILL);
+  }, [drawn, fillPeople, people]);
   const drawnLoaded = callMode ? thread?.status === 'ready' : chat.status === 'ready';
   useArrivals(drawn, drawnLoaded, JSON.stringify([room?.id, callMode ? callId : null]), viewer, onArrival);
 
@@ -317,7 +342,7 @@ export function SpaceChatPanel({
       : canReply
         ? {
             ...postComposer,
-            placeholder: SPACE_CHAT_COPY.replyInThread,
+            placeholder: threadRoot?.call ? SPACE_CHAT_COPY.replyInCallThread : SPACE_CHAT_COPY.replyInThread,
             onSend: (body, replyTo) => send(body, replyTo, { kind: 'thread', rootId: threadRootId }),
           }
         : composerWithoutPosting();
@@ -333,7 +358,9 @@ export function SpaceChatPanel({
     mentionName,
     errorMessage: spaceChatErrorMessage,
     renderCall: (message: ChatViewMessage, threadLine: React.ReactNode) =>
-      message.call ? <CallMessageCard spaceId={spaceId} call={message.call} threadLine={threadLine} /> : null,
+      message.call ? (
+        <CallMessageCard spaceId={spaceId} call={message.call} threadLine={threadLine} createdAt={message.createdAt} />
+      ) : null,
   };
   const listStatus = callMode ? (thread?.status ?? 'loading') : chat.status;
   const list = (
@@ -386,7 +413,11 @@ export function SpaceChatPanel({
           className="min-h-0 w-[340px] shrink-0 border-l border-grey-02 lg:w-full lg:border-l-0"
           header={{
             title: SPACE_CHAT_VIEW_COPY.thread,
-            subtitle: [threadRoot?.call?.name, ruleName ? SPACE_CHAT_COPY.threadIn(ruleName) : null]
+            subtitle: [
+              threadRoot?.call?.name,
+              threadRoot?.call ? callThreadState(threadRoot.call) : null,
+              ruleName ? SPACE_CHAT_COPY.threadIn(ruleName) : null,
+            ]
               .filter(Boolean)
               .join(' · '),
             people: [],
@@ -403,7 +434,8 @@ export function SpaceChatPanel({
           }}
           label={SPACE_CHAT_VIEW_COPY.thread}
           emptyLabel={pane.status === 'gone' ? SPACE_CHAT_COPY.threadGone : SPACE_CHAT_COPY.emptyThread}
-          root={threadRoot}
+          // A call's thread lists its replies; the call's card stays in the list beside it.
+          root={threadRoot?.call ? null : threadRoot}
           messages={threadMessages}
           status={pane.status === 'gone' || pane.status === 'unsupported' ? 'ready' : pane.status}
           onRetry={pane.refetch}
@@ -417,12 +449,22 @@ export function SpaceChatPanel({
   );
 }
 
+/** "live" while on, "cancelled", else the call's date ("Wed, Oct 14"). */
+export function callThreadState(call: { status: string; starts_at: string }): string | null {
+  if (call.status === 'live') return SPACE_CHAT_COPY.callLive;
+  if (call.status === 'cancelled') return SPACE_CHAT_COPY.callCancelled;
+  return callDateLabel(call.starts_at);
+}
+
 const ALSO_POSTS_TO_CHANNEL = `# ${GENERAL_CHANNEL}`;
 
 /** A call chat's header line: its messages are a thread in #general, once there are any. */
 export function SpaceChatAlsoPostsTo({ spaceId, rootId = null }: { spaceId: string; rootId?: string | null }) {
   return (
-    <>
+    <span className="inline-flex flex-wrap items-center gap-1">
+      <span aria-hidden className="text-grey-04">
+        <CommentIcon size={12} />
+      </span>
       {SPACE_CHAT_COPY.alsoPostsTo}{' '}
       <Link
         href={rootId ? spaceChatMessagePath(spaceId, GENERAL_CHANNEL, rootId) : spaceChatTabPath(spaceId)}
@@ -430,7 +472,7 @@ export function SpaceChatAlsoPostsTo({ spaceId, rootId = null }: { spaceId: stri
       >
         {ALSO_POSTS_TO_CHANNEL}
       </Link>
-    </>
+    </span>
   );
 }
 
@@ -458,6 +500,9 @@ function useArrivals(
     callback.current?.();
   }, [chatKey, loaded, newest, newestId, viewer]);
 }
+
+/** Faces in a channel's header. */
+const HEADER_FILL = 4;
 
 /** Distinct authors of the loaded messages, newest first. */
 function recentPeople(shown: SpaceChatMessage[], people: Map<string, ChatPerson>): ChatViewAuthor[] {
@@ -540,6 +585,27 @@ function personIds(state: SpaceChatState | undefined, selfId: string | null) {
   return [...ids];
 }
 
+const NO_HOSTS: ReadonlySet<string> = new Set();
+
+/**
+ * A call's hosts by personal space id: its row's hosts and starter while live, its starter once
+ * ended. Reads the space's lists the call card shares; none without a call.
+ */
+function useCallHostSpaces(spaceId: string, callId: string | null): ReadonlySet<string> {
+  const { data: list } = useSpaceCalls(spaceId, callId !== null);
+  const past = useSpacePastCalls(spaceId, callId !== null);
+  const row = callId ? list?.calls.find(item => sameMessageId(item.call_id, callId)) : undefined;
+  const pastRow = callId
+    ? past.data?.pages.flatMap(page => page.calls).find(item => sameMessageId(item.call_id, callId))
+    : undefined;
+  const key = [...(row?.hosts ?? []), row?.started_by, pastRow?.started_by]
+    .filter((person): person is NonNullable<typeof person> => Boolean(person))
+    .map(person => normId(person.profile_space_id))
+    .sort()
+    .join(',');
+  return React.useMemo(() => (key ? new Set(key.split(',')) : NO_HOSTS), [key]);
+}
+
 /** Messages as the view draws them, oldest first, then the viewer's unconfirmed sends to the same place. */
 function messageDrawer(
   state: SpaceChatState | undefined,
@@ -549,8 +615,9 @@ function messageDrawer(
 ) {
   const byId = new Map((state?.messages ?? []).map(message => [normId(message.id), message]));
   // The viewer's own messages show their profile under either wire id.
-  const author = (id: string) =>
+  const person = (id: string) =>
     (self && isViewerId(viewer, id) ? self : null) ?? people.get(normId(id)) ?? unknownPerson(id);
+  const author = (id: string): ChatViewAuthor => person(id);
   // Inside its thread, an answer to the root needs no quote.
   const replyTo = (id: string | null, threadRootId: string | null): ChatViewMessage['replyTo'] => {
     if (!id || (threadRootId && sameMessageId(id, threadRootId))) return undefined;
@@ -577,12 +644,19 @@ function messageDrawer(
   return (
     newestFirst: SpaceChatMessage[],
     isHere: (entry: PendingSpaceChatMessage) => boolean,
-    threadRootId: string | null
+    threadRootId: string | null,
+    /** A call's hosts by personal space id, pilled Host in its chat or thread. */
+    hosts: ReadonlySet<string> = NO_HOSTS
   ): ChatViewMessage[] => {
     if (!state) return [];
+    const withRole = (id: string): ChatViewAuthor => {
+      const who = person(id);
+      const role = who.spaceId !== undefined && hosts.has(who.spaceId) ? 'host' : who.editor ? 'editor' : null;
+      return { ...who, role };
+    };
     const stored = [...newestFirst].reverse().map((message): ChatViewMessage => ({
       id: message.id,
-      author: author(message.author_id),
+      author: withRole(message.author_id),
       body: message.body,
       createdAt: message.created_at,
       editedAt: message.edited_at,
@@ -597,7 +671,7 @@ function messageDrawer(
       ...stored,
       ...state.pending.filter(isHere).map(entry => ({
         id: `pending:${entry.client_nonce}`,
-        author: self,
+        author: withRole(self.id),
         body: entry.body,
         createdAt: entry.created_at,
         editedAt: null,

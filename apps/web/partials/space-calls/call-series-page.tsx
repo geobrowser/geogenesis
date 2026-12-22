@@ -6,35 +6,41 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import { dashlessId } from '~/core/debates/api';
-import { HubPillButton } from '~/core/debates/matchmaking/hub-pill-button';
+import { HubPillButton, hubPillClassName } from '~/core/debates/matchmaking/hub-pill-button';
 import { useAccessControl } from '~/core/hooks/use-access-control';
 import { useSpaceCalls } from '~/core/space-calls/hooks';
 import { spaceCallSeriesEditPath, spaceCallsTabPath } from '~/core/space-calls/routes';
 import { rowReminders, splitCallList } from '~/core/space-calls/series/call-list';
-import { seriesCadenceLabel } from '~/core/space-calls/series/format';
+import { seriesScheduleLabel } from '~/core/space-calls/series/format';
 import { usePastCallsLook, useSpacePastCalls } from '~/core/space-calls/series/past-calls';
 import { listedSeries, seriesPastCalls } from '~/core/space-calls/series/series-calls';
+import { spaceChatTabPath } from '~/core/space-chat/routes';
 import { renderMarkdownDocument } from '~/core/state/editor/markdown-render';
 import { useFeatureFlag } from '~/core/state/feature-flags';
+import { parseSchedule } from '~/core/utils/schedule';
 
 import { Text } from '~/design-system/text';
 
-import { CallRemind } from './call-remind';
-import { CallCard, CallsSection, liveAndUpcomingTitle } from './calls-list';
-import { DeleteCallDialog, type DeleteTarget } from './delete-call-dialog';
-import { PastCallRow } from './past-calls-section';
+import { CallRemind, SeriesRemind } from './call-remind';
+import { CallUpcomingRow, CallsSection, SeriesLiveCard } from './calls-list';
+import { CallManageMenu, DeleteCallDialog, type DeleteTarget } from './delete-call-dialog';
+import { PAST_CALL_GRID_CLASS, PastCallTile } from './past-call-tile';
+import { PastCallsGrid } from './past-calls-section';
 
 export const CALL_SERIES_COPY = {
   calls: 'Calls',
   series: 'Series',
-  past: 'Past',
+  past: 'Past calls',
+  live: 'Live now',
+  upcoming: 'Upcoming',
+  chatIn: 'chat in',
   noUpcoming: 'This series has no upcoming calls.',
   noPast: 'No past calls of this series found yet.',
   moreFailed: 'Could not load more past calls.',
   more: 'Show more',
   loading: 'Loading…',
   failed: 'Could not load this series.',
-  edit: 'Edit schedule',
+  edit: 'Series settings',
   delete: 'Delete series',
   off: 'Calls are not available yet.',
 } as const;
@@ -62,10 +68,14 @@ function CallSeriesPageInner({ spaceId, seriesId }: { spaceId: string; seriesId:
   const router = useRouter();
   const [deleting, setDeleting] = React.useState<DeleteTarget | null>(null);
 
+  const spaceChat = useFeatureFlag('spaceChat');
   const name = series?.name ?? past.calls[0]?.series?.name ?? CALL_SERIES_COPY.series;
-  const cadence = series ? seriesCadenceLabel(series) : null;
   const description = series?.description?.trim() ?? '';
-  const next = own.find(call => call.status === 'scheduled') ?? null;
+  const liveCalls = own.filter(call => call.status === 'live');
+  const upcomingCalls = own.filter(call => call.status === 'scheduled');
+  const next = upcomingCalls[0] ?? null;
+  const schedule = series ? seriesScheduleLabel(series, next) : null;
+  const weekly = series ? meetsWeekly(series) : false;
 
   if (callsQuery.isError && !list) {
     return (
@@ -83,31 +93,41 @@ function CallSeriesPageInner({ spaceId, seriesId }: { spaceId: string; seriesId:
             {CALL_SERIES_COPY.calls}
           </Link>
         </nav>
-        <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-1">
             <Text as="h1" variant="largeTitle" className="wrap-anywhere">
               {name}
             </Text>
-            {cadence ? (
-              <Text as="p" variant="metadata" color="grey-04">
-                {cadence}
+            {schedule || spaceChat ? (
+              <Text as="p" variant="metadata" color="grey-04" data-testid="call-series-schedule">
+                {schedule}
+                {schedule && spaceChat ? ' · ' : null}
+                {spaceChat ? (
+                  <>
+                    {`${CALL_SERIES_COPY.chatIn} `}
+                    <Link href={spaceChatTabPath(spaceId)} className="hover:text-text hover:underline">
+                      # general
+                    </Link>
+                  </>
+                ) : null}
               </Text>
             ) : null}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {next ? (
-              <CallRemind
+            {next && next.remindSeriesId ? (
+              <SeriesRemind
                 spaceId={spaceId}
                 callId={next.callId}
                 seriesId={next.remindSeriesId}
                 {...rowReminders(list?.viewer, next)}
-                analyticsLabel="Series page remind"
+                weekly={weekly}
               />
             ) : null}
             {isEditor && series ? (
               <Link
                 href={spaceCallSeriesEditPath(spaceId, series.series_id)}
-                className="text-footnote text-ctaPrimary hover:underline"
+                className={hubPillClassName('secondary')}
+                data-geo-analytics-label="Series page settings"
               >
                 {CALL_SERIES_COPY.edit}
               </Link>
@@ -140,40 +160,73 @@ function CallSeriesPageInner({ spaceId, seriesId }: { spaceId: string; seriesId:
         ) : null}
       </header>
 
+      {liveCalls.length > 0 ? (
+        <section aria-label={CALL_SERIES_COPY.live} className="flex flex-col gap-3" data-testid="call-series-live">
+          <Text as="h2" variant="smallTitle">
+            {CALL_SERIES_COPY.live}
+          </Text>
+          {liveCalls.map(call => (
+            <SeriesLiveCard key={call.callId} spaceId={spaceId} call={call} />
+          ))}
+        </section>
+      ) : null}
+
       {list ? (
         <CallsSection
-          title={liveAndUpcomingTitle(own.filter(call => call.status === 'live').length)}
-          empty={CALL_SERIES_COPY.noUpcoming}
-          count={own.length}
+          title={CALL_SERIES_COPY.upcoming}
+          empty={liveCalls.length > 0 ? null : CALL_SERIES_COPY.noUpcoming}
+          count={upcomingCalls.length}
           testId="call-series-upcoming"
-          cards
         >
-          {own.map(call => (
-            <CallCard key={call.callId} spaceId={spaceId} call={call} />
-          ))}
+          {upcomingCalls.map(call => {
+            const reminded = rowReminders(list.viewer, call);
+            return (
+              <CallUpcomingRow
+                key={call.callId}
+                spaceId={spaceId}
+                call={call}
+                action={
+                  <div className="flex shrink-0 items-center gap-1">
+                    <CallRemind
+                      spaceId={spaceId}
+                      callId={call.callId}
+                      seriesId={call.remindSeriesId}
+                      call={reminded.call}
+                      series={reminded.series}
+                      analyticsLabel="Series page row remind"
+                    />
+                    {list.viewer_can_start ? (
+                      <CallManageMenu
+                        call={{
+                          spaceId,
+                          callId: call.callId,
+                          name: call.name,
+                          startsAt: call.startsAt,
+                          seriesId: call.seriesId,
+                          seriesName: call.seriesName,
+                          oneOff: call.seriesId !== null && call.remindSeriesId === null,
+                        }}
+                        onPick={setDeleting}
+                      />
+                    ) : null}
+                  </div>
+                }
+              />
+            );
+          })}
         </CallsSection>
       ) : null}
 
-      <div className="flex flex-col gap-3">
-        <CallsSection
-          title={CALL_SERIES_COPY.past}
-          empty={past.loaded ? CALL_SERIES_COPY.noPast : null}
-          count={past.calls.length}
-          testId="call-series-past"
-        >
-          {past.calls.map(call => (
-            <PastCallRow key={call.call_id} spaceId={spaceId} call={call} />
-          ))}
-        </CallsSection>
-        {past.failed ? (
-          <div role="status">
-            <Text as="p" variant="metadata" color="grey-04">
-              {CALL_SERIES_COPY.moreFailed}
-            </Text>
-          </div>
-        ) : null}
-        {past.hasMore ? (
-          <div className="flex justify-center">
+      <PastCallsGrid
+        title={
+          // A count only once every page is read: geo-chat sends no total.
+          past.calls.length > 0 && !past.hasMore
+            ? `${CALL_SERIES_COPY.past} · ${past.calls.length}`
+            : CALL_SERIES_COPY.past
+        }
+        testId="call-series-past"
+        footer={
+          past.hasMore ? (
             <HubPillButton
               analyticsLabel="Series page past more"
               pending={past.looking}
@@ -182,9 +235,28 @@ function CallSeriesPageInner({ spaceId, seriesId }: { spaceId: string; seriesId:
             >
               {CALL_SERIES_COPY.more}
             </HubPillButton>
+          ) : null
+        }
+      >
+        {past.calls.length === 0 && past.loaded ? (
+          <Text as="p" variant="metadata" color="grey-04">
+            {CALL_SERIES_COPY.noPast}
+          </Text>
+        ) : past.calls.length > 0 ? (
+          <ul className={PAST_CALL_GRID_CLASS}>
+            {past.calls.map(call => (
+              <PastCallTile key={call.call_id} spaceId={spaceId} call={call} />
+            ))}
+          </ul>
+        ) : null}
+        {past.failed ? (
+          <div role="status">
+            <Text as="p" variant="metadata" color="grey-04">
+              {CALL_SERIES_COPY.moreFailed}
+            </Text>
           </div>
         ) : null}
-      </div>
+      </PastCallsGrid>
 
       {deleting ? (
         <DeleteCallDialog
@@ -215,4 +287,11 @@ function useSeriesPast(spaceId: string, seriesId: string) {
       void look(all => seriesPastCalls(all, seriesId).length <= found);
     },
   };
+}
+
+/** Once a week on one day: only then is a series reminder "every week" rather than "every call". */
+export function meetsWeekly(series: { schedule: string; one_off: boolean }): boolean {
+  if (series.one_off) return false;
+  const rule = parseSchedule(series.schedule);
+  return rule.freq === 'WEEKLY' && rule.interval === 1 && rule.byDay.length <= 1;
 }

@@ -179,7 +179,25 @@ describe('scheduling analytics', () => {
       request_id: 'req-1',
       viewer_is_free: true,
       lead_time_minutes: 180,
+      duration_minutes: 30,
     });
+  });
+
+  // GEO-4008: an invite can be an hour, and the length is what was asked for, not read back.
+  it('records the length asked for on the sent request and the canonical start_debate', async () => {
+    vi.spyOn(api, 'createScheduledDebate').mockResolvedValue(sent);
+    const { result } = renderHook(() => useCreateScheduledDebate(), { wrapper: mutationWrapper() });
+
+    await act(() => result.current.mutateAsync({ opponentUserId: 'them', startsAt, minutes: 60 }));
+
+    expect(capture).toHaveBeenCalledWith(
+      'debate_scheduled_request_sent',
+      expect.objectContaining({ mode: 'request', duration_minutes: 60 })
+    );
+    expect(capture).toHaveBeenCalledWith(
+      'action_completed',
+      expect.objectContaining({ action_kind: 'start_debate', request_id: 'req-1', duration_minutes: 60 })
+    );
   });
 
   it('records a moved request as a reschedule', async () => {
@@ -190,14 +208,19 @@ describe('scheduling analytics', () => {
       result.current.mutateAsync({
         requestId: 'req-1',
         startsAt,
-        minutes: 30,
+        minutes: 60,
         analytics: { entry: 'reschedule_link', viewerIsFree: null },
       })
     );
 
     expect(capture).toHaveBeenCalledWith(
       'debate_scheduled_request_sent',
-      expect.objectContaining({ mode: 'reschedule', entry: 'reschedule_link', viewer_is_free: null })
+      expect.objectContaining({
+        mode: 'reschedule',
+        entry: 'reschedule_link',
+        viewer_is_free: null,
+        duration_minutes: 60,
+      })
     );
   });
 

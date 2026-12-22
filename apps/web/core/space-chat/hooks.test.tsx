@@ -49,7 +49,7 @@ vi.mock('./api', () => ({
   setSpaceChatReaction: mocks.setSpaceChatReaction,
 }));
 
-const { useCallChatReplyCount, useSpaceChatRoom, useSpaceChatRooms } = await import('./hooks');
+const { useCallChatReplyCount, useCallChatReplyTotal, useSpaceChatRoom, useSpaceChatRooms } = await import('./hooks');
 const { GeoChatRequestError } = await import('~/core/debates/api');
 const {
   listedMessages,
@@ -882,5 +882,25 @@ describe('useCallChatReplyCount (GEO-3885)', () => {
     const { result } = renderHook(() => useCallChatReplyCount(null, 'ca11'), { wrapper });
     expect(result.current).toBeNull();
     expect(mocks.getSpaceChatThread).not.toHaveBeenCalled();
+  });
+
+  it('reads the call’s chat root once when no chat holds the count', async () => {
+    mocks.getSpaceChatThread.mockResolvedValue({
+      room_id: 'room1',
+      root: { ...message(1), call, thread: counted(7) },
+      messages: [],
+      next_before: null,
+    });
+    const { result } = renderHook(() => useCallChatReplyTotal('room1', 'ca11'), { wrapper });
+    await waitFor(() => expect(result.current).toBe(7));
+    expect(mocks.getSpaceChatThread).toHaveBeenCalledTimes(1);
+    expect(mocks.getSpaceChatThread.mock.calls[0]![0]).toEqual({ kind: 'call', callId: 'ca11' });
+  });
+
+  it('counts none for a call whose chat never started', async () => {
+    const { GeoChatRequestError } = await import('~/core/debates/api');
+    mocks.getSpaceChatThread.mockRejectedValue(new GeoChatRequestError('missing', 'not_found', 404));
+    const { result } = renderHook(() => useCallChatReplyTotal('room1', 'ca11'), { wrapper });
+    await waitFor(() => expect(result.current).toBe(0));
   });
 });

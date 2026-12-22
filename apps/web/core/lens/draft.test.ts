@@ -2,11 +2,22 @@ import { describe, expect, it } from 'vitest';
 
 import { DRAFT_LIMITS, parseFlagDraft, parseStoredAnchor } from './draft';
 import { lensEntityId } from './ids';
-import { CLAIM, DRAFT_KEY, testDraft, testWire } from './test-draft';
+import { CLAIM, DRAFT_KEY, EXACT_ANCHOR, testDraft, testWire } from './test-draft';
 
 const raw = (overrides: Record<string, unknown> = {}) => testWire(overrides);
 
 describe('parseFlagDraft', () => {
+  it('takes links up to 2,000 characters, as Sources "+" does', () => {
+    const url = `https://a.example/${'a'.repeat(2000 - 'https://a.example/'.length)}`;
+    expect(url).toHaveLength(2000);
+    expect(parseFlagDraft(raw({ page: { url, title: '' }, sources: [url] }))).not.toBeNull();
+  });
+
+  it('keeps an exact-form anchor as sent: dashes, curly quotes, ligatures, NFC, block edges', () => {
+    expect(parseFlagDraft(raw({ anchor: EXACT_ANCHOR }))!.anchor).toEqual(EXACT_ANCHOR);
+    expect(parseStoredAnchor(EXACT_ANCHOR)).toEqual(EXACT_ANCHOR);
+  });
+
   it('accepts a valid draft, with or without a claim', () => {
     expect(parseFlagDraft(raw())).toEqual(testDraft());
     expect(parseFlagDraft(raw({ claim: CLAIM }))).toEqual(testDraft({ claim: CLAIM }));
@@ -50,6 +61,10 @@ describe('parseFlagDraft', () => {
     ['a javascript: source', { sources: ['javascript:alert(1)'] }],
     ['a source with credentials', { sources: ['https://u:p@a.example'] }],
     ['a source that is not a string', { sources: [{ url: 'https://a.example' }] }],
+    ['a page address over 2,000 characters', { page: { url: `https://a.example/${'a'.repeat(1990)}`, title: '' } }],
+    ['a source over 2,000 characters', { sources: [`https://a.example/${'a'.repeat(1990)}`] }],
+    ['a source link that can’t be normalised', { sources: ['https://intranet/wages'] }],
+    ['a page link that can’t be normalised', { page: { url: 'https://intranet/wages', title: '' } }],
     ['a data: page', { page: { url: 'data:text/html,x', title: '' } }],
     ['a title over the limit', { page: { url: 'https://a.example', title: 'a'.repeat(DRAFT_LIMITS.title + 1) } }],
     ['a claim without a space', { claim: { entityId: CLAIM.entityId, name: 'x' } }],

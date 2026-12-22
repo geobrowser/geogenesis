@@ -50,3 +50,15 @@ export const CLAIM = {
   spaceId: '55555555555555555555555555555555',
   name: 'Wages rose 10% last year',
 };
+
+const EXACT_QUOTE = 'January 2025 \u2014 while x2';
+/** A StoredAnchor in the extension's exact form: em dash, curly quotes, a ligature, NFC, a block edge and a raised run. */
+export const EXACT_ANCHOR = {
+  v: 1 as const,
+  quote: {
+    text: EXACT_QUOTE,
+    raised: [[EXACT_QUOTE.length - 1, EXACT_QUOTE.length, 'sup']] as [number, number, 'sup'][],
+  },
+  prefix: { text: 'The \u201coffice\u201d \ufb01gures, caf\u00e9 notes, ', raised: [] },
+  suffix: { text: ' ministers said \ufffd.\nNext block', raised: [] },
+};

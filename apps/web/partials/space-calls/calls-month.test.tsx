@@ -61,6 +61,7 @@ const item = (callId: string, startsAt: Date, over: Partial<CallListItem> = {}):
   status: 'scheduled',
   headcount: 0,
   avatars: [],
+  hosts: [],
   entityId: null,
   ...over,
 });
@@ -93,7 +94,7 @@ describe('CallsMonth', () => {
     );
     expect(screen.getByRole('heading', { name: 'December 2026' })).toBeInTheDocument();
     expect(within(day('2026-12-09')).getByRole('link')).toHaveAttribute('href', '/space/s1/calls/next');
-    expect(within(day('2026-12-09')).getByRole('link')).toHaveTextContent('5:00 PM Weekly');
+    expect(within(day('2026-12-09')).getByRole('link')).toHaveTextContent('17:00 Weekly');
     expect(within(day('2026-12-02')).getByRole('link')).toHaveTextContent('Past prev');
     expect(within(day('2026-12-03')).queryByRole('link')).not.toBeInTheDocument();
   });

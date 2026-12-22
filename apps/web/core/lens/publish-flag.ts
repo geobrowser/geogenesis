@@ -26,6 +26,8 @@ export type PublishFlagDeps = {
   }) => Promise<{ to: `0x${string}`; calldata: `0x${string}` }>;
   /** Sends the transaction from the reader's smart account. */
   send: (call: { to: `0x${string}`; data: `0x${string}` }) => Promise<unknown>;
+  /** Called once, just before the write starts: from then on the flag may land. */
+  onAttempt?: () => void;
   /** Tests pass false to skip the placeholder check. */
   requireOntology?: boolean;
 };
@@ -51,6 +53,7 @@ export async function publishFlag(
   if ((deps.requireOntology ?? true) && !LENS_ONTOLOGY_READY) throw new FlagOntologyNotReadyError();
 
   const ops = buildFlagOps({ draft, personalSpaceId });
+  deps.onAttempt?.();
 
   const publish = Effect.gen(function* () {
     const edit = yield* Effect.retry(

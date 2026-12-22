@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { personalSpaceIdQueryKey } from '~/core/hooks/use-personal-space-id';
 
 import { testDraft } from './test-draft';
-import { FlagSignedOutError, FlagSpaceNotReadyError, usePublishFlag } from './use-publish-flag';
+import { FlagSignedOutError, FlagSignerChangedError, FlagSpaceNotReadyError, usePublishFlag } from './use-publish-flag';
 
 const mocks = vi.hoisted(() => ({
   account: null as { account: { address: string }; sendUserOperation: () => Promise<string> } | null,
@@ -29,6 +29,13 @@ vi.mock('./ontology', async importOriginal => ({
 const SIGNER = '0x1111111111111111111111111111111111111111';
 const OTHER = '0x2222222222222222222222222222222222222222';
 
+const expected = (over: Partial<{ signer: string; spaceId: string; onAttempt: () => void }> = {}) => ({
+  signer: SIGNER,
+  spaceId: 'a'.repeat(32),
+  onAttempt: () => {},
+  ...over,
+});
+
 function setup() {
   const queryClient = new QueryClient();
   const wrapper = ({ children }: { children: React.ReactNode }) => (
@@ -47,7 +54,7 @@ describe('usePublishFlag', () => {
     const { queryClient, publish } = setup();
     queryClient.setQueryData(personalSpaceIdQueryKey(SIGNER), { isRegistered: true, personalSpaceId: 'a'.repeat(32) });
     queryClient.setQueryData(personalSpaceIdQueryKey(OTHER), { isRegistered: true, personalSpaceId: 'b'.repeat(32) });
-    await publish(testDraft());
+    await publish(testDraft(), expected());
     expect(mocks.publishEdit.mock.calls[0]![0]).toMatchObject({ spaceId: 'a'.repeat(32), author: 'a'.repeat(32) });
   });
 
@@ -55,10 +62,10 @@ describe('usePublishFlag', () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const { queryClient, publish } = setup();
     queryClient.setQueryData(personalSpaceIdQueryKey(SIGNER), { isRegistered: true, personalSpaceId: 'a'.repeat(32) });
-    await publish(testDraft());
+    await publish(testDraft(), expected());
     queryClient.setQueryData(personalSpaceIdQueryKey(OTHER), { isRegistered: true, personalSpaceId: 'b'.repeat(32) });
     queryClient.setQueryData(['personal-space-id', undefined], { isRegistered: true, personalSpaceId: 'c'.repeat(32) });
-    await publish(testDraft());
+    await publish(testDraft(), expected());
 
     const [first, second] = mocks.publishEdit.mock.calls.map(([edit]) => edit as { ops: unknown[]; spaceId: string });
     expect(second).toEqual(first);
@@ -69,13 +76,35 @@ describe('usePublishFlag', () => {
   it('refuses when the signing account has no registered personal space', async () => {
     const { queryClient, publish } = setup();
     queryClient.setQueryData(personalSpaceIdQueryKey(SIGNER), { isRegistered: false, personalSpaceId: null });
-    await expect(publish(testDraft())).rejects.toBeInstanceOf(FlagSpaceNotReadyError);
+    await expect(publish(testDraft(), expected())).rejects.toBeInstanceOf(FlagSpaceNotReadyError);
     expect(mocks.publishEdit).not.toHaveBeenCalled();
+  });
+
+  it('writes nothing when the signer isn’t the one the reader confirmed with', async () => {
+    const { queryClient, publish } = setup();
+    queryClient.setQueryData(personalSpaceIdQueryKey(SIGNER), { isRegistered: true, personalSpaceId: 'a'.repeat(32) });
+    const onAttempt = vi.fn();
+    await expect(publish(testDraft(), expected({ signer: OTHER, onAttempt }))).rejects.toBeInstanceOf(
+      FlagSignerChangedError
+    );
+    await expect(publish(testDraft(), expected({ spaceId: 'b'.repeat(32), onAttempt }))).rejects.toBeInstanceOf(
+      FlagSignerChangedError
+    );
+    expect(mocks.publishEdit).not.toHaveBeenCalled();
+    expect(onAttempt).not.toHaveBeenCalled();
+  });
+
+  it('says when it starts a write', async () => {
+    const { queryClient, publish } = setup();
+    queryClient.setQueryData(personalSpaceIdQueryKey(SIGNER), { isRegistered: true, personalSpaceId: 'a'.repeat(32) });
+    const onAttempt = vi.fn();
+    await publish(testDraft(), expected({ onAttempt }));
+    expect(onAttempt).toHaveBeenCalledTimes(1);
   });
 
   it('refuses when signed out', async () => {
     mocks.account = null;
     const { publish } = setup();
-    await expect(publish(testDraft())).rejects.toBeInstanceOf(FlagSignedOutError);
+    await expect(publish(testDraft(), expected())).rejects.toBeInstanceOf(FlagSignedOutError);
   });
 });

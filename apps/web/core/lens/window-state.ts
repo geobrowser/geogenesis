@@ -18,11 +18,16 @@ export type InvalidReason =
   | 'claim-wrong-space'
   | 'claim-unavailable';
 
+/** The account the reader pressed Publish with: only it may write. */
+export type Signer = { signer: string; spaceId: string };
+
 export type ReviewPhase =
   | { kind: 'idle' }
-  /** Publish was pressed before the reader's personal space was ready; it runs when it is. */
-  | { kind: 'waiting-for-space' }
-  | { kind: 'publishing' }
+  /** Publish was pressed before the reader's personal space was ready; it binds when it is. */
+  | { kind: 'waiting-for-space'; signer: string }
+  /** Asking the extension to bind the draft to this account; nothing is written until it does. */
+  | ({ kind: 'binding' } & Signer)
+  | ({ kind: 'publishing' } & Signer)
   | { kind: 'failed'; message: string };
 
 export type WindowState =
@@ -30,18 +35,26 @@ export type WindowState =
   | { kind: 'invalid'; reason: InvalidReason }
   | { kind: 'review'; draft: FlagDraft; phase: ReviewPhase }
   | { kind: 'published'; draft: FlagDraft; flag: PublishedFlag }
-  | { kind: 'cancelled' };
+  /** `attempted`: a write was sent from this window, so it may still have landed. */
+  | { kind: 'cancelled'; attempted: boolean };
 
 export type WindowEvent =
   | { type: 'invalid'; reason: InvalidReason }
   | { type: 'draft'; draft: FlagDraft }
-  | { type: 'publish-pressed'; spaceReady: boolean }
-  | { type: 'space-ready' }
+  | { type: 'publish-pressed'; signer: string; spaceId: string | null }
+  | { type: 'space-ready'; spaceId: string }
+  | ({ type: 'bound' } & Signer)
+  | { type: 'bind-failed'; message: string }
+  /** The signer or its space changed before the write: a new press is needed. */
+  | { type: 'signer-changed' }
   | { type: 'publish-succeeded'; flag: PublishedFlag }
   | { type: 'publish-failed'; message: string }
-  | { type: 'cancelled' };
+  | { type: 'cancelled'; attempted: boolean };
 
 export const initialWindowState: WindowState = { kind: 'connecting' };
+
+const inPhase = <K extends ReviewPhase['kind']>(state: WindowState, ...kinds: K[]) =>
+  state.kind === 'review' && (kinds as string[]).includes(state.phase.kind);
 
 export function reduceWindow(state: WindowState, event: WindowEvent): WindowState {
   switch (event.type) {
@@ -50,11 +63,31 @@ export function reduceWindow(state: WindowState, event: WindowEvent): WindowStat
     case 'draft':
       return state.kind === 'connecting' ? { kind: 'review', draft: event.draft, phase: { kind: 'idle' } } : state;
     case 'publish-pressed':
-      if (state.kind !== 'review' || (state.phase.kind !== 'idle' && state.phase.kind !== 'failed')) return state;
-      return { ...state, phase: event.spaceReady ? { kind: 'publishing' } : { kind: 'waiting-for-space' } };
+      if (state.kind !== 'review' || !inPhase(state, 'idle', 'failed')) return state;
+      return {
+        ...state,
+        phase: event.spaceId
+          ? { kind: 'binding', signer: event.signer, spaceId: event.spaceId }
+          : { kind: 'waiting-for-space', signer: event.signer },
+      };
     case 'space-ready':
       return state.kind === 'review' && state.phase.kind === 'waiting-for-space'
-        ? { ...state, phase: { kind: 'publishing' } }
+        ? { ...state, phase: { kind: 'binding', signer: state.phase.signer, spaceId: event.spaceId } }
+        : state;
+    case 'bound':
+      return state.kind === 'review' &&
+        state.phase.kind === 'binding' &&
+        state.phase.signer === event.signer &&
+        state.phase.spaceId === event.spaceId
+        ? { ...state, phase: { kind: 'publishing', signer: event.signer, spaceId: event.spaceId } }
+        : state;
+    case 'bind-failed':
+      return state.kind === 'review' && state.phase.kind === 'binding'
+        ? { ...state, phase: { kind: 'failed', message: event.message } }
+        : state;
+    case 'signer-changed':
+      return state.kind === 'review' && inPhase(state, 'waiting-for-space', 'binding', 'publishing')
+        ? { ...state, phase: { kind: 'idle' } }
         : state;
     case 'publish-succeeded':
       return state.kind === 'review' && state.phase.kind === 'publishing'
@@ -65,8 +98,8 @@ export function reduceWindow(state: WindowState, event: WindowEvent): WindowStat
         ? { ...state, phase: { kind: 'failed', message: event.message } }
         : state;
     case 'cancelled':
-      // A publish in flight can't be taken back, so cancel waits for it.
+      // A write in flight can't be taken back, so cancel waits for it.
       if (state.kind === 'review' && state.phase.kind === 'publishing') return state;
-      return state.kind === 'published' ? state : { kind: 'cancelled' };
+      return state.kind === 'published' ? state : { kind: 'cancelled', attempted: event.attempted };
   }
 }

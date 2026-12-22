@@ -7,6 +7,7 @@ import { Text } from '~/design-system/text';
 
 import type { DebateLobbyMember } from '../api';
 import { debateActionAnalyticsAttributes } from '../matchmaking/hub-analytics';
+import { useLobbyBeforeOpen } from './lobby-before-open';
 import { type MemberActionTarget, inDebateRequestLabel, movedToListenersLabel, personName } from './lobby-format';
 import { useIsLobbyGuest } from './lobby-guest-hooks';
 import { LobbyMemberActions, hasMemberActions } from './lobby-member-actions';
@@ -103,8 +104,12 @@ export function LobbyPersonCard({
   const guest = useIsLobbyGuest();
   // Without debates (a space call): no request, no schedule, no "in a debate".
   const { debates } = useRoomCapabilities();
+  // A host in before it opens (GEO-4010): no lobby-scoped requests until then.
+  const beforeOpen = useLobbyBeforeOpen() !== null;
   const requestable =
-    debates && (guest ? !member.in_debate && !member.stepped_out : canRequestLobbyMember(member, viewerId));
+    debates &&
+    !beforeOpen &&
+    (guest ? !member.in_debate && !member.stepped_out : canRequestLobbyMember(member, viewerId));
   const hostControls = !outsideLobby && hasMemberActions(lobby, member, isSelf);
 
   return (
@@ -133,7 +138,7 @@ export function LobbyPersonCard({
         </div>
       </div>
       {requestable ? (
-        <div className="px-1.5 pb-1.5">
+        <div className="px-1.5 pb-1.5" data-testid="lobby-person-request">
           <LobbyRequestDebate lobbyId={lobby.lobby_id} member={member} />
         </div>
       ) : member.in_debate && !isSelf && debates ? (

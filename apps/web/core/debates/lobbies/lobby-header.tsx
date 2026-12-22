@@ -7,7 +7,10 @@ import cx from 'classnames';
 import { useActionContext } from '~/core/action-context-provider';
 import { copyShareLink } from '~/core/sharing/share-handoff';
 import { createShareLink } from '~/core/sharing/share-link';
+import { CallBreadcrumb, callCrumbs } from '~/core/space-calls/call-breadcrumb';
 import { CallEntityLink } from '~/core/space-calls/call-entity-link';
+import { CALL_HEADER_COPY, CallRecordingClock, callHeaderWhen, onStageCount } from '~/core/space-calls/call-header';
+import { callRecordingOf } from '~/core/space-calls/recording/api';
 import {
   EndCallPublishChoice,
   callRecordingMetaLabel,
@@ -18,6 +21,7 @@ import { spaceCallPath } from '~/core/space-calls/routes';
 import { useFeatureFlag } from '~/core/state/feature-flags';
 
 import { Ellipsis } from '~/design-system/icons/ellipsis';
+import { LiveIndicator } from '~/design-system/live-indicator';
 import { Text } from '~/design-system/text';
 
 import { GeoPublisherNotice } from '~/partials/space-calls/geo-publisher-notice';
@@ -27,6 +31,7 @@ import { HubPillButton } from '../matchmaking/hub-pill-button';
 import { EditLobbyButton, EditLobbyDialog, canEditLobby } from './edit-lobby-dialog';
 import { useEndDebateLobby } from './hooks';
 import { lobbyShareUrl } from './lobby-analytics';
+import { LobbyBeforeOpenNote, useLobbyBeforeOpen } from './lobby-before-open';
 import {
   debatingCount,
   debatingLabel,
@@ -51,7 +56,23 @@ export const LOBBY_HEADER_COPY = {
   raisedHands: (count: number) => `Raised hands · ${count}`,
   callBreadcrumb: (space: string | null) => `${space ?? 'Space'} / Calls`,
   endCall: 'End call',
+  /** Ending before it opens cancels it (GEO-4010), so a host in early gets the waiting card's words. */
+  cancelLobby: 'Cancel lobby',
+  cancelForEveryone: 'Cancel for everyone',
+  keepIt: 'Keep it',
 } as const;
+
+/**
+ * The lobby as the edit dialog reads it. A host in before it opens sees the room as open, but its
+ * start can still move (GEO-4010), so the dialog gets the waiting view back.
+ */
+function useEditableLobby(lobby: LobbyPageView): LobbyPageView {
+  const beforeOpen = useLobbyBeforeOpen();
+  return React.useMemo(
+    () => (beforeOpen ? { ...lobby, access: { status: 'not_yet_open' as const, opens_at: beforeOpen } } : lobby),
+    [beforeOpen, lobby]
+  );
+}
 
 /** "Hosted by Adam and Priya · Video on · Not recorded". */
 export function lobbyMetaLabel(lobby: Pick<LobbyPageView, 'members'>) {
@@ -95,11 +116,22 @@ export function LobbyHeader({
   /** The availability pill; on a phone it sits in the bottom bar instead. */
   availability: React.ReactNode;
 }) {
+  const beforeOpen = useLobbyBeforeOpen();
+  const editable = useEditableLobby(lobby);
   const memberLobby = isMemberView(lobby) && lobby.viewer.hosting ? lobby : null;
   const hostLists = memberLobby ? <LobbyHostListsChip lobby={memberLobby} /> : null;
   const { noun, recording } = useRoomCapabilities();
   const recordingLabel = callRecordingMetaLabel(lobby);
-  const metaLabel = recording ? callMetaLabel(lobby, recordingLabel) : lobbyMetaLabel(lobby);
+  // Behind `spaceCalls`, a call's header links its place, dates it and times its recording.
+  const callDesign = useFeatureFlag('spaceCalls') && noun === 'call';
+  const recordingClock = callDesign && callRecordingOf(lobby)?.status === 'recording';
+  const metaLabel = recording
+    ? callDesign
+      ? [callMetaLabel(lobby, recordingClock ? null : recordingLabel), callHeaderWhen(lobby.starts_at)]
+          .filter(Boolean)
+          .join(' · ')
+      : callMetaLabel(lobby, recordingLabel)
+    : lobbyMetaLabel(lobby);
   // Rendered only behind `spaceCalls` with an entity recorded; otherwise the header is unchanged.
   const entityLink =
     useFeatureFlag('spaceCalls') && lobby.call?.entity_id ? (
@@ -114,7 +146,8 @@ export function LobbyHeader({
           <LobbyTitleMenu lobby={lobby} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <LivePill lobby={lobby} small />
+          {/* Before it opens the only-hosts line says where the room stands; it isn't live yet. */}
+          {beforeOpen ? null : <LivePill lobby={lobby} small />}
           {hostLists}
           {entityLink && lobby.call ? (
             <CallEntityLink
@@ -124,6 +157,7 @@ export function LobbyHeader({
             />
           ) : null}
         </div>
+        {beforeOpen ? <LobbyBeforeOpenNote opensAt={beforeOpen} /> : null}
       </header>
     );
   }
@@ -131,20 +165,27 @@ export function LobbyHeader({
   return (
     <header className="flex flex-wrap items-center gap-4 border-b border-grey-02 px-8 py-4">
       <div className="flex min-w-0 flex-[1_1_360px] flex-col gap-1.5">
-        <Text as="p" variant="footnoteMedium" color="grey-04">
-          {noun === 'call'
-            ? LOBBY_HEADER_COPY.callBreadcrumb(lobby.call?.space_name ?? null)
-            : LOBBY_HEADER_COPY.breadcrumb}
-        </Text>
+        {callDesign ? (
+          lobby.call ? (
+            <CallBreadcrumb crumbs={callCrumbs(lobby.call, lobby.starts_at)} />
+          ) : null
+        ) : (
+          <Text as="p" variant="footnoteMedium" color="grey-04">
+            {noun === 'call'
+              ? LOBBY_HEADER_COPY.callBreadcrumb(lobby.call?.space_name ?? null)
+              : LOBBY_HEADER_COPY.breadcrumb}
+          </Text>
+        )}
         <div className="flex flex-wrap items-center gap-3">
           <Text as="h1" variant="largeTitle">
             {lobby.name}
           </Text>
-          <LivePill lobby={lobby} />
+          {beforeOpen ? null : <LivePill lobby={lobby} />}
         </div>
-        {entityLink ? (
+        {entityLink || recordingClock ? (
           <Text as="p" variant="metadata" color="grey-04" className="flex flex-wrap items-center gap-2">
             <span>{metaLabel}</span>
+            {recordingClock ? <CallRecordingClock lobby={lobby} /> : null}
             {entityLink}
           </Text>
         ) : (
@@ -152,10 +193,11 @@ export function LobbyHeader({
             {metaLabel}
           </Text>
         )}
+        {beforeOpen ? <LobbyBeforeOpenNote opensAt={beforeOpen} /> : null}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {hostLists}
-        <EditLobbyButton lobby={lobby} />
+        <EditLobbyButton lobby={editable} />
         <CopyLinkButton lobbyId={lobby.lobby_id} />
         {availability}
         {lobby.viewer.hosting ? <EndLobbyControl lobby={lobby} /> : null}
@@ -165,18 +207,17 @@ export function LobbyHeader({
 }
 
 function LivePill({ lobby, small = false }: { lobby: LobbyPageView; small?: boolean }) {
-  const { debates } = useRoomCapabilities();
+  const { debates, noun } = useRoomCapabilities();
+  const stage = useFeatureFlag('spaceCalls') && noun === 'call';
   return (
-    <span
-      className={cx(
-        'inline-flex shrink-0 items-center gap-1.5 rounded-full bg-green/15 font-medium text-[#127A5B]',
-        small ? 'px-2 py-1 text-[14px] leading-[18px]' : 'px-2.5 py-1.5 text-metadata'
-      )}
+    <LiveIndicator
+      dot={small ? 'sm' : 'md'}
+      className={small ? 'px-2 py-1 text-[14px] leading-[18px]' : 'px-2.5 py-1.5 text-metadata'}
     >
-      <span aria-hidden className={cx('rounded-full bg-green', small ? 'size-1.5' : 'size-2')} />
       Live · {hereLabel(lobbyHeadcount(lobby))}
       {debates ? ` · ${debatingLabel(debatingCount(lobby.members))}` : null}
-    </span>
+      {stage ? ` · ${CALL_HEADER_COPY.onStage(onStageCount(lobby.members))}` : null}
+    </LiveIndicator>
   );
 }
 
@@ -194,7 +235,20 @@ function CopyLinkButton({ lobbyId }: { lobbyId: string }) {
 
 function EndLobbyControl({ lobby }: { lobby: LobbyPageView }) {
   const end = useEndDebateLobby(lobby.lobby_id);
-  const [confirming, setConfirming] = React.useState(false);
+  // Before it opens, ending cancels it and emails everyone going: said as the waiting card says it.
+  const cancels = useLobbyBeforeOpen() !== null;
+  // The mode the confirm was opened in: one opened as a cancel closes as the lobby opens (once its
+  // request, if any, is done), rather than its button turning into "End for everyone".
+  const mode = cancels ? 'cancel' : 'end';
+  const [confirmingAs, setConfirmingAs] = React.useState<'cancel' | 'end' | null>(null);
+  // Kept open while its request is in flight, so a press just before the opening isn't hidden.
+  const confirming = confirmingAs !== null && (confirmingAs === mode || end.isPending);
+  const setConfirming = (on: boolean) => setConfirmingAs(on ? mode : null);
+  // The confirm's own mode, which its labels follow.
+  const confirmCancels = confirmingAs === 'cancel';
+  // The mode the request was sent as, which its error follows.
+  const [sentAs, setSentAs] = React.useState<'cancel' | 'end' | null>(null);
+  const errorCancels = (sentAs ?? mode) === 'cancel';
   const room = useRoomCapabilities().noun;
   // A call editor's choice to publish its recording (GEO-3421); sent only while it can be made.
   const [publishRecording, setPublishRecording] = React.useState(false);
@@ -214,29 +268,42 @@ function EndLobbyControl({ lobby }: { lobby: LobbyPageView }) {
           ) : null}
           <HubPillButton
             variant="primary"
-            analyticsLabel="Lobby end confirm"
+            analyticsLabel={confirmCancels ? 'Lobby room cancel confirm' : 'Lobby end confirm'}
             pending={end.isPending}
-            pendingLabel="Ending…"
-            onClick={() => end.mutate({ publishRecording: publishes })}
+            pendingLabel={confirmCancels ? 'Canceling…' : 'Ending…'}
+            onClick={() => {
+              setSentAs(confirmingAs);
+              end.mutate({ publishRecording: publishes });
+            }}
           >
-            {LOBBY_HEADER_COPY.endForEveryone}
+            {confirmCancels ? LOBBY_HEADER_COPY.cancelForEveryone : LOBBY_HEADER_COPY.endForEveryone}
           </HubPillButton>
-          <HubPillButton analyticsLabel="Lobby end cancel" onClick={() => setConfirming(false)}>
-            Cancel
+          <HubPillButton
+            analyticsLabel={confirmCancels ? 'Lobby room cancel back' : 'Lobby end cancel'}
+            onClick={() => setConfirming(false)}
+          >
+            {confirmCancels ? LOBBY_HEADER_COPY.keepIt : 'Cancel'}
           </HubPillButton>
         </>
       ) : (
         <HubPillButton
-          analyticsLabel="Lobby end"
+          analyticsLabel={cancels ? 'Lobby room cancel' : 'Lobby end'}
           onClick={() => setConfirming(true)}
           className="border-red-03 text-[#D9341C]"
         >
-          {room === 'call' ? LOBBY_HEADER_COPY.endCall : LOBBY_HEADER_COPY.endLobby}
+          {cancels
+            ? LOBBY_HEADER_COPY.cancelLobby
+            : room === 'call'
+              ? LOBBY_HEADER_COPY.endCall
+              : LOBBY_HEADER_COPY.endLobby}
         </HubPillButton>
       )}
       {end.isError ? (
         <Text as="p" variant="footnote" color="red-01" className="basis-full">
-          {lobbyErrorMessage(end.error, `Could not end the ${room}. Try again.`)}
+          {lobbyErrorMessage(
+            end.error,
+            errorCancels ? 'Could not cancel the lobby. Try again.' : `Could not end the ${room}. Try again.`
+          )}
         </Text>
       ) : null}
     </>
@@ -245,6 +312,7 @@ function EndLobbyControl({ lobby }: { lobby: LobbyPageView }) {
 
 /** Phone: Copy link and, for a host, Edit lobby and End lobby behind the title's "…". */
 function LobbyTitleMenu({ lobby }: { lobby: LobbyPageView }) {
+  const editable = useEditableLobby(lobby);
   const [open, setOpen] = React.useState(false);
   // Out here, not in the sheet: a dialog opened inside the modal sheet can't be tapped.
   const [editing, setEditing] = React.useState(false);
@@ -271,13 +339,13 @@ function LobbyTitleMenu({ lobby }: { lobby: LobbyPageView }) {
           <CopyLinkRow lobbyId={lobby.lobby_id} />
           {lobby.viewer.hosting || canEditLobby(lobby) ? (
             <div className="flex flex-wrap gap-2">
-              <EditLobbyButton lobby={lobby} onOpen={() => setEditing(true)} />
+              <EditLobbyButton lobby={editable} onOpen={() => setEditing(true)} />
               {lobby.viewer.hosting ? <EndLobbyControl lobby={lobby} /> : null}
             </div>
           ) : null}
         </div>
       </LobbyPopup>
-      {editing ? <EditLobbyDialog lobby={lobby} onClose={() => setEditing(false)} /> : null}
+      {editing ? <EditLobbyDialog lobby={editable} onClose={() => setEditing(false)} /> : null}
     </>
   );
 }

@@ -15,6 +15,9 @@ vi.mock('./navbar-actions', () => ({
     <div data-testid="account" data-compact={String(compact)} data-sign-in-component={signInComponent} />
   ),
 }));
+vi.mock('~/partials/notifications/notification-bell', () => ({
+  NotificationBell: ({ compact }: { compact?: boolean }) => <span data-testid="bell" data-compact={String(compact)} />,
+}));
 vi.mock('~/core/debates/matchmaking/debates-hub-button', () => ({
   DebatesHubButton: ({ compact, placement }: { compact?: boolean; placement?: string }) => (
     <button type="button" data-compact={String(compact)} data-placement={placement}>
@@ -64,5 +67,16 @@ describe('NavbarAccountActions', () => {
 
     expect(screen.getByTestId('account')).toBe(account);
     expect(account).toHaveAttribute('data-compact', 'true');
+  });
+});
+
+describe('NavbarAccountActions bell', () => {
+  it('mounts the bell only when signed in', () => {
+    render(<NavbarAccountActions />);
+    expect(screen.queryByTestId('bell')).not.toBeInTheDocument();
+    cleanup();
+    mocks.authenticated = true;
+    render(<NavbarAccountActions />);
+    expect(screen.getByTestId('bell')).toHaveAttribute('data-compact', 'false');
   });
 });

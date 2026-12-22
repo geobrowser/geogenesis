@@ -7,7 +7,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { GeoChatRequestError } from '../api';
 import { debateQueryKeys } from '../hooks';
-import { mostSplitFirst, useDebateLobbyClaims, useRefreshLobbyClaimsOnRefusal } from './lobby-room-claims-hooks';
+import {
+  mostSplitFirst,
+  readinessDisabledMessage,
+  useDebateLobbyClaims,
+  useRefreshLobbyClaimsOnRefusal,
+} from './lobby-room-claims-hooks';
 
 const getClaims = vi.hoisted(() => vi.fn());
 
@@ -126,5 +131,22 @@ describe('mostSplitFirst (GEO-3775)', () => {
     // Others: A 2/2 (4 pairs), B 1/3 (3). With the viewer agreeing on B it is 2/3 (6), first in geo-chat.
     const order = mostSplitFirst([row('a', 2, 2), row('b', 1, 3, true)]).map(entry => entry.claim.id);
     expect(order).toEqual(['b', 'a']);
+  });
+});
+
+describe('readinessDisabledMessage', () => {
+  it('says the viewer turned the claim off after Dismiss forever (GEO-4007)', () => {
+    expect(readinessDisabledMessage('user_disabled')).toBe('You turned off debates on this claim.');
+  });
+
+  it('keeps every other reason’s copy', () => {
+    expect(readinessDisabledMessage(null)).toBeNull();
+    expect(readinessDisabledMessage('claim_response_withdrawn')).toBe(
+      'Choose Agree or Disagree again to debate this claim.'
+    );
+    expect(readinessDisabledMessage('claim_response_kind_changed')).toBe(
+      'Choose Agree or Disagree again to debate this claim.'
+    );
+    expect(readinessDisabledMessage('claim_unavailable')).toBe('You can’t request a debate on this claim right now.');
   });
 });

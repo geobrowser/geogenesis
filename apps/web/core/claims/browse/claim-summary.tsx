@@ -47,6 +47,7 @@ export function ClaimSummary({
   summary,
   className,
   layout = 'stacked',
+  tone = 'light',
 }: {
   entityId: string;
   spaceId: string;
@@ -62,11 +63,13 @@ export function ClaimSummary({
    * and it is the part that would quietly diverge if this were copied.
    */
   layout?: 'stacked' | 'inline' | 'results';
+  /** `'dark'`: the results row on the full-screen viewer's dark vote overlay (GEO-3973). Results only. */
+  tone?: 'light' | 'dark';
 }) {
   const copy = CLAIM_RESPONSE_COPY;
   const tier = claimSummaryTier(summary.total);
 
-  if (layout === 'results') return <ClaimResultsRow summary={summary} className={className} />;
+  if (layout === 'results') return <ClaimResultsRow summary={summary} className={className} dark={tone === 'dark'} />;
 
   // Nothing where the counts never answered, before asking what the tier is.
   //
@@ -152,31 +155,119 @@ const VOTE_COUNT_FORMAT = new Intl.NumberFormat('en-US');
  * vote on a claim nobody else has answered — shows nothing; the "Not counted yet" note under it is
  * the honest reading there.
  */
-function ClaimResultsRow({ summary, className }: { summary: ClaimResponseSummary; className?: string }) {
+export function ClaimResultsRow({
+  summary,
+  className,
+  look = 'app',
+  viewerSide = null,
+  open = true,
+  dark = false,
+}: {
+  summary: ClaimResponseSummary;
+  className?: string;
+  /**
+   * `'explore'` is the Explore redesign's band (GEO-3963, the prototype's `.result-body`): a rule
+   * across the whole card above it, 14px labels and a 7px bar, drawn inside `ClaimResultsReveal`. It
+   * is never empty — a vote nobody else has counted yet reads "Your vote / Agree" — because it only
+   * opens as the answer to a vote, and an empty band under a vote reads as the vote having failed.
+   */
+  look?: 'app' | 'explore';
+  /** The side the viewer holds, for the explore band's "Your vote" reading. */
+  viewerSide?: boolean | null;
+  /** The explore band's bar fills only while its reveal is open, so opening it grows the bar. */
+  open?: boolean;
+  /** The full-screen viewer's dark overlay (GEO-3973). Only the app row has it. */
+  dark?: boolean;
+}) {
+  if (look === 'explore') {
+    return <ExploreResultsBand summary={summary} viewerSide={viewerSide} open={open} className={className} />;
+  }
   const status = summary.isLoading ? 'Loading results…' : !summary.hasCounts ? 'Results unavailable' : null;
   if (!status && summary.total <= 0) return null;
   const percent = summary.percent ?? 0;
 
   return (
     <div data-claim-results="" className={cx('pt-5', className)}>
-      <div className="flex min-h-[19px] items-center justify-between gap-3 text-[15px] leading-[19px] font-medium text-[#151515]">
+      <div
+        className={cx(
+          'flex min-h-[19px] items-center justify-between gap-3 text-[15px] leading-[19px] font-medium',
+          dark ? 'text-white' : 'text-[#151515]'
+        )}
+      >
         {status ? (
           <span>{status}</span>
         ) : (
           <>
             <span className="tabular-nums">{percent}% Agree</span>
-            <span className="text-[#666] tabular-nums">
+            <span className={cx('tabular-nums', dark ? 'text-[#ddd]' : 'text-[#666]')}>
               {VOTE_COUNT_FORMAT.format(summary.total)} {summary.total === 1 ? 'Vote' : 'Votes'}
             </span>
           </>
         )}
       </div>
       <div
-        className="mt-[15px] h-[7px] overflow-hidden rounded-[9px] bg-[#e3e3e3]"
+        className={cx('mt-[15px] h-[7px] overflow-hidden rounded-[9px]', dark ? 'bg-white/[0.21]' : 'bg-[#e3e3e3]')}
         role={status ? undefined : 'img'}
         aria-label={status ? undefined : `${percent}% agree`}
       >
-        <div className="h-full rounded-[9px] bg-[#151515]" style={{ width: `${status ? 0 : percent}%` }} />
+        <div
+          className={cx('h-full rounded-[9px]', dark ? 'bg-white' : 'bg-[#151515]')}
+          style={{ width: `${status ? 0 : percent}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function ExploreResultsBand({
+  summary,
+  viewerSide,
+  open,
+  className,
+}: {
+  summary: ClaimResponseSummary;
+  viewerSide: boolean | null;
+  open: boolean;
+  className?: string;
+}) {
+  const copy = CLAIM_RESPONSE_COPY;
+  const status = summary.isLoading ? 'Loading results…' : !summary.hasCounts ? 'Results unavailable' : null;
+  const counted = !status && summary.total > 0;
+  const percent = counted ? (summary.percent ?? 0) : viewerSide == null ? 0 : viewerSide ? 100 : 0;
+  const left = status ?? (counted ? `${percent}% Agree` : 'Your vote');
+  const right = status
+    ? null
+    : counted
+      ? `${VOTE_COUNT_FORMAT.format(summary.total)} ${summary.total === 1 ? 'Vote' : 'Votes'}`
+      : viewerSide == null
+        ? null
+        : viewerSide
+          ? copy.positiveAction
+          : copy.negativeAction;
+
+  return (
+    <div
+      data-claim-results=""
+      data-claim-results-look="explore"
+      className={cx(
+        'mt-[var(--card-pad,20px)] border-t border-[#dedede] px-[var(--card-pad,20px)] pt-[var(--card-pad,20px)]',
+        className
+      )}
+    >
+      <div className="flex justify-between gap-3 text-[14px] leading-5 font-medium tracking-[-0.15px] text-[#151515] tabular-nums">
+        <span>{left}</span>
+        {right ? <span className="text-[#595959]">{right}</span> : null}
+      </div>
+      <div
+        className="mt-[9px] h-[7px] overflow-hidden rounded-[8px] bg-[#e3e3e3]"
+        role={counted ? 'img' : undefined}
+        aria-label={counted ? `${percent}% agree` : undefined}
+      >
+        <i
+          data-claim-results-fill=""
+          className="block h-full rounded-[inherit] bg-[#151515] transition-[width] delay-[65ms] duration-[330ms] ease-[cubic-bezier(.22,.83,.23,1)] group-data-[still]/reveal:transition-none motion-reduce:transition-none"
+          style={{ width: `${open && !status ? percent : 0}%` }}
+        />
       </div>
     </div>
   );
