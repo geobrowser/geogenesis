@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DebateRematchSession, DebateRematchStatus } from './api';
 import { debateRematchClaimKey, holdOpenDebateTab, resetDebateTabIdForTests } from './debate-tab-claims';
 import { FakeLockManager, rematchSessionFixture } from './rematch-session-fixtures';
-import { useLeaveRematchOnExit } from './use-leave-rematch-on-exit';
+import { REMATCH_EXIT_LEAVE_GRACE_MS, useLeaveRematchOnExit } from './use-leave-rematch-on-exit';
 
 const session = rematchSessionFixture;
 
@@ -84,6 +84,31 @@ describe('leaving a debate-again session on exit', () => {
     unmount();
     await vi.runAllTimersAsync();
     expect(leave).not.toHaveBeenCalled();
+  });
+
+  // GEO-3338 follow-up. A client that dropped out of the picker for a moment (a failed lookup, a
+  // reconnect) ended the rematch for the opponent too.
+  it('does not leave until the grace period has passed', async () => {
+    const { unmount } = mount(session());
+    unmount();
+    await vi.advanceTimersByTimeAsync(REMATCH_EXIT_LEAVE_GRACE_MS - 1);
+    expect(leave).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(leave).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the session when the picker comes back inside the grace period', async () => {
+    const first = mount(session());
+    first.unmount();
+    await vi.advanceTimersByTimeAsync(REMATCH_EXIT_LEAVE_GRACE_MS - 1000);
+    const second = mount(session());
+    await vi.advanceTimersByTimeAsync(REMATCH_EXIT_LEAVE_GRACE_MS * 2);
+    expect(leave).not.toHaveBeenCalled();
+
+    // Leaving for good after the return still ends it.
+    second.unmount();
+    await vi.advanceTimersByTimeAsync(REMATCH_EXIT_LEAVE_GRACE_MS);
+    expect(leave).toHaveBeenCalledTimes(1);
   });
 
   // Development double-invokes effects: an unmount followed at once by a mount of the same session
