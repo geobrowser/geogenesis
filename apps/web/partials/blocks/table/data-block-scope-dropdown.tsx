@@ -36,7 +36,7 @@ const listRowClassName = 'snap-start min-h-[44px] shrink-0';
 
 /** Match `SmallButton` / Filter trigger (secondary + small). */
 const pillClassName =
-  'inline-flex h-6 max-w-[220px] shrink-0 items-center gap-1.5 rounded border border-grey-02 bg-white px-1.5 text-metadata leading-none text-text shadow-button transition hover:border-text hover:bg-bg focus:outline-hidden disabled:pointer-events-none disabled:opacity-50';
+  'inline-flex h-6 max-w-[220px] shrink-0 items-center gap-1.5 rounded border border-grey-02 bg-white px-1.5 text-metadata leading-none text-text shadow-button transition hover:border-text hover:bg-bg disabled:pointer-events-none disabled:opacity-50';
 
 function attachSpaceNames(source: Source, cache: Map<string, string | null>): Source {
   if (source.type !== 'SPACES') return source;

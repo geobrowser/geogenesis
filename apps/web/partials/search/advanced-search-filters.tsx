@@ -169,7 +169,7 @@ function FilterDropdown({
         <button
           type="button"
           aria-label={label}
-          className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded border border-grey-02 px-3 py-2 text-footnoteMedium text-text transition-colors hover:border-text focus:outline-hidden"
+          className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded border border-grey-02 px-3 py-2 text-footnoteMedium text-text transition-colors hover:border-text"
         >
           <span className="flex min-w-0 items-center gap-1.5 truncate">{trigger}</span>
           <span className={cx('shrink-0 transition-transform duration-200', open && 'rotate-180')}>
