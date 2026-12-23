@@ -165,4 +165,28 @@ describe('ScrollableTabRow', () => {
       'Test scroll tabs right'
     );
   });
+
+  it('leaves the first tab room for its focus ring on the top and sides', () => {
+    render(<Row active={0} />);
+
+    const scroller = screen.getByRole('button', { name: 'Tab 0' }).closest('.overflow-x-auto');
+    expect(scroller).toHaveClass('-mx-1', '-mt-1', 'px-1', 'pt-1');
+  });
+
+  it('scrolls a keyboard-focused tab into view with its ring, but not a clicked one', () => {
+    render(<Row active={0} />);
+    const tab = screen.getByRole('button', { name: 'Tab 3' });
+    const scroller = tab.closest<HTMLElement>('.overflow-x-auto')!;
+    const setScrollLeft = vi.spyOn(scroller, 'scrollLeft', 'set').mockImplementation(() => {});
+    vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 300 } as DOMRect);
+    vi.spyOn(tab, 'getBoundingClientRect').mockReturnValue({ left: 280, right: 380 } as DOMRect);
+    const matches = vi.spyOn(tab, 'matches').mockReturnValue(false);
+
+    fireEvent.focus(tab);
+    expect(setScrollLeft).not.toHaveBeenCalled();
+
+    matches.mockImplementation(selector => selector === ':focus-visible');
+    fireEvent.focus(tab);
+    expect(setScrollLeft).toHaveBeenLastCalledWith(84);
+  });
 });

@@ -5,6 +5,7 @@ import * as React from 'react';
 import cx from 'classnames';
 
 import { ChevronRight } from '~/design-system/icons/chevron-right';
+import { revealFocusedTab } from '~/design-system/tab-group';
 import { useHorizontalOverflow } from '~/design-system/use-horizontal-overflow';
 
 /** Kept clear of the edges when a tab is scrolled into view, so it never lands under a fade. */
@@ -77,7 +78,11 @@ export function ScrollableTabRow({
     <div className="relative">
       {/* `overscroll-x-contain` so a swipe that reaches the end does not chain into the browser's
           back gesture. */}
-      <div ref={scrollerRef} className="no-scrollbar overflow-x-auto overscroll-x-contain">
+      <div
+        ref={scrollerRef}
+        className="no-scrollbar -mx-1 -mt-1 overflow-x-auto overscroll-x-contain px-1 pt-1"
+        onFocus={revealFocusedTab}
+      >
         <div className={cx('relative flex w-max items-center pb-2', className)}>{children}</div>
       </div>
       <div aria-hidden className="absolute right-0 bottom-0 left-0 z-0 h-px bg-grey-02" />
@@ -92,7 +97,8 @@ export function ScrollableTabRow({
             onClick={() => scrollBy(side === 'start' ? -1 : 1)}
             // The fade stops a pixel short of the bottom so the row's rule runs unbroken under it,
             // and above the active tab's marker, which is drawn on that rule.
-            className="bottom-px z-110 w-12"
+            // -mx-1 matches the scroller, so tabs don't show past the fade.
+            className="bottom-px z-110 -mx-1 w-13 px-1"
             buttonClassName="mb-2 size-6 text-grey-04 hover:bg-grey-01 hover:text-text"
           />
         ) : null
@@ -105,7 +111,7 @@ export function ScrollableTabRow({
 function scrollActiveTabIntoView(scroller: HTMLElement) {
   const active = scroller.querySelector<HTMLElement>('[data-tab-active="true"]');
   if (!active) return;
-  // `offsetLeft` against the inner row, which is `relative` and sits at the scroller's origin.
+  // offsetLeft is measured from the inner row, 4px in from the scroller's edge (px-1).
   const left = active.offsetLeft - EDGE_CLEARANCE_PX;
   const right = active.offsetLeft + active.offsetWidth + EDGE_CLEARANCE_PX;
   if (left < scroller.scrollLeft) scrollRowTo(scroller, Math.max(0, left));
