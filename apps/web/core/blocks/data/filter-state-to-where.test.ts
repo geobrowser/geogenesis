@@ -3,6 +3,8 @@ import { SystemIds } from '@geoprotocol/geo-sdk/lite';
 import { describe, expect, it } from 'vitest';
 
 import { convertWhereConditionToEntityFilter } from '~/core/io/converters';
+import { EntityQuery } from '~/core/sync/experimental_query-layer';
+import type { Entity } from '~/core/types';
 
 import { filterGroupKey, filterStateToWhere, isBacklinkFilter } from './filter-state-to-where';
 import type { Filter } from './filters';
@@ -114,6 +116,109 @@ describe('filterStateToWhere', () => {
     expect(where.AND).toHaveLength(3);
     expect(where.AND?.[0]).toEqual({ spaces: [{ equals: 'space-1' }, { equals: 'space-2' }] });
     expect(where.AND?.slice(1).every(condition => condition.relations?.length === 1)).toBe(true);
+  });
+});
+
+describe('text filters agree between local queries and GraphQL', () => {
+  const textFilter = (columnId: string, value: string): Filter => ({
+    columnId,
+    columnName: columnId,
+    valueType: 'TEXT',
+    value,
+    valueName: value,
+  });
+
+  function row(id: string, entries: [string, string][]): Entity {
+    return {
+      id,
+      name: id,
+      description: null,
+      spaces: [],
+      types: [],
+      relations: [],
+      values: entries.map(([propertyId, value], index) => ({
+        id: `${id}-${index}`,
+        entity: { id, name: id },
+        property: { id: propertyId, name: propertyId, dataType: 'TEXT' },
+        spaceId: 'cccccccccccccccccccccccccccccccc',
+        value,
+      })),
+    };
+  }
+
+  const rows = [
+    row('both', [
+      [PROPERTY_A, 'alpha'],
+      [PROPERTY_B, 'beta'],
+    ]),
+    row('only-a', [
+      [PROPERTY_A, 'alpha'],
+      [PROPERTY_B, 'wrong'],
+    ]),
+    row('only-b', [[PROPERTY_B, 'beta']]),
+    row('alternate-a', [
+      [PROPERTY_A, 'alternate'],
+      [PROPERTY_B, 'beta'],
+    ]),
+    row('neither', []),
+  ];
+
+  it('requires each property group to match even when values merge into a flat array', () => {
+    const where = filterStateToWhere([textFilter(PROPERTY_A, 'alpha'), textFilter(PROPERTY_B, 'beta')]);
+
+    expect(convertWhereConditionToEntityFilter(where, { includeEmptyNames: true })).toEqual({
+      and: [
+        { values: { some: { propertyId: { is: PROPERTY_A }, text: { includesInsensitive: 'alpha' } } } },
+        { values: { some: { propertyId: { is: PROPERTY_B }, text: { includesInsensitive: 'beta' } } } },
+      ],
+    });
+    expect(
+      new EntityQuery(rows)
+        .where(where)
+        .execute()
+        .map(entity => entity.id)
+    ).toEqual(['both']);
+  });
+
+  it('preserves explicit OR within a property and AND across other properties', () => {
+    const where = filterStateToWhere(
+      [textFilter(PROPERTY_A, 'alpha'), textFilter(PROPERTY_A, 'alternate'), textFilter(PROPERTY_B, 'beta')],
+      { [PROPERTY_A]: 'OR' }
+    );
+
+    expect(convertWhereConditionToEntityFilter(where, { includeEmptyNames: true })).toEqual({
+      and: [
+        { values: { some: { propertyId: { is: PROPERTY_B }, text: { includesInsensitive: 'beta' } } } },
+        {
+          or: [
+            { values: { some: { propertyId: { is: PROPERTY_A }, text: { includesInsensitive: 'alpha' } } } },
+            { values: { some: { propertyId: { is: PROPERTY_A }, text: { includesInsensitive: 'alternate' } } } },
+          ],
+        },
+      ],
+    });
+    expect(
+      new EntityQuery(rows)
+        .where(where)
+        .execute()
+        .map(entity => entity.id)
+    ).toEqual(['both', 'alternate-a']);
+  });
+
+  it('preserves single text filters', () => {
+    const where = filterStateToWhere([textFilter(PROPERTY_A, 'alpha')]);
+    expect(
+      new EntityQuery(rows)
+        .where(where)
+        .execute()
+        .map(entity => entity.id)
+    ).toEqual(['both', 'only-a']);
+  });
+
+  it('treats an empty values array as no constraint, like the converter', () => {
+    const where = { values: [] };
+    expect(convertWhereConditionToEntityFilter(where, { includeEmptyNames: true })).toEqual({});
+    expect(new EntityQuery(rows).where(where).execute()).toEqual(rows);
   });
 });
 
