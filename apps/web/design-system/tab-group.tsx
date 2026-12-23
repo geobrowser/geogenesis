@@ -271,10 +271,10 @@ export function TabGroup({ tabs, className = '' }: TabGroupProps) {
         <div className="sticky right-0 bottom-0 left-0 z-0 h-px bg-grey-02" />
       </div>
       {hasOverflowEnd && (
-        <div className="pointer-events-none absolute top-0 right-0 bottom-0 z-50 h-6 w-[50px] bg-linear-to-l from-white" />
+        <div className="pointer-events-none absolute top-0 -right-1 bottom-0 z-50 h-6 w-[54px] bg-linear-to-l from-white" />
       )}
       {hasOverflowStart && (
-        <div className="pointer-events-none absolute top-0 bottom-0 left-0 z-50 h-6 w-[50px] bg-linear-to-r from-white" />
+        <div className="pointer-events-none absolute top-0 bottom-0 -left-1 z-50 h-6 w-[54px] bg-linear-to-r from-white" />
       )}
     </div>
   );
