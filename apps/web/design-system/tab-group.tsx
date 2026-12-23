@@ -112,15 +112,15 @@ export function useActiveTabIndicator(layoutKey: unknown) {
 
 const FOCUS_RING_ROOM_PX = 4;
 
-export function revealFocusedTab(event: React.FocusEvent<HTMLElement>) {
+export function revealFocusedTab(event: React.FocusEvent<HTMLElement>, room = FOCUS_RING_ROOM_PX) {
   const row = event.currentTarget;
   const tab = event.target;
   if (!(tab instanceof HTMLElement) || !tab.matches(':focus-visible')) return;
 
   const rowRect = row.getBoundingClientRect();
   const tabRect = tab.getBoundingClientRect();
-  const overflowStart = rowRect.left - (tabRect.left - FOCUS_RING_ROOM_PX);
-  const overflowEnd = tabRect.right + FOCUS_RING_ROOM_PX - rowRect.right;
+  const overflowStart = rowRect.left - (tabRect.left - room);
+  const overflowEnd = tabRect.right + room - rowRect.right;
 
   if (overflowStart > 0) row.scrollLeft -= overflowStart;
   else if (overflowEnd > 0) row.scrollLeft += overflowEnd;

@@ -173,7 +173,7 @@ describe('ScrollableTabRow', () => {
     expect(scroller).toHaveClass('-mx-1', '-mt-1', 'px-1', 'pt-1');
   });
 
-  it('scrolls a keyboard-focused tab into view with its ring, but not a clicked one', () => {
+  it('scrolls a keyboard-focused tab clear of the arrow, but not a clicked one', () => {
     render(<Row active={0} />);
     const tab = screen.getByRole('button', { name: 'Tab 3' });
     const scroller = tab.closest<HTMLElement>('.overflow-x-auto')!;
@@ -187,6 +187,6 @@ describe('ScrollableTabRow', () => {
 
     matches.mockImplementation(selector => selector === ':focus-visible');
     fireEvent.focus(tab);
-    expect(setScrollLeft).toHaveBeenLastCalledWith(84);
+    expect(setScrollLeft).toHaveBeenLastCalledWith(136);
   });
 });

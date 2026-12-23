@@ -10,6 +10,8 @@ import { useHorizontalOverflow } from '~/design-system/use-horizontal-overflow';
 
 /** Kept clear of the edges when a tab is scrolled into view, so it never lands under a fade. */
 const EDGE_CLEARANCE_PX = 40;
+/** Keeps a focused tab clear of the arrow. */
+const FOCUS_CLEARANCE_PX = 56;
 /** How far one press of an edge button moves the row: most of a view, so a press is never wasted. */
 const SCROLL_STEP_RATIO = 0.7;
 
@@ -81,7 +83,7 @@ export function ScrollableTabRow({
       <div
         ref={scrollerRef}
         className="no-scrollbar -mx-1 -mt-1 overflow-x-auto overscroll-x-contain px-1 pt-1"
-        onFocus={revealFocusedTab}
+        onFocus={event => revealFocusedTab(event, FOCUS_CLEARANCE_PX)}
       >
         <div className={cx('relative flex w-max items-center pb-2', className)}>{children}</div>
       </div>
