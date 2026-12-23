@@ -5,7 +5,7 @@ import * as React from 'react';
 import cx from 'classnames';
 
 import { ChevronRight } from '~/design-system/icons/chevron-right';
-import { revealFocusedTab } from '~/design-system/tab-group';
+import { TabUnderlineCover, revealFocusedTab } from '~/design-system/tab-group';
 import { useHorizontalOverflow } from '~/design-system/use-horizontal-overflow';
 
 /** Kept clear of the edges when a tab is scrolled into view, so it never lands under a fade. */
@@ -88,6 +88,8 @@ export function ScrollableTabRow({
         <div className={cx('relative flex w-max items-center pb-2', className)}>{children}</div>
       </div>
       <div aria-hidden className="absolute right-0 bottom-0 left-0 z-0 h-px bg-grey-02" />
+      {overflow.start && <TabUnderlineCover side="start" />}
+      {overflow.end && <TabUnderlineCover side="end" />}
       {(['start', 'end'] as const).map(side =>
         overflow[side] ? (
           <ScrollEdgeButton

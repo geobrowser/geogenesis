@@ -151,6 +151,15 @@ export function ActiveTabIndicator({ indicator }: { indicator: ActiveTabIndicato
   );
 }
 
+export function TabUnderlineCover({ side }: { side: 'start' | 'end' }) {
+  return (
+    <div
+      aria-hidden
+      className={cx('absolute bottom-0 z-50 h-0.5 w-1 bg-white', side === 'start' ? '-left-1' : '-right-1')}
+    />
+  );
+}
+
 export function TabGroup({ tabs, className = '' }: TabGroupProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const {
@@ -276,6 +285,8 @@ export function TabGroup({ tabs, className = '' }: TabGroupProps) {
       {hasOverflowStart && (
         <div className="pointer-events-none absolute top-0 bottom-0 -left-1 z-50 h-6 w-[54px] bg-linear-to-r from-white" />
       )}
+      {hasOverflowStart && <TabUnderlineCover side="start" />}
+      {hasOverflowEnd && <TabUnderlineCover side="end" />}
     </div>
   );
 }

@@ -47,6 +47,7 @@ import {
   TabGroupDivider,
   type TabGroupTab,
   TabPendingMarker,
+  TabUnderlineCover,
   isRepeatTabClick,
   revealFocusedTab,
   tabGroupTabLinkStyles,
@@ -403,6 +404,8 @@ export function EditableTabGroup({
           </div>
           <div className="absolute right-1 bottom-0 left-1 z-0 h-px bg-grey-02" />
         </div>
+        <TabUnderlineCover side="start" />
+        <TabUnderlineCover side="end" />
 
         <DragOverlay>
           {activeId && activeTab ? (
