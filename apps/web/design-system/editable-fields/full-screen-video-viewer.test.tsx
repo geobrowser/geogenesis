@@ -3,12 +3,16 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { useScrollLock } from '~/core/debates/use-scroll-lock';
 import { ENTITY_SIDE_PANEL_LAYER_SELECTOR } from '~/core/utils/entity-side-panel-link';
 import { Z_LAYER_CLASS } from '~/core/z-layers';
 
 import { FullScreenVideoViewer, VideoThumbnailWithPlay } from './editable-fields';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  document.body.style.overflow = '';
+});
 
 function openViewer() {
   const { container } = render(
@@ -18,6 +22,11 @@ function openViewer() {
   );
   fireEvent.click(container.querySelector('button')!);
   return screen.getByRole('button', { name: 'Close video' });
+}
+
+function Popup() {
+  useScrollLock();
+  return null;
 }
 
 describe('FullScreenVideoViewer', () => {
@@ -68,5 +77,16 @@ describe('FullScreenVideoViewer', () => {
     const overlay = screen.getByRole('button', { name: 'Close video' }).parentElement;
     expect(overlay).toHaveAttribute('data-full-screen-overlay');
     expect(overlay).toHaveClass('fixed', 'inset-0');
+  });
+
+  it('lets the page scroll again when it closes before a popup that opened over it', () => {
+    const closeViewer = openViewer();
+    const popup = render(<Popup />);
+
+    fireEvent.click(closeViewer);
+    expect(document.body.style.overflow).toBe('hidden');
+
+    popup.unmount();
+    expect(document.body.style.overflow).toBe('');
   });
 });

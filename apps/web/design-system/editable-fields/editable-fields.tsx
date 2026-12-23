@@ -9,6 +9,7 @@ import Zoom from 'react-medium-image-zoom';
 import Textarea from 'react-textarea-autosize';
 
 import { VIDEO_ACCEPT } from '~/core/constants';
+import { useScrollLock } from '~/core/debates/use-scroll-lock';
 import { useImageWithFallback } from '~/core/hooks/use-image-with-fallback';
 import { useVideoWithFallback } from '~/core/hooks/use-video-with-fallback';
 import { useMutate } from '~/core/sync/use-mutate';
@@ -648,13 +649,7 @@ export function FullScreenVideoViewer({ videoSrc, onClose }: FullScreenVideoView
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
-  // Prevent body scroll when modal is open
-  React.useEffect(() => {
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = '';
-    };
-  }, []);
+  useScrollLock();
 
   // Portalled so no stacking context around the field can hold it under the navbar.
   return createPortal(
