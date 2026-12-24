@@ -332,12 +332,12 @@ export class EntityQuery {
   }
 
   /**
-   * Check if any values match the condition
+   * Each condition must match at least one value, as in the GraphQL converter.
    */
   private matchesValues(values: Value[], condition: ValueCondition | ValueCondition[]): boolean {
     const conditions = Array.isArray(condition) ? condition : [condition];
 
-    return conditions.some(cond => {
+    return conditions.every(cond => {
       return values.some(value => {
         // Check attributeId
         if (cond.propertyId && !this.matchesStringCondition(value.property.id, cond.propertyId)) {
