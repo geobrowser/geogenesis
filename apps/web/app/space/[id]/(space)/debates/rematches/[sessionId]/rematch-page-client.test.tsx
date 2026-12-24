@@ -5911,6 +5911,23 @@ describe('Hide my positions', () => {
   });
 
   /**
+   * A 503 from the claims lookup (geo-chat `claim_lookup_failed`) stays on the picker as an error
+   * with a retry. Leaving the picker ends the rematch for both people, so a lookup failure must
+   * never be what takes someone out of it.
+   */
+  it('shows a retryable error on a failed claims lookup and stays on the picker', async () => {
+    mocks.positionsError = new Error('claim_lookup_failed');
+    render(<DebateRematchPageClient sessionId="rematch-1" />);
+
+    expect(await screen.findByText('Something went wrong.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    await settleExit();
+    expect(mocks.replace).not.toHaveBeenCalled();
+    expect(mocks.back).not.toHaveBeenCalled();
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
+
+  /**
    * The case the hold is actually for, and the one a row-present fixture misses.
    *
    * Most of a tag catalogue has no geo-chat row at all — a row appears when somebody answers. So

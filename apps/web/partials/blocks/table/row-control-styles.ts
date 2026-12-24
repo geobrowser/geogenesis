@@ -6,4 +6,4 @@
  * routinely stubbed in tests and a style constant should not disappear with it.
  */
 export const rowOpenerClassName =
-  'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-sm border-none bg-transparent p-0 text-grey-03 transition duration-300 ease-in-out hover:text-text focus:outline-hidden';
+  'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-sm border-none bg-transparent p-0 text-grey-03 transition duration-300 ease-in-out hover:text-text';

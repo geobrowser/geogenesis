@@ -112,7 +112,7 @@ export function DebateGalleryCard({
           aria-label={`Watch debate: ${debate.claimTitle}`}
           data-geo-analytics-label={analyticsLabel}
           data-geo-analytics-intent={analyticsLabel ? 'play_debate' : undefined}
-          className="group/media block no-underline"
+          className="group/media relative block no-underline focus-ring-on-dark focus-visible:outline-none focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-1.5 focus-visible:after:z-[5] focus-visible:after:rounded-md focus-visible:after:border-2 focus-visible:after:border-(--focus-ring-color)"
         >
           {mediaContent}
         </Link>
@@ -126,7 +126,7 @@ export function DebateGalleryCard({
           aria-label={`Watch debate: ${debate.claimTitle}`}
           data-geo-analytics-label={analyticsLabel}
           data-geo-analytics-intent={analyticsLabel ? 'play_debate' : undefined}
-          className="group/media block w-full cursor-pointer border-0 bg-transparent p-0 text-left"
+          className="group/media relative block w-full cursor-pointer border-0 bg-transparent p-0 text-left focus-ring-on-dark focus-visible:outline-none focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-1.5 focus-visible:after:z-[5] focus-visible:after:rounded-md focus-visible:after:border-2 focus-visible:after:border-(--focus-ring-color)"
         >
           {mediaContent}
         </button>

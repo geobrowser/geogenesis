@@ -2,23 +2,20 @@ import * as React from 'react';
 
 import { cva } from 'class-variance-authority';
 
-const buttonStyles = cva(
-  'flex items-center bg-transparent text-smallButton outline-hidden hover:outline-hidden focus:outline-hidden',
-  {
-    variants: {
-      disabled: {
-        true: 'cursor-not-allowed text-grey-04',
-      },
-      color: {
-        'grey-04': 'text-grey-04 hover:text-text',
-        ctaPrimary: 'text-ctaPrimary hover:text-ctaHover',
-      },
+const buttonStyles = cva('flex items-center bg-transparent text-smallButton', {
+  variants: {
+    disabled: {
+      true: 'cursor-not-allowed text-grey-04',
     },
-    defaultVariants: {
-      color: 'grey-04',
+    color: {
+      'grey-04': 'text-grey-04 hover:text-text',
+      ctaPrimary: 'text-ctaPrimary hover:text-ctaHover',
     },
-  }
-);
+  },
+  defaultVariants: {
+    color: 'grey-04',
+  },
+});
 
 interface Props extends React.ComponentPropsWithoutRef<'button'> {
   color?: 'grey-04' | 'ctaPrimary';

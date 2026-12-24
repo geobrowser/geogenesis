@@ -1,6 +1,7 @@
 'use client';
 
 import { SystemIds } from '@geoprotocol/geo-sdk/lite';
+import { useQueryClient } from '@tanstack/react-query';
 
 import * as React from 'react';
 
@@ -417,6 +418,10 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
    */
   const viewerIdentityUnresolved = geoChatAuthenticated && currentUserId === null;
   const exitStartedRef = React.useRef(false);
+  const queryClient = useQueryClient();
+  const retryFailedLookups = React.useCallback(() => {
+    void queryClient.refetchQueries({ predicate: query => query.state.status === 'error' });
+  }, [queryClient]);
   const leaveRequestedRef = React.useRef(false);
   const sessionSeenLiveRef = React.useRef<string | null>(null);
   const setOpponentLeftNotice = useSetAtom(opponentLeftNoticeAtom);
@@ -3880,6 +3885,9 @@ export function DebateRematchPageClient({ sessionId }: { sessionId: string }) {
               (showsSections ? visibleSections.length === 0 : visibleCount === 0))
           }
           error={landingPending ? null : tabError}
+          // A failed lookup (a geo-chat 503 on the claims read, say) stays on this page as an error with a
+          // way to retry. It never leaves the picker: leaving ends the session for both people.
+          onRetry={retryFailedLookups}
           isEmpty={
             showsSections
               ? visibleSections.length === 0

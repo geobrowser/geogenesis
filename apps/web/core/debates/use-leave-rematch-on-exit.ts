@@ -13,6 +13,17 @@ import { debateRematchClaimKey, debateTabId, hasOtherOpenDebateTab, holdOpenDeba
 const pendingExitLeaves = new Map<string, number>();
 
 /**
+ * How long a picker may stay unmounted before leaving ends the session for both people.
+ *
+ * Leaving used to fire one tick after unmount, so a client that dropped to the lobby for a second
+ * (a failed lookup, a reconnect, a refresh of the route) ended the rematch for the opponent too,
+ * who was shown "your opponent has left the debate". Coming back to the picker inside this window
+ * cancels the leave. 15 s covers a reconnect with its backoff, while a real departure still frees
+ * the opponent within a quarter of a minute. The Leave button does not use it and stays immediate.
+ */
+export const REMATCH_EXIT_LEAVE_GRACE_MS = 15_000;
+
+/**
  * A picker someone could still be choosing in: browsing or with a request out, and not a room's
  * session, which has no browsing deadline and is ended by the room when it closes (GEO-2941).
  * What leaving the picker may end, from the picker itself or from the lobby (GEO-3338).
@@ -37,7 +48,7 @@ export function rematchBrowsingWindowLapsed(
 }
 
 /**
- * Ends a debate-again session when the picker unmounts while the session is still open (GEO-3024).
+ * Ends a debate-again session, after a grace period, when the picker unmounts while the session is still open (GEO-3024).
  *
  * The Leave button used to be the only exit that ended it. Browser back, a link, the nav, anything
  * else that navigated away left both people holding `active_rematch_session_id`, so each read as
@@ -94,7 +105,7 @@ export function useLeaveRematchOnExit({
     return () => {
       // Released now, not in the timer: a remount that cancels the timer holds its own.
       releaseOpenTab();
-      // Deferred a tick so an immediate remount of the same session can cancel it.
+      // Deferred by the grace period so a remount of the same session can cancel it.
       const timer = window.setTimeout(() => {
         pendingExitLeaves.delete(sessionId);
         const { session: current, leave: leaveSession, exiting: isExiting } = latest.current;
@@ -104,7 +115,7 @@ export function useLeaveRematchOnExit({
         void hasOtherOpenDebateTab(tabKey, tabId).then(otherTabOpen => {
           if (!otherTabOpen) leaveSession();
         });
-      }, 0);
+      }, REMATCH_EXIT_LEAVE_GRACE_MS);
       pendingExitLeaves.set(sessionId, timer);
     };
   }, [sessionId]);

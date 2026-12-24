@@ -110,6 +110,22 @@ export function useActiveTabIndicator(layoutKey: unknown) {
   return { indicator, registerActiveTab };
 }
 
+const FOCUS_RING_ROOM_PX = 4;
+
+export function revealFocusedTab(event: React.FocusEvent<HTMLElement>, room = FOCUS_RING_ROOM_PX) {
+  const row = event.currentTarget;
+  const tab = event.target;
+  if (!(tab instanceof HTMLElement) || !tab.matches(':focus-visible')) return;
+
+  const rowRect = row.getBoundingClientRect();
+  const tabRect = tab.getBoundingClientRect();
+  const overflowStart = rowRect.left - (tabRect.left - room);
+  const overflowEnd = tabRect.right + room - rowRect.right;
+
+  if (overflowStart > 0) row.scrollLeft -= overflowStart;
+  else if (overflowEnd > 0) row.scrollLeft += overflowEnd;
+}
+
 /**
  * The rule that separates one group of tabs from another.
  *
@@ -131,6 +147,15 @@ export function ActiveTabIndicator({ indicator }: { indicator: ActiveTabIndicato
       animate={{ x: indicator.left, width: indicator.width }}
       transition={{ duration: 0.2 }}
       className="absolute bottom-0 left-0 z-100 h-px bg-text"
+    />
+  );
+}
+
+export function TabUnderlineCover({ side }: { side: 'start' | 'end' }) {
+  return (
+    <div
+      aria-hidden
+      className={cx('absolute bottom-0 z-50 h-0.5 w-1 bg-white', side === 'start' ? '-left-1' : '-right-1')}
     />
   );
 }
@@ -200,13 +225,14 @@ export function TabGroup({ tabs, className = '' }: TabGroupProps) {
       <div
         ref={scrollRef}
         className={cx(
-          'relative z-0 overflow-x-auto overflow-y-clip select-none',
+          'relative z-0 -mx-1 -mt-1 overflow-x-auto overflow-y-clip px-1 pt-1 select-none',
           isScrollable && 'cursor-grab active:cursor-grabbing',
           '[scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden',
           className
         )}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
+        onFocus={revealFocusedTab}
       >
         <div className="relative flex w-max items-center gap-6 pb-2">
           {tabs.map(t => (
@@ -254,11 +280,13 @@ export function TabGroup({ tabs, className = '' }: TabGroupProps) {
         <div className="sticky right-0 bottom-0 left-0 z-0 h-px bg-grey-02" />
       </div>
       {hasOverflowEnd && (
-        <div className="pointer-events-none absolute top-0 right-0 bottom-0 z-50 h-6 w-[50px] bg-linear-to-l from-white" />
+        <div className="pointer-events-none absolute top-0 -right-1 bottom-0 z-50 h-6 w-[54px] bg-linear-to-l from-white" />
       )}
       {hasOverflowStart && (
-        <div className="pointer-events-none absolute top-0 bottom-0 left-0 z-50 h-6 w-[50px] bg-linear-to-r from-white" />
+        <div className="pointer-events-none absolute top-0 bottom-0 -left-1 z-50 h-6 w-[54px] bg-linear-to-r from-white" />
       )}
+      {hasOverflowStart && <TabUnderlineCover side="start" />}
+      {hasOverflowEnd && <TabUnderlineCover side="end" />}
     </div>
   );
 }

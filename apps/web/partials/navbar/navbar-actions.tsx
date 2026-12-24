@@ -715,9 +715,7 @@ function ModeToggle({
           aria-pressed={isMobile ? undefined : editable}
           animate={controls}
           variants={variants}
-          className={
-            isMobile ? cx(menuActionClass, 'justify-between') : 'rounded-[47px] p-0 focus-visible:outline-none'
-          }
+          className={isMobile ? cx(menuActionClass, 'justify-between') : 'rounded-[47px] p-0'}
         >
           {isMobile ? (
             <>
