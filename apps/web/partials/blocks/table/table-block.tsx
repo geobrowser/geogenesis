@@ -520,7 +520,7 @@ function TableBlockQuerySetup({ spaceId, onCompleteQuerySetup }: Props) {
                 type="button"
                 onMouseDown={e => e.stopPropagation()}
                 onPointerDown={e => e.stopPropagation()}
-                className="inline-flex h-6 max-w-[min(100%,260px)] min-w-0 shrink-0 items-center justify-start gap-1.5 rounded border border-grey-02 bg-white px-1.5 text-metadata leading-none text-text shadow-button transition hover:border-text hover:bg-bg focus:outline-hidden disabled:pointer-events-none disabled:opacity-50"
+                className="inline-flex h-6 max-w-[min(100%,260px)] min-w-0 shrink-0 items-center justify-start gap-1.5 rounded border border-grey-02 bg-white px-1.5 text-metadata leading-none text-text shadow-button transition hover:border-text hover:bg-bg disabled:pointer-events-none disabled:opacity-50"
                 aria-label={
                   selectedTypeCount > 0
                     ? `${selectedTypeCount} ${selectedTypeCount === 1 ? 'type' : 'types'} selected`

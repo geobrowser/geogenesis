@@ -14,7 +14,7 @@ function RankingRowSidePanelButton({ onClick, hidden = false }: { onClick: () =>
       type="button"
       aria-label="Open entity in side panel"
       className={cx(
-        'invisible inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border-none bg-grey-01 p-1.5 text-grey-03 opacity-0 transition duration-200 hover:bg-grey-02 hover:text-text focus:outline-hidden',
+        'invisible inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border-none bg-grey-01 p-1.5 text-grey-03 opacity-0 transition duration-200 hover:bg-grey-02 hover:text-text',
         !hidden &&
           'group-focus-within/rankrow:visible group-focus-within/rankrow:opacity-100 group-hover/rankrow:visible group-hover/rankrow:opacity-100'
       )}
