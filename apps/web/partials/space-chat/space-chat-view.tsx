@@ -478,14 +478,14 @@ function ChatRow({
   );
   const below = (
     <>
-      {mode === 'reacting' ? (
+      {mode === 'reacting' && onReact ? (
         <ReactionPicker
           reactions={reactions}
           onPick={(value, added) => void react(value, added)}
           onClose={() => setMode('read')}
         />
       ) : null}
-      {mode === 'confirm_delete' ? (
+      {mode === 'confirm_delete' && onDelete ? (
         <div className="mt-1 flex items-center gap-2" role="group" aria-label={SPACE_CHAT_VIEW_COPY.confirmDelete}>
           <span className="text-footnote text-grey-04">{SPACE_CHAT_VIEW_COPY.confirmDelete}</span>
           <SmallButton onClick={() => void remove()} disabled={busy} danger>
@@ -605,6 +605,7 @@ function ChatRow({
           <EditForm
             body={message.body}
             busy={busy}
+            canSave={onEdit !== undefined}
             mentionName={mentionName}
             mentionCandidates={mentionCandidates}
             onSave={body => void save(body)}
@@ -835,6 +836,7 @@ function ReactionBar({
 function EditForm({
   body,
   busy,
+  canSave,
   mentionName,
   mentionCandidates,
   onSave,
@@ -842,6 +844,8 @@ function EditForm({
 }: {
   body: string;
   busy: boolean;
+  /** False once editing is no longer allowed; the text stays. */
+  canSave: boolean;
   mentionName: (personId: string) => string | null;
   mentionCandidates?: ChatViewPerson[];
   onSave: (body: string) => void;
@@ -850,7 +854,7 @@ function EditForm({
   const initial = React.useMemo(() => bodyToDraft(body, mentionName), [body, mentionName]);
   const mention = useMentionDraft(initial.draft, initial.mentions, mentionCandidates);
   const save = () => {
-    if (busy || mention.draft.trim() === '') return;
+    if (busy || !canSave || mention.draft.trim() === '') return;
     onSave(draftToBody(mention.draft.trim(), mention.mentions));
   };
   return (
@@ -884,7 +888,7 @@ function EditForm({
         className="w-full resize-none rounded-md border border-grey-02 bg-white px-2 py-1 text-metadata text-text focus:outline-hidden"
       />
       <div className="flex gap-2">
-        <SmallButton type="submit" disabled={busy || mention.draft.trim() === ''}>
+        <SmallButton type="submit" disabled={busy || !canSave || mention.draft.trim() === ''}>
           {SPACE_CHAT_VIEW_COPY.save}
         </SmallButton>
         <SmallButton onClick={onCancel}>{SPACE_CHAT_VIEW_COPY.cancel}</SmallButton>
@@ -1067,6 +1071,12 @@ function ChatComposer({
   React.useEffect(() => {
     if (replyTo) inputRef.current?.focus();
   }, [inputRef, replyTo]);
+
+  // The closed line says why; an older refusal would be out of date once posting is back.
+  const closed = composer.kind === 'closed';
+  React.useEffect(() => {
+    if (closed && error) setError(null);
+  }, [closed, error]);
 
   if (composer.kind === 'none') return null;
   if (composer.kind === 'closed') {

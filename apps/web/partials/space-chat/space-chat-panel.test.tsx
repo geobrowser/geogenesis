@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GeoChatRequestError } from '~/core/debates/api';
 import type { SpaceChatRoom } from '~/core/space-chat/api';
+import { SPACE_CHAT_ERROR_COPY } from '~/core/space-chat/errors';
 
 import { MEMBER_RECHECK_MS, SPACE_CHAT_COPY, SpaceChatPanel, callThreadState } from './space-chat-panel';
 import { SPACE_CHAT_VIEW_COPY } from './space-chat-view';
@@ -260,6 +261,118 @@ describe('SpaceChatPanel composer', () => {
     expect(joinButton()).not.toBeInTheDocument();
     act(() => void window.dispatchEvent(new Event('focus')));
     expect(mocks.refetchRooms).not.toHaveBeenCalled();
+  });
+});
+
+describe('SpaceChatPanel for someone blocked from the chat', () => {
+  const NOTICE = SPACE_CHAT_ERROR_COPY.blocked;
+  const wire = (id: string, author: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    author_id: author,
+    body: `body ${id}`,
+    created_at: '2026-12-01T12:00:00Z',
+    edited_at: null,
+    deleted_at: null,
+    client_nonce: id,
+    reply_to_message_id: null,
+    thread_root_id: null,
+    reactions: [{ value: '👍', count: 1, reacted: true }],
+    ...extra,
+  });
+  const member = { isMember: true, isEditor: false, canEdit: false, isLoading: false };
+  const ready = { rootId: 'a1', roomId: 'room', status: 'ready', refetch: vi.fn(), loadingOlder: false };
+  beforeEach(() => {
+    mocks.authenticated = true;
+    mocks.memberExtra = { can_reply: false, blocked: true };
+    mocks.messages = [wire('a1', 'viewer')];
+  });
+
+  it.each([
+    ['a non-member', { ...member, isMember: false }],
+    ['a member', member],
+  ])('tells %s they can’t post, and offers nothing else', (_who, access) => {
+    mocks.access = access;
+    render(<SpaceChatPanel spaceId={SPACE} />);
+    expect(screen.getByText(NOTICE)).toBeInTheDocument();
+    expect(joinButton()).not.toBeInTheDocument();
+    expect(screen.queryByText(SPACE_CHAT_COPY.joining)).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.getByText('body a1')).toBeInTheDocument();
+    expect(screen.queryByTestId('space-chat-message-actions')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '👍 1' })).toBeDisabled();
+  });
+
+  it('does not wait on the member sync', () => {
+    mocks.access = member;
+    render(<SpaceChatPanel spaceId={SPACE} />);
+    act(() => void window.dispatchEvent(new Event('focus')));
+    expect(mocks.refetchRooms).not.toHaveBeenCalled();
+  });
+
+  it('says so in an open thread too', () => {
+    mocks.threaded = true;
+    mocks.thread = ready;
+    render(<SpaceChatPanel spaceId={SPACE} openMessageId="a1" onOpenThread={vi.fn()} />);
+    expect(screen.getAllByText(NOTICE)).toHaveLength(2);
+    expect(joinButton()).not.toBeInTheDocument();
+  });
+
+  it.each(['ready', 'unsupported'])('says so in a call’s chat that is %s', status => {
+    mocks.thread = { ...ready, status };
+    render(<SpaceChatPanel spaceId={SPACE} callId="call" />);
+    expect(screen.getByText(NOTICE)).toBeInTheDocument();
+    expect(joinButton()).not.toBeInTheDocument();
+    expect(screen.queryByText(SPACE_CHAT_COPY.callReadOnly, { exact: false })).not.toBeInTheDocument();
+  });
+
+  it('keeps refused text through the block, and gives it back without the old error', async () => {
+    mocks.canPost = true;
+    mocks.memberExtra = { can_reply: true };
+    mocks.send.mockRejectedValue(new GeoChatRequestError('blocked', 'chat_blocked', 403));
+    const { rerender } = render(<SpaceChatPanel spaceId={SPACE} />);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'my words' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: SPACE_CHAT_VIEW_COPY.send }));
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent(NOTICE);
+    expect(screen.getByRole('textbox')).toHaveValue('my words');
+
+    mocks.canPost = false;
+    mocks.memberExtra = { can_reply: false, blocked: true };
+    rerender(<SpaceChatPanel spaceId={SPACE} />);
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.getByText(NOTICE)).toBeInTheDocument();
+
+    mocks.canPost = true;
+    mocks.memberExtra = { can_reply: true, blocked: false };
+    rerender(<SpaceChatPanel spaceId={SPACE} />);
+    expect(screen.getByRole('textbox')).toHaveValue('my words');
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+  });
+
+  it('keeps an open edit’s text, which can no longer be saved', () => {
+    mocks.canPost = true;
+    mocks.memberExtra = { can_reply: true };
+    const { rerender } = render(<SpaceChatPanel spaceId={SPACE} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit message' }));
+    fireEvent.change(screen.getByLabelText('Edit message'), { target: { value: 'reworded' } });
+    mocks.canPost = false;
+    mocks.memberExtra = { can_reply: false, blocked: true };
+    rerender(<SpaceChatPanel spaceId={SPACE} />);
+    expect(screen.getByLabelText('Edit message')).toHaveValue('reworded');
+    expect(screen.getByRole('button', { name: SPACE_CHAT_VIEW_COPY.save })).toBeDisabled();
+  });
+
+  it('closes an open delete question', () => {
+    mocks.canPost = true;
+    mocks.memberExtra = { can_reply: true };
+    const { rerender } = render(<SpaceChatPanel spaceId={SPACE} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete message' }));
+    expect(screen.getByText(SPACE_CHAT_VIEW_COPY.confirmDelete)).toBeInTheDocument();
+    mocks.canPost = false;
+    mocks.memberExtra = { can_reply: false, blocked: true };
+    rerender(<SpaceChatPanel spaceId={SPACE} />);
+    expect(screen.queryByText(SPACE_CHAT_VIEW_COPY.confirmDelete)).not.toBeInTheDocument();
   });
 });
 

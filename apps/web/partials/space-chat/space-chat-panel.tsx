@@ -19,7 +19,12 @@ import { useSpacePastCalls } from '~/core/space-calls/series/past-calls';
 import type { SpaceChatMessage, SpaceChatRoom, SpaceChatThreadTarget } from '~/core/space-chat/api';
 import { useMarkChannelRead, useMarkThreadRead } from '~/core/space-chat/channel-hooks';
 import { GENERAL_CHANNEL, channelName, postPolicy } from '~/core/space-chat/channels';
-import { isSlowModeError, retryAfterSeconds, spaceChatErrorMessage } from '~/core/space-chat/errors';
+import {
+  SPACE_CHAT_ERROR_COPY,
+  isSlowModeError,
+  retryAfterSeconds,
+  spaceChatErrorMessage,
+} from '~/core/space-chat/errors';
 import {
   type SpaceChatSendTarget,
   useChatViewer,
@@ -137,7 +142,9 @@ export function SpaceChatPanel({
   // geo-chat without channels sends none of them, and `can_reply` falls back to `can_post`.
   const rules = row;
   const mayWrite = row?.can_post === true || rules?.can_reply === true;
-  const membership = useChatMembership(spaceId, mayWrite, settingUp, rooms.refetch);
+  const blocked = row?.blocked === true;
+  // A blocked viewer's rights aren't waiting on geo-chat's member sync.
+  const membership = useChatMembership(spaceId, mayWrite || blocked, settingUp, rooms.refetch);
   const room = React.useMemo(
     () => row ?? (knownRoomId ? { id: knownRoomId, space_id: spaceId, kind: 'member' as const } : null),
     [knownRoomId, row, spaceId]
@@ -262,10 +269,12 @@ export function SpaceChatPanel({
 
   // An account geo-chat is still setting up reads the public way and writes nothing.
   const archived = rules?.archived === true;
-  const writer = authenticated && !settingUp && !archived;
+  const writer = authenticated && !settingUp && !archived && !blocked;
   const canPost = writer && row?.can_post === true;
   // Replying and reacting: `can_reply` from a geo-chat with channels, else the same as posting.
   const canReply = writer && (rules?.can_reply ?? rules?.can_post) === true;
+  // Why the viewer can't write at all, wherever the composer is.
+  const shut = blocked ? SPACE_CHAT_ERROR_COPY.blocked : archived ? SPACE_CHAT_COPY.archived : null;
   // Named copy (placeholder, empty line) is the Chat tab's; the in-call chat keeps its own.
   const name = channel ? channelName(channel) : null;
   const ruleName = rules ? channelName(rules) : null;
@@ -277,8 +286,8 @@ export function SpaceChatPanel({
     cooldownUntil: slowed ? cooldownUntil : null,
     ...(name ? { placeholder: `Message #${name}` } : {}),
   };
-  const composer: ChatViewComposer = archived
-    ? { kind: 'closed', reason: SPACE_CHAT_COPY.archived }
+  const composer: ChatViewComposer = shut
+    ? { kind: 'closed', reason: shut }
     : callMode
       ? thread?.status === 'gone'
         ? { kind: 'closed', reason: SPACE_CHAT_COPY.callGone }
@@ -335,8 +344,8 @@ export function SpaceChatPanel({
                 };
   }
 
-  const threadComposer: ChatViewComposer = archived
-    ? { kind: 'closed', reason: SPACE_CHAT_COPY.archived }
+  const threadComposer: ChatViewComposer = shut
+    ? { kind: 'closed', reason: shut }
     : pane?.status !== 'ready' || !threadRootId
       ? { kind: 'none' }
       : canReply
@@ -522,7 +531,7 @@ const SLOW_MODE_MS = 10_000;
 export const MEMBER_RECHECK_MS = [15_000, 30_000, 60_000, 60_000, 60_000, 60_000, 60_000];
 
 /** The join path, plus room-list refetches while geo-chat's member sync may lag. None while setting up. */
-function useChatMembership(spaceId: string, canPost: boolean, settingUp: boolean, refetchRooms: () => unknown) {
+function useChatMembership(spaceId: string, settled: boolean, settingUp: boolean, refetchRooms: () => unknown) {
   const { space } = useSpace(spaceId);
   const spaceName = space?.entity?.name || null;
   const { join, status, optimisticRequested } = useJoinSpace({
@@ -533,7 +542,7 @@ function useChatMembership(spaceId: string, canPost: boolean, settingUp: boolean
   const access = useAccessControl(spaceId);
   const joined = access.isMember || access.isEditor;
 
-  const checking = !canPost && !settingUp;
+  const checking = !settled && !settingUp;
   const wasPending = React.useRef(pending);
   React.useEffect(() => {
     if (wasPending.current && !pending && checking) void refetchRooms();
