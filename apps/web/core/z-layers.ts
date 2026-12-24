@@ -35,6 +35,9 @@ export const Z_LAYERS = {
   // lifting is a wrapper radix owns. Both `body[data-entity-side-panel-open]` and
   // `body[data-slide-up-open]` claim it, so a popover opened from inside either sits above both.
 
+  // Above the navbar and side panels, below the status bar and toasts.
+  fullScreenVideoViewer: 10003,
+
   statusBar: 10004,
   // Strictly above statusBar: <StatusBar /> renders after <Toast /> in
   // entry.tsx, so an equal z-index would stack the status bar over toasts.
@@ -82,6 +85,7 @@ export const Z_LAYER_CLASS = {
    */
   commentsPanelOverSlideUpMobile: 'md:z-[10001]',
   entitySidePanelOverSlideUp: 'z-[10002]',
+  fullScreenVideoViewer: 'z-[10003]',
   statusBar: 'z-status-bar',
   toast: 'z-toast',
   scheduleDialogBackdrop: 'z-[10006]',

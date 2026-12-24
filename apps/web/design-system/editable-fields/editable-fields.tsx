@@ -4,15 +4,18 @@ import * as React from 'react';
 import { ChangeEvent, useCallback, useRef } from 'react';
 
 import { cva, cx } from 'class-variance-authority';
+import { createPortal } from 'react-dom';
 import Zoom from 'react-medium-image-zoom';
 import Textarea from 'react-textarea-autosize';
 
 import { VIDEO_ACCEPT } from '~/core/constants';
+import { useScrollLock } from '~/core/debates/use-scroll-lock';
 import { useImageWithFallback } from '~/core/hooks/use-image-with-fallback';
 import { useVideoWithFallback } from '~/core/hooks/use-video-with-fallback';
 import { useMutate } from '~/core/sync/use-mutate';
 import { Relation } from '~/core/types';
 import { useImageUrlFromEntity } from '~/core/utils/use-entity-media';
+import { Z_LAYER_CLASS } from '~/core/z-layers';
 
 import { SmallButton, SquareButton } from '~/design-system/button';
 
@@ -646,18 +649,16 @@ export function FullScreenVideoViewer({ videoSrc, onClose }: FullScreenVideoView
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
-  // Prevent body scroll when modal is open
-  React.useEffect(() => {
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = '';
-    };
-  }, []);
+  useScrollLock();
 
-  return (
+  // Portalled so no stacking context around the field can hold it under the navbar.
+  return createPortal(
     <div
       data-full-screen-overlay
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/90"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Video"
+      className={cx('fixed inset-0 flex items-center justify-center bg-black/90', Z_LAYER_CLASS.fullScreenVideoViewer)}
       onClick={onClose}
     >
       {/* Close button */}
@@ -675,6 +676,7 @@ export function FullScreenVideoViewer({ videoSrc, onClose }: FullScreenVideoView
       <div className="relative max-h-[90vh] max-w-[90vw]" onClick={e => e.stopPropagation()}>
         <video src={videoSrc} controls autoPlay className="max-h-[90vh] max-w-[90vw] rounded-lg" />
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
