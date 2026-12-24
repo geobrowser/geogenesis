@@ -27,6 +27,8 @@ export type SpaceChatRoom = {
   can_reply?: boolean;
   /** Whether the viewer may delete anyone's message here. Absent from a geo-chat without it. */
   can_moderate?: boolean;
+  /** An editor blocked the viewer from this space's chat. Absent from a geo-chat without blocks: not blocked. */
+  blocked?: boolean;
   /** Capped at 100; `null` signed out. */
   unread_count?: number | null;
   last_read_message_id?: string | null;

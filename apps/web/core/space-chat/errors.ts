@@ -14,6 +14,7 @@ export const SPACE_CHAT_ERROR_COPY = {
   slowMode: (seconds: number) => `Slow mode is on. Try again in ${seconds}s.`,
   repliesOnly: 'Only editors post here. Reply to a message instead.',
   archived: 'This channel is archived.',
+  blocked: 'You can’t post in this space’s chat.',
 } as const;
 
 /** Seconds to wait from a 429, at least 1. */
@@ -24,6 +25,11 @@ export function retryAfterSeconds(error: GeoChatRequestError, fallbackMs = 10_00
 /** geo-chat's slow-mode refusal (GEO-3818). */
 export function isSlowModeError(error: unknown): boolean {
   return error instanceof GeoChatRequestError && error.code === 'slow_mode';
+}
+
+/** geo-chat's refusal of any write by someone blocked from the space's chat. */
+export function isChatBlockedError(error: unknown): boolean {
+  return error instanceof GeoChatRequestError && error.code === 'chat_blocked';
 }
 
 /** A failed send, edit, delete or reaction as one line; `fallback` for anything unrecognised. */
@@ -46,6 +52,8 @@ export function spaceChatErrorMessage(error: unknown, fallback: string): string 
     case 'authentication_required':
     case 'invalid_access_token':
       return SPACE_CHAT_ERROR_COPY.signIn;
+    case 'chat_blocked':
+      return SPACE_CHAT_ERROR_COPY.blocked;
     case 'forbidden':
       return SPACE_CHAT_ERROR_COPY.forbidden;
     case 'not_message_author':

@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
   listSpaceChatRooms: vi.fn(),
   postSpaceChatMessage: vi.fn(),
   setSpaceChatReaction: vi.fn(),
+  editSpaceChatMessage: vi.fn(),
+  deleteSpaceChatMessage: vi.fn(),
   authenticated: false,
   visible: true,
   scope: vi.fn(),
@@ -47,6 +49,8 @@ vi.mock('./api', () => ({
   listSpaceChatRooms: mocks.listSpaceChatRooms,
   postSpaceChatMessage: mocks.postSpaceChatMessage,
   setSpaceChatReaction: mocks.setSpaceChatReaction,
+  editSpaceChatMessage: mocks.editSpaceChatMessage,
+  deleteSpaceChatMessage: mocks.deleteSpaceChatMessage,
 }));
 
 const { useCallChatReplyCount, useCallChatReplyTotal, useSpaceChatRoom, useSpaceChatRooms } = await import('./hooks');
@@ -187,6 +191,42 @@ describe('useSpaceChatRoom react', () => {
     await waitFor(() => expect(result.current.state?.pendingReactions).toEqual([]));
     expect(result.current.state?.messages[0]?.reactions).toEqual([{ value: '👍', count: 1, reacted: true }]);
     mocks.gateway = 'idle';
+  });
+});
+
+describe('useSpaceChatRoom refused as blocked', () => {
+  type Room = ReturnType<typeof useSpaceChatRoom>;
+  const writes: [string, ReturnType<typeof vi.fn>, (room: Room) => Promise<void>][] = [
+    ['send', mocks.postSpaceChatMessage, room => room.send('hi', null)],
+    ['reply in a thread', mocks.postSpaceChatMessage, room => room.send('hi', null, { kind: 'thread', rootId: 'r' })],
+    ['call message', mocks.postCallChatMessage, room => room.send('hi', null, { kind: 'call', callId: 'c' })],
+    ['edit', mocks.editSpaceChatMessage, room => room.edit('m', 'hi')],
+    ['delete', mocks.deleteSpaceChatMessage, room => room.remove('m')],
+    ['reaction', mocks.setSpaceChatReaction, room => room.react('m', '👍', true)],
+  ];
+
+  it.each(writes)('re-reads the room list after a refused %s, and not for another refusal', async (_n, api, write) => {
+    mocks.authenticated = true;
+    mocks.gateway = 'ready';
+    mocks.listSpaceChatRooms.mockReset();
+    const row = { ...ROOM, key: 'k', public_dao_space_id: 'p' };
+    mocks.listSpaceChatRooms
+      .mockResolvedValueOnce({ rooms: [{ ...row, can_post: true }] })
+      .mockResolvedValue({ rooms: [{ ...row, can_post: false, blocked: true }] });
+    const { result } = renderHook(
+      () => ({ rooms: useSpaceChatRooms(ROOM.space_id, true), room: useSpaceChatRoom(ROOM) }),
+      { wrapper }
+    );
+    await waitFor(() => expect(result.current.rooms.memberRoom?.can_post).toBe(true));
+    await waitFor(() => expect(result.current.room.status).toBe('ready'));
+
+    api.mockRejectedValueOnce(new GeoChatRequestError('no', 'forbidden', 403));
+    await act(() => expect(write(result.current.room)).rejects.toMatchObject({ code: 'forbidden' }));
+    expect(mocks.listSpaceChatRooms).toHaveBeenCalledTimes(1);
+
+    api.mockRejectedValueOnce(new GeoChatRequestError('no', 'chat_blocked', 403));
+    await act(() => expect(write(result.current.room)).rejects.toMatchObject({ code: 'chat_blocked' }));
+    await waitFor(() => expect(result.current.rooms.memberRoom?.blocked).toBe(true));
   });
 });
 

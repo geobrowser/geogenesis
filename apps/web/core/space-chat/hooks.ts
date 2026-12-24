@@ -26,6 +26,7 @@ import {
   postSpaceChatMessage,
   setSpaceChatReaction,
 } from './api';
+import { isChatBlockedError } from './errors';
 import {
   type SpaceChatRoomsData,
   type SpaceChatState,
@@ -274,6 +275,17 @@ export function useSpaceChatRoom(
     [update]
   );
 
+  // Refused as blocked: the room list says so too, and the composer follows it.
+  const accountKey = auth?.accountKey ?? null;
+  const spaceId = room?.space_id ?? null;
+  const onRefused = React.useCallback(
+    (error: unknown) => {
+      if (!spaceId || !isChatBlockedError(error)) return;
+      void queryClient.invalidateQueries({ queryKey: spaceChatQueryKeys.roomsRoot(spaceId, accountKey) });
+    },
+    [accountKey, queryClient, spaceId]
+  );
+
   // A resend of a failed send reuses its nonce, whatever was sent in between: if the first post was
   // stored after all, geo-chat returns it instead of posting twice, and charges no quota.
   const failedSends = React.useRef(new Map<string, string>());
@@ -314,24 +326,35 @@ export function useSpaceChatRoom(
       } catch (error) {
         update(state => withoutPendingMessage(state, clientNonce));
         failedSends.current.set(key, clientNonce);
+        onRefused(error);
         throw error;
       }
     },
-    [applyWrite, auth, roomId, update]
+    [applyWrite, auth, onRefused, roomId, update]
   );
   const edit = React.useCallback(
     async (id: string, body: string) => {
       if (!auth) throw new GeoChatRequestError('Sign in to chat', 'authentication_required', 401);
-      applyWrite(await editSpaceChatMessage(id, body, auth));
+      try {
+        applyWrite(await editSpaceChatMessage(id, body, auth));
+      } catch (error) {
+        onRefused(error);
+        throw error;
+      }
     },
-    [applyWrite, auth]
+    [applyWrite, auth, onRefused]
   );
   const remove = React.useCallback(
     async (id: string) => {
       if (!auth) throw new GeoChatRequestError('Sign in to chat', 'authentication_required', 401);
-      applyWrite(await deleteSpaceChatMessage(id, auth));
+      try {
+        applyWrite(await deleteSpaceChatMessage(id, auth));
+      } catch (error) {
+        onRefused(error);
+        throw error;
+      }
     },
-    [applyWrite, auth]
+    [applyWrite, auth, onRefused]
   );
   const react = React.useCallback(
     async (id: string, value: string, added: boolean) => {
@@ -353,10 +376,11 @@ export function useSpaceChatRoom(
         );
       } catch (error) {
         update(state => withoutPendingReaction(state, pending.id));
+        onRefused(error);
         throw error;
       }
     },
-    [auth, update]
+    [auth, onRefused, update]
   );
 
   const state = query.data;
