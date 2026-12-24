@@ -844,7 +844,7 @@ function EditForm({
 }: {
   body: string;
   busy: boolean;
-  /** False once editing is no longer allowed; the text stays. */
+  /** False when the viewer may not edit; the typed text stays. */
   canSave: boolean;
   mentionName: (personId: string) => string | null;
   mentionCandidates?: ChatViewPerson[];
