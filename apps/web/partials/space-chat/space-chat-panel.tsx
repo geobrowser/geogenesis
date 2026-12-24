@@ -274,7 +274,7 @@ export function SpaceChatPanel({
   // Replying and reacting: `can_reply` from a geo-chat with channels, else the same as posting.
   const canReply = writer && (rules?.can_reply ?? rules?.can_post) === true;
   // Why the viewer can't write at all, wherever the composer is.
-  const shut = blocked ? SPACE_CHAT_ERROR_COPY.blocked : archived ? SPACE_CHAT_COPY.archived : null;
+  const shut = archived ? SPACE_CHAT_COPY.archived : blocked ? SPACE_CHAT_ERROR_COPY.blocked : null;
   // Named copy (placeholder, empty line) is the Chat tab's; the in-call chat keeps its own.
   const name = channel ? channelName(channel) : null;
   const ruleName = rules ? channelName(rules) : null;

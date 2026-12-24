@@ -309,6 +309,15 @@ describe('SpaceChatPanel for someone blocked from the chat', () => {
     expect(mocks.refetchRooms).not.toHaveBeenCalled();
   });
 
+  it('shows an archived channel’s own line, in its threads too', () => {
+    mocks.threaded = true;
+    mocks.thread = ready;
+    mocks.memberExtra = { can_reply: false, blocked: true, archived: true };
+    render(<SpaceChatPanel spaceId={SPACE} openMessageId="a1" onOpenThread={vi.fn()} />);
+    expect(screen.getAllByText(SPACE_CHAT_COPY.archived)).toHaveLength(2);
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+  });
+
   it('says so in an open thread too', () => {
     mocks.threaded = true;
     mocks.thread = ready;
